@@ -8,6 +8,8 @@ export class ApiError extends Error {
     readonly code: ErrorCode,
     message: string,
     readonly detail: Record<string, string> = {},
+    /** Of the answer that came, also when it was not the app's. Zero when none came. */
+    readonly status: number = STATUS[code],
   ) {
     super(message)
   }
@@ -19,8 +21,10 @@ const refusal = z.object({
   detail: z.record(z.string(), z.string()).optional(),
 })
 
-const unreachable = () =>
-  new ApiError("unavailable", "The app cannot be reached. Check the connection and try again.")
+const unreachable = (response: Response | null) => {
+  const message = "The app cannot be reached. Check the connection and try again."
+  return new ApiError("unavailable", message, {}, response?.status ?? 0)
+}
 
 function toRequest(method: "GET" | "POST", path: string, input: unknown): [string, RequestInit] {
   if (method === "POST") {
@@ -39,12 +43,12 @@ async function ask<I extends z.ZodType, O>(
   const response = await fetch(...toRequest(method, path, input)).catch(() => null)
   // An answer that is not JSON comes from something in between, such as a hotel's sign-in page.
   const body: unknown = await response?.json().catch(() => undefined)
-  if (response === null || body === undefined) throw unreachable()
+  if (response === null || body === undefined) throw unreachable(response)
   // The server built this from the same contract, so its type is known without another check.
   if (response.ok) return body as O
 
   const refused = refusal.safeParse(body)
-  if (!refused.success) throw unreachable()
+  if (!refused.success) throw unreachable(response)
   throw new ApiError(refused.data.code, refused.data.message, refused.data.detail)
 }
 
@@ -79,3 +83,7 @@ export async function call<I extends z.ZodType, O>(
 /** Whether the same request could still succeed: the server was busy, broken or out of reach. */
 export const mayWorkLater = (error: unknown): boolean =>
   error instanceof ApiError && (error.code === "busy" || STATUS[error.code] >= 500)
+
+/** Whether somebody understood the request and said no, so that asking the same again is no use. */
+export const wasRefused = (error: unknown): boolean =>
+  error instanceof ApiError && error.status >= 400 && error.status < 500

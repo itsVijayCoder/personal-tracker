@@ -177,6 +177,20 @@ describe("coming back to the app", () => {
     expect(server.asked(noteContracts.list)).toHaveLength(2)
   })
 
+  it("asks three times in all when the server is busy", async () => {
+    server.on(noteContracts.list, () => refuse("busy", "Could not read just now."))
+    comeBack()
+    await expect.poll(() => client.getQueryCache().getAll()[0]?.state.status).toBe("error")
+    expect(server.asked(noteContracts.list)).toHaveLength(4)
+  })
+
+  it("does not ask again when something before the server refuses", async () => {
+    server.on(noteContracts.list, () => new Response("<h1>1027</h1>", { status: 429 }))
+    comeBack()
+    await expect.poll(() => client.getQueryCache().getAll()[0]?.state.status).toBe("error")
+    expect(server.asked(noteContracts.list)).toHaveLength(2)
+  })
+
   it("waits with that while a change is on its way, and does it afterwards", async () => {
     const { release, answer } = hold(() => save({ ...tea, title: "Tea!" }))
     server.on(noteContracts.save, answer)
