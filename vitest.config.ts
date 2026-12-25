@@ -72,7 +72,7 @@ export default defineConfig({
         ],
         test: {
           name: "worker",
-          include: inTheWorker,
+          include: process.env.LIMITS === undefined ? inTheWorker : ["tests/worker/limits.ts"],
           setupFiles: ["tests/worker/migrate.ts"],
           provide: { migrations: await readD1Migrations("migrations") },
         },

@@ -27,6 +27,7 @@ A test exists because a realistic mistake would break it. One that repeats the c
 | `pnpm check` | Format, lint, types, unit and Workers tests, copied code, unused code | Before every commit |
 | `pnpm build` | Fixed pages, headers file, and the build checks: size, no data in pages, header length | Before a pull request |
 | `pnpm test:e2e` | Browser stories on the built app | Before a pull request |
+| `pnpm check:limits` | How long sign-in and unlocking take, against our 5 ms | After a change to a heavy request |
 | `pnpm gate` | All of it from a clean install on one exact commit, with a receipt | Before a merge |
 
 The spec, section 7, lists the situations that must be covered. Each milestone names the ones it owns.

@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers"
 import type * as z from "zod"
+import sql from "../../scripts/lost-everything.sql"
 import { hashPin } from "../../src/modules/access/application"
 import { accessContracts } from "../../src/modules/access/domain"
 import { routes } from "../../src/server/app"
@@ -127,8 +128,7 @@ export async function choosePin(pin: string): Promise<void> {
     .run()
 }
 
-/** Takes the app back to the day before set-up. */
+/** Takes the app back to the day before set-up, with the file that the owner would use. */
 export async function forgetEverybody(): Promise<void> {
-  const tables = ["owner", "passkeys", "devices", "pins", "recovery_codes", "grants", "used_once"]
-  await env.DB.batch(tables.map((name) => env.DB.prepare(`DELETE FROM ${name}`)))
+  await env.DB.batch(sql.match(/^DELETE.*$/gm)?.map((one) => env.DB.prepare(one)) ?? [])
 }

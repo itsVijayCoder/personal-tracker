@@ -36,7 +36,7 @@ D1 is SQLite. Drizzle defines the tables in `src/platform/database/schema/`, one
 | Rows read for Home, with ten years of entries | none for one request | 3,000 |
 | Bound values in one statement | 100 | 90 |
 
-`pnpm check:limits` measures these on a filled database.
+`pnpm check:limits` measures the time of sign-in and unlocking. The routes that read entries join it with their milestones, on a filled database.
 
 ## Ports and their twins
 

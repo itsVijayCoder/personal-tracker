@@ -18,7 +18,7 @@
     "prepare": "git config core.hooksPath .githooks; next typegen && pnpm types:worker",
     "dev": "next dev",
     "build": "next build && node scripts/build-headers.mjs && pnpm build:worker && node scripts/check-build.mjs",
-    "build:worker": "wrangler deploy --dry-run --outdir .wrangler/bundle",
+    "build:worker": "wrangler deploy --env= --dry-run --outdir .wrangler/bundle",
     "build:gallery": "GALLERY=1 next build && node scripts/build-headers.mjs out-gallery",
     "check": "pnpm format:check && pnpm types && pnpm lint && pnpm test && pnpm dup && pnpm unused && pnpm cycles",
     "format": "prettier --write .",
@@ -28,8 +28,11 @@
     "lint": "eslint --max-warnings 0",
     "test": "vitest run",
     "test:e2e": "pnpm build:gallery && playwright test",
+    "check:limits": "LIMITS=1 vitest run --project worker --reporter=verbose --silent=false",
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "proof:prepare": "node scripts/prepare-proof.mjs && pnpm build",
+    "proof:times": "node scripts/proof-times.mjs",
     "gate": "sh scripts/gate.sh",
     "dup": "jscpd src",
     "unused": "knip",
@@ -37,7 +40,8 @@
   },
   "knip": {
     "entry": [
-      "src/app/gallery/page.dev.tsx"
+      "src/app/gallery/page.dev.tsx",
+      "tests/worker/limits.ts"
     ]
   },
   "dependencies": {

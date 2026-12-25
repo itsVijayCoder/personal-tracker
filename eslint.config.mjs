@@ -70,7 +70,7 @@ export default defineConfig(
     rules: refuseAllBut("defaultExports"),
   },
   {
-    files: ["worker/index.ts"],
+    files: ["worker/{index,proof}.ts"],
     rules: refuseAllBut("defaultExports"),
   },
   {

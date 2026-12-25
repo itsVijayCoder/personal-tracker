@@ -34,4 +34,28 @@
     "traces": { "enabled": false },
     "issues": { "enabled": false },
   },
+  // The test Worker of docs/runbooks/first-test-on-cloudflare.md. Bindings, vars and secrets are not
+  // taken over from above, everything else is.
+  "env": {
+    "proof": {
+      "name": "personal-tracker-proof",
+      "main": "worker/proof.ts",
+      "workers_dev": true,
+      "triggers": { "crons": ["*/30 * * * *"] },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "personal-tracker-proof",
+          // Filled in by hand for the test, and never committed.
+          "database_id": "00000000-0000-0000-0000-000000000000",
+        },
+      ],
+      "vars": {
+        "ENVIRONMENT": "production",
+        // Filled in by hand for the test, and never committed.
+        "APP_ORIGIN": "https://personal-tracker-proof.ACCOUNT.workers.dev",
+      },
+      "secrets": { "required": ["HMAC_KEY", "SET_UP_CODE"] },
+    },
+  },
 }

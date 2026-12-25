@@ -239,3 +239,19 @@ describe("what is still missing after set-up", () => {
     expect((await other.recover(body.codes[0] ?? "")).status).toBe(200)
   })
 })
+
+describe("losing every passkey and code", () => {
+  it("is over with scripts/lost-everything.sql, which keeps all records", async () => {
+    await phone.send(settingsContracts.save, { key: "cover", value: false })
+    await phone.confirm()
+    const { settings } = await dump()
+    await forgetEverybody()
+
+    const left = Object.entries(await dump()).filter(([, rows]) => rows.length > 0)
+    expect(left.map(([name]) => name)).toEqual(["changes", "data_state", "settings"])
+    expect((await dump()).settings).toEqual(settings)
+    expect(await settingsOf(phone)).toBe(401)
+    expect((await other.setUp()).status).toBe(200)
+    expect(await settingsOf(other)).toBe(200)
+  })
+})

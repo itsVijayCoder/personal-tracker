@@ -53,4 +53,4 @@ Pushed history is not rewritten, except a milestone branch that is rebased on `m
 
 ## Releases
 
-A release is a tag, `v0.<milestone>.0`, on a commit of `main` with a passed gate. The owner deploys. `docs/runbooks/release.md` arrives with M4.
+A release is a tag, `v0.<milestone>.0`, on a commit of `main` with a passed gate. The owner deploys, with [the release runbook](../runbooks/release.md).

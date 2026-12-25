@@ -1,0 +1,212 @@
+import type { Browser, Page } from "@playwright/test"
+import { Fingerprint } from "../helpers/authenticator"
+import { fixedNow } from "../helpers/clock"
+import { madeUpSecrets } from "../helpers/secrets.mjs"
+import { pin } from "../helpers/signed-in"
+import { expect, test } from "../helpers/story"
+
+/* With real passkeys, from the first page to the last recovery code. */
+
+test.use({ stage: "nobody" })
+
+const wrongPin = "739164"
+const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name })
+const expectTitle = (page: Page, title: string) =>
+  expect(page.getByRole("heading", { level: 1 })).toHaveText(title)
+
+/** The browser writes each refusal of the server into its console. Anything else is a fault. */
+function expectRefusals(problems: string[], ...statuses: number[]) {
+  const said = statuses.map((status) => `status of ${status} `)
+  const others = problems.splice(0).filter((line) => !said.some((one) => line.includes(one)))
+  expect(others).toEqual([])
+}
+const unlock = (page: Page) => button(page, /^Unlock with/).click()
+
+/** Another device of the same person, with nothing on it yet. */
+async function newDevice(browser: Browser, at: Page) {
+  const context = await browser.newContext({
+    baseURL: new URL(at.url()).origin,
+    // Its name in the list of devices comes from this.
+    userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/150.0.0.0 Safari/537.36 Edg/150.0",
+  })
+  const page = await context.newPage()
+  await page.clock.setFixedTime(fixedNow)
+  return { page, fingerprint: await Fingerprint.on(page) }
+}
+
+/** Two steps that come after every new passkey. Gives back the codes. */
+async function choosePinAndSaveCodes(page: Page, digits: string): Promise<string[]> {
+  await expectTitle(page, "Choose an MPIN")
+  await expect(page.getByText("Step 2 of 3")).toBeVisible()
+  await page.keyboard.type(digits)
+  await expect(page.getByText("Type it again")).toBeVisible()
+  await page.keyboard.type(digits)
+  await expectTitle(page, "Save these codes")
+  const codes = await page.getByRole("listitem").allTextContents()
+  expect(codes).toHaveLength(8)
+  const folder = process.env.PICTURES
+  if (folder !== undefined) {
+    const width = page.viewportSize()?.width ?? 0
+    await page.screenshot({ path: `${folder}/${width}-codes.png` })
+  }
+  await page.getByRole("checkbox", { name: "I have saved these" }).click()
+  await button(page, "Continue").click()
+  await expectTitle(page, "Home")
+  return codes
+}
+
+async function setUp(page: Page) {
+  const fingerprint = await Fingerprint.on(page)
+  await page.goto("/")
+  await expectTitle(page, "Set up your tracker")
+  await page.getByLabel("Set-up code").fill(madeUpSecrets.SET_UP_CODE)
+  await button(page, "Create passkey").click()
+  return { fingerprint, codes: await choosePinAndSaveCodes(page, pin) }
+}
+
+async function lock(page: Page) {
+  const more = button(page, "More")
+  if (await more.isVisible()) await more.click()
+  await button(page, /^Lock now/).click()
+  await expectTitle(page, "Hello again")
+}
+
+async function openPrivacy(page: Page) {
+  await page.goto("/settings/privacy")
+  await expectTitle(page, "Privacy and lock")
+}
+
+test("set up, lock, unlock with each, and five wrong tries", async ({ page, problems }) => {
+  const { fingerprint } = await setUp(page)
+
+  await lock(page)
+  await unlock(page)
+  await expectTitle(page, "Home")
+
+  await page.goto("/ideas")
+  await expectTitle(page, "Ideas")
+  await lock(page)
+  await fingerprint.recognises(false)
+  await unlock(page)
+  await expect(page.getByText("That did not work. Try again.")).toBeVisible()
+  await button(page, "Use MPIN").click()
+  await page.keyboard.type(pin)
+  await expectTitle(page, "Ideas")
+
+  await lock(page)
+  await button(page, "Use MPIN").click()
+  for (const left of ["4 tries", "3 tries", "2 tries", "1 try"]) {
+    await page.keyboard.type(wrongPin)
+    await expect(page.getByText(`Wrong MPIN. ${left} left.`)).toBeVisible()
+  }
+  await page.keyboard.type(wrongPin)
+  await expect(page.getByText(/^MPIN is off on this/)).toBeVisible()
+  await expect(button(page, "1")).toBeDisabled()
+  // Closing the app gives no new tries.
+  await page.reload()
+  await expect(page.getByText(/^MPIN is off\. Five wrong tries/)).toBeVisible()
+
+  // An app that was closed asks for the fingerprint by itself.
+  await fingerprint.recognises(true)
+  await page.reload()
+  await expectTitle(page, "Ideas")
+  await lock(page)
+  await button(page, "Use MPIN").click()
+  await page.keyboard.type(pin)
+  await expectTitle(page, "Ideas")
+  expectRefusals(problems, 422, 429)
+})
+
+test("sign in on a second device, and sign it out from the first", async ({ page, browser }) => {
+  const { fingerprint } = await setUp(page)
+  const second = await newDevice(browser, page)
+  await second.fingerprint.sync(await fingerprint.passkeys())
+  await second.page.goto("/money")
+  await expectTitle(second.page, "Welcome back")
+  await button(second.page, "Use passkey").click()
+  await expectTitle(second.page, "Home")
+
+  await openPrivacy(page)
+  await button(page, /^Signed-in devices\s*2$/).click()
+  await expect(page.getByText("Used today")).toHaveCount(1)
+  await button(page, "Sign out Edge on Windows").click()
+  await expect(button(page, /^Sign out/)).toHaveCount(1)
+  await expect(page.getByText("This device")).toBeVisible()
+
+  await second.page.goto("/money")
+  await expectTitle(second.page, "Welcome back")
+  await page.goto("/money")
+  await expectTitle(page, "Money")
+  await second.page.context().close()
+})
+
+test("recover with a code after losing everything", async ({ page, browser, problems }) => {
+  const { codes } = await setUp(page)
+  const [code = ""] = codes
+  const { page: next } = await newDevice(browser, page)
+  const recover = async (at: Page) => {
+    await at.goto("/")
+    await button(at, "Use a recovery code").click()
+    await at.getByLabel("Recovery code").fill(code.toLowerCase())
+    await button(at, "Create passkey").click()
+  }
+  await recover(next)
+  const newCodes = await choosePinAndSaveCodes(next, "608294")
+  expect(newCodes.filter((one) => codes.includes(one))).toEqual([])
+
+  // Everything from before is over: the session, and the code that was used.
+  await page.goto("/money")
+  await expectTitle(page, "Welcome back")
+  await recover(page)
+  await expect(page.getByRole("alert").filter({ hasText: /\w/ })).toBeVisible()
+  await expectTitle(page, "Use a recovery code")
+
+  await lock(next)
+  await button(next, "Use MPIN").click()
+  await next.keyboard.type("608294")
+  await expectTitle(next, "Home")
+  await next.context().close()
+  expectRefusals(problems, 401, 422)
+})
+
+test("keep the keys: another passkey, another MPIN and other codes", async ({ page, problems }) => {
+  await setUp(page)
+  await openPrivacy(page)
+  await button(page, /^Passkeys\s*1$/).click()
+  // Another place for passkeys, as this device has one already.
+  await Fingerprint.on(page, "usb")
+  await button(page, "Add a passkey").click()
+  await expect(button(page, /^Remove/)).toHaveCount(2)
+  await button(page, /^Remove/)
+    .first()
+    .click()
+  await expect(page.getByText(/two are safer/)).toBeVisible()
+  await page.keyboard.press("Escape")
+
+  await page.getByRole("link", { name: "Change MPIN" }).click()
+  await expectTitle(page, "Choose an MPIN")
+  await page.keyboard.type(wrongPin)
+  await expect(page.getByText("Type it again")).toBeVisible()
+  await page.keyboard.type(wrongPin)
+  await expectTitle(page, "Privacy and lock")
+  await expect(page.getByText("MPIN changed")).toBeVisible()
+
+  await page.getByRole("link", { name: "New recovery codes" }).click()
+  await button(page, "Show new codes").click()
+  await expect(page.getByRole("listitem")).toHaveCount(8)
+  // Somebody who leaves now would have none, so the app asks until they are saved.
+  await page.goto("/money")
+  await expectTitle(page, "Save these codes")
+  await button(page, "Show new codes").click()
+  await page.getByRole("checkbox", { name: "I have saved these" }).click()
+  await button(page, "Continue").click()
+  await expectTitle(page, "Home")
+
+  await lock(page)
+  await button(page, "Use MPIN").click()
+  await page.keyboard.type(wrongPin)
+  await expectTitle(page, "Home")
+  // Each of the three is refused once, which is how the app learns to ask for the fingerprint.
+  expect(problems).toHaveLength(3)
+  expectRefusals(problems, 403)
+})
