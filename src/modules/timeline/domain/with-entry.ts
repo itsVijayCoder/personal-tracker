@@ -1,4 +1,5 @@
 import type { DateKey } from "@/shared/date"
+import { invariant } from "@/shared/invariant"
 import {
   balanceOf,
   changeOf,
@@ -6,8 +7,10 @@ import {
   type Entry,
   withEntryOnBill,
 } from "@/modules/money/domain"
+import type { ItemState, Settlement } from "./item"
 import type { AccountState, MoneySnapshot } from "./snapshot"
 import { withSpending } from "./spent-today"
+import { mainIncomeOf } from "./window"
 
 function onAccount(state: AccountState, entry: Entry, sign: 1 | -1, today: DateKey): AccountState {
   const { account, check, balance, entries } = state
@@ -33,14 +36,65 @@ function apply(snapshot: MoneySnapshot, entry: Entry, sign: 1 | -1): MoneySnapsh
   }
 }
 
+/** The date of its item that an entry pays. */
+const paidDate = (items: readonly ItemState[], { id, itemId }: Entry) =>
+  items
+    .find(({ item }) => item.id === itemId)
+    ?.settlements.find(({ transactionId }) => transactionId === id)?.date
+
+/** Settles one date of an item, whatever was known of it before. */
+const settle = (items: readonly ItemState[], settlement: Settlement): readonly ItemState[] =>
+  items.map((state) => {
+    if (state.item.id !== settlement.itemId) return state
+    const others = state.settlements.filter(({ date }) => date !== settlement.date)
+    return { ...state, settlements: [...others, settlement] }
+  })
+
+/** What the change does to the items: a date is opened again, or paid. */
+function itemsAfter(
+  { items, today }: MoneySnapshot,
+  { before, after, due }: EntryChange,
+): readonly ItemState[] {
+  const paidBefore = before && paidDate(items, before)
+  const reopened =
+    before?.itemId && paidBefore
+      ? settle(items, {
+          itemId: before.itemId,
+          date: paidBefore,
+          result: "reopened",
+          transactionId: null,
+        })
+      : items
+  // One with a date ahead has not paid anything yet.
+  if (!after?.itemId || after.date > today) return reopened
+  const { itemId, id: transactionId } = after
+  const state = reopened.find(({ item }) => item.id === itemId)
+  if (state === undefined) return reopened
+
+  const date = due ?? (before?.itemId === itemId ? paidBefore : undefined)
+  invariant(date !== undefined, "an entry that pays an item without the date it pays")
+  const known = state.settlements.find((settlement) => settlement.date === date)
+  invariant(known?.result !== "paid", "a date that is paid already")
+  return settle(reopened, { itemId, date, result: "paid", transactionId })
+}
+
+export interface EntryChange {
+  before?: Entry
+  after?: Entry
+  /** The date of its item that `after` pays. It may be left out when `before` paid the same one. */
+  due?: DateKey
+}
+
 /**
  * The snapshot as it will be once an entry is added, changed or deleted: `before` is taken out and
- * `after` put in. The preview on the Add screen is safe to spend of this.
+ * `after` put in. The preview on the Add screen is safe to spend of this. A bill that it pays is
+ * settled in it, and one that it no longer pays is open again, so nothing is counted twice.
  */
-export function withEntry(
-  snapshot: MoneySnapshot,
-  { before, after }: { before?: Entry; after?: Entry },
-): MoneySnapshot {
+export function withEntry(snapshot: MoneySnapshot, change: EntryChange): MoneySnapshot {
+  const { before, after } = change
   const without = before === undefined ? snapshot : apply(snapshot, before, -1)
-  return after === undefined ? without : apply(without, after, 1)
+  const now = after === undefined ? without : apply(without, after, 1)
+  const items = itemsAfter(snapshot, change)
+  if (items === snapshot.items) return now
+  return { ...now, items, mainIncome: mainIncomeOf(items, snapshot.today) }
 }

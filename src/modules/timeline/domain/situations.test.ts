@@ -121,11 +121,15 @@ describe("deleting an entry that settled a bill", () => {
       items: [settled(bill, today, "paid"), ...open(salary())],
       entries: [payment],
     })
-    const deleted = withEntry(
-      { ...snapshotOf(paid), items: open(bill, salary()) },
-      { before: payment },
-    )
-    expect(deleted).toEqual(snapshotOf(history({ items: open(bill, salary()) })))
+    const deleted = withEntry(snapshotOf(paid), { before: payment })
+    const reopened = {
+      itemId: bill.id,
+      date: today,
+      result: "reopened",
+      transactionId: null,
+    } as const
+    const items = [{ item: bill, settlements: [reopened] }, ...open(salary())]
+    expect(deleted).toEqual(snapshotOf(history({ items })))
     expect(safeToSpend(deleted).amount).toBe(8_000_00)
     expect(safeToSpend(snapshotOf(paid)).amount).toBe(8_000_00)
   })

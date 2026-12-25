@@ -41,7 +41,7 @@ export interface SafeToSpend { amount: Paise; raw: Paise; window: Window; lowest
   setAside: readonly { cardId: string; amount: Paise; note: "now" | "due" | "planned" | "not-counted" }[]
   cushion: Paise; perDay: Paise; leftToday: Paise; lines: readonly SumLine[]; short: Shortfall | null }
 export const safeToSpend: (snapshot: MoneySnapshot) => SafeToSpend
-export const withEntry: (snapshot: MoneySnapshot, change: { before?: Entry; after?: Entry }) => MoneySnapshot
+export const withEntry: (snapshot: MoneySnapshot, change: { before?: Entry; after?: Entry; due?: DateKey }) => MoneySnapshot
 ```
 
 `amount` is `max(0, raw)`. `lines` always add up to `amount`: when `raw` is below zero, the last line is "Short by" with the missing sum, so the figure on Home and its explanation agree.
