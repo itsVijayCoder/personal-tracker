@@ -1,0 +1,83 @@
+# M10 Spending and accounts
+
+**Vision:** "where did it go?" answered by looking, not by reading. And a balance you can trust, because checking it takes ten seconds. After this milestone the app is ready for real money.
+
+**Builds:** the Spending and Accounts tabs; a page for one account and for one category; balance checks; the money charts; the Look settings; export.
+**Not here:** Income and Plan (M11), bringing in history (M12).
+**Branch:** `feat/m10-spending-and-accounts`
+**Read:** spec 4.10 "Spending", "Accounts"; 5 "Balances", "Spending", "The money month"; 4.11 Look and Your data; 6 "Export"; design system "Money and charts"; the prototype's Money pages.
+**Skills:** `data-visualization`, `dataviz`, `better-accessibility`, `performance`
+
+## Contracts
+
+```ts
+// GET /api/money/month?start= -> totals by day, category, account, and the entries of the chosen day
+// GET /api/money/history?months=6 -> in, out, balances by account and month
+// GET /api/money/account?id= , GET /api/money/category?id=
+// checkBalance({ accountId, amount, notOut: string[], alreadyIn: string[], missedWithdrawal?: boolean })
+<ChartFrame title table> <Skyline> <PairedBars> <TrendLine> <WalletStack>   // every chart has a text version from ChartFrame
+```
+
+## Tasks
+
+### Part 1
+
+#### 1. `feat(money): read months and history in one grouped query`
+
+- **Contract tests:** totals equal the domain's on random histories; days, categories and accounts add up to the same month; "Over time" shows the checked figure in a month that has a check; loans include interest; ten years of entries stay under the row and time limits.
+
+#### 2. `feat(ui): draw money charts anybody can read`
+
+- `ChartFrame`, `Skyline`, `PairedBars`, `TrendLine`, `WalletStack`. SVG drawn by us, with one scale helper.
+- **Tests:** the skyline is a slider with a day and an amount; tap, drag and keys pick the same day; an empty month, one day, a day a hundred times larger than the others; a table is there for a screen reader; a stack of twelve accounts is reachable by keyboard.
+
+#### 3. `feat(money): show where the month went`
+
+- `/money`: header, months, skyline, today, where it went, how you paid, against last month, the three buttons. Parts not built yet are not shown.
+- **Tests:** picking a day changes the figure and the list; "Against last month" compares the same day and is hidden until last month was complete; a category that is mostly one bill is not amber; the parts of "How you paid" and the lines below it add up to the total.
+
+#### 4. `feat(money): show every account and what is in it`
+
+- `/money/accounts`: the stack, actions by behaviour, savings, investments, loans, Over time as have, owe and difference.
+- **Tests:** a card shows its bill, closing day, payer and limit used; people are part of the sum; a closed account is not shown but counts in its past months.
+
+### Part 2
+
+#### 5. `feat(money): open one account or one category`
+
+- `/money/account?id=`, `/money/category?id=`. An unknown id says so and offers the list.
+
+#### 6. `feat(money): check a balance against the real one`
+
+- "Adjust" with "Has this gone out?" and "Is this already in?"; cash below zero and the missed withdrawal; checking a card or its payer with an open bill.
+- **Tests:** the spec's situations by name: an unticked bill is open again and never assumed again; income ticked as already in is not counted twice; a gap taken as the missing withdrawal is dated the day before; counting cash is not spending; after any check the account equals the figure entered; undo restores everything.
+
+#### 7. `feat(settings): choose how the app looks`
+
+- The Look group: theme, sky, buttons, currency sign, numbers, movement, hide amounts, with the small live preview. Stored, kept on the device, used by the lock screen. Hide amounts is also in the More menu.
+- **Tests:** a change on one device shows on the other after it is opened; hidden amounts are hidden on every page so far, found by looking for digits next to a currency sign.
+
+#### 8. `feat(settings): take all your data with you`
+
+- A fresh check, then JSON with everything, or CSV of entries. Cells that begin with `=`, `+`, `-`, `@`, a tab or a return are made safe. The file is made in the browser from pages of data, so no request is large.
+- **Tests:** the JSON holds every table that belongs to the owner and nothing from `modules/access`; it can be read back into an empty in-memory store with equal balances; commas, quotes, line breaks and emoji survive.
+
+#### 9. `test(money): live a month in ten minutes`
+
+- **Story:** the navigation check of spec section 8, step 3, as a test: every task done from Home by looking for words on screen. Then a balance check that finds a mistake.
+- `tests/fixtures/ten-years.ts` and the limits test over every route so far.
+- `docs/guides/getting-started.md`: from installing on a phone to the first week, in plain words.
+
+## Review focus
+
+1. A month with a refund larger than its spending, or only refunds (task 3).
+2. Changing the start of the month redraws history and changes no balance (task 1).
+3. Bars, bars' names and totals agree to the paisa after rounding (task 2).
+4. An account whose first check is in the middle of the six months: earlier months are empty, not zero (task 1).
+5. Hidden amounts are also absent from chart labels, screen-reader text, page titles and toasts (task 7).
+
+## Done when
+
+- Every task of the navigation check passes in the story without knowing an address.
+- The figures of Home, Spending, Accounts, one account and one category agree for 200 random histories.
+- The release runbook is complete up to "enter real balances". The rest is the owner's step, and M11 goes on without it.

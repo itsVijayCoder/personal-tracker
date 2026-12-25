@@ -1,0 +1,58 @@
+# M12 Settings and your history
+
+**Vision:** it works well without ever opening Settings, and becomes yours when you do. And you do not start from zero: the history of another app can come along.
+
+**Builds:** the Home, Money and Adding groups; learned words; bringing in a CSV file.
+**Not here:** Health and Reminders groups (M13, M15), delete everything (M16).
+**Branch:** `feat/m12-settings-and-import`
+**Read:** spec 4.11, 4.10 "Bringing in your history", 6 "A CSV brought in is treated as untrusted text"; the prototype's Settings, all of it.
+**Skills:** `security`, `vercel-composition-patterns`
+
+## Contracts
+
+```ts
+// modules/settings/domain/import, pure and used on the phone
+export const readCsv: (text: string) => { header: string[]; rows: string[][]; problems: Problem[] }
+export const guessColumns: (header, sample) => ColumnMap
+export const toEntries: (rows, map, lists) => { entries: ImportEntry[]; problems: Problem[]; byMonth: MonthSummary[] }
+export const clientIdOf: (entry: ImportEntry, nth: number) => string
+// use cases: startImport, addImportBatch (100 at a time), removeImport
+```
+
+## Tasks
+
+#### 1. `feat(settings): arrange Home and the menu`
+- Main figure, cards on or off, order and visibility of sections, three places for the bar.
+- **Tests:** a place that leaves the bar is in the More menu; Home and Add cannot leave; each main figure has its own sentence.
+
+#### 2. `feat(settings): change how money is counted`
+- Cushion, monthly budget, budgets on or off, start of the month, card bills paid from, payday and salary, with a line that shows the effect before you choose.
+- **Tests:** switching "now" to "next" shows both figures; changing the month start changes no balance and not safe to spend.
+
+#### 3. `feat(settings): make adding fit your habits`
+- What + opens, usual account, income account, category order, "Add again", areas shown, learned words with Forget.
+- **Tests:** Money cannot be hidden from Add; a forgotten word no longer picks a category; "most used first" does not reorder while the screen is open.
+
+#### 4. `feat(settings): read a file from another app on the phone`
+- Commas, semicolons and tabs; quotes and line breaks inside them; a byte-order mark; dates as day first, month first or year first, with a question when a file fits two; amounts with grouping, brackets for minus, or two columns.
+- **Tests:** a list of 20 made-up files in `tests/fixtures/csv`, good and broken; 5 MB and 20,000 rows are the limits and are said; nothing is sent before you agree.
+
+#### 5. `feat(settings): bring in entries and take them out again`
+- Matching accounts and categories, creating missing ones, the summary by month, batches of 100 with progress, removing a whole import.
+- **Tests:** the same file twice adds nothing; two equal rows in one file are two entries; rows before the first check change no balance; rows after it are listed and you choose; a lost connection halfway goes on where it stopped; removing takes out exactly its entries, also after some were edited, and says so.
+
+#### 6. `test(settings): move in from another app`
+- **Story:** change six settings and see each at work, then bring in a year, look at the charts, remove it, and be exactly where you were.
+
+## Review focus
+
+1. A file with formulas, HTML or 5,000 characters in a note is shown as text and cannot break the page (task 4).
+2. Dates such as 03/04/2026 are never guessed silently (task 4).
+3. An import touches a closed account or a hidden category (task 5).
+4. Settings changed on two devices at once (task 1).
+5. A learned word that is also an account's name (task 3).
+
+## Done when
+
+- Every setting in the spec's table for these groups exists, is drawn from its definition, and has a test that it does something.
+- Settings pages contain no drawing code of their own: `SettingsGroup`, `ListEditor` and the forms do it.
