@@ -62,7 +62,7 @@ function billedOn(
     reopened: false,
     ...stored,
     statementDate,
-    amount: -balanceOf(account, check, onIt, statementDate),
+    amount: 0 - balanceOf(account, check, onIt, statementDate),
     countedFrom: check,
   }
 }

@@ -217,6 +217,11 @@ describe("the figure of a bill", () => {
     ])
   })
 
+  it("is a plain zero for a card that owes nothing, not one below zero", () => {
+    const record = { account: card, statements: [], checks: [start], entries: [] }
+    expect(cardBills(record, today).map(({ amount }) => amount)).toEqual([0])
+  })
+
   it("a new card that owes ₹5,000, of which ₹3,000 is billed, has both", () => {
     const opening = check({ ...start, amount: -5_000_00, date: "2026-12-25" })
     const { open, next } = shown([], { statements: [statement()], checks: [opening] })
