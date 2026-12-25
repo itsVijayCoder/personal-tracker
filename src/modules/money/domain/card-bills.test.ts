@@ -209,6 +209,25 @@ describe("the figure of a bill", () => {
     expect(shown([lunch], { statements, checks: [start, later] }).open).toEqual([])
   })
 
+  it("stays settled when the card is used again after such a check", () => {
+    const later = check({ ...start, amount: 0, date: "2026-12-23", checkedAt: at(23, 9) })
+    const known = { statements: [statement()], checks: [start, later] }
+    const lunchAfter = charge("2026-12-24", 240_00)
+    const { open, next } = shown([lunch, lunchAfter], known)
+    expect(open).toEqual([])
+    expect(next.amount).toBe(240_00)
+    // What a check left of it is paid off, whatever was bought since.
+    const part = { ...later, amount: -1_200_00 }
+    const paid = payment("2026-12-24", 1_000_00)
+    const left = shown([lunch, lunchAfter, paid], { ...known, checks: [start, part] })
+    expect(left.open.map((bill) => bill[2])).toEqual([200_00])
+    expect(left.next.amount).toBe(240_00)
+    // A second check does not open it again.
+    const second = check({ ...start, amount: -240_00, date: "2026-12-25", checkedAt: at(25, 9) })
+    const twice = shown([lunch, lunchAfter], { ...known, checks: [start, later, second] })
+    expect(twice.open).toEqual([])
+  })
+
   it("is the stored one when nothing older than the statement is known", () => {
     const later = check({ ...start, amount: -5_000_00, date: "2026-12-23", checkedAt: at(23, 9) })
     const statements = [statement({ confirmed: false })]

@@ -26,6 +26,8 @@ export interface CardBill extends CardStatement {
   paid: Paise
   /** The check that the amount is worked out from. Null when the bill says it. */
   countedFrom: BalanceCheck | null
+  /** The checks since the statement day, each with what can still be left of the bill after it. */
+  checkedSince: readonly { check: BalanceCheck; left: Paise }[]
 }
 export interface OpenBill extends CardBill {
   left: Paise
@@ -47,7 +49,7 @@ const nextStatement = ({ card }: CardAccount, today: DateKey): DateKey =>
 function billedOn(
   { account, statements, checks, entries }: CardRecord,
   statementDate: DateKey,
-): Omit<CardBill, "paid"> | null {
+): Omit<CardBill, "paid" | "checkedSince"> | null {
   const stored = statements.find((statement) => statement.statementDate === statementDate) ?? null
   const asStored = stored && { ...stored, countedFrom: null }
   if (stored?.confirmed) return asStored
@@ -73,7 +75,7 @@ const paidBy = (entry: Entry, cardId: string): Paise =>
 
 /** The bills of one card whose statement day has ended, oldest first, paid or not. */
 export function cardBills(record: CardRecord, today: DateKey): readonly CardBill[] {
-  const { account, statements, entries } = record
+  const { account, statements, checks, entries } = record
   // Worked out even when the job that stores statements has not run yet.
   const last = addMonths(nextStatement(account, today), -1)
   const days = new Set([...statements.map(({ statementDate }) => statementDate), last])
@@ -81,8 +83,15 @@ export function cardBills(record: CardRecord, today: DateKey): readonly CardBill
     const bill = billedOn(record, day)
     if (bill === null) return []
     const since = entries.filter(({ date }) => date > day && date <= today)
-    const paid = since.reduce((sum, entry) => sum + paidBy(entry, account.id), 0)
-    return [{ ...bill, paid }]
+    const paidIn = (some: readonly Entry[]) =>
+      some.reduce((sum, entry) => sum + paidBy(entry, account.id), 0)
+    const checkedSince = checks
+      .filter(({ date }) => date > day)
+      .map((check) => {
+        const paid = paidIn(since.filter((entry) => countsAfter(check, entry)))
+        return { check, left: 0 - check.amount - paid }
+      })
+    return [{ ...bill, paid: paidIn(since), checkedSince }]
   })
 }
 
@@ -94,15 +103,23 @@ export function withEntryOnBill(bill: CardBill, entry: Entry, sign: 1 | -1, toda
   const { accountId, statementDate, countedFrom } = bill
   const change = sign * changeOf(entry, accountId)
   if (change === 0 || entry.date > today) return bill
-  if (entry.date > statementDate)
-    return { ...bill, paid: bill.paid + paidBy(entry, accountId) * sign }
+  if (entry.date > statementDate) {
+    const paid = paidBy(entry, accountId) * sign
+    const checkedSince = bill.checkedSince.map(({ check, left }) => {
+      return { check, left: countsAfter(check, entry) ? left - paid : left }
+    })
+    return { ...bill, paid: bill.paid + paid, checkedSince }
+  }
   if (countedFrom === null || movedPast(statementDate, entry)) return bill
   return countsAfter(countedFrom, entry) ? { ...bill, amount: bill.amount - change } : bill
 }
 
-/** What is left on one bill, never more than the card owes now. */
-const leftToPay = ({ amount, paid }: CardBill, owed: Paise): Paise =>
-  Math.max(0, Math.min(amount - paid, owed))
+/**
+ * What is left on one bill, never more than the card owes now, or owed at a check since. A bill
+ * that a check found settled stays so, and what is bought afterwards is on the next one.
+ */
+const leftToPay = ({ amount, paid, checkedSince }: CardBill, owed: Paise): Paise =>
+  Math.max(0, Math.min(amount - paid, owed, ...checkedSince.map(({ left }) => left)))
 
 /**
  * The bills of one card that are not settled, oldest first. `owed` is what the card owes now.
