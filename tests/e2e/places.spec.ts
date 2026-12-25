@@ -99,6 +99,23 @@ test("Back finds the page before in an older Safari too", async ({ page, isMobil
   await expectPlace(page, "Home")
 })
 
+test("Back never leaves the app, also after a reload", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "a desktop shows every place, and no Back")
+  await forgetNavigation(page)
+  const back = page.getByRole("link", { name: "Back" })
+  // Something else was open before.
+  await page.goto("about:blank")
+  await page.goto("/documents")
+  await page.getByRole("button", { name: "More" }).click()
+  await more(page).getByRole("link", { name: "Settings" }).click()
+  await expectPlace(page, "Settings")
+  await page.reload()
+  await back.click()
+  await expectPlace(page, "Documents")
+  await back.click()
+  await expectPlace(page, "Home")
+})
+
 test("the navigation says which place is open", async ({ page, isMobile }) => {
   for (const name of [...inTheBar, ...behindMore]) {
     await page.goto(addressOf(name))

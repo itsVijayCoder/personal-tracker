@@ -5,9 +5,8 @@ import { PageHeader } from "./page-header"
 
 const back = page.getByRole("link", { name: "Back" })
 
-/** Presses Back in a browser that says this, and tells whether the link itself was followed. */
-async function pressBack(navigation: { canGoBack: boolean } | undefined) {
-  vi.stubGlobal("navigation", navigation)
+/** Presses Back on a page, and tells whether the link itself was followed. */
+async function pressBack() {
   const goBack = vi.spyOn(window.history, "back").mockImplementation(() => undefined)
   show(<PageHeader title="Documents" back="/" />)
   let followed: boolean | undefined
@@ -21,19 +20,27 @@ async function pressBack(navigation: { canGoBack: boolean } | undefined) {
 }
 
 afterEach(() => {
-  vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
-it("goes back to the page before", async () => {
-  expect(await pressBack({ canGoBack: true })).toEqual({ followed: false, wentBack: true })
+it("follows its link when no page of ours is before this one", async () => {
+  expect(await pressBack()).toEqual({ followed: true, wentBack: false })
 })
 
-it.each([
-  ["there is no page before", { canGoBack: false }],
-  ["the browser cannot tell", undefined],
-])("follows its link when %s", async (_, navigation) => {
-  expect(await pressBack(navigation)).toEqual({ followed: true, wentBack: false })
+it("goes back to the page before, also when the address changed since", async () => {
+  const start = window.location.href
+  window.history.pushState({}, "", "?second")
+  window.history.replaceState(null, "", "?changed")
+  expect(await pressBack()).toEqual({ followed: false, wentBack: true })
+
+  vi.restoreAllMocks()
+  const back = new Promise((resolve) => {
+    window.addEventListener("popstate", resolve, { once: true })
+  })
+  window.history.back()
+  await back
+  expect(window.location.href).toBe(start)
+  expect(await pressBack()).toEqual({ followed: true, wentBack: false })
 })
 
 it("offers More only inside the shell that has it", () => {

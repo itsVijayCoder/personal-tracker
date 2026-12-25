@@ -4,6 +4,7 @@ import Link from "next/link"
 import { createContext, type MouseEvent, use } from "react"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Icon } from "./icon"
+import { pagesBefore } from "./pages-before"
 
 /** Opens what More holds. The shell around the page gives it. */
 export const OpenMore = createContext<(() => void) | undefined>(undefined)
@@ -54,18 +55,9 @@ export function PageHeader({ title, back }: PageHeaderProps) {
   )
 }
 
-/** Every page that is opened from here on makes the history longer. */
-const lengthAtStart = typeof window === "undefined" ? 0 : window.history.length
-
-/** Safari says it since 26.2. Before that, a history that grew has a page of ours behind this one. */
-function hasPageBefore() {
-  const { navigation, history } = window as Partial<Window> & Pick<Window, "history">
-  return navigation?.canGoBack ?? history.length > lengthAtStart
-}
-
 /** To the page before, if it is ours. Otherwise the link is followed. */
 function goBack(event: MouseEvent) {
-  if (!hasPageBefore()) return
+  if (pagesBefore() === 0) return
   event.preventDefault()
   window.history.back()
 }
