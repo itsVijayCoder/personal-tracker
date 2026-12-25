@@ -18,7 +18,7 @@ export default function GalleryPage() {
     () => true,
     () => false,
   )
-  const { theme } = usePreferences()
+  const { theme, hidden } = usePreferences()
 
   return (
     <main className="mx-auto max-w-180 px-5 pt-8 pb-30">
@@ -36,6 +36,15 @@ export default function GalleryPage() {
             {choice}
           </Button>
         ))}
+        <Button
+          variant={hidden ? "default" : "secondary"}
+          aria-pressed={hidden}
+          onClick={() => {
+            setPreferences({ hidden: !hidden })
+          }}
+        >
+          hide amounts
+        </Button>
       </div>
       {inTheBrowser &&
         entries.map(({ name, states }) => (

@@ -15,6 +15,7 @@ If a screen needs a look that no pattern has, extend a pattern. If two modules d
 | Component | Shows | Arrives in |
 |---|---|---|
 | `Amount` | A sum in the owner's format, with the small rupee sign, sign handling and hidden state. The only way money is drawn. | M2 |
+| `AnimatedAmount` | The lead figure. Counts to a new value. | M2 |
 | `ButtonPair` | Two choices side by side, in a stack when text is large | M2 |
 | `AreaDot`, `ListRow`, `Section`, `Box`, `ShowMore` | Rows, grouped boxes, three rows then "Show all" | M2 |
 | `PageHeader`, `AppShell`, `TabBar`, `SideNav`, `MoreMenu` | Navigation | M2 |

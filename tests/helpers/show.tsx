@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import { flushSync } from "react-dom"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach } from "vitest"
 import { cdp } from "vitest/browser"
@@ -13,7 +14,18 @@ export function show(node: ReactNode): void {
     place.style.padding = "24px"
     shown = { root: createRoot(place), place }
   }
-  shown.root.render(node)
+  const { root } = shown
+  // On the page before the next line of the test, so that no test looks at the drawing before.
+  flushSync(() => {
+    root.render(node)
+  })
+}
+
+/** The first part of an element that fits a selector. A test that finds none fails here. */
+export function within(element: Element, selector: string): HTMLElement {
+  const found = element.querySelector<HTMLElement>(selector)
+  if (found === null) throw new Error(`nothing fits ${selector} in ${element.outerHTML}`)
+  return found
 }
 
 /** Pretends that the device asks for something, such as `prefers-reduced-motion: reduce`. */
