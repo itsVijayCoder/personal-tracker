@@ -65,19 +65,20 @@ export function plannedUntil(snapshot: MoneySnapshot, until: DateKey): readonly 
   const { today, accounts, items } = snapshot
   const counts = countedIn(snapshot)
   const loans = followLoans(accounts, today)
-  const dates = items.flatMap((state) => {
+  // On one day a loan grows first, then the accounts that count pay it, so that a last payment is
+  // shared out in one way only, the one that shows less as safe.
+  const rank = ({ accountId }: Item) => (loans.has(accountId) ? 0 : counts(accountId) ? 1 : 2)
+  const inOrder = items
+    .map((state) => ({ state, order: `${rank(state.item)} ${state.item.id}` }))
+    .sort((a, b) => (a.order < b.order ? -1 : 1))
+  const dates = inOrder.flatMap(({ state }) => {
     const confirmed = mustBeConfirmed(state.item, counts)
     return openOccurrences(state, today, until).map(({ due, on }) => {
       return { item: state.item, due, on, awaited: confirmed && due <= today }
     })
   })
-  // On one day a loan grows first, then the accounts that count pay it, so that a last payment is
-  // shared out in one way only, the one that shows less as safe.
-  const rank = ({ accountId }: Item) => (loans.has(accountId) ? 0 : counts(accountId) ? 1 : 2)
   return dates
-    .map((date) => ({ date, order: `${date.on} ${rank(date.item)} ${date.due} ${date.item.id}` }))
-    .sort((a, b) => (a.order < b.order ? -1 : 1))
-    .map(({ date }) => date)
+    .sort((a, b) => (a.on < b.on ? -1 : a.on > b.on ? 1 : 0))
     .flatMap((date) => {
       const { entryKind: kind, accountId, toAccountId } = date.item
       let { amount } = date.item
