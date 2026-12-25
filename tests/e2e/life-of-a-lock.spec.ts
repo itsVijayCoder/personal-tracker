@@ -1,4 +1,4 @@
-import type { Browser, Page } from "@playwright/test"
+import type { Browser, Locator, Page } from "@playwright/test"
 import { Fingerprint } from "../helpers/authenticator"
 import { fixedNow } from "../helpers/clock"
 import { madeUpSecrets } from "../helpers/secrets.mjs"
@@ -69,6 +69,27 @@ async function lock(page: Page) {
   if (await more.isVisible()) await more.click()
   await button(page, /^Lock now/).click()
   await expectTitle(page, "Hello again")
+}
+
+/** What is drawn over something while the app is put away, as the list of open apps shows it. */
+async function topWhileAway(page: Page, what: Locator) {
+  const turn = (to: DocumentVisibilityState) =>
+    page.evaluate((state) => {
+      Object.defineProperty(document, "visibilityState", { value: state, configurable: true })
+      document.dispatchEvent(new Event("visibilitychange"))
+    }, to)
+  await turn("hidden")
+  const top = await what.evaluate((element) => {
+    const { x, y } = element.getBoundingClientRect()
+    const cover = document.querySelector<HTMLElement>("[data-slot=sky-cover]")
+    // A press goes through it, and so would this question.
+    cover?.style.setProperty("pointer-events", "auto")
+    const found = document.elementFromPoint(x + 5, y + 5)?.getAttribute("data-slot")
+    cover?.style.removeProperty("pointer-events")
+    return found
+  })
+  await turn("visible")
+  return top
 }
 
 async function openPrivacy(page: Page) {
@@ -194,6 +215,7 @@ test("keep the keys: another passkey, another MPIN and other codes", async ({ pa
   await page.getByRole("link", { name: "New recovery codes" }).click()
   await button(page, "Show new codes").click()
   await expect(page.getByRole("listitem")).toHaveCount(8)
+  expect(await topWhileAway(page, page.getByRole("listitem").first())).toBe("sky-cover")
   // Somebody who leaves now would have none, so the app asks until they are saved.
   await page.goto("/money")
   await expectTitle(page, "Save these codes")

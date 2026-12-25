@@ -79,6 +79,7 @@ export function SkyCover({ on }: { on: boolean }) {
   return (
     <div
       aria-hidden
+      data-slot="sky-cover"
       className={cn(
         "mark pointer-events-none fixed inset-0 z-40",
         clearSky,

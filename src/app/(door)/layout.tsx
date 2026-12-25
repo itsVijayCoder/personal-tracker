@@ -5,7 +5,7 @@ import { Data } from "../data"
 export default function DoorLayout({ children }: { children: ReactNode }) {
   return (
     <Data>
-      <main className="relative z-50">{children}</main>
+      <main>{children}</main>
     </Data>
   )
 }
