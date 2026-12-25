@@ -47,10 +47,21 @@ const button = cva("press grid place-items-center font-display disabled:opacity-
 })
 
 /** Whoever types in a field, or in a sheet on top of the keys, does not mean the keys. */
-const isMeant = ({ target, ctrlKey, metaKey, altKey }: KeyboardEvent, keys: Element | null) =>
+const isMeant = ({ target, ctrlKey, metaKey, altKey }: KeyboardEvent) =>
   !(ctrlKey || metaKey || altKey) &&
-  !(target instanceof Element && target.closest("input, textarea, select, [contenteditable]")) &&
-  !keys?.closest("[inert], [aria-hidden=true]")
+  !(target instanceof Element && target.closest("input, textarea, select, [contenteditable]"))
+
+/** In the order they came. */
+const shown = new Set<Element>()
+
+/**
+ * The one grid that hears the keyboard: the one that has the focus, or the newest that nothing
+ * covers. So an MPIN never reaches the keys of a page behind the lock.
+ */
+function hearing(target: EventTarget | null) {
+  const open = [...shown].filter((keys) => !keys.closest("[inert], [aria-hidden=true]"))
+  return open.find((keys) => target instanceof Node && keys.contains(target)) ?? open.at(-1)
+}
 
 /** Large keys that answer when the finger comes down, and to the keyboard of a computer. */
 export function KeyGrid<Key extends string>({
@@ -65,17 +76,22 @@ export function KeyGrid<Key extends string>({
 
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     const key = fromKeyboard(event.key)
-    if (key === undefined || disabled || !isMeant(event, place.current)) return
+    if (key === undefined || disabled || !isMeant(event)) return
+    if (hearing(event.target) !== place.current) return
     event.preventDefault()
     // Only Delete goes on while it is held.
     if (!event.repeat || event.key === "Backspace") onKey(key)
   })
   useEffect(() => {
+    const keys = place.current
+    if (keys === null) return
+    shown.add(keys)
     const listen = (event: KeyboardEvent) => {
       onKeyDown(event)
     }
     window.addEventListener("keydown", listen)
     return () => {
+      shown.delete(keys)
       window.removeEventListener("keydown", listen)
     }
   }, [])

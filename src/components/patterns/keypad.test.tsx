@@ -1,7 +1,8 @@
-import { beforeEach, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
 import { show } from "../../../tests/helpers/show"
 import { Keypad, type KeypadKey } from "./keypad"
+import { PinPad } from "./pin-pad"
 import { ResponsiveSheet } from "./responsive-sheet"
 
 const onKey = vi.fn<(key: KeypadKey) => void>()
@@ -83,4 +84,30 @@ it("does not hear keys while a sheet covers it", async () => {
   await expect.element(page.getByRole("dialog")).toBeVisible()
   await userEvent.keyboard("5")
   expect(pressed()).toBe("")
+})
+
+describe("beside the keys of the MPIN", () => {
+  const onComplete = vi.fn<(pin: string) => void>()
+  beforeEach(() => {
+    onComplete.mockClear()
+    show(
+      <>
+        <Keypad onKey={onKey} />
+        <PinPad length={4} onComplete={onComplete} />
+      </>,
+    )
+  })
+
+  it("hears nothing of an MPIN", async () => {
+    await userEvent.keyboard("4851")
+    expect(onComplete.mock.calls).toEqual([["4851"]])
+    expect(pressed()).toBe("")
+  })
+
+  it("hears what is typed while one of its own keys has the focus", async () => {
+    button("Divide").element().focus()
+    await userEvent.keyboard("4851")
+    expect(pressed()).toBe("4 8 5 1")
+    expect(onComplete).not.toHaveBeenCalled()
+  })
 })
