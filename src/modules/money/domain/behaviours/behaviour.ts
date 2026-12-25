@@ -29,4 +29,6 @@ export interface Behaviour {
   paymentName: ((account: string) => string) | null
   /** Money that leaves it is called after it, not after where it goes. */
   namedAsSource: boolean
+  /** Which total of a month its changes belong to, if any. */
+  monthFlow: "saved" | "toLoans" | null
 }

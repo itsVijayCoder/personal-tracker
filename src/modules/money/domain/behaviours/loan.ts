@@ -10,4 +10,5 @@ export const loan: Behaviour = {
   opening: "owe",
   paymentName: (account) => `${account} payment`,
   namedAsSource: true,
+  monthFlow: "toLoans",
 }

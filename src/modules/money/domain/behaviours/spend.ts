@@ -10,4 +10,5 @@ export const spend: Behaviour = {
   opening: "have",
   paymentName: null,
   namedAsSource: false,
+  monthFlow: null,
 }

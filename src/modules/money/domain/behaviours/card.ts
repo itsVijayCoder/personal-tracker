@@ -10,4 +10,5 @@ export const card: Behaviour = {
   opening: "owe",
   paymentName: (account) => `${account} bill paid`,
   namedAsSource: true,
+  monthFlow: null,
 }

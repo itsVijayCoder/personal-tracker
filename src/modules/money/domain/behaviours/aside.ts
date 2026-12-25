@@ -10,4 +10,5 @@ export const aside: Behaviour = {
   opening: "have",
   paymentName: null,
   namedAsSource: true,
+  monthFlow: "saved",
 }
