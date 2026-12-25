@@ -57,11 +57,12 @@ const aShortWhile = () => new Promise((resolve) => setTimeout(resolve, 50 + Math
  * Calls a route. The contract gives the types of the input and of the result.
  *
  * `busy` promises that nothing was stored, so the same request goes out again. No other answer
- * promises that, and none is repeated here.
+ * promises that, and none is repeated here. Nor is it once `goesOn` says no.
  */
 export async function call<I extends z.ZodType, O>(
   contract: Contract<I, O>,
   input: z.input<I>,
+  goesOn: () => boolean = () => true,
 ): Promise<O> {
   for (let tries = 1; ; tries++) {
     try {
@@ -70,6 +71,7 @@ export async function call<I extends z.ZodType, O>(
       const busy = error instanceof ApiError && error.code === "busy"
       if (!busy || tries === triesInAll) throw error
       await aShortWhile()
+      if (!goesOn()) throw error
     }
   }
 }

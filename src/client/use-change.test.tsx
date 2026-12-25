@@ -87,7 +87,7 @@ const hold = <T,>(answer: () => T) => {
 }
 
 /** For what must not happen, as there is nothing to wait for. */
-const aMoment = () => new Promise((resolve) => setTimeout(resolve, 50))
+const aMoment = (ms = 50) => new Promise((resolve) => setTimeout(resolve, ms))
 
 beforeEach(async () => {
   stored = tea
@@ -209,23 +209,46 @@ describe("two quick changes to the same row", () => {
     await expect.poll(notice).toMatchObject({ kind: "stored", message: "Saved Tea!!" })
   })
 
-  it("keep the second when the first is refused", async () => {
-    const first = hold(() => refuse("rule", "Not louder."))
+  it("never write over what another device has saved", async () => {
+    const elsewhere = { ...tea, version: 2, title: "Saved on the laptop" }
+    stored = elsewhere
+    const first = hold(() => refuse("conflict", "Changed somewhere else."))
     server.on(noteContracts.save, first.answer)
     await userEvent.click(louder)
     const done = page.getByRole("checkbox", { name: "Done" })
     await userEvent.click(done)
-
-    const second = hold(() => refuse("rule", "Not done."))
-    server.on(noteContracts.save, second.answer)
-    first.release()
-    await expect.poll(saves).toHaveLength(2)
-    // What the second one showed is still there, and nothing of the first.
     await expect.element(done).toBeChecked()
 
-    second.release()
+    // The second was made on top of the first, and guessed the version that the laptop has made.
+    server.on(noteContracts.save, save)
+    first.release()
+    await titleIs("Saved on the laptop")
     await expect.element(done).not.toBeChecked()
+    await aMoment()
+    expect(saves()).toHaveLength(1)
+    expect(stored).toBe(elsewhere)
+    expect(notice()).toMatchObject({
+      kind: "refused",
+      message: "Changed somewhere else. What you changed after it was not saved either.",
+      onRetry: null,
+    })
+  })
+
+  it("are both sent again, in order, when trying again can help", async () => {
+    const first = hold(() => new Response("<h1>Hotel</h1>"))
+    server.on(noteContracts.save, first.answer)
+    await userEvent.click(louder)
+    await userEvent.click(louder)
+    first.release()
+    await expect.poll(notice).toMatchObject({ kind: "refused" })
     await titleIs("Tea")
+    expect(saves()).toHaveLength(1)
+
+    server.on(noteContracts.save, save)
+    const refused = notice()
+    if (refused?.kind === "refused") refused.onRetry?.()
+    await titleIs("Tea!!")
+    await expect.poll(() => stored).toMatchObject({ title: "Tea!!", version: 3 })
   })
 })
 
@@ -348,15 +371,44 @@ describe.each(["locked", "signed_out"] as const)("when the server says %s", (cod
     const late = hold(() => save({ ...tea, title: "Tea!" }))
     server.on(noteContracts.save, late.answer)
     await userEvent.click(louder)
-    await titleIs("Tea!")
+    await userEvent.click(louder)
+    await titleIs("Tea!!")
 
     server.on(noteContracts.list, () => refuse(code, "Unlock first."))
     await client.refetchQueries()
     await expect.element(nothing).toBeVisible()
     late.release()
     await expect.poll(() => stored.title).toBe("Tea!")
-    await fetch("/api/notes/list", {})
+    await aMoment()
     await expect.element(nothing).toBeVisible()
     expect(notice()).toBeNull()
+    expect(saves()).toHaveLength(1)
+  })
+
+  it("a change that waits is not sent any more, nor a busy one again", async () => {
+    const first = hold(() => refuse("busy", "Could not save just now."))
+    server.on(noteContracts.save, first.answer)
+    await userEvent.click(louder)
+    await userEvent.click(louder)
+    server.on(noteContracts.list, () => refuse(code, "Unlock first."))
+    await client.refetchQueries()
+    await expect.element(nothing).toBeVisible()
+
+    first.release()
+    await aMoment(400)
+    expect(saves()).toHaveLength(1)
+  })
+
+  it("nothing that was sent stays in memory", async () => {
+    server.on(noteContracts.save, () => refuse("rule", "Tea is never loud."))
+    await userEvent.click(louder)
+    await expect.poll(notice).toMatchObject({ kind: "refused" })
+    server.on(noteContracts.list, () => refuse(code, "Unlock first."))
+    await client.refetchQueries()
+    await expect.element(nothing).toBeVisible()
+    const kept = [...client.getMutationCache().getAll(), ...client.getQueryCache().getAll()].map(
+      ({ state }) => JSON.stringify(state),
+    )
+    expect(kept.join()).not.toContain("Tea")
   })
 })

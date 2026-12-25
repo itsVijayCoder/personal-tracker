@@ -1,0 +1,140 @@
+import type { QueryClient, QueryKey } from "@tanstack/react-query"
+import type * as z from "zod"
+import type { Contract } from "@/shared/contract"
+import { ApiError, mayWorkLater } from "./api"
+import { queryKeys } from "./query-keys"
+import { useLock } from "./stores/lock"
+import { useNotice } from "./stores/notice"
+
+/** The answers that are on the device. */
+export interface Cached {
+  /** Shows an answer as it will be. One that nobody has asked for yet is left alone. */
+  update: <I extends z.ZodType, O>(
+    contract: Contract<I, O>,
+    input: z.input<I>,
+    next: (now: O) => O,
+  ) => void
+}
+
+export interface Change {
+  /** Shows what the change will do, before the server has answered. */
+  preview: (cached: Cached) => void
+  /** Sends it, then says what it came to. `goesOn` is false once the answer matters to nobody. */
+  send: (goesOn: () => boolean) => Promise<() => void>
+}
+
+/** Changes that wait for their answer, the first one sent, and what the server said before them. */
+interface Line {
+  changes: Change[]
+  confirmed: Map<string, { key: QueryKey; data: unknown }>
+}
+/* Not TanStack's mutations: those keep what was sent for as long as the page is open. */
+const lines = new WeakMap<QueryClient, Line>()
+
+/** Runs a preview over answers that are read and written with the given functions. */
+function run(
+  { preview }: Change,
+  read: (key: QueryKey) => unknown,
+  write: (key: QueryKey, data: unknown) => void,
+): void {
+  preview({
+    update: (contract, input, next) => {
+      const key = queryKeys.answer(contract, input)
+      // The contract's own answer is what is kept under its key.
+      const now = read(key) as Parameters<typeof next>[0] | undefined
+      if (now !== undefined) write(key, next(now))
+    },
+  })
+}
+
+function show(client: QueryClient, { confirmed }: Line, change: Change): void {
+  run(
+    change,
+    (key) => {
+      // An older answer that is still on its way must not land on top of the change.
+      void client.cancelQueries({ queryKey: key, exact: true })
+      return client.getQueryData(key)
+    },
+    (key, data) => {
+      const hash = JSON.stringify(key)
+      if (!confirmed.has(hash)) confirmed.set(hash, { key, data: client.getQueryData(key) })
+      client.setQueryData(key, data)
+    },
+  )
+}
+
+const confirm = ({ confirmed }: Line, change: Change) => {
+  run(
+    change,
+    (key) => confirmed.get(JSON.stringify(key))?.data,
+    (key, data) => confirmed.set(JSON.stringify(key), { key, data }),
+  )
+}
+
+/**
+ * Takes back the first change and all that wait behind it. They were made on a screen that showed
+ * the first as done, and carry the version it would have made. Another device may have made that
+ * version by now, so sending them could write over what is stored there.
+ */
+function takeBack(client: QueryClient, { changes, confirmed }: Line, error: unknown): void {
+  for (const { key, data } of confirmed.values()) client.setQueryData(key, data)
+  const why = error instanceof ApiError ? error.message : "Something went wrong."
+  const message =
+    changes.length > 1 ? `${why} What you changed after it was not saved either.` : why
+  const onRetry = mayWorkLater(error)
+    ? () => {
+        for (const change of changes) make(client, change)
+      }
+    : null
+  useNotice.setState({ notice: { kind: "refused", message, onRetry } })
+}
+
+async function sendAll(client: QueryClient, line: Line): Promise<void> {
+  const goesOn = () => lines.get(client) === line
+  for (let change = line.changes[0]; change !== undefined; change = line.changes[0]) {
+    try {
+      const say = await change.send(goesOn)
+      if (!goesOn()) return
+      confirm(line, change)
+      line.changes.shift()
+      say()
+    } catch (error) {
+      if (!goesOn() || lockIfTold(client, error)) return
+      takeBack(client, line, error)
+      break
+    }
+  }
+  lines.delete(client)
+  // A change can touch any figure in the app, so all of them are read again.
+  void client.invalidateQueries()
+}
+
+/** Shows a change at once and sends it after those that wait. Two at once would be busy. */
+export function make(client: QueryClient, change: Change): void {
+  const waiting = lines.get(client)
+  const line: Line = waiting ?? { changes: [], confirmed: new Map() }
+  line.changes.push(change)
+  show(client, line, change)
+  if (waiting !== undefined) return
+  lines.set(client, line)
+  void sendAll(client, line)
+}
+
+/** Whether an answer that is read now could miss a change that is on its way. */
+export const isWaiting = (client: QueryClient): boolean => lines.has(client)
+
+/**
+ * If the server says that this device is locked, takes everything personal out of memory and off
+ * the screen. What waits is not sent any more, and an answer that still arrives is ignored.
+ */
+export function lockIfTold(client: QueryClient, error: unknown): boolean {
+  if (!(error instanceof ApiError)) return false
+  if (error.code !== "locked" && error.code !== "signed_out") return false
+  lines.delete(client)
+  client.removeQueries({ type: "inactive" })
+  // Those on screen stay without their answer. Taking them away would leave it standing there.
+  for (const query of client.getQueryCache().getAll()) query.reset()
+  useNotice.setState({ notice: null })
+  useLock.setState({ state: error.code })
+  return true
+}
