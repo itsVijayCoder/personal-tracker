@@ -169,8 +169,16 @@ describe("the MPIN", () => {
     await expect.element(button("1")).toBeDisabled()
     // The fingerprint turns it on again.
     passkeys.refuse(undefined)
-    await userEvent.click(page.getByRole("button", { name: /^Use (?!MPIN)/ }))
+    await userEvent.click(page.getByRole("button", { name: /^Use (?!MPIN|a recovery)/ }))
     await expect.element(heading("Money")).toBeVisible()
+  })
+
+  it("leads to a recovery code when neither it nor the passkey works", async () => {
+    expect(button("Use a recovery code").elements()).toEqual([])
+    wrong(0)
+    await pin("111113")
+    await userEvent.click(button("Use a recovery code"))
+    await expect.element(heading("Use a recovery code")).toBeVisible()
   })
 
   it("can be typed again when nobody knows what became of the last try", async () => {

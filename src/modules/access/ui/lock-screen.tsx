@@ -35,6 +35,7 @@ export function LockScreen({
   const pad = useRef<HTMLDivElement>(null)
   const { thing, check, yours } = thisDevice()
   const pinIsOff = pinTriesLeft === 0
+  const needsRecovery = problem !== undefined || pinIsOff
 
   const unlock = async (quietly = false) => {
     await run(
@@ -121,6 +122,7 @@ export function LockScreen({
                 onPress: () => void unlock(),
               }}
             />
+            {needsRecovery && <div className="text-center">{recovery}</div>}
           </div>
         ) : (
           <div className="flex flex-col items-center text-center font-semibold">
@@ -151,7 +153,7 @@ export function LockScreen({
                 Use MPIN
               </Button>
             )}
-            {(problem !== undefined || pinIsOff) && recovery}
+            {needsRecovery && recovery}
           </div>
         )
       }
