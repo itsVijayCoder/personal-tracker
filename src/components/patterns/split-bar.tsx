@@ -1,0 +1,67 @@
+/** Names from tokens.css: an account keeps its own colour, the parts of a plan have four. */
+const colours = {
+  "account-ink": "bg-account-ink text-on-account",
+  "account-blue": "bg-account-blue text-on-account",
+  "account-steel": "bg-account-steel text-on-account",
+  "account-indigo": "bg-account-indigo text-on-account",
+  "account-teal": "bg-account-teal text-on-account",
+  "account-violet": "bg-account-violet text-on-account",
+  "account-plum": "bg-account-plum text-on-account",
+  "account-clay": "bg-account-clay text-on-account",
+  "part-1": "bg-part-1 text-on-part-1",
+  "part-2": "bg-part-2 text-on-part-2",
+  "part-3": "bg-part-3 text-on-part-3",
+  "part-4": "bg-part-4 text-on-part-4",
+}
+
+interface Part {
+  key: string
+  label: string
+  value: number
+  colour: keyof typeof colours
+}
+
+/** Whole percents that make 100 together. What is lost by cutting goes to the largest remainders. */
+function percents(values: readonly number[]): number[] {
+  const sum = values.reduce((total, value) => total + value, 0)
+  if (sum === 0) return values.map(() => 0)
+  const exact = values.map((value) => (value / sum) * 100)
+  const missing = 100 - exact.reduce((total, part) => total + Math.floor(part), 0)
+  const first = exact
+    .map((part, index) => ({ index, remainder: part % 1 }))
+    .sort((a, b) => b.remainder - a.remainder)
+    .slice(0, missing)
+  return exact.map(
+    (part, index) => Math.floor(part) + (first.some((lucky) => lucky.index === index) ? 1 : 0),
+  )
+}
+
+/** What one amount is made of. The parts are named beside it, so colour is not the only sign. */
+export function SplitBar({ parts, label }: { parts: readonly Part[]; label: string }) {
+  const percent = percents(parts.map(({ value }) => Math.max(value, 0)))
+  const drawn = parts.map((part, index) => ({ ...part, percent: percent[index] ?? 0 }))
+  const inWords = drawn.map(
+    (part) =>
+      `${part.label} ${part.value > 0 && part.percent === 0 ? "less than 1" : part.percent}%`,
+  )
+
+  return (
+    <div
+      role="img"
+      aria-label={`${label}: ${inWords.join(", ")}`}
+      className="mark flex min-h-7 gap-0.5 overflow-hidden rounded-[9px]"
+    >
+      {drawn
+        .filter(({ value }) => value > 0)
+        .map((part) => (
+          <span
+            key={part.key}
+            className={`flex min-w-1 basis-0 items-center overflow-hidden rounded-xs text-xs font-semibold ${colours[part.colour]}`}
+            style={{ flexGrow: part.value }}
+          >
+            {part.percent > 13 && <span className="pl-2">{part.percent}%</span>}
+          </span>
+        ))}
+    </div>
+  )
+}

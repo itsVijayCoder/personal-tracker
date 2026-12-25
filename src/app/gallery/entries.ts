@@ -8,10 +8,13 @@ import { choiceRow } from "@/components/patterns/choice-row.gallery"
 import { formField } from "@/components/patterns/form-field.gallery"
 import { icon } from "@/components/patterns/icon.gallery"
 import { listRow } from "@/components/patterns/list-row.gallery"
+import { meter } from "@/components/patterns/meter.gallery"
+import { rangeBar } from "@/components/patterns/range-bar.gallery"
 import { responsiveSheet } from "@/components/patterns/responsive-sheet.gallery"
 import { section } from "@/components/patterns/section.gallery"
 import { settingRow } from "@/components/patterns/setting-row.gallery"
 import { showMore } from "@/components/patterns/show-more.gallery"
+import { splitBar } from "@/components/patterns/split-bar.gallery"
 import { stepper } from "@/components/patterns/stepper.gallery"
 import { undoToast } from "@/components/patterns/undo-toast.gallery"
 
@@ -26,10 +29,13 @@ export const entries: readonly GalleryEntry[] = [
   formField,
   icon,
   listRow,
+  meter,
+  rangeBar,
   responsiveSheet,
   section,
   settingRow,
   showMore,
+  splitBar,
   stepper,
   undoToast,
 ]
