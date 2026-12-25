@@ -67,7 +67,7 @@ Folders appear with their first file. A unit test sits beside its file as `name.
 | `app` | `shared`, `components`, `client`, any `ui` |
 | `worker` | `server` |
 
-A lint rule enforces the table and a test proves that the rule itself works. Hono, Drizzle, React and Next.js never appear in `domain` or `application`.
+A lint rule enforces the table and a test proves that the rule itself works. Both are in `lint/` and `tests/architecture/`. The rule covers packages too: `shared`, `domain` and `application` may use Zod and nothing else, so Hono, Drizzle, React and Next.js never appear there. Cycles between files fail in `pnpm cycles`.
 
 ### Where does it go?
 
