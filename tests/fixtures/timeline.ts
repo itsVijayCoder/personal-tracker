@@ -1,5 +1,24 @@
-import type { Account, CardBill } from "@/modules/money/domain"
-import type { AccountState, Item, ItemState, MoneySnapshot } from "@/modules/timeline/domain"
+import {
+  type Account,
+  type BalanceCheck,
+  balanceOf,
+  type CardAccount,
+  type CardBill,
+  cardBills,
+  type CardStatement,
+  changeOf,
+  type Entry,
+  latestCheck,
+} from "@/modules/money/domain"
+import {
+  type AccountState,
+  type Item,
+  type ItemState,
+  mainIncomeOf,
+  type MoneySettings,
+  type MoneySnapshot,
+  spentToday,
+} from "@/modules/timeline/domain"
 import { bank, check } from "./money"
 
 /** Christmas Day 2026, a Friday. */
@@ -65,6 +84,7 @@ export const bill = (change: Partial<CardBill> = {}): CardBill => ({
   confirmed: true,
   reopened: false,
   paid: 0,
+  countedFrom: null,
   ...change,
 })
 
@@ -76,6 +96,44 @@ export const snapshot = (change: Partial<MoneySnapshot> = {}): MoneySnapshot => 
   bills: [],
   settings: { cushion: 10_000_00, cardsPaidFrom: "now", monthStart: "payday" },
   everydayToday: 0,
+  loweredToday: 0,
   mainIncome: null,
   ...change,
 })
+
+/** Everything that was ever stored, as the server has it. */
+export interface History {
+  accounts: readonly Account[]
+  checks: readonly BalanceCheck[]
+  entries: readonly Entry[]
+  statements: readonly CardStatement[]
+  items: readonly ItemState[]
+  settings: MoneySettings
+}
+
+/** The snapshot of a whole history. */
+export function snapshotOf(history: History): MoneySnapshot {
+  const { accounts, checks, entries, statements, items, settings } = history
+  const checksOf = (id: string) => checks.filter(({ accountId }) => accountId === id)
+  const isCard = (account: Account): account is CardAccount =>
+    account.holder === "me" && account.card !== null
+  const facts = {
+    today,
+    settings,
+    items,
+    mainIncome: mainIncomeOf(items, today),
+    accounts: accounts.flatMap((account): AccountState[] => {
+      const last = latestCheck(checksOf(account.id))
+      if (last === null) return []
+      const balance = balanceOf(account, last, entries, today)
+      const isLoan = account.holder === "me" && account.loan !== null
+      const own = entries.filter((entry) => isLoan && changeOf(entry, account.id) !== 0)
+      return [{ account, balance, check: last, entries: own }]
+    }),
+    bills: accounts.filter(isCard).flatMap((account) => {
+      const own = statements.filter(({ accountId }) => accountId === account.id)
+      return cardBills({ account, checks: checksOf(account.id), entries, statements: own }, today)
+    }),
+  } as const
+  return { ...facts, ...spentToday(entries, facts) }
+}

@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest"
+import { bank, card, cash, savings, secondBank } from "../../../../tests/fixtures/money"
+import {
+  bill,
+  holds,
+  once,
+  open,
+  salary,
+  snapshot as facts,
+  today,
+} from "../../../../tests/fixtures/timeline"
+import { accountsShort, mainIncomeOf, type MoneySnapshot } from "."
+
+const short = (change: Partial<MoneySnapshot>) => {
+  const all = facts(change)
+  return accountsShort({ ...all, mainIncome: mainIncomeOf(all.items, all.today) })
+}
+const rent = once("2026-12-29", { amount: 6_000_00 })
+const fee = once("2026-12-30", { id: "fee", amount: 500_00 })
+
+describe("one account short while another covers it", () => {
+  it("says which, when, by how much, what to move and from where", () => {
+    const accounts = [holds(bank, 5_000_00), holds(secondBank, 20_000_00)]
+    expect(short({ accounts, items: open(rent, fee, salary()) })).toEqual([
+      {
+        accountId: "bank",
+        date: "2026-12-29",
+        amount: 1_000_00,
+        toMove: 1_500_00,
+        from: [{ accountId: "second", amount: 1_500_00 }],
+      },
+    ])
+  })
+
+  it("counts card bills on their due days, from the account that pays them", () => {
+    const dueSoon = bill({ dueDate: "2026-12-28", amount: 7_000_00 })
+    const accounts = [holds(bank, 5_000_00), holds(secondBank, 20_000_00), holds(card, -7_000_00)]
+    expect(short({ accounts, bills: [dueSoon], items: open(salary()) })).toMatchObject([
+      { accountId: "bank", date: "2026-12-28", amount: 2_000_00 },
+    ])
+    // Due after payday, the salary is there by then.
+    expect(short({ accounts, bills: [bill()], items: open(salary()) })).toEqual([])
+  })
+
+  it("is not said when all accounts together have too little", () => {
+    const accounts = [holds(bank, 5_000_00), holds(secondBank, 999_99), holds(savings, 90_000_00)]
+    expect(short({ accounts, items: open(rent, salary()) })).toEqual([])
+  })
+
+  it("takes from several accounts, the one with most to spare first, and nothing twice", () => {
+    const wallet = { ...cash, id: "wallet", cash: false }
+    const accounts = [
+      holds(bank, 0),
+      holds(secondBank, 4_000_00),
+      holds(cash, 5_000_00),
+      holds(wallet, 0),
+    ]
+    const items = open(
+      rent,
+      once("2026-12-30", { id: "pass", accountId: "wallet", amount: 2_500_00 }),
+      salary(),
+    )
+    expect(short({ accounts, items })).toMatchObject([
+      {
+        accountId: "bank",
+        from: [
+          { accountId: "cash", amount: 5_000_00 },
+          { accountId: "second", amount: 1_000_00 },
+        ],
+      },
+      { accountId: "wallet", from: [{ accountId: "second", amount: 2_500_00 }] },
+    ])
+  })
+
+  it("offers only what another account does not need itself before payday", () => {
+    const accounts = [holds(bank, 5_000_00), holds(secondBank, 20_000_00)]
+    const own = once("2026-12-30", { id: "own", accountId: "second", amount: 19_500_00 })
+    expect(short({ accounts, items: open(rent, own, salary()) })).toEqual([])
+  })
+
+  it("does not count on money that nobody confirmed", () => {
+    const accounts = [holds(bank, 5_000_00), holds(secondBank, 20_000_00)]
+    const gift = once(today, { id: "gift", entryKind: "in", amount: 9_000_00 })
+    expect(short({ accounts, items: open(rent, gift, salary()) })).toHaveLength(1)
+  })
+
+  it("leaves cash that is below zero to the question about a missed withdrawal", () => {
+    const accounts = [holds(cash, -500_00), holds(secondBank, 20_000_00)]
+    expect(short({ accounts, items: open(salary()) })).toEqual([])
+    const tea = once("2026-12-27", { accountId: "cash", amount: 700_00 })
+    const enough = [holds(cash, 500_00), holds(secondBank, 20_000_00)]
+    expect(short({ accounts: enough, items: open(tea, salary()) })).toHaveLength(1)
+  })
+})

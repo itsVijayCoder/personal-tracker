@@ -7,7 +7,7 @@ export {
   type OwnAccount,
   type Person,
 } from "./account"
-export { type BalanceCheck, balanceOf, latestCheck } from "./balance"
+export { type BalanceCheck, balanceOf, countsAfter, latestCheck } from "./balance"
 export { type AccountField, type Behaviour, type BehaviourId, behaviourOf } from "./behaviours"
 export { type BillAhead, billsAhead } from "./bills-ahead"
 export { leftOfBudget, suggestedBudget } from "./budget"
@@ -21,8 +21,9 @@ export {
   type NextBill,
   type OpenBill,
   openBills,
+  withEntryOnBill,
 } from "./card-bills"
-export { type Effect, effect } from "./effect"
+export { changeOf, type Effect, effect } from "./effect"
 export type { Entry, EntryKind } from "./entry"
 export { interestAddedUpTo } from "./interest"
 export { followLoan } from "./loan-ahead"

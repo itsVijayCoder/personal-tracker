@@ -30,7 +30,7 @@ export function latestCheck(checks: readonly BalanceCheck[]): BalanceCheck | nul
 }
 
 /** Whether an entry changes this account since the check, or was in the checked figure already. */
-function countsAfter(check: BalanceCheck, entry: Entry): boolean {
+export function countsAfter(check: BalanceCheck, entry: Entry): boolean {
   if (entry.date > check.date) return true
   const leavesHere = entry.accountId === check.accountId
   if (check.ofStatement && leavesHere && movedPast(check.date, entry)) return true

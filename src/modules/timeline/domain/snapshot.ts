@@ -39,6 +39,8 @@ export interface MoneySnapshot {
   settings: MoneySettings
   /** What was spent today without the bills and subscriptions, refunds not taken off. */
   everydayToday: Paise
+  /** The part of it that lowered safe to spend, so that today's share does not shrink by it. */
+  loweredToday: Paise
   /** Null when no item is marked as the main income. */
   mainIncome: MainIncomeState | null
 }

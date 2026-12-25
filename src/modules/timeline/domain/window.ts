@@ -32,7 +32,10 @@ export function mainIncomeOf(items: readonly ItemState[], today: DateKey): MainI
   }
 }
 
-export function windowOf({ today, mainIncome }: MoneySnapshot): Window {
+export function windowOf({
+  today,
+  mainIncome,
+}: Pick<MoneySnapshot, "today" | "mainIncome">): Window {
   const covering = (days: number, covers: Window["covers"]): Window => {
     return { from: today, to: addDays(today, days - 1), days, covers }
   }

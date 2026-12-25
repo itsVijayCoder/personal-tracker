@@ -1,5 +1,5 @@
 import { addDays, type DateKey } from "@/shared/date"
-import type { Item, ItemState } from "./item"
+import type { Item, ItemState, Settlement } from "./item"
 import { firstDate, longestGap, occurrences } from "./occurrences"
 
 export interface OpenOccurrence {
@@ -16,12 +16,15 @@ export function openOccurrences(
   today: DateKey,
   to: DateKey,
 ): readonly OpenOccurrence[] {
-  const results = new Map(settlements.map(({ date, result }) => [date, result]))
-  return occurrences(item, item.startsOn, to).flatMap((due) => {
+  const results = new Map<DateKey, Settlement["result"]>()
+  for (const { date, result } of settlements) results.set(date, result)
+  const open: OpenOccurrence[] = []
+  for (const due of occurrences(item, item.startsOn, to)) {
     const result = results.get(due)
-    if (result === "paid" || result === "skipped") return []
-    return [{ due, on: due < today ? today : due, reopened: result === "reopened" }]
-  })
+    if (result === "paid" || result === "skipped") continue
+    open.push({ due, on: due < today ? today : due, reopened: result === "reopened" })
+  }
+  return open
 }
 
 /** The next date that is not settled, tomorrow or later. */

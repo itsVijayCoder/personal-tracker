@@ -102,6 +102,8 @@ run() {
   echo "== pnpm $*"
   pnpm "$@" || refuse "'pnpm $1' failed on $sha."
 }
+# A working run tries each rule about money with 2,000 cases.
+export PROPERTY_CASES=60000
 run install --frozen-lockfile
 run check
 run audit

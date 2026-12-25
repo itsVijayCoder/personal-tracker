@@ -1,0 +1,101 @@
+import * as fc from "fast-check"
+import { describe, expect, it } from "vitest"
+import { type MoneySnapshot, safeToSpend, windowOf } from "@/modules/timeline/domain"
+import { addDays, addMonths, type DateKey } from "@/shared/date"
+import { card, secondCard } from "../fixtures/money"
+import { cases, time } from "./check-rows"
+import { aWorld, counted } from "./money-world"
+
+const counts = (id: string | null) => counted.some((one) => one === id)
+
+/** The same rules as slowly and plainly as possible: every item is asked again on every day. */
+function plainSum(snapshot: MoneySnapshot) {
+  const { today, items, accounts, settings } = snapshot
+  const { days, to } = windowOf(snapshot)
+  const balanceOf = (id: string) =>
+    accounts.find(({ account }) => account.id === id)?.balance ?? Number.NaN
+
+  const datesOf = ({ startsOn, rule }: (typeof items)[number]["item"]): DateKey[] => {
+    const day = Number(startsOn.slice(8))
+    const later = [1, 2, 3].map((months) => addMonths(startsOn, months, day))
+    return [startsOn, ...(rule.repeats === "once" ? [] : later)].filter((date) => date <= to)
+  }
+  const moves = items.flatMap(({ item }) =>
+    datesOf(item).flatMap((due) => {
+      const comesIn =
+        item.entryKind === "in" || (counts(item.toAccountId) && !counts(item.accountId))
+      if (comesIn && due <= today) return []
+      return [{ ...item, on: due < today ? today : due }]
+    }),
+  )
+  const total = (some: typeof moves) => some.reduce((sum, { amount }) => sum + amount, 0)
+
+  const cards = [card.id, secondCard.id]
+  const setAside = cards.map((id) => {
+    const { account } = accounts.find(({ account }) => account.id === id) ?? {}
+    const payer = account?.holder === "me" ? account.card?.paidFromId : undefined
+    const owed = Math.max(
+      0,
+      total(moves.filter(({ accountId }) => accountId === id)) - balanceOf(id),
+    )
+    const isToCard = moves.filter(
+      ({ toAccountId, accountId }) => toAccountId === id && counts(accountId),
+    )
+    return Math.max(payer !== undefined && counts(payer) ? owed : 0, total(isToCard))
+  })
+
+  const evenings = Array.from({ length: days }, (_, day) => {
+    const evening = addDays(today, day)
+    const soFar = moves.filter(({ on, toAccountId }) => {
+      return on <= evening && !cards.some((id) => id === toAccountId)
+    })
+    const gained = total(
+      soFar.filter(({ entryKind, accountId, toAccountId }) =>
+        entryKind === "in" ? counts(accountId) : counts(toAccountId),
+      ),
+    )
+    const lost = total(
+      soFar.filter(({ entryKind, accountId }) => entryKind !== "in" && counts(accountId)),
+    )
+    return counted.reduce((sum, id) => sum + balanceOf(id), 0) + gained - lost
+  })
+  return Math.min(...evenings) - setAside.reduce((sum, one) => sum + one, 0) - settings.cushion
+}
+
+describe("raw", () => {
+  it(
+    "is the lowest evening less the cards and the cushion, as a plain sum finds it",
+    time,
+    async () => {
+      await fc.assert(
+        fc.property(aWorld("now"), ({ world: { snapshot } }) => {
+          expect(safeToSpend(snapshot).raw).toBe(plainSum(snapshot))
+        }),
+        { numRuns: cases },
+      )
+    },
+  )
+
+  it("is never lower when cards wait for the next salary", time, async () => {
+    await fc.assert(
+      fc.property(aWorld("next"), ({ world: { snapshot } }) => {
+        const settings = { ...snapshot.settings, cardsPaidFrom: "now" } as const
+        const now = safeToSpend({ ...snapshot, settings }).raw
+        expect(safeToSpend(snapshot).raw).toBeGreaterThanOrEqual(now)
+      }),
+      { numRuns: cases },
+    )
+  })
+})
+
+describe("the lines of the sum", () => {
+  it.each(["now", "next"] as const)("add up to what is shown, %s", time, async (mode) => {
+    await fc.assert(
+      fc.property(aWorld(mode), ({ world: { snapshot } }) => {
+        const { lines, amount } = safeToSpend(snapshot)
+        expect(lines.reduce((sum, line) => sum + line.amount, 0)).toBe(amount)
+      }),
+      { numRuns: cases },
+    )
+  })
+})

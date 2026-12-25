@@ -1,7 +1,7 @@
 import { addDays, addMonths, type DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 import type { CardAccount } from "./account"
-import { type BalanceCheck, balanceOf, latestCheck } from "./balance"
+import { type BalanceCheck, balanceOf, countsAfter, latestCheck } from "./balance"
 import { changeOf } from "./effect"
 import type { Entry } from "./entry"
 import { nextOn } from "./month-day"
@@ -24,6 +24,8 @@ export interface CardStatement {
 export interface CardBill extends CardStatement {
   /** The transfers that reached the card since the statement day. */
   paid: Paise
+  /** The check that the amount is worked out from. Null when the bill says it. */
+  countedFrom: BalanceCheck | null
 }
 export interface OpenBill extends CardBill {
   left: Paise
@@ -45,12 +47,13 @@ const nextStatement = ({ card }: CardAccount, today: DateKey): DateKey =>
 function billedOn(
   { account, statements, checks, entries }: CardRecord,
   statementDate: DateKey,
-): CardStatement | null {
+): Omit<CardBill, "paid"> | null {
   const stored = statements.find((statement) => statement.statementDate === statementDate) ?? null
-  if (stored?.confirmed) return stored
+  const asStored = stored && { ...stored, countedFrom: null }
+  if (stored?.confirmed) return asStored
 
   const check = latestCheck(checks.filter(({ date }) => date <= statementDate))
-  if (check === null) return stored
+  if (check === null) return asStored
   const onIt = entries.filter((entry) => !movedPast(statementDate, entry))
   return {
     accountId: account.id,
@@ -60,8 +63,13 @@ function billedOn(
     ...stored,
     statementDate,
     amount: -balanceOf(account, check, onIt, statementDate),
+    countedFrom: check,
   }
 }
+
+/** What an entry pays of a card's bills: only transfers do, not refunds. */
+const paidBy = (entry: Entry, cardId: string): Paise =>
+  entry.kind === "move" ? Math.max(0, changeOf(entry, cardId)) : 0
 
 /** The bills of one card whose statement day has ended, oldest first, paid or not. */
 export function cardBills(record: CardRecord, today: DateKey): readonly CardBill[] {
@@ -72,12 +80,24 @@ export function cardBills(record: CardRecord, today: DateKey): readonly CardBill
   return [...days].sort().flatMap((day) => {
     const bill = billedOn(record, day)
     if (bill === null) return []
-    const payments = entries.filter(
-      ({ kind, date }) => kind === "move" && date > day && date <= today,
-    )
-    const paid = payments.reduce((sum, entry) => sum + Math.max(0, changeOf(entry, account.id)), 0)
+    const since = entries.filter(({ date }) => date > day && date <= today)
+    const paid = since.reduce((sum, entry) => sum + paidBy(entry, account.id), 0)
     return [{ ...bill, paid }]
   })
+}
+
+/**
+ * A bill after an entry was added, or taken away again with the sign turned round. Only a bill
+ * that nobody confirmed still follows the entries up to its statement day.
+ */
+export function withEntryOnBill(bill: CardBill, entry: Entry, sign: 1 | -1, today: DateKey) {
+  const { accountId, statementDate, countedFrom } = bill
+  const change = sign * changeOf(entry, accountId)
+  if (change === 0 || entry.date > today) return bill
+  if (entry.date > statementDate)
+    return { ...bill, paid: bill.paid + paidBy(entry, accountId) * sign }
+  if (countedFrom === null || movedPast(statementDate, entry)) return bill
+  return countsAfter(countedFrom, entry) ? { ...bill, amount: bill.amount - change } : bill
 }
 
 /** What is left on one bill, never more than the card owes now. */

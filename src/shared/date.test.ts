@@ -6,6 +6,8 @@ import {
   type DateKey,
   dateKey,
   daysBetween,
+  everyDays,
+  everyMonths,
   minutesInto,
   timeZone,
   todayIn,
@@ -69,6 +71,79 @@ describe("addMonths", () => {
     ["2027-01-10", 0, 31, "2027-01-31"],
   ])("%s and %i months, day %s, is %s", (date, months, day, expected) => {
     expect(addMonths(date, months, day)).toBe(expected)
+  })
+})
+
+function take(days: Iterable<DateKey>, count: number): readonly DateKey[] {
+  const taken: DateKey[] = []
+  for (const day of days) {
+    taken.push(day)
+    if (taken.length === count) break
+  }
+  return taken
+}
+
+describe("everyDays", () => {
+  it("begins with the first day", () => {
+    const days = take(everyDays("2026-12-25", 14), 6)
+    expect([days[0], days[1], days[5]]).toEqual(["2026-12-25", "2027-01-08", "2027-03-05"])
+  })
+
+  it("finds the same days as addDays", async () => {
+    await fc.assert(
+      fc.property(anyDate, fc.integer({ min: 1, max: 800 }), (first, days) => {
+        const expected = Array.from({ length: 60 }, (_, times) => addDays(first, times * days))
+        expect(take(everyDays(first, days), 60)).toEqual(expected)
+      }),
+      { numRuns: 1000 },
+    )
+  })
+
+  it.each([0, -7, 0.5])("refuses a step of %s days", (days) => {
+    expect(() => take(everyDays("2027-01-01", days), 1)).toThrow()
+  })
+})
+
+describe("everyMonths", () => {
+  it("comes back to a day that a short month lacks", () => {
+    expect(take(everyMonths("2027-01-31", 1, 31), 4)).toEqual([
+      "2027-01-31",
+      "2027-02-28",
+      "2027-03-31",
+      "2027-04-30",
+    ])
+  })
+
+  it("finds the same days as addMonths", async () => {
+    const [step, day] = [fc.integer({ min: 1, max: 40 }), fc.integer({ min: 1, max: 31 })]
+    await fc.assert(
+      fc.property(anyDate, step, day, (first, months, day) => {
+        const expected = Array.from({ length: 60 }, (_, times) => {
+          return addMonths(first, times * months, day)
+        })
+        expect(take(everyMonths(first, months, day), 60)).toEqual(expected)
+      }),
+      { numRuns: 1000 },
+    )
+  })
+
+  it.each([
+    [0, 1],
+    [0.5, 1],
+    [1, 0],
+    [1, 32],
+    [1, 1.5],
+  ])("refuses a step of %s months to day %s", (months, day) => {
+    expect(() => take(everyMonths("2027-01-01", months, day), 1)).toThrow()
+  })
+})
+
+describe("a year without four digits", () => {
+  it("is no day", () => {
+    expect(() => addDays("9999-12-31", 1)).toThrow()
+    expect(() => addMonths("9999-12-31", 1)).toThrow()
+    expect(() => addMonths("0000-01-01", -1)).toThrow()
+    expect(addMonths("0001-01-31", 1)).toBe("0001-02-28")
   })
 })
 

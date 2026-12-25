@@ -35,7 +35,8 @@ const asked = () => {
 beforeEach(() => {
   const node = readFileSync(".node-version", "utf8")
   folder = outWith({
-    "bin/pnpm": '#!/bin/sh\necho "$1" >>"$ASKED"\n[ "$1" != "$BREAKS" ]\n',
+    "bin/pnpm":
+      '#!/bin/sh\necho "$1" >>"$ASKED"\necho "$PROPERTY_CASES" >"$ASKED-cases"\n[ "$1" != "$BREAKS" ]\n',
     "repository/.node-version": node,
     "repository/.gitignore": ".build/\n",
   })
@@ -106,6 +107,12 @@ describe("on a good commit", () => {
     const verified = run(["--verify", sha])
     expect(verified.stdout).toContain("READY")
     expect(verified.status).toBe(0)
+  })
+
+  it("tries each rule about money with 60,000 cases", () => {
+    commit("feat: add a step")
+    run([], { PROPERTY_CASES: "" })
+    expect(readFileSync(join(folder, "asked-cases"), "utf8")).toBe("60000\n")
   })
 
   it("leaves the receipt in the main checkout, also from another worktree", () => {

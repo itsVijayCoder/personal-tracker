@@ -44,7 +44,7 @@ export function countedIn({ accounts }: Pick<MoneySnapshot, "accounts">) {
 }
 
 /** The accounts that behave as cards. */
-const cardsIn = ({ accounts }: Pick<MoneySnapshot, "accounts">) =>
+export const cardsIn = ({ accounts }: Pick<MoneySnapshot, "accounts">) =>
   accounts.flatMap(({ account, balance }) =>
     account.holder === "me" && account.card !== null
       ? [{ account: { ...account, card: account.card }, balance }]
@@ -61,7 +61,7 @@ const followLoans = (accounts: readonly AccountState[], today: DateKey) =>
   )
 
 /** What the items will move up to a day, in order, with everything that is overdue. */
-function plannedUntil(snapshot: MoneySnapshot, until: DateKey): readonly PlannedMove[] {
+export function plannedUntil(snapshot: MoneySnapshot, until: DateKey): readonly PlannedMove[] {
   const { today, accounts, items } = snapshot
   const counts = countedIn(snapshot)
   const loans = followLoans(accounts, today)
@@ -89,7 +89,7 @@ function plannedUntil(snapshot: MoneySnapshot, until: DateKey): readonly Planned
 }
 
 /** The bills of one card up to a day, with the charges that are planned for it. */
-function billsOf(
+export function billsOf(
   { account, balance }: ReturnType<typeof cardsIn>[number],
   { bills, today }: MoneySnapshot,
   planned: readonly PlannedMove[],
