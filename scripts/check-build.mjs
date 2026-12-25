@@ -68,8 +68,19 @@ function brokenHeaders(out) {
   return problems
 }
 
-/** Text as a reader sees it, so that "₹" and "570" in two elements are found together. */
-const visible = (/** @type {string} */ html) => html.replaceAll(/<[^>]*>/g, "")
+// In a script, "$1" stands for a part of a text and Rs1 may be a name, so more is asked of those.
+const amountInCode = /[₹€]\s*\d|\bRs\.?\s+\d|["'`]Rs\.?\d|\$\d[\d,]*\.\d\d\b/
+const amountInPage = /(?:[₹€$]|\bRs\.?)\s*\d/
+
+/**
+ * Looks at a page twice: with its tags, for the values of fields, and without, so that "₹" and
+ * "570" in two elements are found together.
+ * @param {string} html
+ */
+function pageHoldsAmount(html) {
+  const markup = html.replaceAll(/<script\b.*?<\/script>/gs, "")
+  return amountInPage.test(markup) || amountInPage.test(markup.replaceAll(/<[^>]*>/g, ""))
+}
 
 /** @type {{ about: string, found: (file: string, text: string) => boolean }[]} */
 const refused = [
@@ -84,7 +95,8 @@ const refused = [
   { about: "belongs to the gallery", found: (file) => matchesGlob(file, "gallery{,.*,/**}") },
   {
     about: "holds an amount. Pages are public and hold no data",
-    found: (file, text) => /₹\s*\d/.test(file.endsWith(".html") ? visible(text) : text),
+    found: (file, text) =>
+      amountInCode.test(text) || (file.endsWith(".html") && pageHoldsAmount(text)),
   },
 ]
 
