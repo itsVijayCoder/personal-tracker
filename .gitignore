@@ -1,0 +1,16 @@
+node_modules/
+.next/
+out/
+dist/
+coverage/
+test-results/
+playwright-report/
+.wrangler/
+*.tsbuildinfo
+.DS_Store
+# secrets
+.env*
+.dev.vars*
+!.dev.vars.example
+# notes, receipts and logs of the build on one computer
+.build/
