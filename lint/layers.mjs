@@ -55,7 +55,8 @@ const layers = {
   },
   server: {
     folder: "src/server",
-    imports: ["shared", "platform", "domain", "application", "infrastructure"],
+    // Its container.ts reaches infrastructure too, see containerPolicy.
+    imports: ["shared", "platform", "domain", "application"],
     packages: { except: [...react, "drizzle-orm"] },
   },
   app: {
@@ -115,6 +116,12 @@ const policies = Object.entries(layers).flatMap(([type, { imports, packages }]) 
   { from: { element: { type } }, ...packagePolicy(packages) },
 ])
 
+/** One file joins use cases to real ports, so that a route cannot go around its use case. */
+const containerPolicy = {
+  from: { file: { categories: "container" } },
+  allow: target("infrastructure"),
+}
+
 /** What a test may use on top of what its folder may. */
 const testPolicy = {
   from: { file: { categories: "test" } },
@@ -126,7 +133,10 @@ const testPolicy = {
 
 export const settings = {
   "import/resolver": [{ [fileURLToPath(new URL("resolve-import.mjs", import.meta.url))]: {} }],
-  "boundaries/files": [{ pattern: "**/*.test.{ts,tsx}", category: "test" }],
+  "boundaries/files": [
+    { pattern: "**/*.test.{ts,tsx}", category: "test" },
+    { pattern: "src/server/container.ts", category: "container" },
+  ],
   "boundaries/elements": [
     ...Object.entries(layers).map(([type, { folder }]) => ({
       type,
@@ -149,7 +159,7 @@ export const rules = {
       checkUnknownLocals: true,
       message:
         "{{ from.element.types.[0] }} may not import {{ dependency.source }}. See 'Who may import what' in docs/engineering/architecture.md.",
-      policies: [...policies, testPolicy],
+      policies: [...policies, containerPolicy, testPolicy],
     },
   ],
 }

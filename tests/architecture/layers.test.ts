@@ -57,8 +57,8 @@ const rows: Record<string, Row> = {
   },
   server: {
     file: "src/server/x.ts",
-    allowed: "@/modules/money/infrastructure",
-    refused: "@/modules/money/ui",
+    allowed: "@/modules/money/application",
+    refused: "@/modules/money/infrastructure",
   },
   app: {
     file: "src/app/money/x.tsx",
@@ -98,6 +98,20 @@ describe("types only", () => {
     const file = "src/platform/x.ts"
     expect(await layerRules(file, typeOf("@/modules/money/domain"))).toEqual([])
     expect(await layerRules(file, importOf("@/modules/money/domain"))).toHaveLength(1)
+  })
+})
+
+describe("the container", () => {
+  it("is the only file that joins use cases to real ports", async () => {
+    const reader = importOf("@/modules/money/infrastructure")
+    expect(await layerRules("src/server/container.ts", reader)).toEqual([])
+    expect(await layerRules("src/server/routes/money.ts", reader)).toHaveLength(1)
+    expect(await layerRules("src/server/jobs/container.ts", reader)).toHaveLength(1)
+  })
+
+  it("uses the front door as well", async () => {
+    const behind = importOf("@/modules/money/infrastructure/entry-reader")
+    expect(await layerRules("src/server/container.ts", behind)).toHaveLength(1)
   })
 })
 

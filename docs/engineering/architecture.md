@@ -63,7 +63,7 @@ Folders appear with their first file. A unit test sits beside its file as `name.
 | `components` | `shared` |
 | `client` | `shared`, any `domain` |
 | `platform` | `shared`, any `domain` (types only) |
-| `server` | `shared`, `platform`, any `domain`, `application`, `infrastructure` |
+| `server` | `shared`, `platform`, any `domain`, `application`. Only `container.ts` also `infrastructure` |
 | `app` | `shared`, `components`, `client`, any `ui` |
 | `worker` | `server` |
 
