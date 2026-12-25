@@ -1,22 +1,14 @@
 import type { ReactNode } from "react"
-import { AppShell } from "@/components/patterns/app-shell"
-import { places } from "../places"
-import { Data } from "./data"
+import { Data } from "../data"
 import { LaterNotices } from "./later"
+import { Shell } from "./shell"
 
 export default function PlacesLayout({ children }: { children: ReactNode }) {
   return (
     <Data>
-      <AppShell
-        places={places}
-        add={
-          <p className="text-muted-foreground">
-            Expenses, income, transfers, weight, ideas and documents will be added here.
-          </p>
-        }
-      >
+      <Shell>
         <main>{children}</main>
-      </AppShell>
+      </Shell>
       <LaterNotices />
     </Data>
   )

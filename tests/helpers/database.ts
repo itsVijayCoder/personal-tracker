@@ -10,12 +10,36 @@ const ours = `
 /** Tables of one row that is always there. The row has the name of its table as its id. */
 const neverEmpty = ["settings", "data_state"]
 
-/** Empties the local D1 database that `wrangler dev --persist-to <state>` uses, while it runs, and starts it again. */
-export function emptyDatabase(state: string): void {
+/** Opens the local D1 database that `wrangler dev --persist-to <state>` uses, while it runs. */
+function change(state: string, run: (database: DatabaseSync) => void): void {
   // metadata.sqlite in the same folder belongs to the local runtime.
   const files = globSync("v3/d1/*/*.sqlite", { cwd: state, exclude: ["**/metadata.sqlite"] })
   for (const file of files) {
     const database = new DatabaseSync(join(state, file), { enableForeignKeyConstraints: false })
+    run(database)
+    database.close()
+  }
+}
+
+/** Adds one row to each table that is named. */
+export function insertRows(
+  state: string,
+  rows: Record<string, Record<string, string | number>>,
+): void {
+  change(state, (database) => {
+    for (const [table, row] of Object.entries(rows)) {
+      const [names, values] = [Object.keys(row), Object.values(row)]
+      const places = values.map(() => "?").join(", ")
+      database
+        .prepare(`INSERT INTO "${table}" (${names.join(", ")}) VALUES (${places})`)
+        .run(...values)
+    }
+  })
+}
+
+/** Empties the database, and starts it again. */
+export function emptyDatabase(state: string): void {
+  change(state, (database) => {
     const tables = database
       .prepare(ours)
       .all()
@@ -24,6 +48,5 @@ export function emptyDatabase(state: string): void {
     for (const name of tables.filter((name) => neverEmpty.includes(name))) {
       database.prepare(`INSERT INTO "${name}" (id) VALUES (?)`).run(name)
     }
-    database.close()
-  }
+  })
 }

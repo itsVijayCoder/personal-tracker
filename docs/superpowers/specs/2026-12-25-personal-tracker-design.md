@@ -104,6 +104,7 @@ Trade-offs to accept:
 | Documents | `/documents` | Expiry dates, soonest first |
 | Settings | `/settings`, one fixed page per group, and one per list: accounts, account types, categories, your own measures | Eight groups, listed in 4.11 |
 | Sign in | `/sign-in` | Passkey sign-in, recovery code |
+| Set up | `/set-up` | The first run, from the step that is missing |
 
 The lock is not a place. It covers whichever page you were on, and you return there.
 

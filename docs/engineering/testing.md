@@ -12,7 +12,7 @@ A test exists because a realistic mistake would break it. One that repeats the c
 
 ## Rules
 
-- **Time is an input.** Tests use a fixed clock and time zone `Asia/Kolkata`. Nothing calls `Date.now()` outside `platform/clock.ts`, and a lint rule checks it.
+- **Time is an input.** Tests use a fixed clock and time zone `Asia/Kolkata`. Nothing calls `Date.now()` outside `platform/clock.ts` and `client/clock.ts`, and a lint rule checks it.
 - **Made-up data only,** from `tests/fixtures`. The people are Ravi and Meena, the bank is "Main bank".
 - **No sleeping.** Wait for something to be true.
 - **Each browser test starts from its own database state,** so any one can run alone and in any order.

@@ -36,13 +36,20 @@ function toRequest(method: "GET" | "POST", path: string, input: unknown): [strin
   return [query.size > 0 ? `${path}?${query}` : path, { method }]
 }
 
+interface Options {
+  /** Stops it, when the answer matters to nobody any more. */
+  signal?: AbortSignal
+  /** Goes out even when the page is closed or put away in the same moment. */
+  keepalive?: boolean
+}
+
 async function ask<I extends z.ZodType, O>(
   { method, path }: Contract<I, O>,
   input: z.input<I>,
-  signal: AbortSignal | undefined,
+  options: Options,
 ): Promise<O> {
   const [address, request] = toRequest(method, path, input)
-  const response = await fetch(address, { ...request, ...(signal && { signal }) }).catch(() => null)
+  const response = await fetch(address, { ...request, ...options }).catch(() => null)
   // An answer that is not JSON comes from something in between, such as a hotel's sign-in page.
   const body: unknown = await response?.json().catch(() => undefined)
   if (response === null || body === undefined) throw unreachable(response)
@@ -68,16 +75,16 @@ const aShortWhile = () => new Promise((resolve) => setTimeout(resolve, 50 + Math
 export async function call<I extends z.ZodType, O>(
   contract: Contract<I, O>,
   input: z.input<I>,
-  signal?: AbortSignal,
+  options: Options = {},
 ): Promise<O> {
   for (let tries = 1; ; tries++) {
     try {
-      return await ask(contract, input, signal)
+      return await ask(contract, input, options)
     } catch (error) {
       const busy = error instanceof ApiError && error.code === "busy"
       if (!busy || tries === triesInAll) throw error
       await aShortWhile()
-      if (signal?.aborted === true) throw error
+      if (options.signal?.aborted === true) throw error
     }
   }
 }

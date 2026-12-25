@@ -2,6 +2,7 @@ import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin"
 import { playwright } from "@vitest/browser-playwright"
 import { fileURLToPath } from "node:url"
 import { defineConfig } from "vitest/config"
+import { madeUpSecrets } from "./tests/helpers/secrets.mjs"
 
 const inTheWorker = [
   "worker/**/*.test.ts",
@@ -17,8 +18,6 @@ const inTheBrowser = [
   "src/modules/*/ui/**/*.test.tsx",
 ]
 
-/** In place of the secrets of the Worker, whatever this computer has in .dev.vars. */
-const madeUpSecrets = { HMAC_KEY: "00".repeat(32), SET_UP_CODE: "TEST TEST TEST TEST" }
 // Wrangler looks for them here, and warns about each file of tests when they are missing.
 Object.assign(process.env, madeUpSecrets)
 

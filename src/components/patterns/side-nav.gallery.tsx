@@ -7,7 +7,12 @@ export const sideNav: GalleryEntry = {
   states: {
     "At a place": () => (
       <div className="h-105 w-[9.5rem]">
-        <SideNav places={samplePlaces} path="/health" onAdd={() => undefined} />
+        <SideNav
+          places={samplePlaces}
+          path="/health"
+          onAdd={() => undefined}
+          onLock={() => undefined}
+        />
       </div>
     ),
   },

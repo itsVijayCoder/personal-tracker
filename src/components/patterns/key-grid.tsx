@@ -10,6 +10,8 @@ export interface GridKey<Key extends string> {
   label?: string
   /** Outlined on the keypad, without a ground on the sky. */
   quiet?: boolean
+  /** Works also while the others do not. */
+  always?: boolean
 }
 
 interface KeyGridProps<Key extends string> {
@@ -106,7 +108,7 @@ export function KeyGrid<Key extends string>({
           <button
             key={entry.key}
             type="button"
-            disabled={disabled}
+            disabled={disabled && entry.always !== true}
             aria-label={entry.label}
             className={button({ look, quiet: entry.quiet ?? false })}
             onPointerDown={(event) => {

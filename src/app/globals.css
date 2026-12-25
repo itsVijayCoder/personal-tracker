@@ -90,9 +90,24 @@
     }
   }
 
+  /* Draws the lines of an icon, while something is read. */
+  --animate-draw: draw var(--time-fill) var(--ease-out) both;
+  @keyframes draw {
+    from {
+      stroke-dasharray: 60;
+      stroke-dashoffset: 60;
+    }
+    to {
+      stroke-dasharray: 60;
+      stroke-dashoffset: 0;
+    }
+  }
+
   --font-sans:
     -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
   --font-display: var(--font-hanken), var(--font-sans);
+  /* Codes, where every character has the same room. */
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 
 @layer base {

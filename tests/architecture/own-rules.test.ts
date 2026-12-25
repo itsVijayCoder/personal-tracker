@@ -18,6 +18,13 @@ const cases: [string, string, string, string, string][] = [
     "export const x = Date.now()",
   ],
   [
+    "reading the time in a screen",
+    screen,
+    "export const x = Date.now()",
+    "src/client/clock.ts",
+    "export const x = Date.now()",
+  ],
+  [
     "reading the time with new Date",
     domain,
     "export const x = new Date()",

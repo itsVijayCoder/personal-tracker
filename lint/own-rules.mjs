@@ -1,6 +1,7 @@
 /** Checks for rules of docs/engineering that no plugin knows, as `no-restricted-syntax` entries. */
 
-const readsTheTime = "Take the time from the Clock port. Only platform/clock.ts reads it."
+const readsTheTime =
+  "Take the time from the Clock port, or in the browser from client/clock.ts. Nothing else reads it."
 const time = [
   { selector: "MemberExpression[object.name='Date'][property.name='now']", message: readsTheTime },
   { selector: "NewExpression[callee.name='Date'][arguments.length=0]", message: readsTheTime },

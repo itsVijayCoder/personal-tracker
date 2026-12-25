@@ -5,7 +5,10 @@ import { appShell } from "@/components/patterns/app-shell.gallery"
 import { areaDot } from "@/components/patterns/area-dot.gallery"
 import { box } from "@/components/patterns/box.gallery"
 import { buttonPair } from "@/components/patterns/button-pair.gallery"
+import { checkRow } from "@/components/patterns/check-row.gallery"
 import { choiceRow } from "@/components/patterns/choice-row.gallery"
+import { codeList } from "@/components/patterns/code-list.gallery"
+import { firstRun } from "@/components/patterns/first-run.gallery"
 import { formField } from "@/components/patterns/form-field.gallery"
 import { icon } from "@/components/patterns/icon.gallery"
 import { keyGrid } from "@/components/patterns/key-grid.gallery"
@@ -21,6 +24,7 @@ import { section } from "@/components/patterns/section.gallery"
 import { settingRow } from "@/components/patterns/setting-row.gallery"
 import { showMore } from "@/components/patterns/show-more.gallery"
 import { sideNav } from "@/components/patterns/side-nav.gallery"
+import { skyScreen } from "@/components/patterns/sky-screen.gallery"
 import { splitBar } from "@/components/patterns/split-bar.gallery"
 import { stepper } from "@/components/patterns/stepper.gallery"
 import { tabBar } from "@/components/patterns/tab-bar.gallery"
@@ -34,7 +38,10 @@ export const entries: readonly GalleryEntry[] = [
   areaDot,
   box,
   buttonPair,
+  checkRow,
   choiceRow,
+  codeList,
+  firstRun,
   formField,
   icon,
   keyGrid,
@@ -50,6 +57,7 @@ export const entries: readonly GalleryEntry[] = [
   settingRow,
   showMore,
   sideNav,
+  skyScreen,
   splitBar,
   stepper,
   tabBar,

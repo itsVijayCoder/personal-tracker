@@ -66,7 +66,7 @@ async function lockWithTwoWaiting(
         cached.update(read, {}, () => given)
       },
       send: async (signal) => {
-        await call(save, given, signal)
+        await call(save, given, { signal })
         return () => undefined
       },
     })

@@ -18,7 +18,12 @@ function Opens() {
       >
         Open the menu
       </Button>
-      <MoreMenu places={samplePlaces.more} open={open} onOpenChange={setOpen} />
+      <MoreMenu
+        places={samplePlaces.more}
+        open={open}
+        onOpenChange={setOpen}
+        onLock={() => undefined}
+      />
     </>
   )
 }

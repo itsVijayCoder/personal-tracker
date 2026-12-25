@@ -25,6 +25,8 @@ If a screen needs a look that no pattern has, extend a pattern. If two modules d
 | `Meter`, `SplitBar`, `RangeBar` | Parts and limits | M2 |
 | `KeyGrid`, `Keypad`, `PinPad` | Keys. The last two are made of the first. | M2 |
 | `UndoToast` | What changed, with Undo, or why it was not saved, with Try again | M2 |
+| `SkyScreen`, `SkyCover`, `FirstRun` | A whole screen under the clear sky: the lock, sign-in and each step of set-up. `SkyCover` hides the page while the app is put away. | M4 |
+| `CodeList`, `CheckRow` | Recovery codes, and "I have saved these" | M4 |
 | `ListEditor`, `IconGrid`, `ColourRow` | Lists the owner defines | M6 |
 | `AmountDisplay`, `CategoryGrid`, `AccountPicker` | The money screen | M7 |
 | `Horizon`, `SwipeCard`, `DecisionStack`, `GlanceTile` | Home | M9 |
@@ -53,7 +55,7 @@ If a screen needs a look that no pattern has, extend a pattern. If two modules d
 
 ## Places
 
-`src/app/places.ts` lists what the navigation shows. A place joins with its first page, in `src/app/(places)/`, where the layout gives it the navigation, Add and Undo. Sheets and the undo message load right after the page, which works without them.
+`src/app/places.ts` lists what the navigation shows. A place joins with its first page, in `src/app/(places)/`, where the layout gives it the navigation, Add and Undo. Sheets and the undo message load right after the page, which works without them. What comes before the app is in `src/app/(door)/`, without navigation.
 
 ## Every screen has five states
 

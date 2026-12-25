@@ -130,13 +130,19 @@ export function make(client: QueryClient, change: Change): void {
 /** Whether an answer that is read now could miss a change that is on its way. */
 export const isWaiting = (client: QueryClient): boolean => lines.has(client)
 
-/**
- * If the server says that this device is locked, takes everything personal out of memory and off
- * the screen. What waits is not sent any more, and an answer that still arrives is ignored.
- */
+/** Locks if the server says that this device is locked or signed out. */
 export function lockIfTold(client: QueryClient, error: unknown): boolean {
   if (!(error instanceof ApiError)) return false
   if (error.code !== "locked" && error.code !== "signed_out") return false
+  closeApp(client, error.code)
+  return true
+}
+
+/**
+ * Takes everything personal out of memory and off the screen. What waits is not sent any more, and
+ * an answer that still arrives is ignored.
+ */
+export function closeApp(client: QueryClient, state: "locked" | "signed_out"): void {
   const line = lines.get(client)
   if (line !== undefined) {
     lines.delete(client)
@@ -154,6 +160,5 @@ export function lockIfTold(client: QueryClient, error: unknown): boolean {
     query.reset()
   }
   useNotice.setState({ notice: null })
-  useLock.setState({ state: error.code })
-  return true
+  useLock.setState({ state })
 }

@@ -10,10 +10,11 @@ interface MoreMenuProps {
   places: Places["more"]
   open: boolean
   onOpenChange: (open: boolean) => void
+  onLock: () => void
 }
 
 /** What a phone has no room for in its bar. */
-export function MoreMenu({ places, open, onOpenChange }: MoreMenuProps) {
+export function MoreMenu({ places, open, onOpenChange, onLock }: MoreMenuProps) {
   const hidden = usePreferences((preferences) => preferences.hidden)
   const close = () => {
     onOpenChange(false)
@@ -39,6 +40,12 @@ export function MoreMenu({ places, open, onOpenChange }: MoreMenuProps) {
             setPreferences({ hidden: !hidden })
             close()
           }}
+        />
+        <SettingRow
+          lead={<RowIcon name="lock" />}
+          title="Lock now"
+          note="Then unlock with your fingerprint"
+          onPress={onLock}
         />
       </div>
     </ResponsiveSheet>

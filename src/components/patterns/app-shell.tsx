@@ -22,11 +22,12 @@ interface AppShellProps {
   places: Places
   /** What the sheet of Add holds. */
   add: ReactNode
+  onLock: () => void
   children: ReactNode
 }
 
 /** Around every place: the navigation, and the sheets that open from anywhere. */
-export function AppShell({ places, add, children }: AppShellProps) {
+export function AppShell({ places, add, onLock, children }: AppShellProps) {
   const path = usePathname()
   const [opened, setOpened] = useState<"add" | "more">()
   const opens = (what: "add" | "more") => ({
@@ -57,7 +58,7 @@ export function AppShell({ places, add, children }: AppShellProps) {
           // In rem, so that its names have room when text is large.
           className="sticky top-0 h-dvh w-[calc(11rem+var(--safe-left))] shrink-0 overflow-y-auto border-r border-border pt-[calc(16px+var(--safe-top))] pr-3 pb-[calc(2px+var(--safe-bottom))] pl-[calc(12px+var(--safe-left))] max-wide:hidden"
         >
-          <SideNav places={places} path={path} onAdd={openAdd} />
+          <SideNav places={places} path={path} onAdd={openAdd} onLock={onLock} />
         </nav>
         <div
           id="content"
@@ -76,7 +77,7 @@ export function AppShell({ places, add, children }: AppShellProps) {
       <ResponsiveSheet {...opens("add")} title="Add" size="full">
         {add}
       </ResponsiveSheet>
-      <MoreMenu {...opens("more")} places={places.more} />
+      <MoreMenu {...opens("more")} places={places.more} onLock={onLock} />
     </OpenMore>
   )
 }

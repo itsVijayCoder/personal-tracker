@@ -228,6 +228,7 @@ for (const text of ["100%", "200%"]) {
 test("the first Tab on a desktop offers to skip the navigation", async ({ page, isMobile }) => {
   test.skip(isMobile, "on a phone the navigation comes after the page")
   await page.goto("/money")
+  await expectPlace(page, "Money")
   await page.keyboard.press("Tab")
   const skip = page.getByRole("link", { name: "Skip to the page" })
   await expect(skip).toBeFocused()

@@ -4,6 +4,7 @@ import { createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fixedNow, timeZone } from "./tests/helpers/clock"
+import { madeUpSecrets } from "./tests/helpers/secrets.mjs"
 
 const freePort = () =>
   new Promise<string>((resolve) => {
@@ -20,7 +21,8 @@ const freePort = () =>
 const port = (process.env.E2E_PORT ??= await freePort())
 const galleryPort = (process.env.E2E_GALLERY_PORT ??= await freePort())
 const state = (process.env.E2E_STATE ??= mkdtempSync(join(tmpdir(), "tracker-e2e-")))
-const baseURL = `http://127.0.0.1:${port}`
+// By this name, because a browser makes no passkey for an address of numbers.
+const baseURL = `http://localhost:${port}`
 
 const chrome = devices["Desktop Chrome"]
 const ofTheGallery = "gallery.spec.ts"
@@ -58,11 +60,14 @@ export default defineConfig({
         `--var ENVIRONMENT:test --var FIXED_NOW:${fixedNow} --var APP_ORIGIN:${baseURL}`,
       ].join(" "),
       url: `${baseURL}/api/health`,
+      // Wrangler takes the secrets of the config from here, whatever this computer has in .dev.vars.
+      env: madeUpSecrets,
     },
     {
       // Any page will do: the gallery is only files.
       command: `${serve} --port ${galleryPort} --persist-to ${state}-gallery --assets out-gallery`,
       url: `http://127.0.0.1:${galleryPort}/gallery`,
+      env: madeUpSecrets,
     },
   ],
 })

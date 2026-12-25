@@ -79,6 +79,7 @@ Routes, all under `/api/access`: `state` (open: signed out, locked or unlocked, 
 
 - `AccessGate` around the app; the Quiet sky lock, always clear, with no figures or counts; the sign-in and recovery pages; set-up steps 1 to 3 on a `FirstRun` frame that M9 continues, with "I have saved these".
 - The fingerprint is asked for at once where the browser allows it, and always has a button. Labels name what the device has.
+- A locked page is taken out of the document, not covered. An address keeps the place, a store keeps a half-written entry.
 - Reports every 30 s while visible, with the time since the last touch, move, scroll or key. A lock request on leaving when set to "at once". Leaving covers the screen. Locking clears the query cache and closes sheets, but keeps a half-written entry in memory only.
 - **Tests:** a locked page has no figure anywhere in its text; after unlock you are on the page you left; without network the screen says that figures need a connection.
 

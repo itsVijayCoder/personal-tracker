@@ -74,7 +74,7 @@ export default defineConfig(
     rules: refuseAllBut("defaultExports"),
   },
   {
-    files: ["src/platform/clock.ts"],
+    files: ["src/platform/clock.ts", "src/client/clock.ts"],
     rules: refuseAllBut("time"),
   },
   {

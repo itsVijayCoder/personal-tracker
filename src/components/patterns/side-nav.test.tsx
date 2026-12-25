@@ -5,7 +5,7 @@ import { samplePlaces } from "../gallery/places"
 import { SideNav } from "./side-nav"
 
 it("gives every place 44 to press, and none of it twice", () => {
-  show(<SideNav places={samplePlaces} path="/" onAdd={() => undefined} />)
+  show(<SideNav places={samplePlaces} path="/" onAdd={() => undefined} onLock={() => undefined} />)
   for (const link of page.getByRole("link").elements()) {
     const { left, top, height } = link.getBoundingClientRect()
     const middle = top + height / 2
