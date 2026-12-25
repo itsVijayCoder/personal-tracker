@@ -1,0 +1,47 @@
+import { defineConfig, devices } from "@playwright/test"
+import { mkdtempSync } from "node:fs"
+import { createServer } from "node:net"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { fixedNow, timeZone } from "./tests/helpers/clock"
+
+const freePort = () =>
+  new Promise<string>((resolve) => {
+    const server = createServer().listen(0, "127.0.0.1", () => {
+      const address = server.address()
+      const port = typeof address === "object" ? address?.port : undefined
+      server.close(() => {
+        resolve(String(port))
+      })
+    })
+  })
+
+// Each worker process reads this file again and must find what the first one chose.
+const port = (process.env.E2E_PORT ??= await freePort())
+const state = (process.env.E2E_STATE ??= mkdtempSync(join(tmpdir(), "tracker-e2e-")))
+const baseURL = `http://127.0.0.1:${port}`
+
+const chrome = devices["Desktop Chrome"]
+
+export default defineConfig({
+  testDir: "tests/e2e",
+  forbidOnly: true,
+  // All tests share one app and one database, which is emptied before each of them.
+  workers: 1,
+  reporter: "list",
+  use: { baseURL, timezoneId: timeZone, locale: "en-IN", trace: "retain-on-failure" },
+  projects: [
+    {
+      name: "phone",
+      use: { ...chrome, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
+    },
+    { name: "desktop", use: { ...chrome, viewport: { width: 1100, height: 800 } } },
+  ],
+  webServer: {
+    command: [
+      `wrangler dev --ip 127.0.0.1 --port ${port} --inspector-port 0 --persist-to ${state}`,
+      `--var ENVIRONMENT:test --var FIXED_NOW:${fixedNow}`,
+    ].join(" "),
+    url: `${baseURL}/api/health`,
+  },
+})
