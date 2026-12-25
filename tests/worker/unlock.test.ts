@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers"
-import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
+import { afterAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 import {
   type AccessStore,
   makeReportTouch,
@@ -15,7 +15,7 @@ import { expectRefusal } from "./expect-refusal"
 import { choosePin, forgetEverybody, Phone, start } from "./phone"
 
 const { finishUnlock, lock, signOut, startUnlock, state, touch, unlockWithPin } = accessContracts
-const { get: getSettings, save: saveSetting } = settingsContracts
+const { get: getSettings, save: saveSetting, undo } = settingsContracts
 const second = 1000
 const minute = 60 * second
 const day = 24 * 60 * minute
@@ -313,6 +313,47 @@ describe("staying unlocked", () => {
     expect(locks).toHaveBeenCalledOnce()
     expect(await phoneRow()).toMatchObject({ unlocked_at: null })
     expect(await isOpen()).toBe(false)
+  })
+})
+
+describe("a longer time to be away", () => {
+  beforeEach(async () => {
+    await laptop.send(saveSetting, { key: "lockAfter", value: 1 })
+    await phone.unlock()
+  })
+  afterAll(async () => {
+    await env.DB.prepare("UPDATE settings SET lock_after = 1").run()
+  })
+  const later = (time: number) => {
+    phone.now = start + time
+    laptop.now = start + time
+  }
+
+  it("does not open a device again whose time was over", async () => {
+    laptop.now = start + minute - second
+    await laptop.send(touch, { sinceTouch: 0 })
+    later(minute)
+    expect((await laptop.send(saveSetting, { key: "lockAfter", value: 5 })).status).toBe(200)
+    expect(await isOpen()).toBe(false)
+    expect(await isOpen(laptop)).toBe(true)
+  })
+
+  it("does not do so by Undo, nor after a shorter one in between", async () => {
+    await laptop.send(saveSetting, { key: "lockAfter", value: 5 })
+    const { body } = await laptop.send(saveSetting, { key: "lockAfter", value: 1 })
+    laptop.now = start + minute - second
+    await laptop.send(touch, { sinceTouch: 0 })
+    later(minute)
+    const undone = await laptop.send(undo, { changeId: body.changeId ?? "" })
+    expect(undone.status).toBe(200)
+    expect(await isOpen()).toBe(false)
+  })
+
+  it("leaves a device open whose time was not over", async () => {
+    later(minute - second)
+    await laptop.send(saveSetting, { key: "lockAfter", value: 5 })
+    later(4 * minute)
+    expect(await isOpen()).toBe(true)
   })
 })
 

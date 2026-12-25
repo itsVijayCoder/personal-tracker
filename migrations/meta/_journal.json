@@ -15,6 +15,13 @@
       "when": 1798225296666,
       "tag": "0001_access",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798229506955,
+      "tag": "0002_locked_stays_locked",
+      "breakpoints": true
     }
   ]
 }

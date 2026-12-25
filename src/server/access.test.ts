@@ -68,10 +68,11 @@ describe("the session of a request", () => {
 
   it("locks after what is chosen in Settings", async () => {
     const twoMinutesAgo = now - 2 * 60_000
-    await env.DB.prepare("UPDATE devices SET last_report_at = ?").bind(twoMinutesAgo).run()
-    expect(await outcome(mine, "unlocked")).toBe("locked")
     await env.DB.prepare("UPDATE settings SET lock_after = 5").run()
+    await env.DB.prepare("UPDATE devices SET last_report_at = ?").bind(twoMinutesAgo).run()
     expect(await outcome(mine, "unlocked")).toBe("in")
+    await env.DB.prepare("UPDATE settings SET lock_after = 1").run()
+    expect(await outcome(mine, "unlocked")).toBe("locked")
   })
 })
 

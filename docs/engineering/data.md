@@ -16,6 +16,7 @@ D1 is SQLite. Drizzle defines the tables in `src/platform/database/schema/`, one
 - One migration for each milestone that needs one, made with `pnpm db:generate` and read line by line before the commit. It is its own commit, or part of the commit that needs it.
 - A column that points to another table is added in the same migration as that table or later. With foreign keys on, SQLite refuses inserts into a table whose parent does not exist, even for an empty value.
 - Only add: a new table, a new column that is empty or has a default. The version already live must keep working while a new one is deployed.
+- `0002` holds the only trigger, on `settings`. When drizzle-kit rebuilds that table the trigger is gone, and the migration must make it again. `unlock.test.ts` fails without it.
 - A migration on `main` is never edited. Write another.
 - `pnpm db:migrate:local` applies them locally. A remote database is the owner's step.
 

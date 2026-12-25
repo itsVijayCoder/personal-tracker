@@ -32,7 +32,7 @@ export interface Secrets { hmac(purpose: "pin" | "challenge", data: Uint8Array):
 
 The device of a request is not read through `AccessStore`: `makeAccessCheck` reads it in one batch with the revision, so that `commit` notices when either has changed since.
 
-Times count as `now - then >= limit`. A `lockAfter` of 0 is one minute on the server, because the phone may not manage to say goodbye.
+Times count as `now - then >= limit`. A longer `lockAfter` never opens a device whose time was over: a trigger writes its lock down first. A `lockAfter` of 0 is one minute on the server, because the phone may not manage to say goodbye.
 
 Routes, all under `/api/access`: `state` (open: signed out, locked or unlocked, whether set-up is open, on a locked device how many MPIN tries are left, and on an unlocked one which step of set-up is missing), `set-up/start`, `set-up/finish`, `sign-in/start`, `sign-in/finish`, `recover/start`, `recover/finish` (open); `unlock/start`, `unlock/finish`, `unlock-pin`, `lock`, `sign-out` (device); `touch`, `devices`, `sign-out-device`, `passkeys`, `add-passkey/start`, `fresh/start`, `fresh/finish`, `codes-saved` (unlocked); `set-pin`, `add-passkey`, `remove-passkey`, `new-codes` (fresh).
 
