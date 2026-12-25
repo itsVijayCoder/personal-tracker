@@ -22,6 +22,8 @@
   ],
   "vars": {
     "ENVIRONMENT": "production",
+    // The app's address, and nowhere else in the code. A write from any other page is refused.
+    "APP_ORIGIN": "http://localhost:8787",
   },
   // Only our own log lines are kept. Cloudflare's hold addresses and search words.
   "observability": {

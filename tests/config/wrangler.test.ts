@@ -17,3 +17,8 @@ it("runs code for /api only, and has no preview addresses", () => {
   expect(config.assets?.not_found_handling).toBe("404-page")
   expect(config.preview_urls).toBe(false)
 })
+
+it("knows the address of the app as an origin, which browsers send without a slash", () => {
+  const { APP_ORIGIN: origin } = config.vars
+  expect(origin).toBe(new URL(origin as string).origin)
+})

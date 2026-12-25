@@ -4,16 +4,17 @@ import { clockFor } from "@/platform/clock"
 import { makeUndoCommitter } from "@/platform/database/commit"
 import { openDatabase } from "@/platform/database/open"
 import { readState } from "@/platform/database/state"
+import { makeAccessCheck } from "./access"
 
 /** The only place that joins use cases to the real clock and database. Made anew for each request. */
 export function makeContainer(env: Env) {
   const database = openDatabase(env)
   return {
     clock: clockFor(env),
-    checkHealth: async () => {
-      await readState(database)
-      return { ok: true } as const
-    },
+    origin: env.APP_ORIGIN,
+    checkAccess: makeAccessCheck(() => readState(database)),
+    /** The access check has read the database by then, so there is nothing left to ask. */
+    checkHealth: () => Promise.resolve({ ok: true } as const),
     settings: {
       undo: makeUndoChange({
         changes: makeChangeReader(database),

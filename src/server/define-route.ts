@@ -1,41 +1,23 @@
 import type * as z from "zod"
-import type { Access, Contract } from "@/shared/contract"
-import { todayIn } from "@/shared/date"
+import type { Contract } from "@/shared/contract"
 import { AppError } from "@/shared/errors"
 import { newId } from "@/shared/id"
-import type { Context, UseCase } from "@/shared/use-case"
+import type { UseCase } from "@/shared/use-case"
 import { answer, answerError } from "./answers"
-import { type Container, makeContainer } from "./container"
+import type { Container } from "./container"
 import { log } from "./log"
+import { readBody } from "./read-body"
 
-export interface Route {
-  method: "GET" | "POST"
-  path: string
-  handle: (request: Request, env: Env) => Promise<Response>
+export interface Route extends Pick<Contract<z.ZodType, unknown>, "method" | "path"> {
+  handle: (request: Request, use: Container) => Promise<Response>
 }
 
-const timeZone = "Asia/Kolkata"
+const usualMaxBytes = 100_000
 
-/** There are no sessions yet, so whatever needs one is refused. */
-function checkAccess(needed: Access, now: number): Context {
-  if (needed !== "open") throw new AppError("signed_out", "Sign in first.")
-  return {
-    now,
-    today: todayIn(now, timeZone),
-    timeZone,
-    deviceId: null,
-    revision: 0,
-    generation: 0,
-  }
-}
-
-async function readInput(method: Route["method"], request: Request): Promise<unknown> {
-  if (method === "GET") return Object.fromEntries(new URL(request.url).searchParams)
-  try {
-    return await request.json()
-  } catch {
-    throw new AppError("invalid", "The request could not be read. Try again.")
-  }
+/** `SameSite=Lax` keeps the cookie from other sites already. This does not depend on it. */
+function checkOrigin(request: Request, origin: string): void {
+  if (request.headers.get("origin") === origin) return
+  throw new AppError("wrong_origin", "This request did not come from the app.")
 }
 
 function checkInput<I extends z.ZodType>(schema: I, input: unknown): z.output<I> {
@@ -45,17 +27,20 @@ function checkInput<I extends z.ZodType>(schema: I, input: unknown): z.output<I>
   throw new AppError("invalid", "Something in the form is not right.", Object.fromEntries(fields))
 }
 
-/** Joins a contract to its use case. Everything every route must do happens here. */
+/**
+ * Joins a contract to its use case. Everything every route must do happens here, in this order:
+ * origin, access, size, input, use case, answer. The use case runs once. After `busy` the browser
+ * sends the request again, so that all of these are checked again too.
+ */
 export function defineRoute<I extends z.ZodType, O>(
   contract: Contract<I, O>,
   pick: (use: Container) => UseCase<z.output<I>, O>,
 ): Route {
-  const { method, path, access, input } = contract
+  const { method, path, access, input, maxBytes = usualMaxBytes } = contract
   return {
     method,
     path,
-    async handle(request, env) {
-      const use = makeContainer(env)
+    async handle(request, use) {
       const start = use.clock.now()
       const reference = newId()
       const finish = (response: Response, failure?: unknown) => {
@@ -64,8 +49,13 @@ export function defineRoute<I extends z.ZodType, O>(
         return response
       }
       try {
-        const context = checkAccess(access, start)
-        const result = await pick(use)(checkInput(input, await readInput(method, request)), context)
+        if (method === "POST") checkOrigin(request, use.origin)
+        const context = await use.checkAccess(request, access, start)
+        const given =
+          method === "GET"
+            ? Object.fromEntries(new URL(request.url).searchParams)
+            : await readBody(request, maxBytes)
+        const result = await pick(use)(checkInput(input, given), context)
         return finish(answer(result))
       } catch (error) {
         return finish(answerError(error, reference), error)

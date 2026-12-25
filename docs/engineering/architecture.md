@@ -94,6 +94,7 @@ export interface Contract<I extends z.ZodType, O> {
   path: `/api/${string}`
   access: Access
   input: I
+  maxBytes?: number // the largest body, 100 KB without it
   readonly _output?: O // a type only, never set
 }
 export const contract: <O>() => <I extends z.ZodType>(c: Omit<Contract<I, O>, "_output">) => Contract<I, O>
@@ -113,7 +114,8 @@ call(moneyContracts.saveEntry, input) // input and result are typed
 - Reads are `GET /api/<module>/<view>`, with the input in the query. Writes are `POST /api/<module>/<use-case>`, with a JSON body. Paths hold no ids.
 - `defineRoute` does, in this order: origin (writes), session and revision in one read, lock, fresh grant, body size, Zod, use case, response. Every answer has `cache-control: no-store`.
 - `unlocked` is the normal access. A test lists every route that is anything else, so opening one is a visible change.
-- A second test checks that every contract has exactly one route and every route a contract.
+- A second test checks that every contract has exactly one route and every route a contract. It finds the contracts in each module's `domain/index.ts`, and sends every route what [security.md](security.md) says it must refuse. A read that cannot be asked with an empty input gets an example there.
+- `server/access.ts` holds the access check. `defineRoute` gets it with the container, so a test brings its own.
 
 ### A use case is a function
 

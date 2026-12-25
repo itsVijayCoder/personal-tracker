@@ -9,6 +9,8 @@ export interface Contract<I extends z.ZodType, O> {
   path: `/api/${string}`
   access: Access
   input: I
+  /** The largest body. Without it, 100 KB. */
+  maxBytes?: number
   /** A type only, never set. */
   readonly _output?: O
 }

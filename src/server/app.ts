@@ -3,16 +3,17 @@ import { AppError } from "@/shared/errors"
 import { healthCheck } from "@/shared/health-check"
 import { newId } from "@/shared/id"
 import { answerError } from "./answers"
+import { makeContainer } from "./container"
 import { defineRoute } from "./define-route"
 import { log } from "./log"
 import { settingsRoutes } from "./routes/settings"
 
-const routes = [defineRoute(healthCheck, (use) => use.checkHealth), ...settingsRoutes]
+export const routes = [defineRoute(healthCheck, (use) => use.checkHealth), ...settingsRoutes]
 
 export const app = new Hono<{ Bindings: Env }>()
 
 for (const { method, path, handle } of routes) {
-  app.on(method, path, (c) => handle(c.req.raw, c.env))
+  app.on(method, path, (c) => handle(c.req.raw, makeContainer(c.env)))
 }
 
 /** Requests that reach no route, and failures outside one. */
