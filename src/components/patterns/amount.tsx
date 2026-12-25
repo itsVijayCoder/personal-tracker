@@ -58,12 +58,12 @@ export function Amount({ value, size = "row", tone = "plain", sign = "auto" }: A
     ) : (
       before + digits
     )
-  // A long sum is drawn smaller, never cut or broken over two lines. A page has 20 on each side.
-  const fontSize =
-    size === "figure" || size === "title" ? fit(size, before + digits, "100vw - 40px") : undefined
+  // A long sum is drawn smaller, never cut or broken over two lines. A page has 20 on each side, and
+  // a box in it 16 more.
+  const room = size === "figure" || size === "title" ? "100vw - 40px" : "100vw - 72px"
 
   return (
-    <span className={amount({ size, tone })} style={{ fontSize }}>
+    <span className={amount({ size, tone })} style={{ fontSize: fit(size, before + digits, room) }}>
       {hidden ? (
         <>
           <span aria-hidden>{drawn}</span>

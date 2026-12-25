@@ -4,7 +4,8 @@ import { rupees } from "@/shared/money"
 import { show } from "../../../tests/helpers/show"
 import { Amount } from "./amount"
 import { AreaDot } from "./area-dot"
-import { ListRow, RowDay } from "./list-row"
+import { Box } from "./box"
+import { ListRow, RowDay, RowIcon } from "./list-row"
 
 it("is a button when it does something, a link when it leads somewhere, and plain otherwise", async () => {
   const onPress = vi.fn()
@@ -57,4 +58,32 @@ it("keeps a sum of twelve digits whole on a narrow phone, beside a long name", a
   expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth)
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360)
   await page.viewport(390, 844)
+})
+
+it("puts a long sum below its name when large text leaves no room beside it", async () => {
+  await page.viewport(360, 640)
+  document.documentElement.style.fontSize = "200%"
+  show(
+    <Box>
+      <ListRow
+        lead={<RowIcon name="money" />}
+        title="A savings account with a very long name"
+        note="Main bank"
+        value={<Amount value={rupees(9_999_999_999.99)} />}
+      />
+    </Box>,
+  )
+  const name = page
+    .getByText("A savings account with a very long name")
+    .element()
+    .getBoundingClientRect()
+  const sum = page.getByText("₹9,99,99,99,999.99").element().getBoundingClientRect()
+  document.documentElement.style.fontSize = ""
+  await page.viewport(390, 844)
+  // Long enough for its words, and not under the sum.
+  expect(name.width).toBeGreaterThan(150)
+  expect(sum.top).toBeGreaterThanOrEqual(name.bottom)
+  // The page has 24 on each side here, the box 16.
+  expect(sum.left).toBeGreaterThanOrEqual(40)
+  expect(sum.right).toBeLessThanOrEqual(320)
 })

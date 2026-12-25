@@ -15,19 +15,21 @@ interface ListRowProps {
   tone?: "plain" | "off"
 }
 
-/** One line of a list. What holds it, a Box or ShowMore, draws the lines between rows. */
+/**
+ * One line of a list. The value goes below when large text leaves no room for it. What holds the row, a Box or ShowMore, draws the lines between rows.
+ */
 export function ListRow({ lead, title, note, value, onPress, href, tone = "plain" }: ListRowProps) {
   const off = tone === "off" && "text-muted-foreground line-through"
-  const className = "flex min-h-14 w-full items-center gap-3 py-2.25 text-left"
+  const className = "flex min-h-14 w-full flex-wrap items-center gap-x-3 py-2.25 text-left"
   const content = (
     <>
       {lead}
-      <span className="min-w-0 flex-1 wrap-anywhere">
+      <span className="min-w-[6rem] flex-1 wrap-anywhere">
         <span className={cn("block font-medium", off)}>{title}</span>
         {note !== undefined && <span className="block text-xs text-muted-foreground"> {note}</span>}
       </span>
       {value !== undefined && (
-        <span className={cn("text-right font-medium whitespace-nowrap tabular-nums", off)}>
+        <span className={cn("ml-auto text-right font-medium whitespace-nowrap tabular-nums", off)}>
           {value}
         </span>
       )}
