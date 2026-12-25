@@ -1,0 +1,32 @@
+# Tests
+
+A test exists because a realistic mistake would break it. One that repeats the code, or that nothing could break, is deleted.
+
+| What | Tool | Rule |
+|---|---|---|
+| `domain`, `shared` | Vitest in Node | Test first. Every rule in spec section 5 has a named test. Properties with fast-check where a rule says "never", "always" or "the same". |
+| `application` | Vitest in Node, with in-memory ports and a fixed clock | Test first. Each use case has its refused cases. |
+| `infrastructure`, `platform`, `server` | Vitest in the Workers runtime, with a real local D1 | Contract tests against both versions of each port. Guards, undo, access. |
+| `components/patterns` | Vitest in a browser page (Playwright) | Behaviour: keys, focus, reduced motion. Looks are checked in the gallery. |
+| Flows | Playwright, on the built app in `wrangler dev`, at 390 and 1100 wide, with axe | One story for each milestone, from start to finish, with Chrome's virtual passkey device. |
+
+## Rules
+
+- **Time is an input.** Tests use a fixed clock and time zone `Asia/Kolkata`. Nothing calls `Date.now()` outside `platform/clock.ts`, and a lint rule checks it.
+- **Made-up data only,** from `tests/fixtures`. The people are Ravi and Meena, the bank is "Main bank".
+- **No sleeping.** Wait for something to be true.
+- **Each browser test starts from its own database state,** so any one can run alone and in any order.
+- **A failing test is never skipped, weakened or given a longer limit** to make it pass. If it passes alone twice, it goes on the hardening list with both results. If it also fails alone, it is a bug.
+- A fix starts with the test that shows the bug.
+
+## Commands
+
+| Command | Runs | When |
+|---|---|---|
+| `pnpm test <file>` | One file | While working |
+| `pnpm check` | Format, lint, types, unit and Workers tests, copied code, unused code | Before every commit |
+| `pnpm build` | Fixed pages, headers file, and the build checks: size, no data in pages, header length | Before a pull request |
+| `pnpm test:e2e` | Browser stories on the built app | Before a pull request |
+| `pnpm gate` | All of it from a clean install on one exact commit, with a receipt | Before a merge |
+
+The spec, section 7, lists the situations that must be covered. Each milestone names the ones it owns.

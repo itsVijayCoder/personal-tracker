@@ -1,0 +1,41 @@
+# Data
+
+D1 is SQLite. Drizzle defines the tables in `src/platform/database/schema/`, one file for each area, and drizzle-kit writes the SQL in `migrations/`. The list of tables and fields is in the spec, section 6, "Data".
+
+## Rules
+
+- Money is whole paise in an integer. Dates are `YYYY-MM-DD` text. Moments are integer milliseconds. Ids are UUIDs made by the caller.
+- Balances are signed: what is owed is below zero.
+- Constraints live in the database as well as in the code: foreign keys, `CHECK` for amounts above zero and for the shape of a transfer, partial unique indexes for names in use.
+- Rows that can be edited have `version` and `updatedAt`. Every update names the version it read.
+- History is never deleted: an account is closed, a category hidden.
+- Calculated values are not stored. The spec lists them.
+
+## Migrations
+
+- One migration for each milestone that needs one, made with `pnpm db:generate` and read line by line before the commit. It is its own commit, or part of the commit that needs it.
+- Only add: a new table, a new column that is empty or has a default. The version already live must keep working while a new one is deployed.
+- A migration on `main` is never edited. Write another.
+- `pnpm db:migrate:local` applies them locally. A remote database is the owner's step.
+
+## Queries
+
+- SQL is written with Drizzle in a module's `infrastructure`, or in `platform` for commit. Nowhere else.
+- A read names its columns, uses an index, and is bounded: a page, a month, or everything after the last balance check.
+- `EXPLAIN QUERY PLAN` runs in the tests for every read on `transactions`. A full scan fails.
+- One screen is one request, and one request is one or two batches.
+
+## Limits to stay inside
+
+| Limit | Allowed on the free plan | Our own ceiling |
+|---|---|---|
+| Processor time for one request | 10 ms | 5 ms |
+| Statements in one request | 50 | 20 |
+| Rows read for Home, with ten years of entries | none for one request | 3,000 |
+| Bound values in one statement | 100 | 90 |
+
+`pnpm check:limits` measures these on a filled database.
+
+## Ports and their twins
+
+Each port has a D1 version and an in-memory version in `tests/memory`. One contract test file runs against both, with random data where the port adds something up. Use case tests then run on the fast one.

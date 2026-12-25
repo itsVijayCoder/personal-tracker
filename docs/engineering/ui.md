@@ -1,0 +1,72 @@
+# Interface
+
+The approved look is the [prototype](../design/prototype.html) and the [design system](../design/design-system.html). Open both in a browser before building a screen. Match them. A new visual idea is a question for the owner, not a decision while building.
+
+## Three levels
+
+1. `components/ui`: shadcn on Base UI, added with its CLI. Changed only through tokens and variants, so it can be updated.
+2. `components/patterns`: our shared components. The table below is the whole list.
+3. `modules/*/ui`: screens. They arrange levels 1 and 2. They contain layout classes, never a colour, size, radius, shadow or curve of their own.
+
+If a screen needs a look that no pattern has, extend a pattern. If two modules draw the same thing, it is a pattern.
+
+## Patterns
+
+| Component | Shows | Arrives in |
+|---|---|---|
+| `Amount` | A sum in the owner's format, with the small rupee sign, sign handling and hidden state. The only way money is drawn. | M2 |
+| `AreaDot`, `ListRow`, `Section`, `Box`, `ShowMore` | Rows, grouped boxes, three rows then "Show all" | M2 |
+| `PageHeader`, `AppShell`, `TabBar`, `SideNav`, `MoreMenu` | Navigation | M2 |
+| `ResponsiveSheet` | Drawer on phones, dialog on desktop | M2 |
+| `Stepper`, `ChoiceRow`, `SettingRow`, `FormField` | Choices and values | M2 |
+| `Meter`, `SplitBar`, `RangeBar` | Parts and limits | M2 |
+| `Keypad`, `PinPad` | Keys. Both are made of `KeyGrid`. | M2 |
+| `UndoToast` | What changed, with Undo | M2 |
+| `ListEditor`, `IconGrid`, `ColourRow` | Lists the owner defines | M6 |
+| `AmountDisplay`, `CategoryGrid`, `AccountPicker` | The money screen | M7 |
+| `Horizon`, `SwipeCard`, `DecisionStack`, `GlanceTile` | Home | M9 |
+| `Skyline`, `PairedBars`, `TrendLine`, `WalletStack` | Money charts | M10 |
+
+`/gallery` shows every pattern in every state, by day and night. It exists in development and tests only. A pattern without a gallery entry is not finished.
+
+## Tokens
+
+`src/app/tokens.css` is the one file with raw values. It fills shadcn's variables and adds ours. Values come from the design system page.
+
+- Colours carry meaning: blue is money, green is health, orange is ideas, violet is documents. Amber means close to a budget, red means over or delete.
+- `data-theme`, `data-sky`, `data-buttons` and `data-motion` on `<html>` choose a set. A component never asks which one is active.
+- Text contrast is at least 4.5, dots and lines at least 3. A test measures every pair in the token file.
+
+## Phone first
+
+- Built at 390 wide, checked at 360, then 900 and wider. Content never scrolls sideways.
+- Touch targets are at least 44. Inputs are at least 16 px, so iPhone does not zoom.
+- Safe areas are respected. The page does not bounce, and controls do not select text.
+- Desktop, from 900: side navigation of 176, two columns with a gap of 34, sheets become dialogs 420 wide.
+
+## Every screen has five states
+
+Loading (skeleton in the shape of the content, no spinner), empty (says what to do next), filled, failed (says what happened, with Retry) and offline. They are part of the task that builds the screen.
+
+## Motion
+
+- Curves and times are tokens: press 140 ms, content 380, sheet 420, drag spring 0.42 s with damping 0.92.
+- Motion library for drags and springs, CSS for the rest. Animate `transform` and `opacity` only.
+- "Calm" and the phone's reduced-motion setting remove movement. Values still change.
+
+## Accessibility: WCAG 2.2 AA
+
+- Every gesture has a button or a key that does the same.
+- `Horizon` and `Skyline` are sliders to a screen reader, with the day and the amount read out.
+- Opening a sheet moves focus in, closing returns it. Nothing traps the keyboard.
+- Works at 200% text. Colour never carries meaning alone.
+- axe runs on every page in the browser tests, by day and night.
+
+## Words
+
+- Say what happens: "Cancel it", "Save ₹570". Never "OK" or "Submit".
+- Lead with the outcome: "₹649 freed before payday".
+- Never scold. Never use a word that needs explaining.
+- An empty screen says what to do next.
+- Dates are "Tuesday" within a week, then "6 Jan".
+- Text on screen lives beside the component that shows it. Text the spec fixes is copied exactly.
