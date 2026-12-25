@@ -7,7 +7,7 @@ import {
   withEntryOnBill,
 } from "@/modules/money/domain"
 import type { AccountState, MoneySnapshot } from "./snapshot"
-import { spentToday } from "./spent-today"
+import { withSpending } from "./spent-today"
 
 function onAccount(state: AccountState, entry: Entry, sign: 1 | -1, today: DateKey): AccountState {
   const { account, check, balance, entries } = state
@@ -24,14 +24,12 @@ function onAccount(state: AccountState, entry: Entry, sign: 1 | -1, today: DateK
 }
 
 function apply(snapshot: MoneySnapshot, entry: Entry, sign: 1 | -1): MoneySnapshot {
-  const { today, accounts, bills, everydayToday, loweredToday } = snapshot
-  const spent = spentToday([entry], snapshot)
+  const { today, accounts, bills, everydayToday } = snapshot
   return {
     ...snapshot,
     accounts: accounts.map((state) => onAccount(state, entry, sign, today)),
     bills: bills.map((bill) => withEntryOnBill(bill, entry, sign, today)),
-    everydayToday: everydayToday + sign * spent.everydayToday,
-    loweredToday: loweredToday + sign * spent.loweredToday,
+    everydayToday: withSpending(everydayToday, entry, sign, today),
   }
 }
 

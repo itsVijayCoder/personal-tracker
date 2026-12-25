@@ -72,9 +72,31 @@ function lowestOf(held: Paise, today: DateKey, changes: readonly Change[]): Safe
   return lowest
 }
 
+const total = (parts: readonly { amount: Paise }[]) =>
+  parts.reduce((sum, { amount }) => sum + amount, 0)
+
+/** How much higher the figure was before today's spending. What a card had in credit did not lower it. */
+function loweredToday(
+  snapshot: MoneySnapshot,
+  planned: readonly PlannedMove[],
+  window: Window,
+  setAside: readonly CardSetAside[],
+): Paise {
+  const spentBy = (accountId: string) => snapshot.everydayToday[accountId] ?? 0
+  const accounts = snapshot.accounts.map((state) => {
+    return { ...state, balance: state.balance + spentBy(state.account.id) }
+  })
+  const cards =
+    total(setAside) - total(setAsideForCards({ ...snapshot, accounts }, planned, window))
+  return accounts.reduce(
+    (sum, { account }) => (isCounted(account) ? sum + spentBy(account.id) : sum),
+    cards,
+  )
+}
+
 /** The figure that Home shows, with everything that explains it. */
 export function safeToSpend(snapshot: MoneySnapshot): SafeToSpend {
-  const { today, accounts, settings, everydayToday, loweredToday } = snapshot
+  const { today, accounts, settings, everydayToday } = snapshot
   const { cushion } = settings
   const window = windowOf(snapshot)
   const planned = plannedUntil(snapshot, window.to)
@@ -85,6 +107,7 @@ export function safeToSpend(snapshot: MoneySnapshot): SafeToSpend {
   const lowest = lowestOf(held, today, changes)
   const setAside = setAsideForCards(snapshot, planned, window)
   const raw = setAside.reduce((rest, { amount }) => rest - amount, lowest.amount - cushion)
+  const share = aDay(raw + loweredToday(snapshot, planned, window, setAside), window)
 
   const upToLowest = changes.filter(({ on }) => on <= lowest.date).map(({ change }) => change)
   const income = upToLowest.reduce((sum, change) => sum + Math.max(0, change), 0)
@@ -109,7 +132,7 @@ export function safeToSpend(snapshot: MoneySnapshot): SafeToSpend {
     setAside,
     cushion,
     perDay: aDay(amount, window),
-    leftToday: aDay(raw + loweredToday, window) - everydayToday,
+    leftToday: Object.values(everydayToday).reduce((left, amount) => left - amount, share),
     lines,
     short:
       raw < 0

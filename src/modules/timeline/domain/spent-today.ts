@@ -1,35 +1,19 @@
+import type { DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
-import { type Entry, nextBill } from "@/modules/money/domain"
-import { cardsIn, countedIn } from "./movements"
+import type { Entry } from "@/modules/money/domain"
 import type { MoneySnapshot } from "./snapshot"
-import { windowOf } from "./window"
 
-type Facts = Omit<MoneySnapshot, "everydayToday" | "loweredToday">
+type Spent = MoneySnapshot["everydayToday"]
 
-/** Whether buying something with an account lowers safe to spend. */
-function lowersSafe(facts: Facts, accountId: string): boolean {
-  const counts = countedIn(facts)
-  if (counts(accountId)) return true
-  const card = cardsIn(facts).find(({ account }) => account.id === accountId)?.account
-  if (card === undefined || !counts(card.card.paidFromId)) return false
-  // A purchase of today goes on the bill that closes next, which can wait for the salary.
-  return (
-    facts.settings.cardsPaidFrom === "now" ||
-    nextBill(card, [], 0, facts.today).dueDate <= windowOf(facts).to
-  )
+/** The same with an entry of today added, or taken away again with the sign turned round. */
+export function withSpending(spent: Spent, entry: Entry, sign: 1 | -1, today: DateKey): Spent {
+  const { kind, date, itemId, accountId, amount } = entry
+  if (kind !== "out" || date !== today || itemId !== null) return spent
+  const { [accountId]: before = 0, ...others } = spent
+  const now: Paise = before + sign * amount
+  return now === 0 ? others : { ...others, [accountId]: now }
 }
 
-/** Today's spending that settled no bill, and the part of it that lowered safe to spend. */
-export function spentToday(
-  entries: readonly Entry[],
-  facts: Facts,
-): { everydayToday: Paise; loweredToday: Paise } {
-  const everyday = entries.filter(
-    ({ kind, date, itemId }) => kind === "out" && date === facts.today && itemId === null,
-  )
-  const sum = (some: readonly Entry[]) => some.reduce((all, { amount }) => all + amount, 0)
-  return {
-    everydayToday: sum(everyday),
-    loweredToday: sum(everyday.filter(({ accountId }) => lowersSafe(facts, accountId))),
-  }
-}
+/** Today's spending that settled no bill, by the account that paid. */
+export const spentToday = (entries: readonly Entry[], today: DateKey): Spent =>
+  entries.reduce<Spent>((spent, entry) => withSpending(spent, entry, 1, today), {})

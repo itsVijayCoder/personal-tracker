@@ -33,7 +33,7 @@ export const transferName: (from: Account, to: Account) => string
 
 // modules/timeline/domain
 export interface MoneySnapshot { today: DateKey; accounts: readonly AccountState[]; items: readonly ItemState[]; bills: readonly CardBill[]
-  settings: MoneySettings; everydayToday: Paise; loweredToday: Paise // the part of it that lowered safe to spend
+  settings: MoneySettings; everydayToday: Readonly<Record<string, Paise>> // by account
   mainIncome: MainIncomeState | null }
 export const occurrences: (item: Item, from: DateKey, to: DateKey) => readonly DateKey[]
 export const project: (snapshot: MoneySnapshot, days?: number) => readonly DayProjection[] // today to day 30

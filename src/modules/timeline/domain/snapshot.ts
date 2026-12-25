@@ -37,10 +37,8 @@ export interface MoneySnapshot {
   /** The bills of each card, oldest first, as `cardBills` gives them. */
   bills: readonly CardBill[]
   settings: MoneySettings
-  /** What was spent today without the bills and subscriptions, refunds not taken off. */
-  everydayToday: Paise
-  /** The part of it that lowered safe to spend, so that today's share does not shrink by it. */
-  loweredToday: Paise
+  /** What each account paid today, without bills and subscriptions. Refunds are not taken off. */
+  everydayToday: Readonly<Record<string, Paise>>
   /** Null when no item is marked as the main income. */
   mainIncome: MainIncomeState | null
 }

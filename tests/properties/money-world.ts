@@ -219,8 +219,7 @@ function build(mode: Mode, drawn: typeof facts extends fc.Arbitrary<infer T> ? T
     ],
     bills: [...subject.bills, ...second.bills],
     settings: { cushion, cardsPaidFrom: mode, monthStart: "payday" },
-    everydayToday: 0,
-    loweredToday: 0,
+    everydayToday: {},
     mainIncome: mainIncomeOf(items, today),
   }
   const { setAside, window } = safeToSpend(bare)

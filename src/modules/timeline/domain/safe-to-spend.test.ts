@@ -170,8 +170,7 @@ describe("what is left today, with six days and ₹7,433 safe", () => {
       given({
         accounts: [holds(bank, 38_400_00 - spent)],
         items: open(bankBills, salary()),
-        everydayToday: spent,
-        loweredToday: spent,
+        everydayToday: { bank: spent },
         ...change,
       }),
     )
@@ -192,12 +191,12 @@ describe("what is left today, with six days and ₹7,433 safe", () => {
 
   it("adds back only what lowered the figure", () => {
     // ₹240 from an account that does not count: spent today, but the share is of what is safe.
-    const other = { accounts: [holds(bank, 38_400_00)], everydayToday: 240_00, loweredToday: 0 }
+    const other = { accounts: [holds(bank, 38_400_00)], everydayToday: { cash: 240_00 } }
     expect(after(0, other).leftToday).toBe(998_00)
   })
 
   it("has no share below zero", () => {
-    const poor = { accounts: [holds(bank, 5_000_00)], everydayToday: 100_00, loweredToday: 100_00 }
+    const poor = { accounts: [holds(bank, 5_000_00)], everydayToday: { bank: 100_00 } }
     expect(after(0, poor).leftToday).toBe(-100_00)
   })
 })
@@ -378,7 +377,7 @@ describe("a bill due today and paid today", () => {
   it("is counted once, in the figure and in what is left today", () => {
     const rent = item({ startsOn: today, rule: { repeats: "month", every: 1, day: 25 } })
     const items = open(rent, salary())
-    const before = safeToSpend(given({ items, everydayToday: 240_00, loweredToday: 240_00 }))
+    const before = safeToSpend(given({ items, everydayToday: { bank: 240_00 } }))
     const paid = safeToSpend(
       given({
         accounts: [holds(bank, 16_400_00)],
@@ -389,8 +388,7 @@ describe("a bill due today and paid today", () => {
           },
           ...open(salary()),
         ],
-        everydayToday: 240_00,
-        loweredToday: 240_00,
+        everydayToday: { bank: 240_00 },
       }),
     )
     expect(before.raw).toBe(6_400_00)

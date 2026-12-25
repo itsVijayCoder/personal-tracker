@@ -96,8 +96,7 @@ export const snapshot = (change: Partial<MoneySnapshot> = {}): MoneySnapshot => 
   items: [],
   bills: [],
   settings: { cushion: 10_000_00, cardsPaidFrom: "now", monthStart: "payday" },
-  everydayToday: 0,
-  loweredToday: 0,
+  everydayToday: {},
   mainIncome: null,
   ...change,
 })
@@ -136,5 +135,5 @@ export function snapshotOf(history: History): MoneySnapshot {
       return cardBills({ account, checks: checksOf(account.id), entries, statements: own }, today)
     }),
   } as const
-  return { ...facts, ...spentToday(entries, facts) }
+  return { ...facts, everydayToday: spentToday(entries, today) }
 }

@@ -97,43 +97,58 @@ describe("a snapshot with an entry added", () => {
 })
 
 describe("what was spent today", () => {
-  const spent = (after: Partial<Entry>, from = start) => {
-    const { everydayToday, loweredToday } = withEntry(from, { after: { ...lunch, ...after } })
-    return [everydayToday, loweredToday]
+  const spent = (after: Partial<Entry>, from = start) =>
+    withEntry(from, { after: { ...lunch, ...after } }).everydayToday
+  /** By how much what is left today falls, and by how much safe to spend does. */
+  const falls = (after: Partial<Entry>, from = start) => {
+    const [before, now] = [from, withEntry(from, { after: { ...lunch, ...after } })].map(
+      safeToSpend,
+    )
+    return [(before?.leftToday ?? 0) - (now?.leftToday ?? 0), (before?.raw ?? 0) - (now?.raw ?? 0)]
   }
 
-  it("is every expense of today that settles no bill", () => {
-    expect(spent({})).toEqual([240_00, 240_00])
-    expect(spent({ itemId: "rent" })).toEqual([0, 0])
-    expect(spent({ kind: "back" })).toEqual([0, 0])
-    expect(spent({ kind: "move", toAccountId: "savings" })).toEqual([0, 0])
-    expect(spent({ date: "2026-12-24" })).toEqual([0, 0])
+  it("is every expense of today that settles no bill, by account", () => {
+    expect(spent({})).toEqual({ bank: 240_00 })
+    expect(spent({ itemId: "an old one" })).toEqual({})
+    expect(spent({ kind: "back" })).toEqual({})
+    expect(spent({ kind: "move", toAccountId: "savings" })).toEqual({})
+    expect(spent({ date: "2026-12-24" })).toEqual({})
+    const twice = withEntry(start, { after: lunch })
+    expect(spent({ id: "tea", amount: 10_00 }, twice)).toEqual({ bank: 250_00 })
+    expect(spent({ id: "taxi", accountId: "card" }, twice)).toEqual({ bank: 240_00, card: 240_00 })
   })
 
-  it("did not lower safe to spend when the account does not count", () => {
-    expect(spent({ accountId: "cash" })).toEqual([240_00, 0])
-    expect(spent({ accountId: "ravi" })).toEqual([240_00, 0])
-    expect(spent({ accountId: "second-card" })).toEqual([240_00, 0])
-    expect(spent({ accountId: "a closed one" })).toEqual([240_00, 0])
+  it("comes off what is left today, once, whichever account paid", () => {
+    expect(falls({})).toEqual([240_00, 240_00])
+    expect(falls({ accountId: "card" })).toEqual([240_00, 240_00])
+    for (const accountId of ["cash", "ravi", "second-card", "a closed one"]) {
+      expect(falls({ accountId })).toEqual([240_00, 0])
+    }
   })
 
-  it("did not either on a card whose bill waits for the salary", () => {
+  it("does so by a card in credit, as far as the credit goes and beyond", () => {
+    const checks = [checked("bank", 40_000_00), checked("card", 500_00)]
+    const credit = snapshotOf(history({ accounts: [bank, card], checks }))
+    expect(falls({ accountId: "card" }, credit)).toEqual([240_00, 0])
+    expect(falls({ accountId: "card", amount: 700_00 }, credit)).toEqual([700_00, 200_00])
+  })
+
+  it("does so by a card whose bill waits for the salary", () => {
     const next = { ...settings, cardsPaidFrom: "next" } as const
-    expect(spent({ accountId: "card" })).toEqual([240_00, 240_00])
-    expect(spent({ accountId: "card" }, snapshotOf(history({ settings: next })))).toEqual([
+    expect(falls({ accountId: "card" }, snapshotOf(history({ settings: next })))).toEqual([
       240_00, 0,
     ])
-    // Closed on the 26th and paid on the 28th, before the salary.
-    const quick = { ...card, card: { ...card.card, statementDay: 26, dueDay: 28 } }
-    const early = snapshotOf(history({ settings: next, accounts: [bank, quick] }))
-    expect(spent({ accountId: "card" }, early)).toEqual([240_00, 240_00])
-    // Paid on the last day before the salary, and on the day of the salary.
-    const [last, payday] = [30, 31].map((dueDay) => {
+    // Closed on the 26th. Paid before the salary, on the last day before it, and on its day.
+    const due = [28, 30, 31].map((dueDay) => {
       const account = { ...card, card: { ...card.card, statementDay: 26, dueDay } }
-      return snapshotOf(history({ settings: next, accounts: [bank, account] }))
+      const from = snapshotOf(history({ settings: next, accounts: [bank, account] }))
+      return falls({ accountId: "card" }, from)
     })
-    expect(spent({ accountId: "card" }, last)).toEqual([240_00, 240_00])
-    expect(spent({ accountId: "card" }, payday)).toEqual([240_00, 0])
+    expect(due).toEqual([
+      [240_00, 240_00],
+      [240_00, 240_00],
+      [240_00, 0],
+    ])
   })
 })
 

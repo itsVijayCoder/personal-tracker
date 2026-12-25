@@ -1,8 +1,19 @@
 import * as fc from "fast-check"
 import { describe, expect, it } from "vitest"
-import { type MoneySnapshot, safeToSpend, windowOf } from "@/modules/timeline/domain"
+import { type MoneySnapshot, safeToSpend, windowOf, withEntry } from "@/modules/timeline/domain"
 import { addDays, addMonths, type DateKey } from "@/shared/date"
-import { card, loan, secondCard } from "../fixtures/money"
+import {
+  at,
+  bank,
+  card,
+  entry,
+  loan,
+  ravi,
+  savings,
+  secondBank,
+  secondCard,
+} from "../fixtures/money"
+import { today } from "../fixtures/timeline"
 import { cases, time } from "./check-rows"
 import { aWorld, counted } from "./money-world"
 
@@ -117,4 +128,36 @@ describe("the lines of the sum", () => {
       { numRuns: cases },
     )
   })
+})
+
+describe("what is left today", () => {
+  const payers = [bank, secondBank, card, secondCard, savings, ravi].map(({ id }) => id)
+  const purchase = fc.record({
+    accountId: fc.constantFrom(...payers),
+    amount: fc.oneof(fc.integer({ min: 1, max: 80 }), fc.integer({ min: 1, max: 6_000_00 })),
+  })
+  const purchases = fc.array(purchase, { minLength: 1, maxLength: 4 })
+
+  it.each(["now", "next"] as const)(
+    "falls by what is spent, whoever pays, %s",
+    time,
+    async (mode) => {
+      await fc.assert(
+        fc.property(aWorld(mode), purchases, ({ world: { snapshot } }, bought) => {
+          const spent = bought.reduce((sum, { amount }) => sum + amount, 0)
+          const after = bought.reduce((so, one, index) => {
+            const after = entry({
+              ...one,
+              id: `bought ${index}`,
+              date: today,
+              enteredAt: at(25, 12),
+            })
+            return withEntry(so, { after })
+          }, snapshot)
+          expect(safeToSpend(after).leftToday).toBe(safeToSpend(snapshot).leftToday - spent)
+        }),
+        { numRuns: cases },
+      )
+    },
+  )
 })
