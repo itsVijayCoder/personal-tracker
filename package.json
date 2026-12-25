@@ -8,7 +8,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "prepare": "next typegen && pnpm types:worker",
+    "prepare": "git config core.hooksPath .githooks; next typegen && pnpm types:worker",
     "dev": "next dev",
     "build": "next build && node scripts/build-headers.mjs && pnpm build:worker && node scripts/check-build.mjs",
     "build:worker": "wrangler deploy --dry-run --outdir .wrangler/bundle",
@@ -20,6 +20,7 @@
     "lint": "eslint --max-warnings 0",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "gate": "sh scripts/gate.sh",
     "dup": "jscpd src",
     "unused": "knip",
     "cycles": "knip --cycles"
