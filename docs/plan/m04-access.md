@@ -86,6 +86,9 @@ Routes, all under `/api/access`: `state` (open: signed out, locked or unlocked, 
 #### 8. `feat(settings): choose how the app locks`
 
 - The Privacy group: lock after, fingerprint first, cover when switching apps, change MPIN, passkeys, devices with the last use and "Sign out", new recovery codes.
+- `/settings` lists the groups that are built, and `/settings/privacy` is the first. `/settings/mpin` and `/settings/codes` open two steps of set-up again, without the navigation.
+- `state` tells a locked page whether the fingerprint comes first. Off, the lock starts with the keys and asks for nothing by itself.
+- A second passkey is suggested, and the only one cannot be removed. Removing one always asks for a passkey first, as it has no undo.
 
 #### 9. `test(access): walk through the whole life of a lock`
 

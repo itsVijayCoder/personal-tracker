@@ -6,6 +6,13 @@
 export const pagesBefore = (): number =>
   (window.history.state as { pagesBefore?: number } | null)?.pagesBefore ?? 0
 
+/** For a link to the page before. If that is not ours, or the app was opened here, it is followed. */
+export function goBack(event: Pick<Event, "preventDefault">): void {
+  if (pagesBefore() === 0) return
+  event.preventDefault()
+  window.history.back()
+}
+
 /** Every page that the app opens goes through here, also when Next opens it. */
 if (typeof window !== "undefined") {
   const { history } = window

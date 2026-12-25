@@ -21,10 +21,11 @@ let server: ReturnType<typeof fakeServer>
 let passkeys: ReturnType<typeof fakePasskeys>
 let state: AccessState
 let client: ReturnType<typeof makeQueryClient>
-const settings: Settings = readSettings(settingsRow())
+let settings: Settings
 
 const open = { is: "unlocked", missing: null } as const
-const locked = (pinTriesLeft: number | null = 5) => ({ is: "locked", pinTriesLeft }) as const
+const locked = (pinTriesLeft: number | null = 5, fingerprintFirst = true) =>
+  ({ is: "locked", pinTriesLeft, fingerprintFirst }) as const
 const done = { ok: true } as const
 
 /** A page with a figure that comes from the server. */
@@ -61,6 +62,7 @@ beforeEach(() => {
   // The browser wants a press first, as most of these tests press.
   passkeys.refuse("NotAllowedError")
   state = open
+  settings = readSettings(settingsRow())
   server = fakeServer()
   server.on(routes.state, () => state)
   server.on(routes.touch, () => done)
@@ -216,6 +218,23 @@ describe("opening the app", () => {
     await expect.element(button("Use a recovery code")).toBeVisible()
   })
 
+  it("starts with the MPIN and does not ask for the fingerprint where that was chosen", async () => {
+    state = locked(5, false)
+    passkeys.refuse(undefined)
+    start()
+    await expect.element(button("1")).toBeVisible()
+    expect(passkeys.asked).toEqual([])
+    await pin("485173")
+    await expect.element(heading("Money")).toBeVisible()
+  })
+
+  it("starts with the fingerprint when the MPIN is off, whatever was chosen", async () => {
+    state = locked(0, false)
+    start()
+    await expect.element(page.getByRole("button", { name: /^Unlock with/ })).toBeVisible()
+    expect(passkeys.asked).toEqual([])
+  })
+
   it("takes a press instead of a request that the browser never answers", async () => {
     state = locked()
     passkeys.refuse(undefined)
@@ -251,6 +270,29 @@ describe("opening the app", () => {
     server.on(routes.state, () => state)
     await userEvent.click(button("Try again"))
     await expect.element(heading("Money")).toBeVisible()
+  })
+})
+
+describe("putting the app away", () => {
+  const leave = () => {
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
+    document.dispatchEvent(new Event("visibilitychange"))
+  }
+
+  it.each([true, false])("covers the page as chosen in Settings: %s", async (cover) => {
+    settings = { ...settings, cover }
+    start()
+    await expect.element(page.getByText("57000 left")).toBeVisible()
+    leave()
+    expect(useGate.getState().covered).toBe(cover)
+  })
+
+  it("covers it while nobody knows what was chosen", async () => {
+    server.on(settingsContracts.get, () => refuse("rule", "Not now."))
+    start()
+    await expect.element(heading("Money")).toBeVisible()
+    leave()
+    expect(useGate.getState().covered).toBe(true)
   })
 })
 

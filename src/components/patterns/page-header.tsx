@@ -1,10 +1,10 @@
 "use client"
 
 import Link from "next/link"
-import { createContext, type MouseEvent, use } from "react"
+import { createContext, use } from "react"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Icon } from "./icon"
-import { pagesBefore } from "./pages-before"
+import { goBack } from "./pages-before"
 
 /** Opens what More holds. The shell around the page gives it. */
 export const OpenMore = createContext<(() => void) | undefined>(undefined)
@@ -53,11 +53,4 @@ export function PageHeader({ title, back }: PageHeaderProps) {
       )}
     </header>
   )
-}
-
-/** To the page before, if it is ours. Otherwise the link is followed. */
-function goBack(event: MouseEvent) {
-  if (pagesBefore() === 0) return
-  event.preventDefault()
-  window.history.back()
 }

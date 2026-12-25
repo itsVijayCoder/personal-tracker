@@ -6,7 +6,7 @@ import type { Contract } from "@/shared/contract"
 import { call } from "./api"
 import { queryKeys } from "./query-keys"
 
-type Answer<O> =
+export type Answer<O> =
   { is: "loading" } | { is: "failed"; why: string; retry: () => void } | { is: "there"; data: O }
 
 /**

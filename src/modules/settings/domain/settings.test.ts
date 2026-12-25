@@ -13,6 +13,8 @@ const initial = {
   motion: "full",
   hidden: false,
   lockAfter: 1,
+  fingerprintFirst: true,
+  cover: true,
 }
 
 describe("every definition", () => {

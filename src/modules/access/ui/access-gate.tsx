@@ -44,7 +44,7 @@ export function AccessGate({ children }: { children: ReactNode }) {
       <SkyCover on={covered || !shows} />
       {access.is === "locked" ? (
         <main className="relative z-50">
-          <LockScreen pinTriesLeft={access.pinTriesLeft} />
+          <LockScreen {...access} />
         </main>
       ) : access.is === "unreachable" ? (
         <main className="relative z-50">
@@ -89,7 +89,7 @@ function StayOpen() {
   useEffect(() => {
     rules.current = () => ({
       lockAfter: settings.is === "there" ? settings.data.lockAfter : null,
-      cover: true,
+      cover: settings.is !== "there" || settings.data.cover,
     })
   }, [settings])
   useEffect(() => stayOpen(client, () => rules.current()), [client])

@@ -18,8 +18,8 @@ export interface Done {
 /** All that a page may know before anybody has unlocked it. */
 export type AccessState =
   | { is: "signed_out"; setUpOpen: boolean }
-  /** `null` when there is no MPIN. */
-  | { is: "locked"; pinTriesLeft: number | null }
+  /** `pinTriesLeft` is `null` when there is no MPIN. `fingerprintFirst` is chosen in Settings. */
+  | { is: "locked"; pinTriesLeft: number | null; fingerprintFirst: boolean }
   /** `missing` is the step of set-up that is still to do. */
   | { is: "unlocked"; missing: "pin" | "codes" | null }
 

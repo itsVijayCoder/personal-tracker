@@ -3,7 +3,7 @@ import { accessContracts } from "../domain"
 import { askPasskey } from "./passkeys"
 
 /** Has somebody prove again that it is them. That is good for one sensitive action. */
-async function checkAgain(): Promise<void> {
+export async function checkAgain(): Promise<void> {
   const answer = await askPasskey(await call(accessContracts.startFresh, {}))
   await call(accessContracts.finishFresh, { answer })
 }

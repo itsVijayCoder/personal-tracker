@@ -49,8 +49,14 @@ function controlFor<K extends SettingKey>(
   }
 }
 
+interface SettingsGroupProps {
+  group: SettingGroup
+  /** More rows of the same page, which are not settings. They are there in any case. */
+  children?: ReactNode
+}
+
 /** One page of Settings, drawn from the definitions. What is chosen applies at once. */
-export function SettingsGroup({ group }: { group: SettingGroup }) {
+export function SettingsGroup({ group, children }: SettingsGroupProps) {
   const settings = useSettings()
   const { mutate } = useSaveSetting()
 
@@ -63,6 +69,7 @@ export function SettingsGroup({ group }: { group: SettingGroup }) {
             Try again
           </Button>
         </div>
+        {children}
       </Box>
     )
   }
@@ -80,6 +87,7 @@ export function SettingsGroup({ group }: { group: SettingGroup }) {
             control={settings.is === "there" ? controlFor(definition, settings.data, mutate) : null}
           />
         ))}
+      {children}
     </Box>
   )
 }

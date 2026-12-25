@@ -6,6 +6,10 @@ import type { Look } from "@/shared/look"
 export interface Settings extends Look {
   /** Minutes away. A rule uses it, so it has a column of its own. */
   lockAfter: LockAfter
+  /** The lock asks for it without a press. Otherwise it starts with the MPIN. */
+  fingerprintFirst: boolean
+  /** Hides the page as soon as the app is left. */
+  cover: boolean
 }
 export type SettingKey = keyof Settings
 

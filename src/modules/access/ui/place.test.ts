@@ -2,13 +2,18 @@ import { expect, it } from "vitest"
 import { type Access, placeFor } from "./place"
 
 const signedOut = (setUpOpen: boolean): Access => ({ is: "signed_out", setUpOpen })
+const locked = (pinTriesLeft: number | null): Access => ({
+  is: "locked",
+  pinTriesLeft,
+  fingerprintFirst: true,
+})
 const unlocked = (missing: "pin" | "codes" | null): Access => ({ is: "unlocked", missing })
 
 it.each<[string, Access, string, string | null]>([
   ["nobody knows yet", { is: "asking" }, "/money", null],
   ["the app cannot be reached", { is: "unreachable", why: "" }, "/money", null],
-  ["the lock covers any page", { is: "locked", pinTriesLeft: 5 }, "/money", null],
-  ["the lock covers set-up too", { is: "locked", pinTriesLeft: null }, "/set-up", null],
+  ["the lock covers any page", locked(5), "/money", null],
+  ["the lock covers set-up too", locked(null), "/set-up", null],
   ["there is no owner yet", signedOut(true), "/money", "/set-up"],
   ["there is no owner yet", signedOut(true), "/sign-in", "/set-up"],
   ["a stranger", signedOut(false), "/money", "/sign-in"],

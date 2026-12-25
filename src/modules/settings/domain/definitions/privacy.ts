@@ -4,12 +4,20 @@ import type { Definitions } from "./definition"
 
 const labels: Record<LockAfter, string> = {
   0: "At once",
-  1: "1 minute",
-  2: "2 minutes",
-  5: "5 minutes",
+  1: "1 min",
+  2: "2 min",
+  5: "5 min",
 }
 
-export const privacySettings: Pick<Definitions, "lockAfter"> = {
+/** On until somebody turns it off. */
+const onAtFirst = {
+  group: "privacy",
+  schema: z.boolean(),
+  initial: true,
+  control: { kind: "switch" },
+} as const
+
+export const privacySettings: Pick<Definitions, "lockAfter" | "fingerprintFirst" | "cover"> = {
   lockAfter: {
     key: "lockAfter",
     group: "privacy",
@@ -22,4 +30,11 @@ export const privacySettings: Pick<Definitions, "lockAfter"> = {
       options: lockAfterChoices.map((value) => ({ value, label: labels[value] })),
     },
   },
+  fingerprintFirst: {
+    ...onAtFirst,
+    key: "fingerprintFirst",
+    title: "Ask for fingerprint first",
+    note: "MPIN stays available",
+  },
+  cover: { ...onAtFirst, key: "cover", title: "Cover the screen when switching apps" },
 }

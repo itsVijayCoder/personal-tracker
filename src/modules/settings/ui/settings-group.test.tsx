@@ -48,9 +48,9 @@ it("shows what is chosen", async () => {
 
 it("changes a choice that is a number", async () => {
   open("privacy")
-  await expect.element(option("1 minute")).toBeChecked()
-  await userEvent.click(option("5 minutes"))
-  await expect.element(option("5 minutes")).toBeChecked()
+  await expect.element(option("1 min")).toBeChecked()
+  await userEvent.click(option("5 min"))
+  await expect.element(option("5 min")).toBeChecked()
   await vi.waitFor(() => {
     expect(stored.lockAfter).toBe(5)
   })

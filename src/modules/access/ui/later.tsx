@@ -16,3 +16,19 @@ export const SignInScreen = dynamic(
   () => import("./sign-in-screen").then((file) => file.SignInScreen),
   { ssr: false },
 )
+export const ChangePinScreen = dynamic(
+  () => import("./own-screens").then((file) => file.ChangePinScreen),
+  { ssr: false },
+)
+export const NewCodesScreen = dynamic(
+  () => import("./own-screens").then((file) => file.NewCodesScreen),
+  { ssr: false },
+)
+export const DevicesSheet = dynamic(
+  () => import("./devices-sheet").then((file) => file.DevicesSheet),
+  { ssr: false },
+)
+export const PasskeysSheet = dynamic(
+  () => import("./passkeys-sheet").then((file) => file.PasskeysSheet),
+  { ssr: false },
+)

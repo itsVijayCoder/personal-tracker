@@ -6,9 +6,11 @@ import { expect, test } from "../helpers/story"
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name })
 const recovery = "Use a recovery code"
 
-/** Every screen before the app, how to come to it, and where somebody who asked for Money is. */
+/** Every screen under the sky, how to come to it, and where somebody is then. */
 const screens: {
   name: string
+  /** The page that somebody asks for. Money, if nothing is said. */
+  from?: string
   stage: Stage
   at: string
   title: string
@@ -33,9 +35,23 @@ const screens: {
   { name: "set-up, step 1", stage: "nobody", at: "/set-up", title: "Set up your tracker" },
   { name: "set-up, step 2", stage: "without MPIN", at: "/set-up", title: "Choose an MPIN" },
   { name: "set-up, step 3", stage: "without codes", at: "/set-up", title: "Save these codes" },
+  {
+    name: "another MPIN",
+    from: "/settings/mpin",
+    stage: "open",
+    at: "/settings/mpin",
+    title: "Choose an MPIN",
+  },
+  {
+    name: "other codes",
+    from: "/settings/codes",
+    stage: "open",
+    at: "/settings/codes",
+    title: "Save these codes",
+  },
 ]
 
-for (const { name, stage, at, title, open } of screens) {
+for (const { name, from = "/money", stage, at, title, open } of screens) {
   test.describe(name, () => {
     test.use({ stage })
 
@@ -43,7 +59,7 @@ for (const { name, stage, at, title, open } of screens) {
       page,
       isMobile,
     }) => {
-      await page.goto("/money")
+      await page.goto(from)
       await open?.(page)
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(title)
       expect(new URL(page.url()).pathname).toBe(at)

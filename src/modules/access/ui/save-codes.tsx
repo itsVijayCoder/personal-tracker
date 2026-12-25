@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { type ReactNode, useState } from "react"
 import { call } from "@/client/api"
 import { CheckRow } from "@/components/patterns/check-row"
 import { CodeList } from "@/components/patterns/code-list"
@@ -10,30 +10,21 @@ import { accessContracts } from "../domain"
 import { DoorMessage } from "./door-message"
 import { afterCheck } from "./fresh"
 import { useGate } from "./gate"
-import { reasonOf } from "./passkeys"
+import { useTask } from "./use-task"
 
 interface SaveCodesProps {
   step?: { now: number; of: number }
+  /** Beside making new codes. Once they are there, the old ones are gone and only going on is left. */
+  other?: ReactNode
   onDone: () => Promise<void> | void
 }
 
 /** Shows new recovery codes, once. After a refresh they are gone, so new ones are made. */
-export function SaveCodes({ step, onDone }: SaveCodesProps) {
+export function SaveCodes({ step, other, onDone }: SaveCodesProps) {
   const codes = useGate((gate) => gate.codes)
   const [saved, setSaved] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState<string>()
+  const { busy, problem, setProblem, run } = useTask()
 
-  const run = async (task: () => Promise<void>) => {
-    setBusy(true)
-    setMessage(undefined)
-    try {
-      await task()
-    } catch (error) {
-      setMessage(reasonOf(error))
-    }
-    setBusy(false)
-  }
   const makeCodes = () =>
     run(async () => {
       useGate.setState({ codes: await afterCheck(() => call(accessContracts.newCodes, {})) })
@@ -57,12 +48,13 @@ export function SaveCodes({ step, onDone }: SaveCodesProps) {
         title="Save these codes"
         note="Eight codes, shown once. Each works once, if you lose your passkeys. Codes from before stop working."
         foot={
-          <>
-            <DoorMessage>{message}</DoorMessage>
+          <div className="text-center">
+            <DoorMessage>{problem}</DoorMessage>
             <Button size="wide" disabled={busy} onClick={() => void makeCodes()}>
               Show new codes
             </Button>
-          </>
+            {other}
+          </div>
         }
       />
     )
@@ -74,13 +66,13 @@ export function SaveCodes({ step, onDone }: SaveCodesProps) {
       note="Each works once, if you lose your passkeys."
       foot={
         <>
-          <DoorMessage>{message}</DoorMessage>
+          <DoorMessage>{problem}</DoorMessage>
           <Button
             size="wide"
             disabled={busy}
             onClick={() => {
               if (saved) void goOn(codes.version)
-              else setMessage("Save them first, then tick the box.")
+              else setProblem("Save them first, then tick the box.")
             }}
           >
             Continue

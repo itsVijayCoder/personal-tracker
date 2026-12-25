@@ -8,7 +8,7 @@ import { Icon } from "@/components/patterns/icon"
 import { PinPad } from "@/components/patterns/pin-pad"
 import { SkyScreen } from "@/components/patterns/sky-screen"
 import { Button } from "@/components/ui/button"
-import { accessContracts, LIMITS } from "../domain"
+import { accessContracts, type AccessState, LIMITS } from "../domain"
 import { thisDevice } from "./device"
 import { DoorMessage } from "./door-message"
 import { askState, useGate } from "./gate"
@@ -22,10 +22,15 @@ const day = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", 
 const triesLeft = (count: number) => `Wrong MPIN. ${count} ${count === 1 ? "try" : "tries"} left.`
 
 /** Over whatever page was open. It shows no figure, no count and always a clear sky. */
-export function LockScreen({ pinTriesLeft }: { pinTriesLeft: number | null }) {
+export function LockScreen({
+  pinTriesLeft,
+  fingerprintFirst,
+}: Pick<Extract<AccessState, { is: "locked" }>, "pinTriesLeft" | "fingerprintFirst">) {
   const client = useQueryClient()
   const { busy, problem, run } = useDoor()
-  const [view, setView] = useState<"passkey" | "pin" | "recover">("passkey")
+  const [view, setView] = useState<"passkey" | "pin" | "recover">(
+    fingerprintFirst || (pinTriesLeft ?? 0) === 0 ? "passkey" : "pin",
+  )
   const [entry, setEntry] = useState<{ attempt: number; wrong?: string }>({ attempt: 0 })
   const pad = useRef<HTMLDivElement>(null)
   const { thing, check, yours } = thisDevice()
@@ -47,8 +52,8 @@ export function LockScreen({ pinTriesLeft }: { pinTriesLeft: number | null }) {
     if (view !== "recover") void unlock(true)
   })
   useEffect(() => {
-    if (asksAtOnce) unlockAtOnce()
-  }, [asksAtOnce])
+    if (asksAtOnce && fingerprintFirst) unlockAtOnce()
+  }, [asksAtOnce, fingerprintFirst])
 
   useEffect(() => {
     if (view === "pin") pad.current?.querySelector("button")?.focus()
@@ -64,7 +69,9 @@ export function LockScreen({ pinTriesLeft }: { pinTriesLeft: number | null }) {
     } catch (error) {
       const left = error instanceof ApiError ? error.detail.left : undefined
       if (left !== undefined) {
-        useGate.setState({ access: { is: "locked", pinTriesLeft: Number(left) } })
+        useGate.setState({
+          access: { is: "locked", pinTriesLeft: Number(left), fingerprintFirst },
+        })
         again(triesLeft(Number(left)))
         return
       }

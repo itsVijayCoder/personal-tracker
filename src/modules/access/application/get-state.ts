@@ -1,4 +1,5 @@
 import type { SettingsReader } from "@/modules/settings/application"
+import { readSettings } from "@/modules/settings/domain"
 import type { UseCase } from "@/shared/use-case"
 import { type AccessState, isLocked, LIMITS } from "../domain"
 import type { AccessReader } from "./ports"
@@ -13,10 +14,11 @@ export const makeGetState =
     const device = deviceId === null ? null : await ports.access.device(deviceId)
     const owner = await ports.access.owner()
     if (device === null) return { is: "signed_out", setUpOpen: owner === null }
-    const { lockAfter } = await ports.settings.row()
+    const { lockAfter, fingerprintFirst } = readSettings(await ports.settings.row())
     const hasPin = (await ports.access.pin()) !== null
     if (isLocked(device, lockAfter, now)) {
-      return { is: "locked", pinTriesLeft: hasPin ? LIMITS.pinTries - device.wrongPins : null }
+      const pinTriesLeft = hasPin ? LIMITS.pinTries - device.wrongPins : null
+      return { is: "locked", pinTriesLeft, fingerprintFirst }
     }
     if (!hasPin) return { is: "unlocked", missing: "pin" }
     return { is: "unlocked", missing: (owner?.codesSavedAt ?? null) === null ? "codes" : null }

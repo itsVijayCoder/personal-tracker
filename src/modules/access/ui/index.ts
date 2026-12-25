@@ -1,3 +1,5 @@
 export { AccessGate } from "./access-gate"
+export { ChangePinScreen, NewCodesScreen } from "./later"
 export { lockNow } from "./gate"
+export { PrivacyRows } from "./privacy-rows"
 export { SetUpScreen, SignInScreen } from "./later"

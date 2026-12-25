@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 import {
   type AccessStore,
   makeReportTouch,
@@ -93,7 +93,11 @@ describe("the MPIN", () => {
         cookies: [],
       })
     }
-    expect((await phone.send(state, {})).body).toEqual({ is: "locked", pinTriesLeft: 0 })
+    expect((await phone.send(state, {})).body).toEqual({
+      is: "locked",
+      pinTriesLeft: 0,
+      fingerprintFirst: true,
+    })
     // The right one is too late, also tomorrow, and for as long as it takes.
     phone.now += day
     expect(await phone.send(unlockWithPin, right)).toMatchObject({
@@ -104,7 +108,11 @@ describe("the MPIN", () => {
 
     expect((await phone.unlock()).status).toBe(200)
     await phone.send(lock, {})
-    expect((await phone.send(state, {})).body).toEqual({ is: "locked", pinTriesLeft: 5 })
+    expect((await phone.send(state, {})).body).toEqual({
+      is: "locked",
+      pinTriesLeft: 5,
+      fingerprintFirst: true,
+    })
     expect((await phone.send(unlockWithPin, right)).status).toBe(200)
   })
 
@@ -123,13 +131,32 @@ describe("the MPIN", () => {
     expect(await phoneRow()).toMatchObject({ wrong_pins: 0 })
   })
 
+  it("comes first where that was chosen, which a locked page may know", async () => {
+    await phone.send(unlockWithPin, right)
+    const choose = (value: boolean) => ({ key: "fingerprintFirst", value }) as const
+    onTestFinished(async () => {
+      await laptop.send(settingsContracts.save, choose(true))
+    })
+    await phone.send(settingsContracts.save, choose(false))
+    await phone.send(lock, {})
+    expect((await phone.send(state, {})).body).toEqual({
+      is: "locked",
+      pinTriesLeft: 5,
+      fingerprintFirst: false,
+    })
+  })
+
   it("is not compared when there is none, and no try is counted", async () => {
     await env.DB.prepare("DELETE FROM pins").run()
     await expectRefusal(
       () => phone.send(unlockWithPin, right),
       "There is no MPIN yet. Use your fingerprint.",
     )
-    expect((await phone.send(state, {})).body).toEqual({ is: "locked", pinTriesLeft: null })
+    expect((await phone.send(state, {})).body).toEqual({
+      is: "locked",
+      pinTriesLeft: null,
+      fingerprintFirst: true,
+    })
   })
 
   it.each(["48291", "4829155", "48291a", "", "٤٨٢٩١٥"])(
