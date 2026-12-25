@@ -2,9 +2,11 @@ import {
   addDays,
   addMonths,
   type DateKey,
+  dayOf,
   daysBetween,
   everyDays,
   everyMonths,
+  numberOf,
 } from "@/shared/date"
 import { invariant } from "@/shared/invariant"
 import type { Item, Rule } from "./item"
@@ -23,7 +25,7 @@ export const firstDate = ({ startsOn, trialEnds }: Item): DateKey =>
   trialEnds !== null && trialEnds > startsOn ? trialEnds : startsOn
 
 /** The first date after so many steps, and all that follow it. */
-function datesFrom(first: DateKey, rule: Repeating, steps: number): Iterable<DateKey> {
+function datesFrom(first: DateKey, rule: Repeating, steps: number): Iterable<number> {
   if (rule.repeats === "week") {
     const days = rule.every * 7
     return everyDays(addDays(first, steps * days), days)
@@ -35,26 +37,41 @@ function datesFrom(first: DateKey, rule: Repeating, steps: number): Iterable<Dat
   return everyMonths(addMonths(first, steps * months), months, day)
 }
 
-/** Every date on which an item happens, from one day to another, both included. Settled or not. */
-export function occurrences(item: Item, from: DateKey, to: DateKey): readonly DateKey[] {
+/**
+ * Every date on which an item happens, from one day to another, both included. `leaveOut` is asked
+ * about each as a number, so that a long history of settled dates costs next to nothing.
+ */
+export function occurrencesBut(
+  item: Item,
+  from: DateKey,
+  to: DateKey,
+  leaveOut: (day: number) => boolean,
+): readonly DateKey[] {
   const { rule, endsOn } = item
   const first = firstDate(item)
   const last = endsOn !== null && endsOn < to ? endsOn : to
-  if (rule.repeats === "once") return first >= from && first <= last ? [first] : []
+  if (rule.repeats === "once") {
+    return first >= from && first <= last && !leaveOut(numberOf(first)) ? [first] : []
+  }
 
   invariant(
     Number.isInteger(rule.every) && rule.every > 0,
     "an item repeats every one or more, a whole number",
   )
   // Leaps close to the first date that is wanted, never past it, so an old item costs no more.
-  const leap = Math.ceil(daysBetween(first, from) / longestGap(rule))
+  const leap = from > first ? Math.ceil(daysBetween(first, from) / longestGap(rule)) : 0
+  const [start, end] = [numberOf(from), numberOf(last)]
   const dates: DateKey[] = []
-  for (const date of datesFrom(first, rule, Math.max(0, leap))) {
-    if (date > last) break
-    if (date >= from) dates.push(date)
+  for (const day of datesFrom(first, rule, leap)) {
+    if (day > end) break
+    if (day >= start && !leaveOut(day)) dates.push(dayOf(day))
   }
   return dates
 }
+
+/** Every date on which an item happens, settled or not. */
+export const occurrences = (item: Item, from: DateKey, to: DateKey): readonly DateKey[] =>
+  occurrencesBut(item, from, to, () => false)
 
 /**
  * Changes an item from its next date on. The old one ends before it and keeps its past, and a new

@@ -25,6 +25,39 @@ function keyOf(year: number, month: number, day: number): DateKey {
   return key
 }
 
+/** A day as the number YYYYMMDD. Of two days, the earlier one is the smaller number. */
+type DayNumber = number
+
+export function numberOf(date: DateKey): DayNumber {
+  let number = 0
+  for (let at = 0; at < date.length; at++) {
+    const digit = date.charCodeAt(at) - 48
+    // The hyphens are below zero.
+    if (digit >= 0) number = number * 10 + digit
+  }
+  return number
+}
+
+export const dayOf = (number: DayNumber): DateKey =>
+  keyOf(Math.floor(number / 10_000), Math.floor(number / 100) % 100, number % 100)
+
+const inNumber = (year: number, month: number, day: number): DayNumber =>
+  year * 10_000 + month * 100 + day
+
+function lengthOf(year: number, month: number): number {
+  if (month === 2) return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28
+  return month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31
+}
+
+function partsOf(date: DateKey) {
+  const number = numberOf(date)
+  return {
+    year: Math.floor(number / 10_000),
+    month: Math.floor(number / 100) % 100,
+    day: number % 100,
+  }
+}
+
 const toKey = (date: Date): DateKey =>
   keyOf(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate())
 
@@ -38,36 +71,24 @@ const isDayOfMonth = (day: number) => Number.isInteger(day) && day >= 1 && day <
 /** The same day of another month, or `day` if given. A day the month lacks becomes its last day. */
 export function addMonths(date: DateKey, months: number, day?: number): DateKey {
   invariant(Number.isInteger(months), "a part of a month")
-  const from = new Date(toMs(date))
-  const wanted = day ?? from.getUTCDate()
+  const from = partsOf(date)
+  const wanted = day ?? from.day
   invariant(isDayOfMonth(wanted), "a day no month has")
 
-  const target = new Date(from)
-  // Day 0 of the month after is the last day of the month that is wanted.
-  target.setUTCMonth(from.getUTCMonth() + months + 1, 0)
-  target.setUTCDate(Math.min(wanted, target.getUTCDate()))
-  return toKey(target)
+  const month = from.month - 1 + months
+  const [year, inYear] = [from.year + Math.floor(month / 12), ((month % 12) + 12) % 12]
+  return keyOf(year, inYear + 1, Math.min(wanted, lengthOf(year, inYear + 1)))
 }
 
-function lengthOf(year: number, month: number): number {
-  if (month === 2) return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28
-  return month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31
-}
-
-const partsOf = (date: DateKey) => {
-  const from = new Date(toMs(date))
-  return { year: from.getUTCFullYear(), month: from.getUTCMonth() + 1, day: from.getUTCDate() }
-}
-
-// Home asks for thousands of days in a row. The two below count on from the last one, which takes a
-// small part of the time that addDays and addMonths need, as these work each day out anew.
+// Home walks through thousands of days in a row, and most of them are settled. So the two below
+// count on from the last one, and give numbers. A key is only made for a day that is wanted.
 
 /** A day, and every so many days after it. It never ends. */
-export function* everyDays(first: DateKey, days: number): Generator<DateKey, never> {
+export function* everyDays(first: DateKey, days: number): Generator<DayNumber, never> {
   invariant(Number.isInteger(days) && days > 0, "a step of whole days")
   let { year, month, day } = partsOf(first)
   for (;;) {
-    yield keyOf(year, month, day)
+    yield inNumber(year, month, day)
     day += days
     for (let length = lengthOf(year, month); day > length; length = lengthOf(year, month)) {
       day -= length
@@ -82,12 +103,12 @@ export function* everyMonths(
   first: DateKey,
   months: number,
   day: number,
-): Generator<DateKey, never> {
+): Generator<DayNumber, never> {
   invariant(Number.isInteger(months) && months > 0, "a step of whole months")
   invariant(isDayOfMonth(day), "a day no month has")
   let { year, month } = partsOf(first)
   for (;;) {
-    yield keyOf(year, month, Math.min(day, lengthOf(year, month)))
+    yield inNumber(year, month, Math.min(day, lengthOf(year, month)))
     month += months
     year += Math.floor((month - 1) / 12)
     month = ((month - 1) % 12) + 1

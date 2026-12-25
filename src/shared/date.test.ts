@@ -5,10 +5,12 @@ import {
   addMonths,
   type DateKey,
   dateKey,
+  dayOf,
   daysBetween,
   everyDays,
   everyMonths,
   minutesInto,
+  numberOf,
   timeZone,
   todayIn,
 } from "./date"
@@ -74,8 +76,21 @@ describe("addMonths", () => {
   })
 })
 
-function take(days: Iterable<DateKey>, count: number): readonly DateKey[] {
-  const taken: DateKey[] = []
+describe("the months of the calendar", () => {
+  it("are as long as Date says, in any year", async () => {
+    await fc.assert(
+      fc.property(anyDate, fc.integer({ min: -900, max: 900 }), (date, months) => {
+        const lastDay = new Date(`${date}T00:00:00Z`)
+        lastDay.setUTCMonth(lastDay.getUTCMonth() + months + 1, 0)
+        expect(addMonths(date, months, 31)).toBe(lastDay.toISOString().slice(0, 10))
+      }),
+      { numRuns: 1000 },
+    )
+  })
+})
+
+function take(days: Iterable<number>, count: number): readonly number[] {
+  const taken: number[] = []
   for (const day of days) {
     taken.push(day)
     if (taken.length === count) break
@@ -83,9 +98,22 @@ function take(days: Iterable<DateKey>, count: number): readonly DateKey[] {
   return taken
 }
 
+describe("a day as a number", () => {
+  it("reads like the day, and leads back to it", async () => {
+    expect(numberOf("2026-12-05")).toBe(20261205)
+    expect(dayOf(20261205)).toBe("2026-12-05")
+    expect(dayOf(numberOf("0001-02-28"))).toBe("0001-02-28")
+    await fc.assert(fc.property(anyDate, (date) => dayOf(numberOf(date)) === date))
+  })
+
+  it("comes before another when its day does", async () => {
+    await fc.assert(fc.property(anyDate, anyDate, (a, b) => numberOf(a) < numberOf(b) === a < b))
+  })
+})
+
 describe("everyDays", () => {
   it("begins with the first day", () => {
-    const days = take(everyDays("2026-12-25", 14), 6)
+    const days = take(everyDays("2026-12-25", 14), 6).map(dayOf)
     expect([days[0], days[1], days[5]]).toEqual(["2026-12-25", "2027-01-08", "2027-03-05"])
   })
 
@@ -93,7 +121,7 @@ describe("everyDays", () => {
     await fc.assert(
       fc.property(anyDate, fc.integer({ min: 1, max: 800 }), (first, days) => {
         const expected = Array.from({ length: 60 }, (_, times) => addDays(first, times * days))
-        expect(take(everyDays(first, days), 60)).toEqual(expected)
+        expect(take(everyDays(first, days), 60).map(dayOf)).toEqual(expected)
       }),
       { numRuns: 1000 },
     )
@@ -106,7 +134,7 @@ describe("everyDays", () => {
 
 describe("everyMonths", () => {
   it("comes back to a day that a short month lacks", () => {
-    expect(take(everyMonths("2027-01-31", 1, 31), 4)).toEqual([
+    expect(take(everyMonths("2027-01-31", 1, 31), 4).map(dayOf)).toEqual([
       "2027-01-31",
       "2027-02-28",
       "2027-03-31",
@@ -121,7 +149,7 @@ describe("everyMonths", () => {
         const expected = Array.from({ length: 60 }, (_, times) => {
           return addMonths(first, times * months, day)
         })
-        expect(take(everyMonths(first, months, day), 60)).toEqual(expected)
+        expect(take(everyMonths(first, months, day), 60).map(dayOf)).toEqual(expected)
       }),
       { numRuns: 1000 },
     )
@@ -143,6 +171,7 @@ describe("a year without four digits", () => {
     expect(() => addDays("9999-12-31", 1)).toThrow()
     expect(() => addMonths("9999-12-31", 1)).toThrow()
     expect(() => addMonths("0000-01-01", -1)).toThrow()
+    expect(() => dayOf(100000101)).toThrow()
     expect(addMonths("0001-01-31", 1)).toBe("0001-02-28")
   })
 })
