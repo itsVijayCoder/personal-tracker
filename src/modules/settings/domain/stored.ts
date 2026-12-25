@@ -1,3 +1,4 @@
+import type { LockAfter } from "@/modules/access/domain"
 import type { Stored } from "@/shared/commit"
 import {
   definitions,
@@ -12,6 +13,7 @@ type Chosen = Record<string, unknown>
 /** The one row of settings. Two of its columns are lists of choices by key. */
 export interface StoredSettings extends Stored {
   timeZone: string
+  lockAfter: LockAfter
   look: Chosen
   layout: Chosen
 }

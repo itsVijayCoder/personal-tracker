@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "1e20f876-ede3-4813-be86-db99cd2464d0",
+  "id": "5d8b73f2-6024-4e98-ad6c-c729083c141c",
   "prevId": "96c25193-5e53-42be-9ab4-e7f2b310d2b3",
   "tables": {
     "settings": {
@@ -37,6 +37,14 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'Asia/Kolkata'"
+        },
+        "lock_after": {
+          "name": "lock_after",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
         },
         "look": {
           "name": "look",

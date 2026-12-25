@@ -1,8 +1,12 @@
 import type * as z from "zod"
+import type { LockAfter } from "@/modules/access/domain"
 import type { Look } from "@/shared/look"
 
 /** Everything that can be chosen in Settings, by its key. */
-export type Settings = Look
+export interface Settings extends Look {
+  /** Minutes away. A rule uses it, so it has a column of its own. */
+  lockAfter: LockAfter
+}
 export type SettingKey = keyof Settings
 
 /** One group is one page of Settings. */

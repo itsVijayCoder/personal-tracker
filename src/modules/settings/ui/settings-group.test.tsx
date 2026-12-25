@@ -3,20 +3,21 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
 import { makeQueryClient } from "@/client/query-client"
 import { useNotice } from "@/client/stores/notice"
-import { initialLook } from "@/shared/look"
+import { settingsRow } from "../../../../tests/fixtures/settings"
 import { fakeServer, refuse } from "../../../../tests/helpers/fake-server"
 import { show } from "../../../../tests/helpers/show"
-import { settingsContracts, type Settings } from "../domain"
+import { readSettings, settingsContracts, type SettingGroup, type Settings } from "../domain"
 import { SettingsGroup } from "."
 
 const { get, save } = settingsContracts
 let server: ReturnType<typeof fakeServer>
+const initial = readSettings(settingsRow())
 let stored: Settings
 
-const open = () => {
+const open = (group: SettingGroup = "look") => {
   show(
     <QueryClientProvider client={makeQueryClient()}>
-      <SettingsGroup group="look" />
+      <SettingsGroup group={group} />
     </QueryClientProvider>,
   )
 }
@@ -25,7 +26,7 @@ const option = (name: string) => page.getByRole("radio", { name, exact: true })
 const message = () => useNotice.getState().notice?.message
 
 beforeEach(() => {
-  stored = initialLook
+  stored = initial
   useNotice.setState({ notice: null })
   server = fakeServer()
   server.on(get, () => stored)
@@ -37,12 +38,22 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 it("shows what is chosen", async () => {
-  stored = { ...initialLook, theme: "night", sign: "", hidden: true }
+  stored = { ...initial, theme: "night", sign: "", hidden: true }
   open()
   await expect.element(option("Night")).toBeChecked()
   await expect.element(option("Auto")).not.toBeChecked()
   await expect.element(page.getByRole("radio", { name: "None" })).toBeChecked()
   await expect.element(hide).toBeChecked()
+})
+
+it("changes a choice that is a number", async () => {
+  open("privacy")
+  await expect.element(option("1 minute")).toBeChecked()
+  await userEvent.click(option("5 minutes"))
+  await expect.element(option("5 minutes")).toBeChecked()
+  await vi.waitFor(() => {
+    expect(stored.lockAfter).toBe(5)
+  })
 })
 
 it("changes a switch with the keyboard", async () => {

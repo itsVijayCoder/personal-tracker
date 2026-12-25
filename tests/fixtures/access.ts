@@ -1,4 +1,4 @@
-import type { Device, Pin } from "../../src/modules/access/domain"
+import type { Device, Grant, Pin } from "../../src/modules/access/domain"
 
 /** A device that is signed in and locked, with what a test wants to be different. */
 export const deviceRow = (id: string, different: Partial<Device> = {}): Device => ({
@@ -21,5 +21,17 @@ export const pinRow = (different: Partial<Pin> = {}): Pin => ({
   updatedAt: 1,
   hash: "",
   salt: "",
+  ...different,
+})
+
+export const grantRow = (different: Partial<Grant> = {}): Grant => ({
+  id: "grant",
+  version: 1,
+  updatedAt: 1,
+  tokenHash: "hash of the grant",
+  kind: "set-up",
+  deviceId: null,
+  recoveryCodeId: null,
+  expiresAt: Number.MAX_SAFE_INTEGER,
   ...different,
 })

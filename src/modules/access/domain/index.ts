@@ -1,2 +1,5 @@
 export { days, LIMITS, minutes } from "./limits"
+export { type DeviceTimes, isLocked, type LockAfter, lockAfterChoices } from "./lock"
+export { pinProblem } from "./pin"
+export { isOver, refusal, type Session } from "./refusal"
 export type { Device, Grant, Owner, Passkey, Pin, RecoveryCode } from "./stored"

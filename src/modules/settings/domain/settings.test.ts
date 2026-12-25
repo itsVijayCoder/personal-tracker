@@ -1,22 +1,9 @@
 import { describe, expect, it } from "vitest"
 import { looks } from "@/shared/look"
-import {
-  definitions,
-  readSettings,
-  settingKeys,
-  settingsContracts,
-  store,
-  type StoredSettings,
-} from "."
+import { definitions, readSettings, settingKeys, settingsContracts, store } from "."
+import { settingsRow } from "../../../../tests/fixtures/settings"
 
-const row = (look: Record<string, unknown> = {}): StoredSettings => ({
-  id: "settings",
-  version: 0,
-  updatedAt: 0,
-  timeZone: "Asia/Kolkata",
-  look,
-  layout: {},
-})
+const row = (look: Record<string, unknown> = {}) => settingsRow({ look })
 const initial = {
   theme: "auto",
   sky: "blue",
@@ -25,6 +12,7 @@ const initial = {
   grouping: "indian",
   motion: "full",
   hidden: false,
+  lockAfter: 1,
 }
 
 describe("every definition", () => {
@@ -71,9 +59,8 @@ describe("storing", () => {
   })
 
   it("puts one that a rule uses into its column", () => {
-    const withColumn = { ...row(), lockAfter: 1 }
-    expect(store(withColumn, { key: "lockAfter", group: "privacy" }, 5)).toEqual({
-      ...withColumn,
+    expect(store(row(), { key: "lockAfter", group: "privacy" }, 5)).toEqual({
+      ...row(),
       lockAfter: 5,
     })
   })
@@ -85,6 +72,7 @@ describe("what the save route takes", () => {
     { key: "theme", value: "night" },
     { key: "sign", value: "" },
     { key: "hidden", value: true },
+    { key: "lockAfter", value: 0 },
   ])("%o", (given) => {
     expect(input.safeParse(given)).toEqual({ success: true, data: given })
   })
@@ -94,6 +82,8 @@ describe("what the save route takes", () => {
     { key: "theme", value: "sea" },
     { key: "hidden", value: "true" },
     { key: "hidden" },
+    { key: "lockAfter", value: 60 },
+    { key: "lockAfter", value: "1" },
     { key: "sparkles", value: true },
     { key: "toString", value: "x" },
     { key: "timeZone", value: "Asia/Kolkata" },

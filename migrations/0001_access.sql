@@ -65,4 +65,5 @@ CREATE TABLE `recovery_codes` (
 	`hash` text NOT NULL
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `recovery_codes_hash_unique` ON `recovery_codes` (`hash`);
+CREATE UNIQUE INDEX `recovery_codes_hash_unique` ON `recovery_codes` (`hash`);--> statement-breakpoint
+ALTER TABLE `settings` ADD `lock_after` integer DEFAULT 1 NOT NULL;

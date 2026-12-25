@@ -18,6 +18,7 @@ import { settings } from "../../src/platform/database/schema/settings"
 import { readState } from "../../src/platform/database/state"
 import { settingsRoutes } from "../../src/server/routes/settings"
 import type { Committer } from "../../src/shared/commit"
+import { settingsRow } from "../fixtures/settings"
 import { contextOf } from "../helpers/context"
 import { memorySettingsReader } from "../memory/settings"
 import { memoryStore } from "../memory/store"
@@ -29,14 +30,7 @@ interface Store {
   revision: () => Promise<number>
 }
 const database = openDatabase(env)
-const first: StoredSettings = {
-  id: "settings",
-  version: 0,
-  updatedAt: 0,
-  timeZone: "Asia/Kolkata",
-  look: {},
-  layout: {},
-}
+const first = settingsRow()
 
 const inD1 = async (look: Record<string, unknown>): Promise<Store> => {
   await database.update(settings).set({ look })

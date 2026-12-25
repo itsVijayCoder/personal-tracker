@@ -24,7 +24,7 @@ function choice<K extends keyof Look, V extends Look[K] & string>(
 }
 
 /** How things are drawn. None of these is used in a rule. */
-export const lookSettings: Definitions = {
+export const lookSettings: Pick<Definitions, keyof Look> = {
   theme: choice("theme", "Theme", looks.theme, { auto: "Auto", day: "Day", night: "Night" }),
   sky: choice("sky", "Sky", looks.sky, { blue: "Blue", sea: "Sea", dawn: "Dawn", slate: "Slate" }),
   buttons: choice("buttons", "Buttons", looks.buttons, {
