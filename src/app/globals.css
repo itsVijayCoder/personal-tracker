@@ -88,6 +88,7 @@
     overscroll-behavior: none;
   }
   body {
+    position: relative;
     background: var(--background);
     color: var(--foreground);
     font-family: var(--font-sans);

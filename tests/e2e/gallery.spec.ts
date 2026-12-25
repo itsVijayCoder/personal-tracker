@@ -3,6 +3,17 @@ import { readPages } from "../../scripts/pages.mjs"
 import { expectNoAxeFindings } from "../helpers/axe"
 import { expect, test } from "../helpers/story"
 
+/** The patterns, and what they open on top of the page. */
+const drawn = "[data-state-of] *, [data-base-ui-portal] *"
+
+/** Opens the largest of what is drawn on top: a sheet in a sheet, and a toast. */
+async function openAll(page: Page) {
+  await page.getByRole("button", { name: "Show it" }).click()
+  await page.getByRole("button", { name: "Open Gym" }).click()
+  await page.getByRole("button", { name: "Open Cancel" }).click()
+  await expect(page.getByRole("dialog", { name: "Cancel" })).toBeVisible()
+}
+
 const sizes = [
   { name: "a phone", width: 390, text: "100%" },
   { name: "a desktop", width: 1100, text: "100%" },
@@ -26,6 +37,10 @@ for (const size of sizes) {
       await expectNoAxeFindings(page)
       const wide = await page.evaluate(() => document.documentElement.scrollWidth)
       expect(wide, "nothing scrolls sideways").toBeLessThanOrEqual(size.width)
+
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" })
+      await openAll(page)
+      await expectNoAxeFindings(page)
     })
   }
 }
@@ -51,8 +66,10 @@ test("what has a ground of its own has a line in forced colours and high contras
   page,
 }) => {
   await openGallery(page, { width: 390 })
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await openAll(page)
   // Elements that forced colours leave alone show themselves. Text for screen readers is not seen.
-  const grounds = await page.locator("[data-state-of] *").evaluateAll((elements) =>
+  const grounds = await page.locator(drawn).evaluateAll((elements) =>
     elements.flatMap((element, index) => {
       const { backgroundColor, clipPath } = getComputedStyle(element)
       const seen = element.getBoundingClientRect().width > 1 && clipPath === "none"
@@ -63,7 +80,7 @@ test("what has a ground of its own has a line in forced colours and high contras
 
   for (const media of [{ forcedColors: "active" }, { contrast: "more" }] as const) {
     await page.emulateMedia({ forcedColors: "none", contrast: "no-preference", ...media })
-    const bare = await page.locator("[data-state-of] *").evaluateAll(
+    const bare = await page.locator(drawn).evaluateAll(
       (elements, asked) =>
         elements.flatMap((element, index) => {
           if (!asked.includes(index)) return []
@@ -108,8 +125,9 @@ test("whatever takes the focus shows it, also in forced colours", async ({ page 
 
 test("calm movement leaves nothing that moves", async ({ page }) => {
   await openGallery(page, { width: 390 })
+  await openAll(page)
   const moving = () =>
-    page.locator("[data-state-of] *").evaluateAll((elements) =>
+    page.locator(drawn).evaluateAll((elements) =>
       elements
         .filter((element) => {
           const { transitionDuration, animationName, animationDuration } = getComputedStyle(element)

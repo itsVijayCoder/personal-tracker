@@ -100,6 +100,12 @@
   --toast-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
   --raised-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
 
+  /* What a notch, round corners and the bar of the phone take away from the screen */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: max(14px, env(safe-area-inset-bottom, 0px));
+  --safe-left: env(safe-area-inset-left, 0px);
+
   /* 1 moves, 0 stands still. Every time below follows it. */
   --move: 1;
   --time-press: calc(140ms * var(--move));

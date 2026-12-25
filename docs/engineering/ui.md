@@ -18,8 +18,9 @@ If a screen needs a look that no pattern has, extend a pattern. If two modules d
 | `AnimatedAmount` | The lead figure. Counts to a new value. | M2 |
 | `ButtonPair` | Two choices side by side, in a stack when text is large | M2 |
 | `AreaDot`, `ListRow`, `Section`, `Box`, `ShowMore` | Rows, grouped boxes, three rows then "Show all" | M2 |
+| `Icon` | The icons of the design, all in one file | M2 |
 | `PageHeader`, `AppShell`, `TabBar`, `SideNav`, `MoreMenu` | Navigation | M2 |
-| `ResponsiveSheet` | Drawer on phones, dialog on desktop | M2 |
+| `ResponsiveSheet` | A sheet from below on phones, a dialog on desktop. One drawer does both, so that turning a tablet keeps what was typed. | M2 |
 | `Stepper`, `ChoiceRow`, `SettingRow`, `FormField` | Choices and values | M2 |
 | `Meter`, `SplitBar`, `RangeBar` | Parts and limits | M2 |
 | `Keypad`, `PinPad` | Keys. Both are made of `KeyGrid`. | M2 |
@@ -46,7 +47,7 @@ If a screen needs a look that no pattern has, extend a pattern. If two modules d
 
 - Built at 390 wide, checked at 360, then 900 and wider. Content never scrolls sideways.
 - Touch targets are at least 44. Inputs are at least 16 px, so iPhone does not zoom.
-- Safe areas are respected. The page does not bounce, and controls do not select text.
+- Safe areas are respected, through `--safe-top`, `--safe-right`, `--safe-bottom` and `--safe-left`. The page does not bounce, and controls do not select text.
 - Desktop, from 900: side navigation of 176, two columns with a gap of 34, sheets become dialogs 420 wide.
 
 ## Every screen has five states
