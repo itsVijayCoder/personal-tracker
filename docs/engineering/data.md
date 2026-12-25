@@ -24,7 +24,8 @@ D1 is SQLite. Drizzle defines the tables in `src/platform/database/schema/`, one
 - SQL is written with Drizzle in a module's `infrastructure`, or in `platform` for commit. Nowhere else.
 - A read names its columns, uses an index, and is bounded: a page, a month, or everything after the last balance check.
 - `EXPLAIN QUERY PLAN` runs in the tests for every read on `transactions`. A full scan fails.
-- One screen is one request, and one request is one or two batches.
+- One screen is one request. A request is at most three batches: session and revision, the reads, the commit.
+- Rows that must belong together come from one batch. Two batches can see two different states.
 
 ## Limits to stay inside
 

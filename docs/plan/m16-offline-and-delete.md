@@ -25,7 +25,7 @@ export const outbox: { add; list; send; retry; remove; count }
 - **Tests:** offline, the app opens on Add with the number of waiting entries; after a deployment the old version is gone and a waiting entry is still there; the cache holds nothing from `/api`, checked by reading it.
 
 #### 2. `feat(entry): keep entries until they can be sent`
-- Every Add form saves to the waiting list first. Sent in order when online and unlocked. "Someone will pay me back" and the effect say that they need a connection.
+- Every Add form saves to the waiting list first. Sent in order when online and unlocked. `busy`, a lost connection and a locked app keep an entry waiting; only a refusal with a reason asks you. "Someone will pay me back" and the effect say that they need a connection.
 - **Tests:** closing the browser, a restart of the phone and an update keep the list; the answer is lost after the server saved: one entry; two tabs send once; `enteredAt` is the time it was typed, so a balance check in between is respected.
 
 #### 3. `feat(entry): settle doubts when entries arrive`

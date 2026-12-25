@@ -20,9 +20,11 @@ export const isLocked: (device: DeviceTimes, lockAfterMinutes: 0 | 1 | 2 | 5, no
 export const pinProblem: (pin: string) => "length" | "repeat" | "run" | null
 
 // modules/access/application/ports.ts
-export interface AccessStore {                                              // only these change rows outside `commit`
+export interface AccessStore {                                              // single conditional updates, outside `commit`
   deviceByToken(tokenHash: string): Promise<Device | null>
-  countTry(deviceId: string): Promise<{ allowed: boolean; left: number }>   // one conditional update
+  countTry(deviceId: string): Promise<{ allowed: boolean; left: number }>
+  unlockWithPin(deviceId: string, pinHash: string, now: number): Promise<boolean> // only while the stored MPIN still has this hash
+  lock(deviceId: string): Promise<void>
   reportTouch(deviceId: string, at: { touch: number; report: number }, stillUnlockedSince: number): Promise<boolean>
 }
 export interface PasskeyChecker { startAdd; finishAdd; startUse; finishUse }  // SimpleWebAuthn behind it
@@ -60,9 +62,9 @@ Routes, all under `/api/access`: `state` (open: signed out, locked or unlocked, 
 
 #### 5. `feat(access): lock and unlock with fingerprint or MPIN`
 
-- Fingerprint unlock changes the token, sets the unlock time and clears the tries. The MPIN is an HMAC with a random salt. The try is counted before comparing.
+- Fingerprint unlock changes the token, sets the unlock time and clears the tries, in one commit with the spent challenge. The MPIN is an HMAC with a random salt. The try is counted before comparing. Unlocking with it and locking are `AccessStore` updates, so they never answer `busy` and one entry of the MPIN is one try.
 - `AccessCheck` from M3 is filled in here: 401, 423, and 403 for a missing fresh grant.
-- **Tests:** the fifth wrong MPIN switches it off until a fingerprint unlock, and a restart does not reset it; ten wrong tries sent together get five; a right one clears the count; a locked device can only unlock, lock or sign out; the old token stops working after a fingerprint unlock; **every route of the app** is refused when locked and when signed out (the table test from M3, now with real sessions).
+- **Tests:** the fifth wrong MPIN switches it off until a fingerprint unlock, and a restart does not reset it; ten wrong tries sent together get five; a right one clears the count; a save from another device between counting and unlocking costs no second try and does not stop the unlock; an MPIN that was changed or removed in that moment does not unlock; a locked device can only unlock, lock or sign out; the old token stops working after a fingerprint unlock; **every route of the app** is refused when locked and when signed out (the table test from M3, now with real sessions).
 
 ### Part 2
 
@@ -70,7 +72,7 @@ Routes, all under `/api/access`: `state` (open: signed out, locked or unlocked, 
 
 - Eight codes, stored hashed. A valid one opens a ten-minute grant for one new passkey. Finishing it, in one commit, spends the code, removes old passkeys, the MPIN, other sessions and grants, and makes eight new codes.
 - A fresh check gives a grant for five minutes and one action.
-- **Tests:** cancelling keeps the code; a code works once, also twice at the same moment; the last passkey cannot be removed, also when two devices remove the last two different ones at the same moment; removing a passkey signs out nobody but is refused without a fresh grant; a grant for one device does not work on another; the set-up code does nothing after set-up.
+- **Tests:** cancelling keeps the code; a code works once, also twice at the same moment; the last passkey cannot be removed, also when two devices remove the last two different ones at the same moment; removing a passkey signs out nobody but is refused without a fresh grant; a device that is signed out from another one while it saves stores nothing; a grant for one device does not work on another; the set-up code does nothing after set-up.
 
 #### 7. `feat(access): show the lock over any page`
 

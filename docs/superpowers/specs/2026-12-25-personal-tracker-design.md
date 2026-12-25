@@ -498,10 +498,10 @@ Everything else is a use of these four:
 - **Window** = today to the day before payday.
 - **Spendable** = every account that behaves as "Money I can spend", except those switched off. Money set aside is never included.
 - **Lowest** = the lowest projected spendable balance in the window, **leaving out card bills**, planned transfers to a card, and items due from accounts that do not count. What cards need is counted once, in the next line. A planned transfer to a card takes the place of that much of its bill on the horizon.
-- **Set aside for cards** depends on one setting, "Card bills are paid from":
-  - *Money I have now* (the default): for each card, what is owed now + items due on it in the window, never below zero, added up. A card paid from an account that does not count is left out, and "How?" names it.
+- **Set aside for cards** depends on one setting, "Card bills are paid from". A card whose usual payer does not count needs nothing here, and "How?" names it.
+  - *Money I have now* (the default): for each card, what is owed now + items due on it in the window, never below zero, added up.
   - *My next salary*: only what is left to pay on card bills due inside the window. Later ones wait for the window that holds them. The figure reads higher, and "How?" says which bills it has left for your salary.
-  - Either way, never less for a card than what you have planned to pay it inside the window.
+  - Either way, and for every card, never less than what you have planned to pay it inside the window from accounts that count. That holds for a card whose usual payer does not count too, because this money will leave an account that does. A payment planned from any other account changes nothing here.
 - **Safe to spend** = max(0, lowest − set aside for cards − cushion). Below zero, show ₹0 and "₹X short on Tuesday", or "₹X short once your card is paid" when the spendable balance alone would have been enough.
 - Per day = safe to spend / days from today to the day before payday, rounded down.
 - **Left today** = today's share − today's everyday spending. Today's share = (lowest − set aside for cards − cushion + today's everyday spending) / the same days, rounded down and never below zero. It uses the figure **before** it is held at ₹0, or overspending would make the share grow. Refunds are not taken off "today's everyday spending" here. Adding today's spending back stops the share from shrinking each time you buy something. Bills are left out, because they were set aside already. Only entries that lowered safe to spend are added back, so an account that does not count is left out, and so are cards when their bills wait for your salary.
@@ -548,7 +548,7 @@ The rules assume that cards, one or several, are cleared in full. So card spendi
 | ₹3,000 owed, bill due after payday, ₹649 subscription on the card this week | ₹17,433 | ₹3,649 | ₹3,784 | ₹630 |
 | The same, but the ₹3,000 bill is due before payday | ₹17,433 | ₹3,649 | ₹3,784 | ₹630 |
 
-Rows two and three must match: safe to spend cannot depend on which side of payday the bill falls. A second test: a transfer between two accounts that count never changes safe to spend, and neither does changing when the month starts, nor paying a card, in full or in part, from an account that counts. A transfer to one that does not count lowers it, and the screen says so. A third: bank ₹20,000, rent ₹5,000 today, ₹20,000 of income on day 3 and ₹8,000 on the card gives ₹0 whichever day the bill is due. A fourth: splitting the same money over two banks, or the same debt over two cards, gives the same answer as one of each. With "My next salary", rows two and three differ on purpose: ₹7,433 and ₹4,433, because the subscription lands on a later bill. With that setting, paying a bill that is due after payday lowers safe to spend, because the money has left early.
+Rows two and three must match: safe to spend cannot depend on which side of payday the bill falls. A second test: a transfer between two accounts that count never changes safe to spend, and neither does changing when the month starts, nor paying a card, in full or in part, from an account that counts, if its usual payer counts too and no larger payment is planned. A transfer to an account that does not count lowers it, and the screen says so. A third: bank ₹20,000, rent ₹5,000 today, ₹20,000 of income on day 3 and ₹8,000 on the card gives ₹0 whichever day the bill is due. A fourth: splitting the same money over two banks, or the same debt over two cards, gives the same answer as one of each. With "My next salary", rows two and three differ on purpose: ₹7,433 and ₹4,433, because the subscription lands on a later bill. With that setting, paying a bill that is due after payday lowers safe to spend, because the money has left early.
 
 ## 6. Architecture
 
@@ -700,7 +700,7 @@ D1 is SQLite. Drizzle defines the tables and writes the migrations. Ids are UUID
 | `passkeys` | credentialId, publicKey, signCount, transports, name, lastUsedAt | credentialId unique |
 | `devices` | tokenHash, name, expiresAt, unlockedAt?, lastReportAt, lastTouchAt, wrongPins | tokenHash unique |
 | `used_challenges` | hash, expiresAt | hash unique |
-| `grants` | tokenHash, kind (`set-up`, `recovery`, `fresh`, `export`), deviceId?, recoveryCodeId?, revision?, expiresAt | tokenHash unique |
+| `grants` | tokenHash, kind (`set-up`, `recovery`, `fresh`, `export`), deviceId?, recoveryCodeId?, expiresAt | tokenHash unique |
 | `pins` (one row) | hash, salt, changedAt | |
 | `recovery_codes` | hash, usedAt? | |
 
@@ -719,8 +719,8 @@ Calculated, never stored: balances, occurrences, projections, safe to spend, lef
 - A `cardKey` names the question. Most include the date, such as `document:<id>:30`, so an answer never hides a later one. Two are deliberately wider: `use:<itemId>`, so "Keep it" stays quiet for 90 days, and `short`, which stores the shortfall it was answered at.
 - **Writes that belong together** commit together. A use case works out its full list of changes and hands it to one port, `commit(changes)`. The D1 version turns the list into a single `batch`, which stores all of it or none. Ports for reading never write. D1 has no open-ended transactions, so this is the one way to change data.
 - **Undo:** each change stores the rows as they were. Undo restores them only if nothing has changed them since; otherwise it says so and does nothing. An update that matches no rows does not make a D1 batch fail, so the batch starts with a statement that does fail when a `version` has moved.
-- **One after the other.** Every commit raises `revision` in `data_state`, and fails if it has moved since the use case began to read. The use case then runs again. So a decision made from several rows, such as "this is not the last passkey" or "the goals fit into the savings", still holds when it is stored.
-- **Guards.** The same failing first statement protects anything that may be used only once: a grant, a recovery code, a challenge, becoming the owner. Two requests racing for one grant cannot both win. Single conditional updates, such as counting an MPIN try or reporting a touch, go through a small `AccessStore` port that says whether a row changed.
+- **One after the other.** Every commit raises `revision` in `data_state`, and fails if it has moved since the request was let in. Nothing has changed then, and the browser sends the request again, so sign-in is checked again too. So a decision made from several rows, such as "this is not the last passkey" or "the goals fit into the savings", still holds when it is stored.
+- **Guards.** The same failing first statement protects anything that may be used only once: a grant, a recovery code, a challenge, becoming the owner. Two requests racing for one grant cannot both win. Single conditional updates, such as counting an MPIN try, unlocking with the MPIN or reporting a touch, go through a small `AccessStore` port that says whether a row changed. They stand alone: a request that makes one never commits as well, so one MPIN entered is always one try.
 - **Backups:** on the free plan D1 can restore to any minute of the last 7 days. The copy you keep yourself is the real backup, so the Sunday review offers one each month.
 
 ### Routes

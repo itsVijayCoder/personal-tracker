@@ -101,7 +101,24 @@ export const withEntry: (snapshot: MoneySnapshot, change: { before?: Entry; afte
 
 - The spec's third test: ₹20,000 in the bank, ₹5,000 rent today, ₹20,000 coming on day 3, ₹8,000 on the card, cushion ₹10,000: ₹0 whichever day the bill is due, with `raw` at −₹3,000 and a last line "Short by ₹3,000".
 - Left today, six days, ₹7,433 safe: the share is ₹1,238. After ₹240 of everyday spending the share is still ₹1,238 and ₹998 is left. After ₹1,500 the share is still ₹1,238 and `leftToday` is −₹262. Paying a bill that was set aside changes neither.
-- **Properties, 2,000 cases each in the normal run and 60,000 in the gate, for both modes unless named. They are about `raw`, because `amount` stops at ₹0.** `raw` does not change with: a transfer between counted accounts; the same money split over two banks; paying a card in any part from a counted account ("now"); paying part of a bill due before payday ("next"); planning a payment of what is already set aside; the due day ("now"); the same debt over two cards with one payer ("now"); a write-off; paying a card whose own payer does not count, from that payer; the day the month starts. It rises by exactly the amount when savings pay part of what is owed on a card whose payer counts ("now"). It falls by exactly the amount when: spending from a counted account; buying by card with nothing in credit ("now"); lending; paying a later bill early ("next"); planning that payment before payday ("next").
+- **Planned payments to a card, "now".** ₹1,000 owed and ₹1,000 planned from the bank: ₹200 from savings changes nothing, ₹200 more from the bank lowers `raw` by ₹200. ₹1,000 owed and ₹1,500 planned: ₹1,500 is set aside. A card whose usual payer does not count, with ₹500 planned from a counted account: ₹500 is set aside, and nothing once that plan comes from the usual payer.
+- **Properties, 2,000 cases each in the normal run and 60,000 in the gate, in both modes unless named.** They are about `raw`, because `amount` stops at ₹0. The generator picks a card's usual payer, the account that really pays and the account a payment is planned from separately, each counted or not. "Counted card" is one whose usual payer counts. "Need" is what is set aside for a card before planned payments are looked at. No payment is larger than what is owed.
+
+| `raw` | When | Only if |
+|---|---|---|
+| Stays | A transfer between counted accounts; the same money split over two banks; a write-off; the day the month starts; planning a card payment from an account that does not count | |
+| Stays | The due day moves ("now") | |
+| Stays | A counted account pays any part of a counted card ("now"), or part of a bill due before payday ("next") | What is planned is not above the need that remains |
+| Stays | The same debt over two cards with one payer ("now") | The same, for both cards |
+| Stays | An account that does not count pays a card that is not counted | |
+| Stays | Planning a payment from a counted account | It fits into the need with everything planned already |
+| Rises by the amount | An account that does not count pays part of a counted card ("now") | What is planned is not above the need that remains |
+| Falls by the amount | Spending from a counted account; lending; a counted account pays a card that is not counted | |
+| Falls by the amount | Buying by a counted card with nothing in credit ("now") | What is planned is not above the need |
+| Falls by the amount | A counted account pays a bill early, when no bill of that card is due before payday ("next") | |
+| Falls by the amount | Planning a payment from a counted account | What is planned already is at or above the need |
+| Falls by the amount | A counted account pays any card | What is planned is at or above the need |
+| Stays | An account that does not count pays any card | What is planned is at or above the need |
 
 #### 9. `feat(entry): sum on the keypad and find the matching bill`
 

@@ -14,7 +14,7 @@
 // use cases: saveItem, endItem, settle({ itemId, date, result, entry? }), confirmStatement, payBill, reopenBill, logUse
 // server/jobs/index.ts
 export interface Job { name: string; due(context: Context, state: JobState): boolean; run(use: UseCases, context: Context): Promise<void> }
-export const runJobs: (jobs: readonly Job[], use: UseCases, context: Context) => Promise<void>
+export const runJobs: (jobs: readonly Job[], use: UseCases, readContext: () => Promise<Context>) => Promise<void> // a fresh one for each job
 // moneySnapshot now carries items, bills and everydayToday, in at most two batches
 ```
 
@@ -61,7 +61,7 @@ export const runJobs: (jobs: readonly Job[], use: UseCases, context: Context) =>
 #### 8. `feat(server): look after bills every half hour`
 
 - `runJobs` with: assume bills due before today, then make statements, then clear expired challenges, grants, devices and undo records. Cron `*/30 * * * *`. Each run does one small batch and leaves the rest for the next.
-- **Tests, with a moved clock:** running twice changes nothing more; three missed days are caught up in order; a reopened bill is left alone; in India, a bill due on the 25th is assumed after midnight on the 26th there, not at UTC midnight; a job that fails does not stop the others and is logged by name; a hundred open bills stay under the limits.
+- **Tests, with a moved clock:** running twice changes nothing more; three missed days are caught up in order; a reopened bill is left alone; in India, a bill due on the 25th is assumed after midnight on the 26th there, not at UTC midnight; a job that fails does not stop the others and is logged by name; two jobs that both save in one run both succeed; a save by a person in the middle of a job makes it `busy`, and the next run does the work once; a hundred open bills stay under the limits.
 
 #### 9. `test(money): walk through a month of bills`
 

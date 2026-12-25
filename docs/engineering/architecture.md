@@ -111,7 +111,7 @@ call(moneyContracts.saveEntry, input) // input and result are typed
 ```
 
 - Reads are `GET /api/<module>/<view>`, with the input in the query. Writes are `POST /api/<module>/<use-case>`, with a JSON body. Paths hold no ids.
-- `defineRoute` does, in this order: origin (writes), session, lock, fresh grant, body size, Zod, use case, response. Every answer has `cache-control: no-store`.
+- `defineRoute` does, in this order: origin (writes), session and revision in one read, lock, fresh grant, body size, Zod, use case, response. Every answer has `cache-control: no-store`.
 - `unlocked` is the normal access. A test lists every route that is anything else, so opening one is a visible change.
 - A second test checks that every contract has exactly one route and every route a contract.
 
@@ -149,13 +149,15 @@ export interface Committer<R> {
 ```
 
 - The D1 version turns the list into one `batch`: a guard, then the changes, then the undo record. All of it is stored, or none.
-- **Commits happen one after the other.** `data_state` is one row with a `revision`, which every commit raises by one, and a `generation`, which only "Delete everything" raises. `defineRoute` and the scheduled job read it into the `Context` **before** the use case reads anything, and the guard fails if it has moved since. So whatever a use case decided from what it read, such as "another passkey remains" or "the goals still fit into the savings", is still true when it is stored. Nobody has to remember which decisions need protection.
-- When the revision has moved, the wrapper runs the use case again from the start, at most three times, and then answers `conflict`. A use case has no effect outside `commit`, so running it again is safe.
+- **Commits happen one after the other.** `data_state` is one row with a `revision`, which every commit raises by one, and a `generation`, which only "Delete everything" raises. `defineRoute` reads it in the same batch as the session, **before** the use case reads anything, and puts it into the `Context`. The guard fails if it has moved since. So whatever was decided from what was read, such as "this device is signed in", "another passkey remains" or "the goals still fit into the savings", is still true when it is stored. Nobody has to remember which decisions need protection.
+- When the revision has moved, the answer is `busy`, and it promises that the request changed nothing. The server does not try again. The browser's `call` sends the same request again after a short random wait, three times in all, so each try passes sign-in, lock and grant afresh and has a request's full limits. After the third the screen says "Could not save just now" and offers to try again.
+- **To keep that promise, a use case either commits or makes single conditional updates, never both.** The second kind is for the few things that must count at once or may not be repeated: an MPIN try, unlocking with the MPIN, a touch report, locking, and the record that a notice is about to be sent. They have their own small ports, such as `AccessStore`, do not raise the revision and never answer `busy`.
+- Each scheduled job gets its own fresh `Context`. One that is `busy` leaves its work to the next run, because jobs look at what is still open.
 - `version` on a row answers a different question: did somebody change this row since the person opened the screen?
 - `once` names things that may be used a single time, such as a grant or a recovery code (M3).
 - Undo is the same list turned round: insert becomes delete, `before` and `after` swap. No use case writes its own undo.
 - A moved version is `AppError("conflict")`. The screen says what happened and shows the current values.
-- Readers never write. Single conditional updates on access rows go through the `AccessStore` port instead (spec, "Guards").
+- Readers never write.
 
 ### Errors
 
@@ -163,7 +165,7 @@ export interface Committer<R> {
 // shared/errors.ts
 export const STATUS = {
   invalid: 422, signed_out: 401, locked: 423, needs_fresh: 403, wrong_origin: 403, not_found: 404,
-  conflict: 409, rule: 422, too_large: 413, too_many: 429, unavailable: 503, unexpected: 500,
+  conflict: 409, busy: 409, rule: 422, too_large: 413, too_many: 429, unavailable: 503, unexpected: 500,
 } as const
 export type ErrorCode = keyof typeof STATUS
 export class AppError extends Error { constructor(readonly code: ErrorCode, message: string, readonly detail?: Record<string, string>) }

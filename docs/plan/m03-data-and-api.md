@@ -19,7 +19,7 @@ export type Once = { kind: "grant" | "challenge" | "recovery" | "owner"; key: st
 commit(changes, { label, undo, once?: readonly Once[] }, context)
 
 // server/access.ts, filled in by M4
-export interface AccessCheck { (request: Request, needed: Access, context: Context): Promise<{ deviceId: string | null }> }
+export interface AccessCheck { (request: Request, needed: Access, now: number): Promise<Context> } // one batch: session, revision, time zone
 
 // modules/settings/domain
 export interface SettingDefinition<K extends SettingKey> {
@@ -48,7 +48,7 @@ call(contract, input), queryKeys, useChange(contract, { update, message })
 ### 2. `feat(platform): store a list of changes completely or not at all`
 
 - `makeCommitter`: guard statement first, then the changes, then the undo record, in one `batch`. Tables come from one map, so a new table is one line.
-- **Contract tests, against both versions:** three changes of which the last breaks a constraint store nothing; a moved `version` gives `conflict` and stores nothing; a moved `revision` stores nothing and is told apart from a moved `version`; two commits that read the same revision and change different rows: one is stored; a `once` key used twice, also by two commits at the same moment, succeeds once; `version` goes up by one and `updatedAt` is the context's time; more than 90 bound values are split without leaving the batch; an empty list is allowed and stores nothing.
+- **Contract tests, against both versions:** three changes of which the last breaks a constraint store nothing; a moved `version` gives `conflict` and stores nothing; a moved `revision` gives `busy` and stores nothing; two commits that read the same revision and change different rows: one is stored; a `once` key used twice, also by two commits at the same moment, succeeds once; `version` goes up by one and `updatedAt` is the context's time; more than 90 bound values are split without leaving the batch; an empty list is allowed and stores nothing.
 
 ### 3. `feat(settings): undo any change`
 
@@ -57,15 +57,16 @@ call(contract, input), queryKeys, useChange(contract, { update, message })
 
 ### 4. `feat(server): check every request in one wrapper`
 
-- `defineRoute` in full: origin on writes, access, body limit (100 KB, more only by a field on the contract), Zod, `data_state` into the context, use case, running again when the revision moved, statuses, `no-store`, log.
-- **Test with a made-up rule** "at least one row must remain": two removals of different rows at the same moment leave one row, against D1.
+- `defineRoute` in full: origin on writes, access together with `data_state` in one batch, body limit (100 KB, more only by a field on the contract), Zod, use case, statuses, `no-store`, log. It runs a use case once.
+- **Test with a made-up rule** "at least one row must remain": of two removals of different rows at the same moment one is stored and the other answers `busy`; sent again, it is refused by the rule. Against D1.
+- **Test:** a commit that lands between the access check and the use case's own commit gives `busy`, so nothing is stored on a permission that has ended.
 - **Table test over every contract** as described in security.md, and: every contract has one route and the reverse; the list of routes that are not `unlocked` equals a list in the test.
 - A `GET` can never change data: a test spies on `commit` for every read contract.
 
 ### 5. `feat(client): update at once and roll back on refusal`
 
-- Query client (refetch on return to the app, no retry on 4xx), `queryKeys`, `useChange`, `UndoToast` wired to `undo`. On `locked` the cache is cleared and the lock store is told.
-- **Tests:** the new value shows before the answer; a refusal brings back the old one with the reason; two quick changes to the same row are sent in order; Undo after a later change explains itself.
+- `call` sends a request again on `busy`, three times in all with a short random wait, and on nothing else. Query client (refetch on return to the app, no retry on 4xx), `queryKeys`, `useChange`, `UndoToast` wired to `undo`. On `locked` the cache is cleared and the lock store is told.
+- **Tests:** the new value shows before the answer; a refusal brings back the old one with the reason; two quick changes to the same row are sent in order; `busy` twice and then stored shows no message; `busy` three times brings the old value back and offers to try again; Undo after a later change explains itself.
 
 ### 6. `feat(settings): describe each setting once`
 
