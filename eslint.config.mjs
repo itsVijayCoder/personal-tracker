@@ -56,15 +56,11 @@ export default defineConfig(
     rules: { ...layers.rules, "no-restricted-imports": own.imports },
   },
   {
-    files: ["tests/**/*.ts"],
+    files: ["tests/**/*.{ts,tsx}"],
     rules: refuseAllBut("behaviours", "html", "colours"),
   },
   {
     files: app,
-    rules: refuseAllBut("colours"),
-  },
-  {
-    files: ["src/**/*.tsx"],
     rules: refuseAllBut(),
   },
   {
@@ -73,14 +69,14 @@ export default defineConfig(
   },
   {
     files: ["worker/index.ts"],
-    rules: refuseAllBut("colours", "defaultExports"),
+    rules: refuseAllBut("defaultExports"),
   },
   {
     files: ["src/platform/clock.ts"],
-    rules: refuseAllBut("colours", "time"),
+    rules: refuseAllBut("time"),
   },
   {
     files: ["src/modules/money/domain/behaviours/**"],
-    rules: refuseAllBut("colours", "behaviours"),
+    rules: refuseAllBut("behaviours"),
   },
 )

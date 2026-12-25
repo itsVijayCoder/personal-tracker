@@ -1,0 +1,229 @@
+/*
+ * The one file with raw values. They come from docs/design/design-system.html.
+ *
+ * light-dark(day, night) follows `color-scheme`, so a theme is one line and works before any script.
+ * shadcn's names are kept where it has one. The design system page calls them:
+ *   background bg, foreground ink, secondary fill, muted-foreground ink2, border line, primary btn.
+ */
+
+:root {
+  color-scheme: light dark;
+
+  /* Ground and text */
+  --background: light-dark(#f3f6f8, #000000);
+  --foreground: light-dark(#0e1b2a, #f3f6f8);
+  --card: light-dark(#ffffff, #131619);
+  --secondary: light-dark(#e8eef2, #1b1f23);
+  --muted-foreground: light-dark(#566573, #9ba6af);
+  --border: light-dark(#dfe6eb, #262b30);
+  --ring: var(--money);
+
+  /* Main buttons. data-buttons changes them below. */
+  --primary: light-dark(#0e1b2a, #f3f6f8);
+  --primary-foreground: light-dark(#ffffff, #0b0f13);
+
+  /* An area, as a dot or a line, and as a solid ground that is the same by day and by night */
+  --money: light-dark(#1f5eff, #6b9bff);
+  --health: light-dark(#00856b, #2fb894);
+  --ideas: light-dark(#c2560c, #f08a3c);
+  --documents: light-dark(#7547c9, #a98df2);
+  --solid-money: #1f5eff;
+  --solid-health: #007a62;
+  --solid-ideas: #b84e08;
+  --solid-documents: #6f42c1;
+  --on-solid: #ffffff;
+
+  /* Close to a limit. Over it, and delete. */
+  --near: light-dark(#b45309, #f0a24a);
+  --destructive: light-dark(#b3261e, #ff8a7a);
+
+  /* Parts of controls */
+  --track: light-dark(#dbe4ee, #2a3038);
+  --raised: light-dark(#ffffff, #3a4046);
+  --switch-off: light-dark(#7a8b9a, #66727d);
+  --switch-thumb: #ffffff;
+
+  /* What floats */
+  --glass: light-dark(rgba(255, 255, 255, 0.76), rgba(28, 31, 35, 0.8));
+  --tab: light-dark(#4a5966, #a5afb8);
+  --tab-current: light-dark(rgba(14, 27, 42, 0.09), rgba(255, 255, 255, 0.13));
+  --toast: light-dark(#0e1b2a, #f3f6f8);
+  --toast-foreground: light-dark(#ffffff, #0b0f13);
+  --scrim: rgba(6, 10, 14, 0.42);
+
+  /* The sky, from top to bottom: clear, chosen by data-sky, and tight, the same in all four */
+  --sky-top: light-dark(#8fc3f7, #0a1f42);
+  --sky-bottom: light-dark(#dcedfb, #1f4c86);
+  --sky-tight-top: light-dark(#f5a873, #3a1408);
+  --sky-tight-bottom: light-dark(#fde3cb, #96431a);
+  --on-sky: light-dark(#0e1b2a, #ffffff);
+  --key-on-sky: light-dark(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.13));
+
+  /* Accounts, in charts and small icons */
+  --account-ink: light-dark(#0e1b2a, #f3f6f8);
+  --account-blue: light-dark(#1f5eff, #6b9bff);
+  --account-steel: light-dark(#2a6496, #5fa3da);
+  --account-indigo: light-dark(#4b5f9e, #93a1dc);
+  --account-teal: light-dark(#00756a, #3db8a5);
+  --account-violet: light-dark(#6f42c1, #b39bf5);
+  --account-plum: light-dark(#a03670, #e58abb);
+  --account-clay: light-dark(#a8480c, #ea9560);
+  --on-account: light-dark(#ffffff, #0b0f13);
+
+  /* Accounts, as cards in the wallet. Their text is on-solid. */
+  --wallet-ink: light-dark(#14202f, #2a333d);
+  --wallet-blue: #1f5eff;
+  --wallet-steel: #2a6496;
+  --wallet-indigo: #4b5f9e;
+  --wallet-teal: #00756a;
+  --wallet-violet: #6f42c1;
+  --wallet-plum: #a03670;
+  --wallet-clay: #a8480c;
+  --wallet-sheen: rgba(255, 255, 255, 0.07);
+
+  /* Parts of one amount */
+  --part-1: light-dark(#0e1b2a, #f3f6f8);
+  --part-2: light-dark(#476384, #93a9c4);
+  --part-3: light-dark(#7f97ae, #5d7288);
+  --part-4: light-dark(#1f5eff, #6b9bff);
+  --on-part-1: light-dark(#ffffff, #0b0f13);
+  --on-part-2: light-dark(#ffffff, #0b0f13);
+  --on-part-3: light-dark(#0b0f13, #ffffff);
+  --on-part-4: light-dark(#ffffff, #0b0f13);
+
+  /* A box has a faint shadow by day and a faint edge by night. Otherwise only what floats has one. */
+  --box-shadow:
+    0 1px 2px light-dark(rgba(14, 27, 42, 0.05), transparent),
+    0 6px 18px -8px light-dark(rgba(14, 27, 42, 0.1), transparent),
+    inset 0 0 0 1px light-dark(transparent, rgba(255, 255, 255, 0.05));
+  --bar-shadow: 0 0 0 0.5px rgba(14, 27, 42, 0.1), 0 10px 28px rgba(14, 27, 42, 0.16);
+  --toast-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+  --raised-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+
+  /* 1 moves, 0 stands still. Every time below follows it. */
+  --move: 1;
+  --time-press: calc(140ms * var(--move));
+  --time-quick: calc(200ms * var(--move));
+  --time-dialog: calc(260ms * var(--move));
+  --time-content: calc(380ms * var(--move));
+  --time-sheet: calc(420ms * var(--move));
+  --time-fill: calc(500ms * var(--move));
+  --time-count: calc(650ms * var(--move));
+  --pressed: calc(1 - 0.03 * var(--move));
+  --shake: calc(9px * var(--move));
+}
+
+[data-theme="day"] {
+  color-scheme: light;
+}
+[data-theme="night"] {
+  color-scheme: dark;
+}
+
+[data-sky="sea"] {
+  --sky-top: light-dark(#86d2cf, #04282d);
+  --sky-bottom: light-dark(#dcf4f0, #105a60);
+}
+[data-sky="dawn"] {
+  --sky-top: light-dark(#d3bdf2, #1d1438);
+  --sky-bottom: light-dark(#f8e6ee, #543c77);
+}
+[data-sky="slate"] {
+  --sky-top: light-dark(#b7c6d4, #12181f);
+  --sky-bottom: light-dark(#e8eef3, #36424f);
+}
+
+[data-buttons="blue"] {
+  --primary: #1f5eff;
+  --primary-foreground: #ffffff;
+}
+[data-buttons="green"] {
+  --primary: #007a62;
+  --primary-foreground: #ffffff;
+}
+[data-buttons="violet"] {
+  --primary: #6f42c1;
+  --primary-foreground: #ffffff;
+}
+
+[data-motion="calm"] {
+  --move: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --move: 0;
+  }
+}
+
+/* More contrast, asked for by the device: lines as strong as quiet text, quiet text as strong as text. */
+@media (prefers-contrast: more) {
+  :root {
+    --border: var(--foreground);
+    --muted-foreground: var(--foreground);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass: var(--card);
+  }
+}
+
+/*
+ * Sizes, under the names Tailwind and shadcn already use. In rem, so that they follow the text size
+ * of the device. Space is in px, so that it does not.
+ */
+@theme static {
+  --spacing: 4px;
+
+  --text-*: initial;
+  --text-2xs: 0.71875rem; /* 11.5, labels of the bottom bar only */
+  --text-xs: 0.8125rem; /* 13, note */
+  --text-sm: 0.875rem; /* 14, small button */
+  --text-base: 0.9375rem; /* 15, body */
+  --text-lg: 1.0625rem; /* 17, section */
+  --text-xl: 1.25rem; /* 20, text that is typed */
+  --text-2xl: 1.625rem; /* 26, title of a sheet */
+  --text-2xl--line-height: 1.12;
+  --text-2xl--letter-spacing: -0.02em;
+  --text-2xl--font-weight: 640;
+  --text-3xl: 2rem; /* 32, title of a page */
+  --text-3xl--line-height: 1.04;
+  --text-3xl--letter-spacing: -0.035em;
+  --text-3xl--font-weight: 640;
+  --text-4xl: 3.375rem; /* 54, the lead figure */
+  --text-4xl--line-height: 1.04;
+  --text-4xl--letter-spacing: -0.035em;
+  --text-4xl--font-weight: 640;
+
+  --font-weight-*: initial;
+  --font-weight-normal: 400;
+  --font-weight-medium: 560;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 650;
+
+  --leading-*: initial;
+  --leading-none: 1;
+  --leading-tight: 1.2;
+  --leading-normal: 1.4;
+
+  --tracking-*: initial;
+  --tracking-normal: 0;
+  --tracking-tight: -0.01em;
+
+  --radius-*: initial;
+  --radius-xs: 4px; /* part of a bar */
+  --radius-sm: 12px; /* choice in a row, place in the side navigation */
+  --radius-md: 15px; /* button */
+  --radius-lg: 16px; /* field */
+  --radius-xl: 18px; /* tile, small button */
+  --radius-2xl: 20px; /* box, toast */
+  --radius-3xl: 26px; /* dialog, decision card */
+  --radius-4xl: 30px; /* sheet */
+
+  --ease-*: initial;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+  --breakpoint-*: initial;
+  --breakpoint-wide: 900px;
+}

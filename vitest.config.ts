@@ -1,4 +1,5 @@
 import { cloudflareTest } from "@cloudflare/vitest-plugin"
+import { playwright } from "@vitest/browser-playwright"
 import { fileURLToPath } from "node:url"
 import { defineConfig } from "vitest/config"
 
@@ -7,6 +8,8 @@ const inTheWorker = [
   "src/{platform,server}/**/*.test.ts",
   "src/modules/*/infrastructure/**/*.test.ts",
 ]
+
+const inTheBrowser = ["src/components/**/*.test.{ts,tsx}"]
 
 export default defineConfig({
   resolve: {
@@ -19,7 +22,24 @@ export default defineConfig({
         test: {
           name: "node",
           include: ["{src,scripts,tests}/**/*.test.ts"],
-          exclude: inTheWorker,
+          exclude: [...inTheWorker, ...inTheBrowser],
+        },
+      },
+      {
+        extends: true,
+        // Found before the tests start. A package found halfway would load the page again.
+        optimizeDeps: { entries: ["src/components/**/*.{ts,tsx}", "tests/helpers/show.tsx"] },
+        test: {
+          name: "browser",
+          include: inTheBrowser,
+          setupFiles: ["tests/helpers/show.tsx"],
+          browser: {
+            enabled: true,
+            headless: true,
+            provider: playwright(),
+            instances: [{ browser: "chromium", viewport: { width: 390, height: 844 } }],
+            screenshotFailures: false,
+          },
         },
       },
       {

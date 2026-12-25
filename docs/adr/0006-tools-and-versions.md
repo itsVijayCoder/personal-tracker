@@ -18,8 +18,8 @@ Versions were chosen from what is current and what works together, tried in a sm
 | Drizzle | orm 0.45, kit 0.31 | 1.0 is still a beta |
 | SimpleWebAuthn | 14 | |
 | TanStack Query, Zustand, Motion | 5, 5, 15 | |
-| shadcn on Base UI, Tailwind | 4.24, 1.10, 4.3 | |
-| Vitest with `@cloudflare/vitest-plugin` | 5.1, 1.13 | The older `vitest-pool-workers` stops at Vitest 4 |
+| shadcn on Base UI, Tailwind | 4.24, 1.10, 4.3 | shadcn's own two helpers come with it: `cn` 0.5 and `class-variance-authority` 0.7 |
+| Vitest with `@cloudflare/vitest-plugin` | 5.1, 1.13 | The older `vitest-pool-workers` stops at Vitest 4. `@vitest/browser-playwright`, part of Vitest, runs the tests of components in a browser. |
 | Playwright, axe, fast-check | 1.66, 4.14, 5.0 | |
 | ESLint, `eslint-plugin-boundaries`, Prettier | 10, 7.4, 3.10 | |
 | knip, jscpd | 6, 5 | Unused and copied code |

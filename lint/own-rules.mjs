@@ -19,6 +19,9 @@ const behaviours = [
 ]
 
 const colour = String.raw`/(^|[^\w&])#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\b|\b(rgba?|hsla?|oklch|oklab|lab|lch)\(/i`
+const ofTailwind = String.raw`/(^|[\s:])(bg|text|border|outline|ring|divide|fill|stroke|from|via|to|shadow|accent|caret|decoration)-(black|white|[a-z]+-(50|[1-9]00|950))\b/`
+const byName = "Literal[value=/^(?!(none|transparent|inherit|currentColor)$)[a-z]+$/i]"
+const takesAColour = "/^(color|background|fill|stroke|stopColor|\\w+Color)$/"
 const rawColour =
   "Colours come from the tokens. src/app/tokens.css is the one file with raw values."
 const colours = [
@@ -27,6 +30,10 @@ const colours = [
     message: rawColour,
   },
   { selector: `TemplateElement[value.raw=${colour}]`, message: rawColour },
+  { selector: `Literal[value=${ofTailwind}]`, message: rawColour },
+  { selector: `TemplateElement[value.raw=${ofTailwind}]`, message: rawColour },
+  { selector: `Property[key.name=${takesAColour}] > ${byName}.value`, message: rawColour },
+  { selector: `JSXAttribute[name.name=${takesAColour}] > ${byName}`, message: rawColour },
 ]
 
 const html = [

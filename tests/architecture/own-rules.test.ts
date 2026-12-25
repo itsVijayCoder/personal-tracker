@@ -1,3 +1,4 @@
+import { globSync, readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { brokenRules } from "./lint"
 
@@ -59,6 +60,34 @@ const cases: [string, string, string, string, string][] = [
     'export const X = () => <p className="p-2 text-[length:var(--size)]" />',
   ],
   [
+    "a raw colour outside a screen",
+    domain,
+    'export const x = "#1a2b3c"',
+    domain,
+    'export const x = "blue"',
+  ],
+  [
+    "a colour of Tailwind",
+    screen,
+    'export const X = () => <p className="p-2 hover:bg-black/40" />',
+    screen,
+    'export const X = () => <p className="p-2 hover:bg-account-blue" />',
+  ],
+  [
+    "a colour by its name in a style",
+    screen,
+    'export const X = () => <p style={{ backgroundColor: "white" }} />',
+    screen,
+    'export const X = () => <p style={{ backgroundColor: "transparent" }} />',
+  ],
+  [
+    "a colour by its name in a drawing",
+    screen,
+    'export const X = () => <path fill="red" />',
+    screen,
+    'export const X = () => <path fill="none" stroke="currentColor" />',
+  ],
+  [
     "HTML from a string",
     screen,
     'export const X = () => <p dangerouslySetInnerHTML={{ __html: "" }} />',
@@ -87,6 +116,16 @@ const cases: [string, string, string, string, string][] = [
     'import * as z from "zod"; export const x = z.string()',
   ],
 ]
+
+it("leaves raw values to tokens.css among the style files", () => {
+  const styles = globSync("src/**/*.css").filter((file) => file !== "src/app/tokens.css")
+  expect(styles).toContain("src/app/globals.css")
+  for (const file of styles) {
+    expect(readFileSync(file, "utf8"), file).not.toMatch(
+      /#[0-9a-f]{3,8}\b|\b(rgb|hsl|okl|la|lc)\w*\(/i,
+    )
+  }
+})
 
 describe("own checks", () => {
   it.each(cases)("%s", async (_, refusedIn, refused, allowedIn, allowed) => {

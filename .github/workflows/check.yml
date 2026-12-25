@@ -29,6 +29,7 @@ jobs:
           # On main itself, origin/main is already the newest commit.
           NEW_COMMITS: ${{ github.ref == 'refs/heads/main' && github.event.before || 'origin/main' }}..HEAD
       - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
       - run: pnpm check
       - run: pnpm audit
 

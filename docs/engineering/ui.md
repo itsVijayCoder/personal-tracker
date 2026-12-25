@@ -34,7 +34,10 @@ If a screen needs a look that no pattern has, extend a pattern. If two modules d
 `src/app/tokens.css` is the one file with raw values. It fills shadcn's variables and adds ours. Values come from the design system page.
 
 - Colours carry meaning: blue is money, green is health, orange is ideas, violet is documents. Amber means close to a budget, red means over or delete.
+- Day and night stand side by side in `light-dark(day, night)`, so a theme is one line of CSS and follows the device without a script.
 - `data-theme`, `data-sky`, `data-buttons` and `data-motion` on `<html>` choose a set. A component never asks which one is active.
+- `components/preferences` keeps the choices on the device. It is with the components because `Amount` reads the sign and the grouping. A script in the page sets the attributes before anything is drawn.
+- Sizes and corners use Tailwind's names, such as `text-3xl` for the title of a page. `cn` does not know other names and would drop them.
 - Text contrast is at least 4.5, dots and lines at least 3. A test measures every pair in the token file.
 
 ## Phone first

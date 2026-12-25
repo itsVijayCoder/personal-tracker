@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { ApiError, call } from "@/client/api"
+import { Button } from "@/components/ui/button"
 import { healthCheck } from "@/shared/health-check"
 
 type Status = { is: "asking" } | { is: "running" } | { is: "failed"; why: string }
@@ -31,14 +32,13 @@ export function AppStatus() {
         {status.is === "failed" && status.why}
       </p>
       {status.is === "failed" && (
-        <button
-          type="button"
+        <Button
           onClick={() => {
             setStatus({ is: "asking" })
           }}
         >
           Try again
-        </button>
+        </Button>
       )}
     </>
   )

@@ -1,0 +1,136 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+/* Gives every token a class. Tailwind's own colours are gone, so that `bg-blue-500` draws nothing. */
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--foreground);
+  --color-popover: var(--card);
+  --color-popover-foreground: var(--foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--foreground);
+  --color-muted: var(--secondary);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--secondary);
+  --color-accent-foreground: var(--foreground);
+  --color-border: var(--border);
+  --color-input: var(--border);
+  --color-ring: var(--ring);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-destructive: var(--destructive);
+
+  --color-money: var(--money);
+  --color-health: var(--health);
+  --color-ideas: var(--ideas);
+  --color-documents: var(--documents);
+  --color-solid-money: var(--solid-money);
+  --color-solid-health: var(--solid-health);
+  --color-solid-ideas: var(--solid-ideas);
+  --color-solid-documents: var(--solid-documents);
+  --color-on-solid: var(--on-solid);
+  --color-near: var(--near);
+
+  --color-track: var(--track);
+  --color-raised: var(--raised);
+  --color-switch-off: var(--switch-off);
+  --color-switch-thumb: var(--switch-thumb);
+  --color-glass: var(--glass);
+  --color-tab: var(--tab);
+  --color-tab-current: var(--tab-current);
+  --color-toast: var(--toast);
+  --color-toast-foreground: var(--toast-foreground);
+  --color-scrim: var(--scrim);
+  --color-sky-top: var(--sky-top);
+  --color-sky-bottom: var(--sky-bottom);
+  --color-on-sky: var(--on-sky);
+  --color-key-on-sky: var(--key-on-sky);
+
+  --color-account-ink: var(--account-ink);
+  --color-account-blue: var(--account-blue);
+  --color-account-steel: var(--account-steel);
+  --color-account-indigo: var(--account-indigo);
+  --color-account-teal: var(--account-teal);
+  --color-account-violet: var(--account-violet);
+  --color-account-plum: var(--account-plum);
+  --color-account-clay: var(--account-clay);
+  --color-on-account: var(--on-account);
+  --color-part-1: var(--part-1);
+  --color-part-2: var(--part-2);
+  --color-part-3: var(--part-3);
+  --color-part-4: var(--part-4);
+  --color-on-part-1: var(--on-part-1);
+  --color-on-part-2: var(--on-part-2);
+  --color-on-part-3: var(--on-part-3);
+  --color-on-part-4: var(--on-part-4);
+
+  --shadow-*: initial;
+  --shadow-box: var(--box-shadow);
+  --shadow-bar: var(--bar-shadow);
+  --shadow-toast: var(--toast-shadow);
+  --shadow-raised: var(--raised-shadow);
+
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-display: var(--font-hanken), var(--font-sans);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: var(--leading-normal);
+    -webkit-font-smoothing: antialiased;
+  }
+  button,
+  label,
+  nav,
+  summary {
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+/* Answers a press at once. */
+@utility press {
+  transition: transform var(--time-press) var(--ease-out);
+  &:active {
+    transform: scale(var(--pressed));
+  }
+}
+
+/*
+ * Forced colours take away grounds and shadows, so a thing that is only a ground needs a line. The
+ * same line helps whoever asks for more contrast.
+ */
+@utility edge {
+  @media (forced-colors: active) or (prefers-contrast: more) {
+    border: 1px solid var(--border);
+  }
+}
+
+/* A dot or a bar says something with its colour, so forced colours leave it alone. */
+@utility mark {
+  forced-color-adjust: none;
+}
