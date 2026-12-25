@@ -1,9 +1,9 @@
 import type { AccessStore } from "../../src/modules/access/application"
 import {
-  days,
   type Device,
   type Grant,
   LIMITS,
+  openedAt,
   type Owner,
   type Passkey,
   type Pin,
@@ -36,14 +36,7 @@ export const memoryAccessStore = (store: Store): AccessStore => ({
   unlockWithPin: (deviceId, pinHash, now) =>
     store.updateAlone("devices", deviceId, (device) =>
       store.rows("pins").some(({ hash }) => hash === pinHash)
-        ? {
-            ...device,
-            unlockedAt: now,
-            lastTouchAt: now,
-            lastReportAt: now,
-            wrongPins: 0,
-            expiresAt: now + days(LIMITS.sessionDays),
-          }
+        ? { ...device, ...openedAt(now) }
         : null,
     ),
   async lock(deviceId) {

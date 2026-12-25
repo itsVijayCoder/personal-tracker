@@ -1,1 +1,5 @@
-export type { AccessStore } from "./ports"
+export { type ChallengeFor, checkChallenge, makeChallenge } from "./challenges"
+export { makeFinishSetUp } from "./finish-set-up"
+export type { AccessReader, AccessStore, PasskeyChecker } from "./ports"
+export { makeStartSetUp } from "./start-set-up"
+export type { WithTokens } from "./tokens"

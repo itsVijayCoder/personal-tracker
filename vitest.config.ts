@@ -17,6 +17,11 @@ const inTheBrowser = [
   "src/modules/*/ui/**/*.test.tsx",
 ]
 
+/** In place of the secrets of the Worker, whatever this computer has in .dev.vars. */
+const madeUpSecrets = { HMAC_KEY: "00".repeat(32), SET_UP_CODE: "TEST TEST TEST TEST" }
+// Wrangler looks for them here, and warns about each file of tests when they are missing.
+Object.assign(process.env, madeUpSecrets)
+
 export default defineConfig({
   resolve: {
     alias: { "@": fileURLToPath(new URL("src", import.meta.url)) },
@@ -60,7 +65,12 @@ export default defineConfig({
       },
       {
         extends: true,
-        plugins: [cloudflareTest({ wrangler: { configPath: "wrangler.jsonc" } })],
+        plugins: [
+          cloudflareTest({
+            wrangler: { configPath: "wrangler.jsonc" },
+            miniflare: { bindings: madeUpSecrets },
+          }),
+        ],
         test: {
           name: "worker",
           include: inTheWorker,

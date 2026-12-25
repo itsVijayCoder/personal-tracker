@@ -12,7 +12,7 @@ export const origin = env.APP_ORIGIN
 /** Lets everybody in, with the revision that the database has at that moment. */
 const letIn: AccessCheck = async () => contextOf(await readState(openDatabase(env)))
 
-/** The real container, for a device that is signed in and unlocked. Sessions come with M4. */
+/** The real container for tests about something else than access, which let everybody in. */
 export const signedIn = (): Container => ({ ...makeContainer(env), checkAccess: letIn })
 
 /** The real container, for a device that the access check refuses. */
@@ -29,7 +29,7 @@ export function requestFor(
 ): Request {
   if (method === "GET") {
     const query = new URLSearchParams(input as Record<string, string>)
-    return new Request(`${origin}${path}?${query.toString()}`)
+    return new Request(`${origin}${path}?${query.toString()}`, { headers })
   }
   const body = typeof input === "string" ? input : JSON.stringify(input)
   return new Request(`${origin}${path}`, { method, headers, body })

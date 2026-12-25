@@ -10,6 +10,7 @@ export const contextOf = (different: Partial<Context> = {}): Context => ({
   today: todayIn(now, timeZone),
   timeZone,
   deviceId: "phone",
+  grant: null,
   revision: 0,
   generation: 0,
   ...different,

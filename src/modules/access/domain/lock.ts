@@ -1,7 +1,16 @@
-import { LIMITS, minutes } from "./limits"
+import { days, LIMITS, minutes } from "./limits"
 import type { Device } from "./stored"
 
 export type DeviceTimes = Pick<Device, "unlockedAt" | "lastTouchAt" | "lastReportAt">
+
+/** What a sign-in or an unlock sets, whichever way it came about. */
+export const openedAt = (now: number) => ({
+  unlockedAt: now,
+  lastTouchAt: now,
+  lastReportAt: now,
+  wrongPins: 0,
+  expiresAt: now + days(LIMITS.sessionDays),
+})
 
 /** How many minutes away lock the app. 0 is "at once". */
 export const lockAfterChoices = [0, 1, 2, 5] as const

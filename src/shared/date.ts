@@ -41,6 +41,17 @@ export function addMonths(date: DateKey, months: number, day?: number): DateKey 
 
 export const daysBetween = (from: DateKey, to: DateKey): number => (toMs(to) - toMs(from)) / dayInMs
 
+function exists(zone: string): boolean {
+  try {
+    return new Intl.DateTimeFormat("en-US", { timeZone: zone }).format(0) !== ""
+  } catch {
+    return false
+  }
+}
+
+/** The name of a time zone, as a phone gives it, such as Asia/Kolkata. */
+export const timeZone = z.string().max(64).refine(exists, "This time zone does not exist")
+
 function localTime(now: number, timeZone: string): Record<string, string> {
   const format = new Intl.DateTimeFormat("en-US", {
     timeZone,

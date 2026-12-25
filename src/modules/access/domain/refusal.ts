@@ -10,20 +10,27 @@ export interface Session {
   lockAfter: LockAfter
 }
 
-export const isOver = ({ expiresAt }: { expiresAt: number }, now: number): boolean =>
-  now >= expiresAt
+/** The device and the grant, as far as they still count. A grant works on its own device only. */
+export function current({ device, grant }: Pick<Session, "device" | "grant">, now: number) {
+  const signedIn = device !== null && now < device.expiresAt ? device : null
+  const works =
+    grant !== null &&
+    now < grant.expiresAt &&
+    (grant.deviceId === null || grant.deviceId === signedIn?.id)
+  return { device: signedIn, grant: works ? grant : null }
+}
 
 /** Why a request may not go on, or nothing. The one place that says what each access needs. */
 export function refusal(
-  { device, grant, lockAfter }: Session,
+  session: Session,
   needed: Access,
   now: number,
 ): "signed_out" | "locked" | "needs_fresh" | null {
   if (needed === "open") return null
-  if (device === null || isOver(device, now)) return "signed_out"
+  const { device, grant } = current(session, now)
+  if (device === null) return "signed_out"
   if (needed === "device") return null
-  if (isLocked(device, lockAfter, now)) return "locked"
+  if (isLocked(device, session.lockAfter, now)) return "locked"
   if (needed === "unlocked") return null
-  const isFresh = grant?.kind === "fresh" && grant.deviceId === device.id && !isOver(grant, now)
-  return isFresh ? null : "needs_fresh"
+  return grant?.kind === "fresh" ? null : "needs_fresh"
 }

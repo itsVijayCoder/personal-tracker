@@ -1,0 +1,75 @@
+import { env } from "cloudflare:workers"
+import type * as z from "zod"
+import { accessContracts } from "../../src/modules/access/domain"
+import { routes } from "../../src/server/app"
+import { type Container, makeContainer } from "../../src/server/container"
+import type { Contract } from "../../src/shared/contract"
+import { fixedNow } from "../helpers/clock"
+import { type Authenticator, makeAuthenticator } from "./authenticator"
+import { origin, requestFor } from "./requests"
+
+export const start = Date.parse(fixedNow)
+
+export interface Answer<O> {
+  status: number
+  body: O & { code?: string; message?: string; detail?: Record<string, string> }
+  /** As the server wrote them. */
+  cookies: string[]
+}
+
+/** The real container at a chosen time. Its clock moves only when a test says so. */
+const containerAt = (now: number): Container => ({
+  ...makeContainer(env),
+  clock: { now: () => now },
+})
+
+/** The app on a device of its own: it keeps cookies, knows the time and has a fingerprint reader. */
+export class Phone {
+  readonly cookies = new Map<string, string>()
+  now = start
+  /** What a test wants to be different on the server. */
+  change: (use: Container) => Container = (use) => use
+
+  private constructor(readonly fingerprint: Authenticator) {}
+
+  /** A second phone with the same `fingerprint` has the same passkey, as phones of one person do. */
+  static async new(fingerprint?: Authenticator): Promise<Phone> {
+    return new Phone(fingerprint ?? (await makeAuthenticator(origin)))
+  }
+
+  async send<I extends z.ZodType, O>(
+    contract: Contract<I, O>,
+    input: z.input<I>,
+  ): Promise<Answer<O>> {
+    const route = routes.find(({ path }) => path === contract.path)
+    if (route === undefined) throw new Error(`no route ${contract.path}`)
+    const cookie = Array.from(this.cookies, (one) => one.join("=")).join("; ")
+    const headers = { origin, ...(cookie !== "" && { cookie }) }
+    const use = this.change(containerAt(this.now))
+    const response = await route.handle(requestFor(contract, input, headers), use)
+
+    const cookies = response.headers.getSetCookie()
+    for (const one of cookies) {
+      const [, name = "", value = ""] = /^([^=]+)=([^;]*)/.exec(one) ?? []
+      if (one.includes("Max-Age=0;")) this.cookies.delete(name)
+      else this.cookies.set(name, value)
+    }
+    return { status: response.status, body: await response.json(), cookies }
+  }
+
+  /** Enters the code and answers with a new passkey. */
+  async setUp(different: Parameters<Authenticator["add"]>[1] = {}) {
+    const { body } = await this.send(accessContracts.startSetUp, { code: env.SET_UP_CODE })
+    return this.send(accessContracts.finishSetUp, {
+      answer: await this.fingerprint.add(body.challenge, different),
+      name: "Ravi's phone",
+      timeZone: "Asia/Kolkata",
+    })
+  }
+}
+
+/** Takes the app back to the day before set-up. */
+export async function forgetEverybody(): Promise<void> {
+  const tables = ["owner", "passkeys", "devices", "pins", "recovery_codes", "grants", "used_once"]
+  await env.DB.batch(tables.map((name) => env.DB.prepare(`DELETE FROM ${name}`)))
+}

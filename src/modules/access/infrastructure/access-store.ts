@@ -2,7 +2,7 @@ import { and, eq, exists, lt, sql } from "drizzle-orm"
 import type { Database } from "@/platform/database/open"
 import { devices, pins } from "@/platform/database/schema/access"
 import type { AccessStore } from "../application"
-import { days, LIMITS } from "../domain"
+import { LIMITS, openedAt } from "../domain"
 
 export function makeAccessStore(database: Database): AccessStore {
   return {
@@ -21,13 +21,7 @@ export function makeAccessStore(database: Database): AccessStore {
       const stillThePin = database.select({ id: pins.id }).from(pins).where(eq(pins.hash, pinHash))
       const opened = await database
         .update(devices)
-        .set({
-          unlockedAt: now,
-          lastTouchAt: now,
-          lastReportAt: now,
-          wrongPins: 0,
-          expiresAt: now + days(LIMITS.sessionDays),
-        })
+        .set(openedAt(now))
         .where(and(eq(devices.id, deviceId), exists(stillThePin)))
         .returning({ id: devices.id })
       return opened.length > 0

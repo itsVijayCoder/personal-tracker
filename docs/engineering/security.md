@@ -23,6 +23,8 @@ The full design is in the spec, section 6, "Sign-in and lock", "Offline" and "Se
 - **Secrets** are in `.dev.vars` locally, which Git ignores, and in Cloudflare's secrets. `.dev.vars.example` holds names and made-up values.
 - **Compare secrets** with `crypto.subtle.timingSafeEqual` on equal-length hashes. Random values come from `crypto.getRandomValues`.
 - **One use only** (challenge, grant, recovery code, becoming the owner) is a guard in the same batch as what it allows, never a read followed by a write.
+- **Tokens** are 256 random bits in a `__Host-` cookie: HttpOnly, Secure, `SameSite=Lax`. The database holds their SHA-256.
+- **A library's error is not passed on.** SimpleWebAuthn names the challenge in its messages, so `passkey-checker.ts` answers with one sentence of ours and no `cause`.
 - **Logs** hold the route name, a status, a reference id, an error's class and a time. Never a body, a row, a query value, a message of an error, a cookie or an address of a person. Cloudflare's own request logs hold addresses and search words, so they are off (`invocation_logs: false`, `redact_query_string: true`, no traces, no issues).
 - **Errors** to the browser never contain SQL, a stack or another record's data.
 - **Every page has its own policy** in `_headers`, written by the build, and no two rules match one address. The page for unknown addresses carries its policy inside, in a `<meta>` tag, because its address cannot be named.

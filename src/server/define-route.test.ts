@@ -226,7 +226,7 @@ describe("access", () => {
   afterEach(() => useCase.mockClear())
 
   it.each<Access>(["device", "unlocked", "fresh"])(
-    "refuses a route that is %s until there are sessions",
+    "refuses a route that is %s to somebody without a session",
     async (access) => {
       const response = await never(access).handle(valid(), makeContainer(env))
       expect(response.status).toBe(401)
@@ -245,6 +245,7 @@ describe("access", () => {
       today: "2026-12-26",
       timeZone: "Pacific/Kiritimati",
       deviceId: null,
+      grant: null,
       revision: 5,
       generation: 0,
     })

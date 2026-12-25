@@ -67,7 +67,11 @@ describe("the routes", () => {
 
   it("are for an unlocked device, all but these", () => {
     const others = contracts.filter(({ access }) => access !== "unlocked")
-    expect(others.map((one) => `${nameOf(one)}: ${one.access}`)).toEqual(["GET /api/health: open"])
+    expect(others.map((one) => `${nameOf(one)}: ${one.access}`)).toEqual([
+      "GET /api/health: open",
+      "POST /api/access/set-up/start: open",
+      "POST /api/access/set-up/finish: open",
+    ])
   })
 })
 

@@ -7,6 +7,7 @@ import {
   dateKey,
   daysBetween,
   minutesInto,
+  timeZone,
   todayIn,
 } from "./date"
 
@@ -26,6 +27,16 @@ describe("dateKey", () => {
       expect(dateKey.safeParse(value).success).toBe(false)
     },
   )
+})
+
+describe("timeZone", () => {
+  it.each(["Asia/Kolkata", "Asia/Calcutta", "Europe/Berlin", "UTC"])("takes %s", (zone) => {
+    expect(timeZone.parse(zone)).toBe(zone)
+  })
+
+  it.each(["", "Asia/Nowhere", "India", "x".repeat(65), 5.5])("refuses %o", (zone) => {
+    expect(timeZone.safeParse(zone).success).toBe(false)
+  })
 })
 
 describe("addDays", () => {

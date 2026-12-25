@@ -1,5 +1,16 @@
+export { codeBytes, readCode, writeCode } from "./code"
 export { days, LIMITS, minutes } from "./limits"
-export { type DeviceTimes, isLocked, type LockAfter, lockAfterChoices } from "./lock"
+export { type DeviceTimes, isLocked, type LockAfter, lockAfterChoices, openedAt } from "./lock"
+export { accessContracts, type Done } from "./contracts"
+export {
+  addAnswerInput,
+  type AddAnswer,
+  type AddOptions,
+  challengeIn,
+  useAnswerInput,
+  type UseAnswer,
+  type UseOptions,
+} from "./passkey"
 export { pinProblem } from "./pin"
-export { isOver, refusal, type Session } from "./refusal"
+export { current, refusal, type Session } from "./refusal"
 export type { Device, Grant, Owner, Passkey, Pin, RecoveryCode } from "./stored"

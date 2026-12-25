@@ -1,10 +1,12 @@
 import type * as z from "zod"
+import type { WithTokens } from "@/modules/access/application"
 import type { Contract } from "@/shared/contract"
 import { AppError } from "@/shared/errors"
 import { newId } from "@/shared/id"
-import type { UseCase } from "@/shared/use-case"
+import type { Context, UseCase } from "@/shared/use-case"
 import { answer, answerError } from "./answers"
 import type { Container } from "./container"
+import { cookiesFor } from "./cookies"
 import { log } from "./log"
 import { readBody } from "./read-body"
 
@@ -28,13 +30,13 @@ function checkInput<I extends z.ZodType>(schema: I, input: unknown): z.output<I>
 }
 
 /**
- * Joins a contract to its use case. Everything every route must do happens here, in this order:
+ * Everything every route must do happens here, in this order:
  * origin, access, size, input, use case, answer. The use case runs once. After `busy` the browser
  * sends the request again, so that all of these are checked again too.
  */
-export function defineRoute<I extends z.ZodType, O>(
+function routeFor<I extends z.ZodType, O>(
   contract: Contract<I, O>,
-  pick: (use: Container) => UseCase<z.output<I>, O>,
+  run: (use: Container, input: z.output<I>, context: Context) => Promise<Response>,
 ): Route {
   const { method, path, access, input, maxBytes = usualMaxBytes } = contract
   return {
@@ -55,11 +57,27 @@ export function defineRoute<I extends z.ZodType, O>(
           method === "GET"
             ? Object.fromEntries(new URL(request.url).searchParams)
             : await readBody(request, maxBytes)
-        const result = await pick(use)(checkInput(input, given), context)
-        return finish(answer(result))
+        return finish(await run(use, checkInput(input, given), context))
       } catch (error) {
         return finish(answerError(error, reference), error)
       }
     },
   }
 }
+
+/** Joins a contract to its use case. */
+export const defineRoute = <I extends z.ZodType, O>(
+  contract: Contract<I, O>,
+  pick: (use: Container) => UseCase<z.output<I>, O>,
+): Route =>
+  routeFor(contract, async (use, input, context) => answer(await pick(use)(input, context)))
+
+/** The same for a use case that hands out tokens. They go into cookies, and never into the answer. */
+export const defineTokenRoute = <I extends z.ZodType, O>(
+  contract: Contract<I, O>,
+  pick: (use: Container) => UseCase<z.output<I>, WithTokens<O>>,
+): Route =>
+  routeFor(contract, async (use, input, context) => {
+    const { answer: result, ...tokens } = await pick(use)(input, context)
+    return answer(result, cookiesFor(tokens))
+  })

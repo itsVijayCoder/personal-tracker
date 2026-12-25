@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm"
 import { check, integer, sqliteTable, text } from "drizzle-orm/sqlite-core"
-import type { Grant } from "@/modules/access/domain"
+import type { Grant, Passkey } from "@/modules/access/domain"
 import { storedColumns } from "./columns"
 
 /** One row, or none while the app belongs to nobody. */
@@ -13,7 +13,7 @@ export const passkeys = sqliteTable("passkeys", {
   credentialId: text("credential_id").notNull().unique(),
   publicKey: text("public_key").notNull(),
   signCount: integer("sign_count").notNull(),
-  transports: text({ mode: "json" }).$type<readonly string[]>().notNull(),
+  transports: text({ mode: "json" }).$type<Passkey["transports"]>().notNull(),
   name: text().notNull(),
   lastUsedAt: integer("last_used_at"),
 })

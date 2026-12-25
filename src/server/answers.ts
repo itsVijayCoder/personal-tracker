@@ -6,7 +6,13 @@ const headers = {
   "x-content-type-options": "nosniff",
 }
 
-export const answer = (result: unknown): Response => Response.json(result, { headers })
+export const answer = (result: unknown, cookies: readonly string[] = []): Response =>
+  Response.json(result, {
+    headers: [
+      ...Object.entries(headers),
+      ...cookies.map((cookie): [string, string] => ["set-cookie", cookie]),
+    ],
+  })
 
 const refuse = (code: ErrorCode, message: string, detail?: Record<string, string>): Response =>
   Response.json({ code, message, detail }, { status: STATUS[code], headers })

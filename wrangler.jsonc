@@ -25,6 +25,8 @@
     // The app's address, and nowhere else in the code. A write from any other page is refused.
     "APP_ORIGIN": "http://localhost:8787",
   },
+  // Without these nobody can sign in. .dev.vars.example says what they are.
+  "secrets": { "required": ["HMAC_KEY", "SET_UP_CODE"] },
   // Only our own log lines are kept. Cloudflare's hold addresses and search words.
   "observability": {
     "redact_query_string": true,

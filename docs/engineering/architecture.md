@@ -115,13 +115,16 @@ call(moneyContracts.saveEntry, input) // input and result are typed
 - `defineRoute` does, in this order: origin (writes), session and revision in one read, lock, fresh grant, body size, Zod, use case, response. Every answer has `cache-control: no-store`.
 - `unlocked` is the normal access. A test lists every route that is anything else, so opening one is a visible change.
 - A second test checks that every contract has exactly one route and every route a contract. It finds the contracts in each module's `domain/index.ts`, and sends every route what [security.md](security.md) says it must refuse. A read that cannot be asked with an empty input gets an example there.
-- `server/access.ts` holds the access check. `defineRoute` gets it with the container, so a test brings its own.
+- `server/access.ts` holds the access check. `defineRoute` gets it with the container, so a test brings its own. What each access needs is one function, `refusal` in `modules/access/domain`.
+- An `open` route knows the device too, if there is one, and never refuses because of it.
+- A session and a grant travel in cookies that no script can read. A use case that hands one out gives it beside its answer, as `WithTokens`, and its route is made with `defineTokenRoute`. So no token can end up in an answer.
+- `context.grant` is a permission that the request brought and that still counts. A use case that rests on it puts it into `once`.
 
 ### A use case is a function
 
 ```ts
 // shared/use-case.ts
-export interface Context { now: number; today: DateKey; timeZone: string; deviceId: string | null; revision: number; generation: number }
+export interface Context { now: number; today: DateKey; timeZone: string; deviceId: string | null; grant: Permission | null; revision: number; generation: number }
 export type UseCase<I, O> = (input: I, context: Context) => Promise<O>
 
 // modules/money/application/save-entry.ts

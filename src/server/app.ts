@@ -6,9 +6,14 @@ import { answerError } from "./answers"
 import { makeContainer } from "./container"
 import { defineRoute } from "./define-route"
 import { log } from "./log"
+import { accessRoutes } from "./routes/access"
 import { settingsRoutes } from "./routes/settings"
 
-export const routes = [defineRoute(healthCheck, (use) => use.checkHealth), ...settingsRoutes]
+export const routes = [
+  defineRoute(healthCheck, (use) => use.checkHealth),
+  ...accessRoutes,
+  ...settingsRoutes,
+]
 
 export const app = new Hono<{ Bindings: Env }>()
 

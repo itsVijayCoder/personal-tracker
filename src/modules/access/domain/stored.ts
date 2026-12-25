@@ -1,4 +1,6 @@
 import type { Stored } from "@/shared/commit"
+import type { Permission } from "@/shared/use-case"
+import type { Transport } from "./passkey"
 
 /** The one row that says the app belongs to somebody. `updatedAt` is when that happened. */
 export type Owner = Stored
@@ -9,7 +11,7 @@ export interface Passkey extends Stored {
   /** The COSE key, as base64url. */
   publicKey: string
   signCount: number
-  transports: readonly string[]
+  transports: readonly Transport[]
   name: string
   lastUsedAt: number | null
 }
@@ -26,12 +28,10 @@ export interface Device extends Stored {
 }
 
 /** A permission for one thing, such as creating the first passkey. Used once, and not for long. */
-export interface Grant extends Stored {
+export interface Grant extends Stored, Permission {
   tokenHash: string
-  kind: "set-up" | "recovery" | "fresh" | "export"
   /** Whose it is. Set-up and recovery happen before there is a device. */
   deviceId: string | null
-  recoveryCodeId: string | null
   expiresAt: number
 }
 
