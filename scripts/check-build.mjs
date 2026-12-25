@@ -2,6 +2,7 @@
 import { globSync, readFileSync } from "node:fs"
 import { join, matchesGlob } from "node:path"
 import { gzipSync } from "node:zlib"
+import { holdsAmount } from "./find-amounts.mjs"
 import { readPages } from "./pages.mjs"
 
 const limits = {
@@ -68,20 +69,6 @@ function brokenHeaders(out) {
   return problems
 }
 
-// In a script, "$1" stands for a part of a text and Rs1 may be a name, so more is asked of those.
-const amountInCode = /[₹€]\s*\d|\bRs\.?\s+\d|["'`]Rs\.?\d|\$\d[\d,]*\.\d\d\b/
-const amountInPage = /(?:[₹€$]|\bRs\.?)\s*\d/
-
-/**
- * Looks at a page twice: with its tags, for the values of fields, and without, so that "₹" and
- * "570" in two elements are found together.
- * @param {string} html
- */
-function pageHoldsAmount(html) {
-  const markup = html.replaceAll(/<script\b.*?<\/script>/gs, "")
-  return amountInPage.test(markup) || amountInPage.test(markup.replaceAll(/<[^>]*>/g, ""))
-}
-
 /** @type {{ about: string, found: (file: string, text: string) => boolean }[]} */
 const refused = [
   {
@@ -95,8 +82,7 @@ const refused = [
   { about: "belongs to the gallery", found: (file) => matchesGlob(file, "gallery{,.*,/**}") },
   {
     about: "holds an amount. Pages are public and hold no data",
-    found: (file, text) =>
-      amountInCode.test(text) || (file.endsWith(".html") && pageHoldsAmount(text)),
+    found: holdsAmount,
   },
 ]
 
