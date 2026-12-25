@@ -2,7 +2,7 @@ import { addMonths, type DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 import { type MoneyMonth, moneyMonth, type MonthStart } from "@/modules/money/domain"
 import type { Item, ItemState } from "./item"
-import { occurrences } from "./occurrences"
+import { firstDate, occurrences } from "./occurrences"
 import { openOccurrences } from "./open"
 
 const isMonthly = ({ rule }: Item) => rule.repeats === "month" && rule.every === 1
@@ -19,7 +19,12 @@ export function moneyMonthOf(
   if (start !== "payday") return moneyMonth(date, start)
   const main = items.map(({ item }) => item).filter((item) => item.isMainIncome && isMonthly(item))
   // The month ends before the next one starts, which is within two months.
-  const paydays = main.flatMap((item) => occurrences(item, item.startsOn, addMonths(date, 2)))
+  const soon = addMonths(date, 2)
+  const paydays = main.flatMap((item) => {
+    // The months before the first payday follow it, so it is always known.
+    const first = firstDate(item)
+    return occurrences(item, first, first > soon ? first : soon)
+  })
   return moneyMonth(date, paydays.sort())
 }
 

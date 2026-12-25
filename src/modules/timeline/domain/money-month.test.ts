@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import type { DateKey } from "@/shared/date"
 import { item } from "../../../../tests/fixtures/timeline"
 import { billsToCome, changeAhead, type ItemState, moneyMonthOf, salariesDue } from "."
 
@@ -22,6 +23,18 @@ describe("the money month of a day", () => {
       start: "2026-11-30",
       end: "2026-12-30",
     })
+  })
+
+  it("uses the day of the first payday before it, however long ago, without overlaps", () => {
+    const first = { ...salary, startsOn: "2026-12-25", rule: { ...salary.rule, day: 25 } } as const
+    const monthOf = (day: DateKey) => moneyMonthOf(day, "payday", open(first))
+    expect(monthOf("2026-10-24")).toEqual({
+      name: "2026-10",
+      start: "2026-09-25",
+      end: "2026-10-24",
+    })
+    expect(monthOf("2026-10-25").start).toBe("2026-10-25")
+    expect(monthOf("2024-01-03").start).toBe("2023-12-25")
   })
 
   it("starts on the day that was chosen instead", () => {
