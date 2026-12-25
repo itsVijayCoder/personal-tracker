@@ -128,8 +128,9 @@ test("set up, lock, unlock with each, and five wrong tries", async ({ page, prob
   await expect(page.getByText(/^MPIN is off\. Five wrong tries/)).toBeVisible()
 
   // An app that was closed asks for the fingerprint by itself.
+  await page.goto("about:blank")
   await fingerprint.recognises(true)
-  await page.reload()
+  await page.goto("/ideas")
   await expectTitle(page, "Ideas")
   await lock(page)
   await button(page, "Use MPIN").click()
