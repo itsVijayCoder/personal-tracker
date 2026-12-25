@@ -1,64 +1,14 @@
 import { env } from "cloudflare:workers"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { BrokenConstraint, type ChangeRecord, type Committer } from "@/shared/commit"
+import { BrokenConstraint } from "@/shared/commit"
 import { contextOf } from "../../../tests/helpers/context"
-import { memoryStore } from "../../../tests/memory/store"
-import { createNotes, notes } from "../../../tests/sample/notes-table"
-import { committerFor, makeCommitter } from "./commit"
+import { type Note, inD1, inMemory, note, type Store } from "../../../tests/worker/note-stores"
+import { makeCommitter } from "./commit"
 import { openDatabase } from "./open"
-import { changes } from "./schema/commit"
 import { settings } from "./schema/settings"
-import { readState } from "./state"
-
-type Note = typeof notes.$inferSelect
-type Rows = { notes: Note }
-
-interface Store {
-  commit: Committer<Rows>["commit"]
-  notes: () => Promise<Note[]>
-  records: () => Promise<ChangeRecord[]>
-  revision: () => Promise<number>
-}
 
 const database = openDatabase(env)
 
-const inD1 = async (start: Note[]): Promise<Store> => {
-  await env.DB.batch(
-    [
-      "DROP TABLE IF EXISTS notes",
-      createNotes,
-      "DELETE FROM changes",
-      "DELETE FROM used_once",
-      "UPDATE data_state SET revision = 0",
-    ].map((sql) => env.DB.prepare(sql)),
-  )
-  for (const note of start) await database.insert(notes).values(note)
-  return {
-    commit: committerFor(database, { notes }).commit,
-    notes: () => database.select().from(notes).orderBy(notes.id),
-    records: () => database.select().from(changes),
-    revision: async () => (await readState(database)).revision,
-  }
-}
-
-const inMemory = (start: Note[]): Promise<Store> => {
-  const store = memoryStore<Rows>({ notes: start })
-  return Promise.resolve({
-    commit: store.commit,
-    notes: () => Promise.resolve(store.rows("notes").toSorted((a, b) => a.id.localeCompare(b.id))),
-    records: () => Promise.resolve(store.records()),
-    revision: () => Promise.resolve(store.revision()),
-  })
-}
-
-const note = (id: string, different: Partial<Note> = {}): Note => ({
-  id,
-  version: 1,
-  updatedAt: 1,
-  title: `Note ${id}`,
-  done: false,
-  ...different,
-})
 const tick = (before: Note) =>
   ({ op: "update", table: "notes", before, after: { ...before, done: true } }) as const
 const add = (row: Note) => ({ op: "insert", table: "notes", row }) as const
@@ -81,6 +31,7 @@ describe.each([
   const a = note("a")
   const b = note("b")
   let store: Store
+  const commit: Store["commit"]["commit"] = (...given) => store.commit.commit(...given)
 
   beforeEach(async () => {
     store = await open([a, b])
@@ -94,7 +45,7 @@ describe.each([
 
   it("stores inserts, updates and deletes, with the next version and the time", async () => {
     const fresh = note("c", { version: 0, updatedAt: 0 })
-    await store.commit([add(fresh), tick(a), remove(b)], quiet, context)
+    await commit([add(fresh), tick(a), remove(b)], quiet, context)
     expect(await store.notes()).toEqual([
       { ...a, done: true, version: 2, updatedAt: now },
       { ...fresh, version: 1, updatedAt: now },
@@ -104,13 +55,13 @@ describe.each([
 
   it("counts on from the version it read, whatever the new row says", async () => {
     const after = { ...a, title: "New", version: 40, updatedAt: 7 }
-    await store.commit([{ op: "update", table: "notes", before: a, after }], quiet, context)
+    await commit([{ op: "update", table: "notes", before: a, after }], quiet, context)
     expect((await store.notes())[0]).toMatchObject({ title: "New", version: 2, updatedAt: now })
   })
 
   it("stores nothing when the last of three changes breaks a constraint", async () => {
     const list = [remove(b), add(note("c")), add(note("a", { title: "The id is taken" }))]
-    await expect(store.commit(list, quiet, context)).rejects.toThrow(BrokenConstraint)
+    await expect(commit(list, quiet, context)).rejects.toThrow(BrokenConstraint)
     await nothingStored()
   })
 
@@ -120,13 +71,13 @@ describe.each([
   ])("refuses to %s a row whose version has moved, and stores nothing", async (_op, change) => {
     const seenLongAgo = { ...b, version: 0 }
     await expect(
-      store.commit([tick(a), change(seenLongAgo)], { ...quiet, undo: true }, context),
+      commit([tick(a), change(seenLongAgo)], { ...quiet, undo: true }, context),
     ).rejects.toMatchObject({ code: "conflict" })
     await nothingStored()
   })
 
   it("refuses to change a row that is gone", async () => {
-    await expect(store.commit([tick(note("z"))], quiet, context)).rejects.toMatchObject({
+    await expect(commit([tick(note("z"))], quiet, context)).rejects.toMatchObject({
       code: "conflict",
     })
     await nothingStored()
@@ -139,21 +90,17 @@ describe.each([
       // Also when a version has moved as well: only a new try can tell what is true now.
       for (const change of [tick(a), tick({ ...a, version: 0 })]) {
         await expect(
-          store.commit(
-            [change],
-            { ...quiet, undo: true, once: [{ kind: "grant", key: "g" }] },
-            moved,
-          ),
+          commit([change], { ...quiet, undo: true, once: [{ kind: "grant", key: "g" }] }, moved),
         ).rejects.toMatchObject({ code: "busy" })
       }
       await nothingStored()
       // The grant was not spent by the tries that failed.
-      await store.commit([tick(a)], { ...quiet, once: [{ kind: "grant", key: "g" }] }, context)
+      await commit([tick(a)], { ...quiet, once: [{ kind: "grant", key: "g" }] }, context)
     },
   )
 
   it("stores one of two commits that read the same revision, whichever rows they change", async () => {
-    const both = [tick(a), tick(b)].map((change) => store.commit([change], quiet, context))
+    const both = [tick(a), tick(b)].map((change) => commit([change], quiet, context))
     expect(await outcomes(both)).toEqual(["busy", "stored"])
     expect((await store.notes()).filter(({ done }) => done)).toHaveLength(1)
     expect(await store.revision()).toBe(1)
@@ -163,56 +110,54 @@ describe.each([
     const once = [{ kind: "recovery", key: "code" }] as const
 
     it("works once at the same moment", async () => {
-      const both = [tick(a), tick(b)].map((change) =>
-        store.commit([change], { ...quiet, once }, context),
-      )
+      const both = [tick(a), tick(b)].map((change) => commit([change], { ...quiet, once }, context))
       expect(await outcomes(both)).toEqual(["busy", "stored"])
     })
 
     it("does not work again later, and takes everything with it that depends on it", async () => {
-      await store.commit([tick(a)], { ...quiet, once }, context)
-      const later = store.commit([tick(b)], { ...quiet, once }, contextOf({ revision: 1 }))
+      await commit([tick(a)], { ...quiet, once }, context)
+      const later = commit([tick(b)], { ...quiet, once }, contextOf({ revision: 1 }))
       await expect(later).rejects.toMatchObject({ code: "conflict" })
       expect((await store.notes())[1]).toEqual(b)
       expect(await store.revision()).toBe(1)
     })
 
     it("is another thing under another kind, and needs no change beside it", async () => {
-      await store.commit([], { ...quiet, once }, context)
+      await commit([], { ...quiet, once }, context)
       const other = [{ kind: "grant", key: "code" }] as const
-      await store.commit([], { ...quiet, once: other }, contextOf({ revision: 1 }))
+      await commit([], { ...quiet, once: other }, contextOf({ revision: 1 }))
       await expect(
-        store.commit([], { ...quiet, once }, contextOf({ revision: 2 })),
+        commit([], { ...quiet, once }, contextOf({ revision: 2 })),
       ).rejects.toMatchObject({ code: "conflict" })
     })
   })
 
   it("keeps more rows together than one statement can hold", async () => {
     const many = Array.from({ length: 60 }, (_row, index) => note(`n${index + 10}`, { version: 0 }))
-    await store.commit(many.map(add), { label: "Many", undo: true }, context)
+    await commit(many.map(add), { label: "Many", undo: true }, context)
     const stored = (await store.notes()).slice(2)
     expect(stored.map(({ id }) => id)).toEqual(many.map(({ id }) => id))
 
     // The last of them has moved, so none of the 60 may go.
     const list = stored.map((row) => remove(row))
     const spoiled = [...list.slice(0, -1), remove(note("n69", { version: 9 }))]
-    await expect(store.commit(spoiled, quiet, contextOf({ revision: 1 }))).rejects.toMatchObject({
+    await expect(commit(spoiled, quiet, contextOf({ revision: 1 }))).rejects.toMatchObject({
       code: "conflict",
     })
     expect(await store.notes()).toHaveLength(62)
 
-    await store.commit(list, quiet, contextOf({ revision: 1 }))
+    await commit(list, quiet, contextOf({ revision: 1 }))
     expect(await store.notes()).toEqual([a, b])
   })
 
   it("allows an empty list and stores nothing, also when the revision has moved", async () => {
     const about = { label: "Nothing", undo: true }
-    expect(await store.commit([], about, contextOf({ revision: 9 }))).toEqual({ changeId: null })
+    expect(await commit([], about, contextOf({ revision: 9 }))).toEqual({ changeId: null })
     await nothingStored()
   })
 
   it("keeps what is needed to undo, exactly as it was stored", async () => {
-    const { changeId } = await store.commit([tick(a)], { label: "Ticked", undo: true }, context)
+    const { changeId } = await commit([tick(a)], { label: "Ticked", undo: true }, context)
     expect(await store.records()).toEqual([
       {
         id: changeId,
@@ -233,12 +178,12 @@ describe.each([
   })
 
   it("keeps nothing when it cannot be undone", async () => {
-    expect(await store.commit([tick(a)], quiet, context)).toEqual({ changeId: null })
+    expect(await commit([tick(a)], quiet, context)).toEqual({ changeId: null })
     expect(await store.records()).toEqual([])
   })
 
   it("refuses a list that changes one row twice, which is a bug", async () => {
-    await expect(store.commit([tick(a), remove(a)], quiet, context)).rejects.toThrow("Impossible")
+    await expect(commit([tick(a), remove(a)], quiet, context)).rejects.toThrow("Impossible")
     await nothingStored()
   })
 })
@@ -248,7 +193,7 @@ describe("commit in D1 only", () => {
     const store = await inD1([])
     const batch = vi.spyOn(env.DB, "batch")
     const many = Array.from({ length: 60 }, (_row, index) => add(note(`n${index}`)))
-    await store.commit(many, { label: "Many", undo: true }, context)
+    await store.commit.commit(many, { label: "Many", undo: true }, context)
     expect(batch).toHaveBeenCalledOnce()
     batch.mockRestore()
   })
@@ -256,7 +201,7 @@ describe("commit in D1 only", () => {
   it("stores nothing when the database itself refuses a value", async () => {
     const store = await inD1([note("a")])
     const list = [tick(note("a")), add(note("b", { title: "" }))]
-    await expect(store.commit(list, quiet, context)).rejects.toThrow(BrokenConstraint)
+    await expect(store.commit.commit(list, quiet, context)).rejects.toThrow(BrokenConstraint)
     expect(await store.notes()).toEqual([note("a")])
     expect(await store.revision()).toBe(0)
   })
@@ -275,7 +220,7 @@ describe("commit in D1 only", () => {
   it("does not guard with a state that is not there", async () => {
     const store = await inD1([note("a")])
     await env.DB.prepare("DELETE FROM data_state").run()
-    await expect(store.commit([tick(note("a"))], quiet, context)).rejects.toMatchObject({
+    await expect(store.commit.commit([tick(note("a"))], quiet, context)).rejects.toMatchObject({
       code: "busy",
     })
     await env.DB.prepare("INSERT INTO data_state (id) VALUES ('data_state')").run()

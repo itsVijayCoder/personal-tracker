@@ -1,18 +1,26 @@
-import { type Clock, clockFor } from "@/platform/clock"
+import { makeUndoChange } from "@/modules/settings/application"
+import { makeChangeReader } from "@/modules/settings/infrastructure"
+import { clockFor } from "@/platform/clock"
+import { makeUndoCommitter } from "@/platform/database/commit"
 import { openDatabase } from "@/platform/database/open"
 import { readState } from "@/platform/database/state"
-import type { UseCase } from "@/shared/use-case"
-
-export interface Container {
-  clock: Clock
-  checkHealth: UseCase<unknown, { ok: true }>
-}
 
 /** The only place that joins use cases to the real clock and database. Made anew for each request. */
-export const makeContainer = (env: Env): Container => ({
-  clock: clockFor(env),
-  checkHealth: async () => {
-    await readState(openDatabase(env))
-    return { ok: true }
-  },
-})
+export function makeContainer(env: Env) {
+  const database = openDatabase(env)
+  return {
+    clock: clockFor(env),
+    checkHealth: async () => {
+      await readState(database)
+      return { ok: true } as const
+    },
+    settings: {
+      undo: makeUndoChange({
+        changes: makeChangeReader(database),
+        commit: makeUndoCommitter(database),
+      }),
+    },
+  }
+}
+
+export type Container = ReturnType<typeof makeContainer>

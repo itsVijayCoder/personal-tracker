@@ -164,3 +164,7 @@ export function committerFor(
 }
 
 export const makeCommitter = (database: Database): Committer<Rows> => committerFor(database, tables)
+
+/** For undo, which also marks its own record. It takes any row, as its lists come from a commit. */
+export const makeUndoCommitter = (database: Database): Committer<AnyRows> =>
+  committerFor(database, { ...tables, changes })

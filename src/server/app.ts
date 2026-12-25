@@ -5,8 +5,9 @@ import { newId } from "@/shared/id"
 import { answerError } from "./answers"
 import { defineRoute } from "./define-route"
 import { log } from "./log"
+import { settingsRoutes } from "./routes/settings"
 
-const routes = [defineRoute(healthCheck, (use) => use.checkHealth)]
+const routes = [defineRoute(healthCheck, (use) => use.checkHealth), ...settingsRoutes]
 
 export const app = new Hono<{ Bindings: Env }>()
 

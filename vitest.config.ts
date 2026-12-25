@@ -7,6 +7,7 @@ const inTheWorker = [
   "worker/**/*.test.ts",
   "src/{platform,server}/**/*.test.ts",
   "src/modules/*/infrastructure/**/*.test.ts",
+  "tests/worker/**/*.test.ts",
 ]
 
 const inTheBrowser = ["src/components/**/*.test.{ts,tsx}"]
