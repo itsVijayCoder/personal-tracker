@@ -1,14 +1,15 @@
-import { QueryClientProvider, useQuery } from "@tanstack/react-query"
+import { QueryClientProvider } from "@tanstack/react-query"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
 import { settingsContracts } from "@/modules/settings/domain"
 import { fakeServer, refuse } from "../../tests/helpers/fake-server"
 import { show } from "../../tests/helpers/show"
 import { type Note, noteContracts } from "../../tests/sample/notes"
+import { make } from "./changes"
 import { makeQueryClient } from "./query-client"
-import { reading } from "./reading"
 import { useLock } from "./stores/lock"
 import { useNotice } from "./stores/notice"
+import { useAnswer } from "./use-answer"
 import { useChange } from "./use-change"
 
 /* The browser's side of the sample feature: its own hook, and nothing changed in client. */
@@ -29,10 +30,11 @@ function useSaveNote() {
 }
 
 function Notes() {
-  const { data, error } = useQuery(reading(noteContracts.list, {}))
+  const notes = useAnswer(noteContracts.list, {})
   const { mutate } = useSaveNote()
-  const [note] = data ?? []
-  if (note === undefined) return <p>{error === null ? "Nothing here" : "It failed"}</p>
+  if (notes.is === "failed") return <p>It failed</p>
+  const [note] = notes.is === "there" ? notes.data : []
+  if (note === undefined) return <p>Nothing here</p>
   const { id, version, title, done } = note
   return (
     <>
@@ -189,6 +191,21 @@ describe("coming back to the app", () => {
     comeBack()
     await expect.poll(() => client.getQueryCache().getAll()[0]?.state.status).toBe("error")
     expect(server.asked(noteContracts.list)).toHaveLength(2)
+  })
+
+  it("shows no old answer when it could not read again, whatever is changed elsewhere", async () => {
+    server.on(noteContracts.list, () => refuse("rule", "Not today."))
+    comeBack()
+    const failed = page.getByText("It failed")
+    await expect.element(failed).toBeVisible()
+    make(client, {
+      preview: (cached) => {
+        cached.update(noteContracts.list, {}, (notes) => [...notes])
+      },
+      send: () => new Promise(() => undefined),
+    })
+    await aMoment()
+    await expect.element(failed).toBeVisible()
   })
 
   it("waits with that while a change is on its way, and does it afterwards", async () => {

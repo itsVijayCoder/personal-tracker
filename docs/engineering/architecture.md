@@ -219,7 +219,7 @@ The browser and the server run the same `domain` code on the same `MoneySnapshot
 - A write goes through `useChange(contract, { update, message })`. `update` shows it at once with the domain function, `message` says it when it is stored. A refusal puts the old value back and says why.
 - Changes are sent one after the other, so two quick ones never make each other busy. After the last answer everything is read again, because a change can touch any figure.
 - A refusal also takes back what waits behind it, and says so. Those changes were made on top of the refused one and carry the version it would have made, which may be another device's by now.
-- A read is `useQuery(reading(contract, input))`. It is repeated when the server could not be reached, never when somebody refused.
+- A read is `useAnswer(contract, input)`. It gives `loading`, `failed` or `there`, and no old answer when reading again failed. It is repeated when the server could not be reached, never when somebody refused.
 - `call` sends a request again only on `busy`, three times in all. "Try again" sends the very same input, so a new row cannot be stored twice.
 - `client` may not use components. It puts a message into `stores/notice.ts`, and `app/(places)/notices.tsx` shows it as a toast.
 - `locked` and `signed_out` clear the query cache and the message, and tell `stores/lock.ts`. What waits is not sent any more, and an answer that arrives later is ignored. Changes are not TanStack mutations, because those keep what was sent.

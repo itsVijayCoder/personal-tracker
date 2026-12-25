@@ -51,15 +51,15 @@ function controlFor<K extends SettingKey>(
 
 /** One page of Settings, drawn from the definitions. What is chosen applies at once. */
 export function SettingsGroup({ group }: { group: SettingGroup }) {
-  const { data, error, refetch } = useSettings()
+  const settings = useSettings()
   const { mutate } = useSaveSetting()
 
-  if (data === undefined && error !== null) {
+  if (settings.is === "failed") {
     return (
       <Box>
         <div className="py-4">
-          <p role="alert">{error.message}</p>
-          <Button className="mt-3" onClick={() => void refetch()}>
+          <p role="alert">{settings.why}</p>
+          <Button className="mt-3" onClick={settings.retry}>
             Try again
           </Button>
         </div>
@@ -77,7 +77,7 @@ export function SettingsGroup({ group }: { group: SettingGroup }) {
             title={definition.title}
             note={definition.note}
             // Until the answer is there, the row says nothing about what is chosen.
-            control={data === undefined ? null : controlFor(definition, data, mutate)}
+            control={settings.is === "there" ? controlFor(definition, settings.data, mutate) : null}
           />
         ))}
     </Box>

@@ -73,6 +73,19 @@ it("does not say what is chosen before it knows", async () => {
   expect(page.getByRole("switch").elements()).toEqual([])
 })
 
+it("shows no old choice when it cannot be read again after Undo", async () => {
+  open()
+  await userEvent.click(hide)
+  await expect.poll(message).toBe("Hide amounts: on")
+  await expect.poll(() => server.asked(get)).toHaveLength(2)
+  server.on(settingsContracts.undo, () => ({ changeId: null }))
+  server.on(get, () => refuse("rule", "Not today."))
+  const { notice } = useNotice.getState()
+  if (notice?.kind === "stored") notice.onUndo?.()
+  await expect.element(page.getByRole("alert")).toHaveTextContent("Not today.")
+  expect(page.getByRole("switch").elements()).toEqual([])
+})
+
 it("says when the settings cannot be read, and tries again", async () => {
   server.on(get, () => refuse("rule", "Not today."))
   open()

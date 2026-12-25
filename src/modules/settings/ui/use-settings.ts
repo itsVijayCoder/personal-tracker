@@ -1,7 +1,6 @@
 "use client"
 
-import { useQuery } from "@tanstack/react-query"
-import { reading } from "@/client/reading"
+import { useAnswer } from "@/client/use-answer"
 import { settingsContracts } from "../domain"
 
-export const useSettings = () => useQuery(reading(settingsContracts.get, {}))
+export const useSettings = () => useAnswer(settingsContracts.get, {})

@@ -53,7 +53,9 @@ function show(client: QueryClient, { confirmed }: Line, change: Change): void {
     (key) => {
       // An older answer that is still on its way must not land on top of the change.
       void client.cancelQueries({ queryKey: key, exact: true })
-      return client.getQueryData(key)
+      const state = client.getQueryState(key)
+      // One that could not be read again is old, and a change to it would make it look new.
+      return state?.status === "success" ? state.data : undefined
     },
     (key, data) => {
       const hash = JSON.stringify(key)
