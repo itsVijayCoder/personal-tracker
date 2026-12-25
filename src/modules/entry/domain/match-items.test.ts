@@ -74,6 +74,11 @@ describe("a bill or subscription", () => {
     expect(matches({}, items)).toMatchObject([{ due: "2026-08-05", replaces: null }])
   })
 
+  it("is offered once when an overdue date is the nearest", () => {
+    const items = [settled(once("2026-12-22", { id: "old" }), "2026-12-22", null, "reopened")]
+    expect(matches({}, items)).toHaveLength(1)
+  })
+
   it("is not offered once it is paid or skipped", () => {
     expect(matches({}, [settled(rent, "2026-12-28", "by hand")])).toEqual([])
     expect(matches({}, [settled(rent, "2026-12-28", null, "skipped")])).toEqual([])
@@ -104,6 +109,16 @@ describe("a bill or subscription", () => {
       matches({ note: "maid", date }, open(weekly)).map((match) => match.due)
     expect(due("2026-12-26")).toEqual(["2026-12-26"])
     expect(due("2026-12-31")).toEqual(["2027-01-02"])
+  })
+
+  it("is offered with an overdue date too, behind a nearer one", () => {
+    const rent = item({ startsOn: "2026-11-28", rule: { repeats: "month", every: 1, day: 28 } })
+    const items = [settled(rent, "2026-11-28", null, "reopened")]
+    // One entry pays one date, so only the first is on.
+    expect(matches({ amount: 22_000_00 }, items)).toMatchObject([
+      { due: "2026-12-28", isOn: true },
+      { due: "2026-11-28", isOn: false },
+    ])
   })
 
   it("comes first when it is on, then when a word is shared, then when it is nearest", () => {

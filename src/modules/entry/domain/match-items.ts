@@ -68,12 +68,13 @@ function isAbout(draft: MatchDraft, item: Item, accounts: readonly Account[]): b
   return sharesCategory || sharesWord(draft, item)
 }
 
-/** The nearest of the dates that the entry can be for, the older of two. */
-function nearest(draft: MatchDraft, dates: readonly Due[], reach: number, today: DateKey) {
+/** The dates that the entry can be for: all that are overdue, and the nearest of the others. */
+function datesFor(draft: MatchDraft, dates: readonly Due[], reach: number, today: DateKey) {
   const isOverdue = ({ due, replaces }: Due) => replaces === null && due < today
-  return dates
-    .filter((date) => isOverdue(date) || daysApart(draft.date, date.due) <= reach)
-    .sort((a, b) => daysApart(draft.date, a.due) - daysApart(draft.date, b.due))[0]
+  const nearest = dates
+    .filter((date) => !isOverdue(date) && daysApart(draft.date, date.due) <= reach)
+    .sort((a, b) => daysApart(draft.date, a.due) - daysApart(draft.date, b.due))
+  return [...dates.filter(isOverdue), ...nearest.slice(0, 1)]
 }
 
 /** How far from its day an item is still looked for. The main income is often early or late. */
@@ -112,9 +113,9 @@ function billsOf(
 }
 
 /**
- * What an entry may be paying, the likeliest first: "This is your rent". Each item has one date.
- * One that is on settles its date when the entry is saved. The others wait to be switched on, so
- * that a small payment never settles a large bill without a question.
+ * What an entry may be paying, the likeliest first: "This is your rent". Only the first can be on,
+ * as an entry pays one thing, and only when the amounts are alike. The others wait to be switched
+ * on, so that a small payment never settles a large bill without a question.
  */
 export function matchItems(draft: MatchDraft, facts: MatchFacts): readonly Match[] {
   const { today, items } = facts
@@ -126,14 +127,16 @@ export function matchItems(draft: MatchDraft, facts: MatchFacts): readonly Match
     const { item } = state
     if (!isAbout(draft, item, accounts)) return []
     const reach = reachOf(item)
-    const date = nearest(draft, datesOf(state, addDays(from, reach), facts), reach, today)
-    return date === undefined ? [] : [{ of: "item", item, ...date, isOn: isOn(date) }]
+    const dates = datesFor(draft, datesOf(state, addDays(from, reach), facts), reach, today)
+    return dates.map((date) => ({ of: "item", item, ...date, isOn: isOn(date) }))
   })
   // Only a transfer goes to another account.
   const target = facts.accounts.find(({ account }) => account.id === draft.toAccountId)
   if (target?.account.holder === "me" && target.account.card !== null) {
-    const date = nearest(draft, billsOf(target, facts), nearby, today)
-    if (date) found.push({ of: "card-bill", cardId: target.account.id, ...date, isOn: isOn(date) })
+    const cardId = target.account.id
+    for (const date of datesFor(draft, billsOf(target, facts), nearby, today)) {
+      found.push({ of: "card-bill", cardId, ...date, isOn: isOn(date) })
+    }
   }
 
   const days = ({ due }: Match) => daysApart(draft.date, due)
@@ -143,4 +146,5 @@ export function matchItems(draft: MatchDraft, facts: MatchFacts): readonly Match
     .sort((a, b) => days(a) - days(b))
     .sort((a, b) => Number(isNamed(b)) - Number(isNamed(a)))
     .sort((a, b) => Number(b.isOn) - Number(a.isOn))
+    .map((match, index) => ({ ...match, isOn: match.isOn && index === 0 }))
 }
