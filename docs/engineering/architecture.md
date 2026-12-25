@@ -222,7 +222,7 @@ The browser and the server run the same `domain` code on the same `MoneySnapshot
 - A read is `useAnswer(contract, input)`. It gives `loading`, `failed` or `there`, and no old answer when reading again failed. It is repeated when the server could not be reached, never when somebody refused.
 - `call` sends a request again only on `busy`, three times in all. "Try again" sends the very same input, so a new row cannot be stored twice.
 - `client` may not use components. It puts a message into `stores/notice.ts`, and `app/(places)/notices.tsx` shows it as a toast.
-- `locked` and `signed_out` clear the query cache and the message, and tell `stores/lock.ts`. What waits is not sent any more, and an answer that arrives later is ignored. Changes are not TanStack mutations, because those keep what was sent.
+- `locked` and `signed_out` clear the query cache and the message, and tell `stores/lock.ts`. The request on its way is stopped, what waits is not sent, and none of it stays in memory: `changes.test.ts` proves that with the garbage collector. Changes are not TanStack mutations, because those keep what was sent.
 - Query hooks live in the module's `ui` and are named after what they give: `useHome`, `useEntries`, `useSaveEntry`.
 
 ## Principles, as used here

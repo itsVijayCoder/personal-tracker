@@ -19,14 +19,15 @@ export interface Cached {
 export interface Change {
   /** Shows what the change will do, before the server has answered. */
   preview: (cached: Cached) => void
-  /** Sends it, then says what it came to. `goesOn` is false once the answer matters to nobody. */
-  send: (goesOn: () => boolean) => Promise<() => void>
+  /** Sends it, then says what it came to. It is stopped when the answer matters to nobody. */
+  send: (stopped: AbortSignal) => Promise<() => void>
 }
 
 /** Changes that wait for their answer, the first one sent, and what the server said before them. */
 interface Line {
   changes: Change[]
   confirmed: Map<string, { key: QueryKey; data: unknown }>
+  stop: AbortController
 }
 /* Not TanStack's mutations: those keep what was sent for as long as the page is open. */
 const lines = new WeakMap<QueryClient, Line>()
@@ -92,16 +93,16 @@ function takeBack(client: QueryClient, { changes, confirmed }: Line, error: unkn
 }
 
 async function sendAll(client: QueryClient, line: Line): Promise<void> {
-  const goesOn = () => lines.get(client) === line
+  const { signal } = line.stop
   for (let change = line.changes[0]; change !== undefined; change = line.changes[0]) {
     try {
-      const say = await change.send(goesOn)
-      if (!goesOn()) return
+      const say = await change.send(signal)
+      if (signal.aborted) return
       confirm(line, change)
       line.changes.shift()
       say()
     } catch (error) {
-      if (!goesOn() || lockIfTold(client, error)) return
+      if (signal.aborted || lockIfTold(client, error)) return
       takeBack(client, line, error)
       break
     }
@@ -114,7 +115,11 @@ async function sendAll(client: QueryClient, line: Line): Promise<void> {
 /** Shows a change at once and sends it after those that wait. Two at once would be busy. */
 export function make(client: QueryClient, change: Change): void {
   const waiting = lines.get(client)
-  const line: Line = waiting ?? { changes: [], confirmed: new Map() }
+  const line: Line = waiting ?? {
+    changes: [],
+    confirmed: new Map(),
+    stop: new AbortController(),
+  }
   line.changes.push(change)
   show(client, line, change)
   if (waiting !== undefined) return
@@ -132,10 +137,22 @@ export const isWaiting = (client: QueryClient): boolean => lines.has(client)
 export function lockIfTold(client: QueryClient, error: unknown): boolean {
   if (!(error instanceof ApiError)) return false
   if (error.code !== "locked" && error.code !== "signed_out") return false
-  lines.delete(client)
+  const line = lines.get(client)
+  if (line !== undefined) {
+    lines.delete(client)
+    // Emptied, not only let go: until its request has ended, `sendAll` holds on to it.
+    line.changes.length = 0
+    line.confirmed.clear()
+    line.stop.abort()
+  }
   client.removeQueries({ type: "inactive" })
   // Those on screen stay without their answer. Taking them away would leave it standing there.
-  for (const query of client.getQueryCache().getAll()) query.reset()
+  for (const query of client.getQueryCache().getAll()) {
+    query.reset()
+    // A query also keeps what it had before its last read, until something is written by hand.
+    query.setData(undefined, { manual: true })
+    query.reset()
+  }
   useNotice.setState({ notice: null })
   useLock.setState({ state: error.code })
   return true

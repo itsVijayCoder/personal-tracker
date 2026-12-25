@@ -11,8 +11,8 @@ import { useNotice } from "./stores/notice"
 /** Takes a change back. What was there before is not known here, so it is read again. */
 const undoOf = (changeId: string): Change => ({
   preview: () => undefined,
-  send: async (goesOn) => {
-    await call(settingsContracts.undo, { changeId }, goesOn)
+  send: async (stopped) => {
+    await call(settingsContracts.undo, { changeId }, stopped)
     return () => undefined
   },
 })
@@ -37,8 +37,8 @@ export function useChange<I extends z.ZodType, O extends { changeId: string | nu
       preview: (cached) => {
         update(cached, input)
       },
-      send: async (goesOn) => {
-        const result = await call(contract, input, goesOn)
+      send: async (stopped) => {
+        const result = await call(contract, input, stopped)
         const { changeId } = result
         const onUndo =
           changeId === null

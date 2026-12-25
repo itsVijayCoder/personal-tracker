@@ -39,8 +39,10 @@ function toRequest(method: "GET" | "POST", path: string, input: unknown): [strin
 async function ask<I extends z.ZodType, O>(
   { method, path }: Contract<I, O>,
   input: z.input<I>,
+  signal: AbortSignal | undefined,
 ): Promise<O> {
-  const response = await fetch(...toRequest(method, path, input)).catch(() => null)
+  const [address, request] = toRequest(method, path, input)
+  const response = await fetch(address, { ...request, ...(signal && { signal }) }).catch(() => null)
   // An answer that is not JSON comes from something in between, such as a hotel's sign-in page.
   const body: unknown = await response?.json().catch(() => undefined)
   if (response === null || body === undefined) throw unreachable(response)
@@ -61,21 +63,21 @@ const aShortWhile = () => new Promise((resolve) => setTimeout(resolve, 50 + Math
  * Calls a route. The contract gives the types of the input and of the result.
  *
  * `busy` promises that nothing was stored, so the same request goes out again. No other answer
- * promises that, and none is repeated here. Nor is it once `goesOn` says no.
+ * promises that, and none is repeated here. Nor is it once `signal` says stop.
  */
 export async function call<I extends z.ZodType, O>(
   contract: Contract<I, O>,
   input: z.input<I>,
-  goesOn: () => boolean = () => true,
+  signal?: AbortSignal,
 ): Promise<O> {
   for (let tries = 1; ; tries++) {
     try {
-      return await ask(contract, input)
+      return await ask(contract, input, signal)
     } catch (error) {
       const busy = error instanceof ApiError && error.code === "busy"
       if (!busy || tries === triesInAll) throw error
       await aShortWhile()
-      if (!goesOn()) throw error
+      if (signal?.aborted === true) throw error
     }
   }
 }
