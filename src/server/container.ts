@@ -1,4 +1,10 @@
-import { makeFinishSetUp, makeStartSetUp } from "@/modules/access/application"
+import {
+  makeFinishSetUp,
+  makeFinishSignIn,
+  makeGetState,
+  makeStartSetUp,
+  makeStartSignIn,
+} from "@/modules/access/application"
 import {
   makeAccessReader,
   makePasskeyChecker,
@@ -32,8 +38,11 @@ export function makeContainer(env: Env) {
     /** The access check has read the database by then, so there is nothing left to ask. */
     checkHealth: () => Promise.resolve({ ok: true } as const),
     access: {
+      getState: makeGetState(access),
       startSetUp: makeStartSetUp({ ...access, setUpCode: env.SET_UP_CODE }),
       finishSetUp: makeFinishSetUp(access),
+      startSignIn: makeStartSignIn(access),
+      finishSignIn: makeFinishSignIn(access),
     },
     settings: {
       get: makeGetSettings({ settings }),

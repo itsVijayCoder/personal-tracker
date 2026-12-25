@@ -1,5 +1,8 @@
 export { type ChallengeFor, checkChallenge, makeChallenge } from "./challenges"
 export { makeFinishSetUp } from "./finish-set-up"
+export { makeFinishSignIn } from "./finish-sign-in"
+export { makeGetState } from "./get-state"
 export type { AccessReader, AccessStore, PasskeyChecker } from "./ports"
 export { makeStartSetUp } from "./start-set-up"
+export { makeStartSignIn } from "./start-sign-in"
 export type { WithTokens } from "./tokens"

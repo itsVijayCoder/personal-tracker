@@ -66,6 +66,13 @@ export class Phone {
       timeZone: "Asia/Kolkata",
     })
   }
+
+  /** Signs in with the passkey of the fingerprint reader. */
+  async signIn(different: Parameters<Authenticator["use"]>[1] = {}) {
+    const { body } = await this.send(accessContracts.startSignIn, {})
+    const answer = await this.fingerprint.use(body.challenge, different)
+    return this.send(accessContracts.finishSignIn, { answer, name: "Another device" })
+  }
 }
 
 /** Takes the app back to the day before set-up. */

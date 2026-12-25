@@ -4,6 +4,7 @@ import { accessContracts } from "../../src/modules/access/domain"
 import { settingsContracts } from "../../src/modules/settings/domain"
 import { makeContainer } from "../../src/server/container"
 import { dump } from "./dump"
+import { expectRefusal } from "./expect-refusal"
 import { forgetEverybody, Phone, start } from "./phone"
 
 const { startSetUp, finishSetUp } = accessContracts
@@ -16,15 +17,6 @@ beforeEach(async () => {
   await forgetEverybody()
   phone = await Phone.new()
 })
-
-/** A request is refused with these words, and every table stays as it was. */
-async function expectRefusal(sending: () => ReturnType<Phone["send"]>, message: string) {
-  const before = await dump()
-  const { status, body, cookies } = await sending()
-  expect({ status, message: body.message }).toEqual({ status: 422, message })
-  expect(cookies).toEqual([])
-  expect(await dump()).toEqual(before)
-}
 
 const answerTo = async (challenge: string, different = {}) => ({
   answer: await phone.fingerprint.add(challenge, different),

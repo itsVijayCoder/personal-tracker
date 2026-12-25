@@ -1,9 +1,8 @@
-import { verifyRegistrationResponse } from "@simplewebauthn/server"
-import { toBase64Url } from "@/shared/bytes"
-import { AppError } from "@/shared/errors"
+import { verifyAuthenticationResponse, verifyRegistrationResponse } from "@simplewebauthn/server"
+import { fromBase64Url, toBase64Url } from "@/shared/bytes"
 import { invariant } from "@/shared/invariant"
 import type { PasskeyChecker } from "../application"
-import { LIMITS, minutes, type Passkey } from "../domain"
+import { LIMITS, minutes, type Passkey, passkeyRefused } from "../domain"
 
 /** ES256, EdDSA and RS256, which between them every phone and computer has. */
 const algorithms = [-7, -8, -257]
@@ -23,9 +22,7 @@ const knownTo = (known: readonly Passkey[]) =>
  */
 async function orRefuse<Checked extends { verified: boolean }>(checking: Promise<Checked>) {
   const checked = await checking.catch(() => null)
-  if (checked?.verified !== true) {
-    throw new AppError("rule", "This passkey was not accepted. Try again.")
-  }
+  if (checked?.verified !== true) throw passkeyRefused()
   return checked
 }
 
@@ -76,6 +73,32 @@ export function makePasskeyChecker(origin: string): PasskeyChecker {
         signCount: counter,
         transports: answer.response.transports,
       }
+    },
+
+    startUse: (challenge, known) => ({
+      challenge,
+      rpId: host,
+      timeout,
+      allowCredentials: knownTo(known),
+      userVerification: "required",
+    }),
+
+    // The library refuses a counter that does not go up, unless it stays at zero.
+    async finishUse(answer, challenge, { credentialId, publicKey, signCount, transports }) {
+      const { authenticationInfo } = await orRefuse(
+        verifyAuthenticationResponse({
+          ...expected,
+          response: { ...answer, clientExtensionResults: {} },
+          expectedChallenge: challenge,
+          credential: {
+            id: credentialId,
+            publicKey: fromBase64Url(publicKey),
+            counter: signCount,
+            transports: [...transports],
+          },
+        }),
+      )
+      return { signCount: authenticationInfo.newCounter }
     },
   }
 }

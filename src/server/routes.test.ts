@@ -69,8 +69,11 @@ describe("the routes", () => {
     const others = contracts.filter(({ access }) => access !== "unlocked")
     expect(others.map((one) => `${nameOf(one)}: ${one.access}`)).toEqual([
       "GET /api/health: open",
+      "GET /api/access/state: open",
       "POST /api/access/set-up/start: open",
       "POST /api/access/set-up/finish: open",
+      "POST /api/access/sign-in/start: open",
+      "POST /api/access/sign-in/finish: open",
     ])
   })
 })
@@ -85,6 +88,38 @@ describe("signed out or locked", () => {
       "signed_out",
     )
     await expectRefusal(await handle(requestFor(contract, {}), refused("locked")), 423, "locked")
+  })
+})
+
+describe("a stranger", () => {
+  const madeUp = {
+    id: "AAAA",
+    rawId: "AAAA",
+    type: "public-key",
+    response: {
+      clientDataJSON: "AAAA",
+      attestationObject: "AAAA",
+      authenticatorData: "AAAA",
+      signature: "AAAA",
+    },
+  }
+  /** What a stranger could send that gets as far as the use case. An open route needs one here. */
+  const tries: Record<string, unknown> = {
+    "GET /api/health": {},
+    "GET /api/access/state": {},
+    "POST /api/access/set-up/start": { code: "2222 2222 2222 2222" },
+    "POST /api/access/set-up/finish": { answer: madeUp, name: "x", timeZone: "UTC" },
+    "POST /api/access/sign-in/start": {},
+    "POST /api/access/sign-in/finish": { answer: madeUp, name: "x" },
+  }
+  const open = byName(contracts.filter(({ access }) => access === "open"))
+
+  it.each(open)("cannot write a row with %s", async (name, contract) => {
+    const request = requestFor(contract, tries[name])
+    const response = await routeOf(contract).handle(request, makeContainer(env))
+    expect(await response.json()).not.toMatchObject({ code: "invalid" })
+    expect(response.headers.getSetCookie()).toEqual([])
+    expect(await dump()).toEqual(before)
   })
 })
 

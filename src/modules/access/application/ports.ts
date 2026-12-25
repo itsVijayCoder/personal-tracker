@@ -1,8 +1,11 @@
-import type { AddAnswer, AddOptions, Passkey } from "../domain"
+import type { AddAnswer, AddOptions, Device, Passkey, UseAnswer, UseOptions } from "../domain"
 
 /** The rows that the use cases of access start from. */
 export interface AccessReader {
   hasOwner: () => Promise<boolean>
+  device: (id: string) => Promise<Device | null>
+  /** By the name that the browser gives it. */
+  passkey: (credentialId: string) => Promise<Passkey | null>
 }
 
 /**
@@ -32,6 +35,13 @@ export interface PasskeyChecker {
     answer: AddAnswer,
     challenge: string,
   ) => Promise<Pick<Passkey, "credentialId" | "publicKey" | "signCount" | "transports">>
+  /** Without known ones the browser offers what it has. */
+  startUse: (challenge: string, known: readonly Passkey[]) => UseOptions
+  finishUse: (
+    answer: UseAnswer,
+    challenge: string,
+    passkey: Passkey,
+  ) => Promise<Pick<Passkey, "signCount">>
 }
 
 export interface Secrets {

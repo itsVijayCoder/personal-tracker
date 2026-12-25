@@ -1,5 +1,6 @@
 import * as z from "zod"
 import { fromBase64Url } from "@/shared/bytes"
+import { AppError } from "@/shared/errors"
 
 /** How a browser can reach a passkey. One it names that is not here is left out. */
 const transports = ["ble", "cable", "hybrid", "internal", "nfc", "smart-card", "usb"] as const
@@ -77,3 +78,7 @@ export function challengeIn({ response }: AddAnswer | UseAnswer): string | null 
     return null
   }
 }
+
+/** The one answer to every passkey that is not accepted. It does not say why. */
+export const passkeyRefused = () =>
+  new AppError("rule", "This passkey was not accepted. Try again.")
