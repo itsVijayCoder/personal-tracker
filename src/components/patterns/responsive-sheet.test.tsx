@@ -164,4 +164,17 @@ describe("on a desktop", () => {
     await page.viewport(390, 844)
     await expect.element(page.getByRole("textbox", { name: "Name" })).toHaveValue("Ravi")
   })
+
+  it("fits a phone on its side that is as wide as a desktop", async () => {
+    await page.viewport(932, 430)
+    show(
+      <ResponsiveSheet open onOpenChange={vi.fn()} title="Outer" size="full">
+        <p>Little</p>
+      </ResponsiveSheet>,
+    )
+    await expect.element(outer).toBeVisible()
+    await settled()
+    expect(box().top).toBeGreaterThanOrEqual(0)
+    expect(box().bottom).toBeLessThanOrEqual(430)
+  })
 })

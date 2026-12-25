@@ -42,7 +42,7 @@ export function ResponsiveSheet({
       <DrawerContent
         className={cn(
           size === "full" &&
-            "max-wide:h-[calc(100%-var(--drawer-keyboard-inset,0px)-var(--safe-top)-8px)] max-wide:max-h-none wide:min-h-125",
+            "max-wide:h-[calc(100%-var(--drawer-keyboard-inset,0px)-var(--safe-top)-8px)] max-wide:max-h-none wide:min-h-[min(500px,92%)]",
         )}
       >
         <DrawerBody>
@@ -50,7 +50,7 @@ export function ResponsiveSheet({
           {description !== undefined && <DrawerDescription>{description}</DrawerDescription>}
           <div className="mt-4.5">{children}</div>
         </DrawerBody>
-        <DrawerClose className="absolute top-3 right-3 min-h-11 rounded-md bg-secondary px-4 font-semibold not-focus-visible:sr-only">
+        <DrawerClose className="absolute top-3 right-[calc(12px+var(--safe-right))] wide:right-3 min-h-11 rounded-md bg-secondary px-4 font-semibold not-focus-visible:sr-only">
           Close
         </DrawerClose>
       </DrawerContent>
