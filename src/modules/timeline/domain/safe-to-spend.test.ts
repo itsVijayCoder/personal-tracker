@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest"
 import type { DateKey } from "@/shared/date"
 import { rupees } from "@/shared/money"
-import { bank, card, cash, savings, secondBank, secondCard } from "../../../../tests/fixtures/money"
+import {
+  bank,
+  card,
+  cash,
+  loan,
+  savings,
+  secondBank,
+  secondCard,
+} from "../../../../tests/fixtures/money"
 import {
   bill,
   holds,
@@ -318,6 +326,43 @@ describe("the lowest day", () => {
   it("is the first of two that are as low", () => {
     const again = [out("2026-12-26", 5_000_00), comes("2026-12-27", 5_000_00)]
     expect(lowest(...again, out("2026-12-28", 5_000_00)).date).toBe("2026-12-26")
+  })
+})
+
+describe("the end of a day", () => {
+  it("counts, whichever of the day's bills and income is stored first", () => {
+    const rent = once("2026-12-28", { id: "a", amount: 20_000_00 })
+    const gift = once("2026-12-28", { id: "b", entryKind: "in", amount: 5_000_00 })
+    for (const items of [open(rent, gift, salary()), open(gift, rent, salary())]) {
+      const { lowest } = safeToSpend(given({ items }))
+      expect(lowest).toEqual({ date: "2026-12-28", amount: 23_400_00 })
+    }
+  })
+})
+
+describe("two payments that clear a loan on one day", () => {
+  it("are taken from the accounts that count first, in whatever order they are stored", () => {
+    const pay = (accountId: string, amount: number) =>
+      once("2026-12-28", {
+        id: accountId,
+        entryKind: "move",
+        accountId,
+        toAccountId: "loan",
+        amount,
+      })
+    const accounts = [holds(bank, 16_000_00), holds(savings, 900_00), holds(loan, -1_000_00)]
+    const items = [pay("savings", 500_00), pay("bank", 1_000_00), salary()]
+    for (const order of [items, items.toReversed()]) {
+      expect(safeToSpend(given({ accounts, items: open(...order) })).raw).toBe(5_000_00)
+    }
+  })
+
+  it("also pay what is added to the loan that day", () => {
+    const pay = { entryKind: "move", toAccountId: "loan", amount: 5_000_00 } as const
+    const fee = { id: "fee", accountId: "loan", amount: 300_00 }
+    const items = open(once("2026-12-28", { id: "a", ...pay }), once("2026-12-28", fee), salary())
+    const accounts = [holds(bank, 16_000_00), holds(loan, -1_000_00)]
+    expect(safeToSpend(given({ accounts, items })).raw).toBe(4_700_00)
   })
 })
 

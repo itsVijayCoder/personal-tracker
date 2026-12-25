@@ -2,7 +2,7 @@ import * as fc from "fast-check"
 import { describe, expect, it } from "vitest"
 import { type MoneySnapshot, safeToSpend, windowOf } from "@/modules/timeline/domain"
 import { addDays, addMonths, type DateKey } from "@/shared/date"
-import { card, secondCard } from "../fixtures/money"
+import { card, loan, secondCard } from "../fixtures/money"
 import { cases, time } from "./check-rows"
 import { aWorld, counted } from "./money-world"
 
@@ -70,6 +70,25 @@ describe("raw", () => {
       await fc.assert(
         fc.property(aWorld("now"), ({ world: { snapshot } }) => {
           expect(safeToSpend(snapshot).raw).toBe(plainSum(snapshot))
+        }),
+        { numRuns: cases },
+      )
+    },
+  )
+
+  it.each(["now", "next"] as const)(
+    "does not depend on the order of the items, %s",
+    time,
+    async (mode) => {
+      await fc.assert(
+        fc.property(aWorld(mode), ({ world: { snapshot }, draw }) => {
+          // Small enough that a payment can be more than what is left of the loan.
+          const accounts = snapshot.accounts.map((state) =>
+            state.account.id === loan.id ? { ...state, balance: -draw.amount } : state,
+          )
+          const items = snapshot.items.toReversed()
+          const { raw } = safeToSpend({ ...snapshot, accounts })
+          expect(safeToSpend({ ...snapshot, accounts, items }).raw).toBe(raw)
         }),
         { numRuns: cases },
       )

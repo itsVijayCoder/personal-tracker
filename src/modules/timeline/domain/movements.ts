@@ -71,8 +71,13 @@ export function plannedUntil(snapshot: MoneySnapshot, until: DateKey): readonly 
       return { item: state.item, due, on, awaited: confirmed && due <= today }
     })
   })
+  // On one day a loan grows first, then the accounts that count pay it, so that a last payment is
+  // shared out in one way only, the one that shows less as safe.
+  const rank = ({ accountId }: Item) => (loans.has(accountId) ? 0 : counts(accountId) ? 1 : 2)
   return dates
-    .sort((a, b) => (a.on < b.on ? -1 : a.on > b.on ? 1 : 0))
+    .map((date) => ({ date, order: `${date.on} ${rank(date.item)} ${date.due} ${date.item.id}` }))
+    .sort((a, b) => (a.order < b.order ? -1 : 1))
+    .map(({ date }) => date)
     .flatMap((date) => {
       const { entryKind: kind, accountId, toAccountId } = date.item
       let { amount } = date.item

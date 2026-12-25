@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { bank, card, cash, savings, secondBank } from "../../../../tests/fixtures/money"
+import { bank, card, cash, loan, savings, secondBank } from "../../../../tests/fixtures/money"
 import {
   bill,
   holds,
@@ -40,6 +40,22 @@ describe("one account short while another covers it", () => {
     ])
     // Due after payday, the salary is there by then.
     expect(short({ accounts, bills: [bill()], items: open(salary()) })).toEqual([])
+  })
+
+  it("is the same one however the items are stored, when two pay the last of a loan", () => {
+    const pay = (accountId: string) =>
+      once("2026-12-29", {
+        id: accountId,
+        entryKind: "move",
+        accountId,
+        toAccountId: "loan",
+        amount: 1_000_00,
+      })
+    const accounts = [holds(bank, 700_00), holds(secondBank, 700_00), holds(loan, -1_000_00)]
+    const items = [pay("bank"), pay("second"), salary()]
+    for (const order of [items, items.toReversed()]) {
+      expect(short({ accounts, items: open(...order) })).toMatchObject([{ accountId: "bank" }])
+    }
   })
 
   it("follows a planned transfer on both sides, and the days in their order", () => {
