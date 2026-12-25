@@ -50,6 +50,7 @@
   --color-sky-top: var(--sky-top);
   --color-sky-bottom: var(--sky-bottom);
   --color-on-sky: var(--on-sky);
+  --color-wrong-on-sky: var(--wrong-on-sky);
   --color-key-on-sky: var(--key-on-sky);
 
   --color-account-ink: var(--account-ink);
@@ -75,6 +76,19 @@
   --shadow-bar: var(--bar-shadow);
   --shadow-toast: var(--toast-shadow);
   --shadow-raised: var(--raised-shadow);
+
+  --animate-shake: shake var(--time-content);
+  @keyframes shake {
+    20% {
+      transform: translateX(calc(-1 * var(--shake)));
+    }
+    45% {
+      transform: translateX(calc(0.9 * var(--shake)));
+    }
+    70% {
+      transform: translateX(calc(-0.55 * var(--shake)));
+    }
+  }
 
   --font-sans:
     -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;

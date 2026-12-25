@@ -7,8 +7,11 @@ import { buttonPair } from "@/components/patterns/button-pair.gallery"
 import { choiceRow } from "@/components/patterns/choice-row.gallery"
 import { formField } from "@/components/patterns/form-field.gallery"
 import { icon } from "@/components/patterns/icon.gallery"
+import { keyGrid } from "@/components/patterns/key-grid.gallery"
+import { keypad } from "@/components/patterns/keypad.gallery"
 import { listRow } from "@/components/patterns/list-row.gallery"
 import { meter } from "@/components/patterns/meter.gallery"
+import { pinPad } from "@/components/patterns/pin-pad.gallery"
 import { rangeBar } from "@/components/patterns/range-bar.gallery"
 import { responsiveSheet } from "@/components/patterns/responsive-sheet.gallery"
 import { section } from "@/components/patterns/section.gallery"
@@ -28,8 +31,11 @@ export const entries: readonly GalleryEntry[] = [
   choiceRow,
   formField,
   icon,
+  keyGrid,
+  keypad,
   listRow,
   meter,
+  pinPad,
   rangeBar,
   responsiveSheet,
   section,

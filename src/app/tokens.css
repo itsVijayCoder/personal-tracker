@@ -57,6 +57,7 @@
   --sky-tight-top: light-dark(#f5a873, #3a1408);
   --sky-tight-bottom: light-dark(#fde3cb, #96431a);
   --on-sky: light-dark(#0e1b2a, #ffffff);
+  --wrong-on-sky: light-dark(#8f2712, #ffb39c);
   --key-on-sky: light-dark(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.13));
 
   /* Accounts, in charts and small icons */

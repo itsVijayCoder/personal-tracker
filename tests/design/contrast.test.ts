@@ -48,6 +48,11 @@ const texts: Pair[] = [
   on("on-sky", "sky-tight-bottom"),
 ]
 
+/** On the lock screen, which only the prototype has. */
+const onTheLock: Pair[] = skies.flatMap((sky) =>
+  ends.map((end) => ({ ...on("wrong-on-sky", end), sky })),
+)
+
 /** Every dot, line and part of a control that has to be seen. */
 const marks: Pair[] = [
   ...areas.flatMap((area) => [on(area, "background"), on(area, "card")]),
@@ -83,7 +88,7 @@ function measured({ drawn, on, theme, sky, buttons }: Pair & { theme: Theme }): 
 }
 
 describe("contrast", () => {
-  it.each(inBoth(texts))("$look: text $drawn on $ground", (pair) => {
+  it.each(inBoth([...texts, ...onTheLock]))("$look: text $drawn on $ground", (pair) => {
     expect(measured(pair)).toBeGreaterThanOrEqual(4.5)
   })
 
