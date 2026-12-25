@@ -41,7 +41,7 @@ Routes, all under `/api/access`: `state` (open: signed out, locked or unlocked, 
 
 #### 1. `feat(access): store owner, passkeys, devices and grants`
 
-- Tables `owner`, `passkeys`, `devices`, `used_challenges`, `grants`, `pins`, `recovery_codes`, with their migration, and `AccessStore` with its twin.
+- Tables `owner`, `passkeys`, `devices`, `grants`, `pins`, `recovery_codes`, with their migration, and `AccessStore` with its twin. What was used once, a challenge among them, is in `used_once` from M3.
 - **Contract tests:** six `countTry` calls at the same moment allow five; `reportTouch` changes nothing on a device that is already locked, even when it arrives late; a negative or future touch is refused.
 
 #### 2. `feat(access): decide when a device is locked`

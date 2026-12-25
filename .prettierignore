@@ -2,3 +2,5 @@ pnpm-lock.yaml
 # The documents are written by hand, and the design pages are single files.
 *.md
 docs/design/
+# written by drizzle-kit
+migrations/meta/

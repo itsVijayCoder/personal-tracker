@@ -693,13 +693,13 @@ D1 is SQLite. Drizzle defines the tables and writes the migrations. Ids are UUID
 | `reminders` | title, area (`health`, `ideas`), date, doneOn?, clientId? | date; clientId unique |
 | `documents` | name, endsOn, clientId? | endsOn; clientId unique |
 | `decisions` | cardKey, choice, amount?, quietUntil? | cardKey |
-| `changes` | label, before (rows to restore), created ids, undone | |
+| `changes` | label, list (each row before and after), undone | |
 | `reviews` | date, steps done | date unique |
 | `push_subscriptions` | deviceId, endpoint, keys | endpoint unique |
 | `owner` (one row) | id, createdAt | |
 | `passkeys` | credentialId, publicKey, signCount, transports, name, lastUsedAt | credentialId unique |
 | `devices` | tokenHash, name, expiresAt, unlockedAt?, lastReportAt, lastTouchAt, wrongPins | tokenHash unique |
-| `used_challenges` | hash, expiresAt | hash unique |
+| `used_once` | kind (`grant`, `challenge`, `recovery`, `owner`), key (a hash or an id), usedAt | kind, key unique |
 | `grants` | tokenHash, kind (`set-up`, `recovery`, `fresh`, `export`), deviceId?, recoveryCodeId?, expiresAt | tokenHash unique |
 | `pins` (one row) | hash, salt, changedAt | |
 | `recovery_codes` | hash, usedAt? | |
@@ -781,7 +781,7 @@ Web push. On iPhone this needs iOS 16.4 or later and the app added to the Home S
 ### Security
 
 - Passkeys are tied to the web address permanently. The owner has a domain on Cloudflare, so the address can be a name on it, at no extra cost. Which one is decided at the end of step 1, before the first real passkey. The free alternative is `<worker name>.<account name>.workers.dev`, which is free, so neither name can change after the first real passkey. Cloudflare's shared `workers.dev` is on the Public Suffix List, so nobody else's site there can use this app's passkeys or cookies. Other Workers on the owner's own account share part of the address, so passkeys use the full host name. Step 0 uses a separate test Worker and throwaway passkeys.
-- If every passkey and recovery code is lost, a command run from the developer's own terminal, with access to the Cloudflare account, sets a new set-up code and empties `owner`, `passkeys`, `pins`, `recovery_codes`, `devices` and `grants`, which opens set-up again. Your records stay. Whoever controls that Cloudflare account controls the app, so it should have two-factor sign-in.
+- If every passkey and recovery code is lost, a command run from the developer's own terminal, with access to the Cloudflare account, sets a new set-up code and empties `owner`, `passkeys`, `pins`, `recovery_codes`, `devices`, `grants` and `used_once`, which opens set-up again. Your records stay. Whoever controls that Cloudflare account controls the app, so it should have two-factor sign-in.
 - No analytics or third-party scripts, with a content security policy that enforces it. Next.js puts small scripts inside each page, so the build lists their hashes in the `_headers` file, one policy for each page, with no two rules matching the same address. A line there is limited to 2,000 characters. The test page needed 378 of them for its 7 scripts, and the build fails if a line gets close. API answers set their headers in Hono. Logs hold route names, ids, statuses and times only, and Cloudflare's own request logs, which would keep addresses and search words, are off.
 - **A CSV brought in is treated as untrusted text:** read on the phone, limited to 5 MB and 20,000 rows, checked by the same schema as any entry, shown as plain text, and sent in batches of 100 so each request stays inside the free limits.
 - Export is one JSON file with every record, or a CSV of money entries for a spreadsheet. Sign-in data, undo records and push addresses are never in it. It needs a fresh passkey check, and the whole file comes from one state of the data. In the CSV, text that starts with `=`, `+`, `-` or `@` is made safe so a spreadsheet cannot run it as a formula. Deleting everything needs typing DELETE and a fresh passkey check.

@@ -5,3 +5,6 @@ allowBuilds:
   sharp: true
   unrs-resolver: true
   workerd: true
+overrides:
+  # drizzle-kit still names an esbuild with a known hole. Used on a developer's computer only.
+  "@esbuild-kit/core-utils>esbuild": "0.25.12"

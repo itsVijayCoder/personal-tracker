@@ -42,7 +42,7 @@ call(contract, input), queryKeys, useChange(contract, { update, message })
 
 ### 1. `feat(platform): open the database with its first tables`
 
-- `settings` (one row, id `settings`), `data_state` (one row: `generation`, `revision`), `changes`, `commit_guard (ok INTEGER CHECK (ok = 1))`. First migration. `pnpm db:generate`, `pnpm db:migrate:local`. Workers tests apply migrations to a fresh database for each file.
+- `settings` (one row, id `settings`), `data_state` (one row: `generation`, `revision`), `changes`, `used_once` (kind and key, unique together), and `commit_guard`, which stays empty: a commit puts a 0 into `same_revision` or `same_versions` when something has moved, and the constraint that breaks has a name that says which. First migration, which also writes the rows of `settings` and `data_state`. `pnpm db:generate`, `pnpm db:migrate:local`. Workers tests apply migrations to a fresh database for each file.
 - **Tests:** foreign keys are on; a second `settings` row is refused.
 
 ### 2. `feat(platform): store a list of changes completely or not at all`

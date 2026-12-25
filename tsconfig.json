@@ -44,6 +44,7 @@
     "out",
     "out-gallery",
     "worker",
+    "tests/worker",
     "worker-configuration.d.ts",
     "src/platform",
     "src/server",

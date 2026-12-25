@@ -18,7 +18,10 @@ it("answers a HEAD request like a GET", async () => {
 
 it("does not say so when the database is down", async () => {
   vi.spyOn(console, "log").mockImplementation(() => undefined)
-  const DB = { prepare: () => ({ first: () => Promise.reject(new Error("D1_ERROR")) }) }
+  const DB = {
+    prepare: () => ({ bind: () => ({}) }),
+    batch: () => Promise.reject(new Error("D1_ERROR")),
+  }
   const response = await fetchFrom("/api/health", { DB })
   expect(response.status).toBe(500)
   expect(await response.json()).toMatchObject({ code: "unexpected" })

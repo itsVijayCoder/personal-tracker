@@ -1,4 +1,4 @@
-import { cloudflareTest } from "@cloudflare/vitest-plugin"
+import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin"
 import { playwright } from "@vitest/browser-playwright"
 import { fileURLToPath } from "node:url"
 import { defineConfig } from "vitest/config"
@@ -50,7 +50,12 @@ export default defineConfig({
       {
         extends: true,
         plugins: [cloudflareTest({ wrangler: { configPath: "wrangler.jsonc" } })],
-        test: { name: "worker", include: inTheWorker },
+        test: {
+          name: "worker",
+          include: inTheWorker,
+          setupFiles: ["tests/worker/migrate.ts"],
+          provide: { migrations: await readD1Migrations("migrations") },
+        },
       },
     ],
   },

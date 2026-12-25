@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
@@ -25,6 +25,17 @@ it("empties every table of ours, whichever points to which, and keeps the list o
   emptyDatabase(state)
   const count = (table: string) => database.prepare(`SELECT count(*) AS n FROM ${table}`).get()?.n
   expect([count("accounts"), count("entries"), count("d1_migrations")]).toEqual([0, 0, 1])
+})
+
+it("puts back the rows that the migrations wrote", () => {
+  const state = mkdtempSync(join(tmpdir(), "state-"))
+  const database = databaseIn(state)
+  database.exec(readFileSync("migrations/0000_first_tables.sql", "utf8"))
+  database.exec('UPDATE data_state SET revision = 9; UPDATE settings SET look = \'{"sky":"sea"}\'')
+  emptyDatabase(state)
+  const row = (table: string) => database.prepare(`SELECT * FROM ${table}`).get()
+  expect(row("data_state")).toMatchObject({ id: "data_state", revision: 0 })
+  expect(row("settings")).toMatchObject({ id: "settings", look: "{}" })
 })
 
 it("leaves the notes of the local runtime alone", () => {

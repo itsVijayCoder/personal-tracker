@@ -53,6 +53,7 @@ export default defineConfig({
   webServer: [
     {
       command: [
+        `wrangler d1 migrations apply DB --local --persist-to ${state} &&`,
         `${serve} --port ${port} --persist-to ${state}`,
         `--var ENVIRONMENT:test --var FIXED_NOW:${fixedNow}`,
       ].join(" "),

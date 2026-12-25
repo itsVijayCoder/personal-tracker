@@ -1,5 +1,6 @@
 import { type Clock, clockFor } from "@/platform/clock"
-import { pingDatabase } from "@/platform/database"
+import { openDatabase } from "@/platform/database/open"
+import { readState } from "@/platform/database/state"
 import type { UseCase } from "@/shared/use-case"
 
 export interface Container {
@@ -11,7 +12,7 @@ export interface Container {
 export const makeContainer = (env: Env): Container => ({
   clock: clockFor(env),
   checkHealth: async () => {
-    await pingDatabase(env.DB)
+    await readState(openDatabase(env))
     return { ok: true }
   },
 })

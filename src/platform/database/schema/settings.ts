@@ -1,0 +1,24 @@
+import { sql } from "drizzle-orm"
+import { check, sqliteTable, text } from "drizzle-orm/sqlite-core"
+import { storedColumns } from "./columns"
+
+const choices = () => text({ mode: "json" }).$type<Record<string, unknown>>().notNull().default({})
+
+/**
+ * One row, which the migration writes. A setting that a rule uses has a column of its own. One that
+ * only changes how things are drawn is in `look` or `layout`. What was never chosen is not stored.
+ */
+export const settings = sqliteTable(
+  "settings",
+  {
+    ...storedColumns,
+    timeZone: text("time_zone").notNull().default("Asia/Kolkata"),
+    look: choices(),
+    layout: choices(),
+  },
+  (table) => [
+    check("settings_one_row", sql`${table.id} = 'settings'`),
+    check("settings_look_object", sql`json_type(${table.look}) = 'object'`),
+    check("settings_layout_object", sql`json_type(${table.layout}) = 'object'`),
+  ],
+)
