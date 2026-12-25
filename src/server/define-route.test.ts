@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { z } from "zod"
+import * as z from "zod"
 import { type Access, contract } from "@/shared/contract"
 import { AppError } from "@/shared/errors"
 import { defineRoute } from "./define-route"

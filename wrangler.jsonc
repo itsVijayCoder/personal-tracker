@@ -3,6 +3,7 @@
   "name": "personal-tracker",
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-17",
+  "send_metrics": false,
   // A preview address would keep an old version reachable.
   "preview_urls": false,
   "assets": {

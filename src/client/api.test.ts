@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest"
-import { z } from "zod"
+import * as z from "zod"
 import { contract } from "@/shared/contract"
 import { ApiError, call } from "./api"
 

@@ -1,4 +1,4 @@
-import { z } from "zod"
+import * as z from "zod"
 import { invariant } from "./invariant"
 
 /** A day as YYYY-MM-DD. It has no time and no time zone, so it cannot shift. */

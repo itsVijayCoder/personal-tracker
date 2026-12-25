@@ -1,7 +1,7 @@
 /** Checks for rules of docs/engineering that no plugin knows, as `no-restricted-syntax` entries. */
 
 const readsTheTime = "Take the time from the Clock port. Only platform/clock.ts reads it."
-export const time = [
+const time = [
   { selector: "MemberExpression[object.name='Date'][property.name='now']", message: readsTheTime },
   { selector: "NewExpression[callee.name='Date'][arguments.length=0]", message: readsTheTime },
   { selector: "CallExpression[callee.name='Date']", message: readsTheTime },
@@ -10,7 +10,7 @@ export const time = [
 const behaviour = "Literal[value=/^(spend|aside|card|loan)$/]"
 const asksForABehaviour =
   "Do not compare with the name of a behaviour. Give the Behaviour the field or function you need."
-export const behaviours = [
+const behaviours = [
   {
     selector: `BinaryExpression[operator=/^[!=]==?$/] > ${behaviour}`,
     message: asksForABehaviour,
@@ -21,7 +21,7 @@ export const behaviours = [
 const colour = String.raw`/(^|[^\w&])#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\b|\b(rgba?|hsla?|oklch|oklab|lab|lch)\(/i`
 const rawColour =
   "Colours come from the tokens. src/app/tokens.css is the one file with raw values."
-export const colours = [
+const colours = [
   {
     selector: `:not(JSXAttribute[name.name='href']) > Literal[value=${colour}]`,
     message: rawColour,
@@ -29,22 +29,32 @@ export const colours = [
   { selector: `TemplateElement[value.raw=${colour}]`, message: rawColour },
 ]
 
-export const html = [
+const html = [
   {
     selector: ":matches(JSXIdentifier, Identifier)[name='dangerouslySetInnerHTML']",
     message: "Text is shown as text. HTML never comes from a string.",
   },
 ]
 
-export const defaultExports = [
+const defaultExports = [
   {
     selector: "ExportDefaultDeclaration",
     message: "Use a named export. Only Next.js pages and the Worker need a default one.",
   },
 ]
 
+const wholeZod = [
+  {
+    selector:
+      "ImportDeclaration[source.value='zod'] > :matches(ImportSpecifier[imported.name='z'], ImportDefaultSpecifier)",
+    message: 'Write `import * as z from "zod"`. The other way adds 70 KB of translations.',
+  },
+]
+
+export const checks = { time, behaviours, colours, html, defaultExports, wholeZod }
+
 /** @type {import("eslint").Linter.RuleEntry} */
-export const handWrittenMemo = [
+export const imports = [
   "error",
   {
     paths: [

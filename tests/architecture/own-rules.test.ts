@@ -79,6 +79,13 @@ const cases: [string, string, string, string, string][] = [
     screen,
     'import { useState } from "react"; export const x = useState',
   ],
+  [
+    "all of Zod for one schema",
+    domain,
+    'import { z } from "zod"; export const x = z.string()',
+    domain,
+    'import * as z from "zod"; export const x = z.string()',
+  ],
 ]
 
 describe("own checks", () => {

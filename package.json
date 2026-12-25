@@ -10,7 +10,8 @@
   "scripts": {
     "prepare": "next typegen && pnpm types:worker",
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build && node scripts/build-headers.mjs && pnpm build:worker && node scripts/check-build.mjs",
+    "build:worker": "wrangler deploy --dry-run --outdir .wrangler/bundle",
     "check": "pnpm format:check && pnpm types && pnpm lint && pnpm test && pnpm dup && pnpm unused && pnpm cycles",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

@@ -1,4 +1,4 @@
-import type { z } from "zod"
+import type * as z from "zod"
 import type { Access, Contract } from "@/shared/contract"
 import { todayIn } from "@/shared/date"
 import { AppError } from "@/shared/errors"

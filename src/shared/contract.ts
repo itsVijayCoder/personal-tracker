@@ -1,4 +1,4 @@
-import type { z } from "zod"
+import type * as z from "zod"
 
 /** What a request must prove. `unlocked` is the normal one. */
 export type Access = "open" | "device" | "unlocked" | "fresh"

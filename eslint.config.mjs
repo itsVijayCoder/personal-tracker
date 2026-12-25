@@ -9,16 +9,23 @@ import * as own from "./lint/own-rules.mjs"
 const app = ["src/**/*.{ts,tsx}", "worker/**/*.ts"]
 
 /**
- * ESLint keeps only the last entry for a rule, so every group of files names all its checks.
- * @param {{ selector: string, message: string }[][]} checks
+ * Refuses everything in own-rules.mjs but the checks named. ESLint keeps only the last entry of a
+ * rule for a file, so each group below says what it leaves out, not what it adds.
+ * @param {(keyof typeof own.checks)[]} leftOut
  */
-const refuse = (...checks) => ({
-  "no-restricted-syntax": /** @type {["error", ...object[]]} */ (["error", ...checks.flat()]),
+const refuseAllBut = (...leftOut) => ({
+  "no-restricted-syntax": /** @type {["error", ...object[]]} */ ([
+    "error",
+    ...Object.entries(own.checks).flatMap(([name, check]) =>
+      leftOut.some((left) => left === name) ? [] : check,
+    ),
+  ]),
 })
 
 export default defineConfig(
   globalIgnores([
     ".next/",
+    ".wrangler/",
     "out/",
     "coverage/",
     "docs/",
@@ -46,34 +53,34 @@ export default defineConfig(
     files: app,
     plugins: { boundaries },
     settings: layers.settings,
-    rules: { ...layers.rules, "no-restricted-imports": own.handWrittenMemo },
+    rules: { ...layers.rules, "no-restricted-imports": own.imports },
   },
   {
     files: ["tests/**/*.ts"],
-    rules: refuse(own.time, own.defaultExports),
+    rules: refuseAllBut("behaviours", "html", "colours"),
   },
   {
     files: app,
-    rules: refuse(own.time, own.behaviours, own.html, own.defaultExports),
+    rules: refuseAllBut("colours"),
   },
   {
     files: ["src/**/*.tsx"],
-    rules: refuse(own.time, own.behaviours, own.html, own.defaultExports, own.colours),
+    rules: refuseAllBut(),
   },
   {
     files: ["src/app/**/*.tsx"],
-    rules: refuse(own.time, own.behaviours, own.html, own.colours),
+    rules: refuseAllBut("defaultExports"),
   },
   {
     files: ["worker/index.ts"],
-    rules: refuse(own.time, own.behaviours),
+    rules: refuseAllBut("colours", "defaultExports"),
   },
   {
     files: ["src/platform/clock.ts"],
-    rules: refuse(own.behaviours, own.html, own.defaultExports),
+    rules: refuseAllBut("colours", "time"),
   },
   {
     files: ["src/modules/money/domain/behaviours/**"],
-    rules: refuse(own.time, own.html, own.defaultExports),
+    rules: refuseAllBut("colours", "behaviours"),
   },
 )

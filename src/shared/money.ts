@@ -1,4 +1,4 @@
-import { z } from "zod"
+import * as z from "zod"
 import { invariant } from "./invariant"
 
 /** An amount in paise. Always a whole number, below zero for what is owed. */
