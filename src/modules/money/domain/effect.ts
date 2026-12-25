@@ -33,3 +33,7 @@ export function effect({
   invariant(toAccountId === null, "all but a transfer have one account")
   return [{ accountId, amount: kind === "out" ? -amount : amount }]
 }
+
+/** What an entry does to one account. Zero when it has nothing to do with it. */
+export const changeOf = (entry: Parameters<typeof effect>[0], account: string): Paise =>
+  effect(entry).reduce((sum, part) => (part.accountId === account ? sum + part.amount : sum), 0)

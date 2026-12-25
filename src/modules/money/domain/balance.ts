@@ -2,7 +2,7 @@ import type { DateKey } from "@/shared/date"
 import { invariant } from "@/shared/invariant"
 import type { Paise } from "@/shared/money"
 import type { Account } from "./account"
-import { effect } from "./effect"
+import { changeOf } from "./effect"
 import type { Entry } from "./entry"
 import { movedPast } from "./next-bill"
 
@@ -44,12 +44,11 @@ export function balanceOf(
   today: DateKey,
 ): Paise {
   invariant(check.accountId === account.id, "the check of another account")
-  let balance = check.amount
-  for (const entry of entries) {
-    if (entry.date > today || !countsAfter(check, entry)) continue
-    for (const { accountId, amount } of effect(entry)) {
-      if (accountId === account.id) balance += amount
-    }
-  }
-  return balance
+  return entries.reduce(
+    (balance, entry) =>
+      entry.date <= today && countsAfter(check, entry)
+        ? balance + changeOf(entry, account.id)
+        : balance,
+    check.amount,
+  )
 }

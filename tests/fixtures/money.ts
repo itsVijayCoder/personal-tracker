@@ -1,22 +1,32 @@
-import type { Account, BalanceCheck, BehaviourId, Entry } from "@/modules/money/domain"
+import type { Account, BalanceCheck, CardAccount, Entry, OwnAccount } from "@/modules/money/domain"
 
-const own = (id: string, name: string, behaviour: BehaviourId, cash = false): Account => ({
+const own = (id: string, name: string, change: Partial<OwnAccount> = {}): OwnAccount => ({
   id,
   name,
   holder: "me",
-  behaviour,
-  cash,
+  behaviour: "spend",
+  cash: false,
+  card: null,
+  ...change,
 })
 
-export const bank = own("bank", "Main bank", "spend")
-export const secondBank = own("second", "Second bank", "spend")
-export const cash = own("cash", "Cash", "spend", true)
-export const savings = own("savings", "Savings", "aside")
-export const deposit = own("deposit", "Deposit", "aside")
-export const card = own("card", "Everyday card", "card")
-export const secondCard = own("second-card", "Online card", "card")
-export const loan = own("loan", "Personal loan", "loan")
-export const secondLoan = own("second-loan", "Old card balance", "loan")
+export const bank = own("bank", "Main bank")
+export const secondBank = own("second", "Second bank")
+export const cash = own("cash", "Cash", { cash: true })
+export const savings = own("savings", "Savings", { behaviour: "aside" })
+export const deposit = own("deposit", "Deposit", { behaviour: "aside" })
+/** Its bill of the 20th is due on the 8th of the next month. */
+export const card: CardAccount = {
+  ...own("card", "Everyday card", { behaviour: "card" }),
+  card: { statementDay: 20, dueDay: 8, paidFromId: "bank" },
+}
+/** Its bill of the 5th is due on the 25th of the same month. */
+export const secondCard: CardAccount = {
+  ...own("second-card", "Online card", { behaviour: "card" }),
+  card: { statementDay: 5, dueDay: 25, paidFromId: "bank" },
+}
+export const loan = own("loan", "Personal loan", { behaviour: "loan" })
+export const secondLoan = own("second-loan", "Old card balance", { behaviour: "loan" })
 export const ravi: Account = { id: "ravi", name: "Ravi", holder: "person" }
 export const meena: Account = { id: "meena", name: "Meena", holder: "person" }
 
