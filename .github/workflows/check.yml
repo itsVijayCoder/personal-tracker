@@ -24,7 +24,10 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
-      - run: sh scripts/check-commit-message.sh --range origin/main..HEAD
+      - run: sh scripts/check-commit-message.sh --range "$NEW_COMMITS"
+        env:
+          # On main itself, origin/main is already the newest commit.
+          NEW_COMMITS: ${{ github.ref == 'refs/heads/main' && github.event.before || 'origin/main' }}..HEAD
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
       - run: pnpm audit
