@@ -45,6 +45,13 @@ for (const size of sizes) {
   }
 }
 
+test("the keypad of the gallery writes both zeros of 00", async ({ page }) => {
+  await openGallery(page, { width: 390 })
+  const keypad = page.locator("[data-state-of=keypad]")
+  for (const name of ["1", "00"]) await keypad.getByRole("button", { name, exact: true }).click()
+  await expect(keypad.getByText("100", { exact: true })).toBeVisible()
+})
+
 test("two buttons stand side by side, and in a stack when text is large", async ({ page }) => {
   const tops = () =>
     page

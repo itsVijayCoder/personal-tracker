@@ -11,7 +11,7 @@ function Writes() {
       <p className="mb-2 min-h-6">{keys || "Press a key"}</p>
       <Keypad
         onKey={(key) => {
-          setKeys(key === "back" ? keys.slice(0, -1) : keys + key)
+          setKeys((before) => (key === "back" ? before.slice(0, -1) : before + key))
         }}
       />
     </>
