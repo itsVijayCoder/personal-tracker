@@ -24,7 +24,8 @@ export function SideNav({ places: { bar, more }, path, onAdd }: SideNavProps) {
           href={place.href}
           {...(isAt(place, path) && { "aria-current": "page" })}
           className={cn(
-            "flex min-h-10.5 shrink-0 items-center gap-2.75 rounded-sm px-2.75 font-medium hover:bg-border aria-[current=page]:edge aria-[current=page]:bg-secondary",
+            // Drawn 42 high, answers to 44.
+            "relative flex min-h-10.5 shrink-0 items-center gap-2.75 rounded-sm px-2.75 font-medium after:absolute after:inset-x-0 after:-inset-y-px hover:bg-border aria-[current=page]:edge aria-[current=page]:bg-secondary",
             place === more.at(-1) && "mt-auto",
           )}
         >
