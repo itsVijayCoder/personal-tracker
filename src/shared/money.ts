@@ -5,9 +5,12 @@ import { invariant } from "./invariant"
 export type Paise = number
 export const paise: z.ZodType<Paise> = z.int()
 
+/** The ways to write an amount. An empty sign is none. */
+export const signs = ["₹", "Rs", "$", "€", ""] as const
+export const groupings = ["indian", "western"] as const
 export interface AmountStyle {
-  sign: "₹" | "Rs" | "$" | "€" | ""
-  grouping: "indian" | "western"
+  sign: (typeof signs)[number]
+  grouping: (typeof groupings)[number]
 }
 
 export function rupees(amount: number): Paise {

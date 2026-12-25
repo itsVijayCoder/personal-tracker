@@ -1,4 +1,7 @@
-import { looks, storedAs } from "./looks"
+import { looks } from "@/shared/look"
+
+/** The one place on the device where the preferences are kept. */
+export const storedAs = "preferences"
 
 /**
  * Sets the chosen look before the page is drawn, so that a dark room sees no white flash. It runs

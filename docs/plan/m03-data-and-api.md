@@ -26,11 +26,12 @@ export interface SettingDefinition<K extends SettingKey> {
   key: K
   group: "look" | "home" | "money" | "adding" | "reminders" | "health" | "privacy" | "data"
   title: string
+  note?: string
   schema: z.ZodType<Settings[K]>
   initial: Settings[K]
-  control: { kind: "switch" } | { kind: "choice"; options: readonly { value: Settings[K]; label: string }[] } | { kind: "amount" } | { kind: "page"; href: string }
-  show?: (value: Settings[K]) => string
+  control: { kind: "switch" } | { kind: "choice"; options: readonly { value: Settings[K]; label: string }[] }
 }
+// The first setting that needs them adds: control { kind: "amount" } | { kind: "page"; href: string }, show?: (value) => string
 export const settingsContracts: { get; save; undo }
 
 // client
@@ -71,6 +72,8 @@ call(contract, input), queryKeys, useChange(contract, { update, message })
 ### 6. `feat(settings): describe each setting once`
 
 - `SettingDefinition`, the registry, `getSettings`, `saveSetting`, and `SettingsGroup`, which draws a page from the definitions with `SettingRow`.
+- The registry starts with the Look group, which the device already knows. Each later milestone adds its group together with what the setting does. The page `/settings/look` itself is M10.
+- `store` puts a setting into the column of its name if there is one, a Look setting into `look` and any other into `layout`, so only a setting that a rule uses needs a migration. `POST /api/settings/save` takes `{ key, value }` and no version: the last choice wins.
 - Stored JSON (`look`, `layout`) is parsed on reading. An unknown or broken value becomes its initial value, never an error page.
 - **Tests:** every definition's `initial` passes its own schema; a value outside the schema is 422; every key in the `settings` table has a definition and the reverse; the page changes a switch and a choice with the keyboard.
 

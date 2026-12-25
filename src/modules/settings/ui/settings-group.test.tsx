@@ -1,0 +1,83 @@
+import { QueryClientProvider } from "@tanstack/react-query"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { page, userEvent } from "vitest/browser"
+import { makeQueryClient } from "@/client/query-client"
+import { useNotice } from "@/client/stores/notice"
+import { initialLook } from "@/shared/look"
+import { fakeServer, refuse } from "../../../../tests/helpers/fake-server"
+import { show } from "../../../../tests/helpers/show"
+import { settingsContracts, type Settings } from "../domain"
+import { SettingsGroup } from "."
+
+const { get, save } = settingsContracts
+let server: ReturnType<typeof fakeServer>
+let stored: Settings
+
+const open = () => {
+  show(
+    <QueryClientProvider client={makeQueryClient()}>
+      <SettingsGroup group="look" />
+    </QueryClientProvider>,
+  )
+}
+const hide = page.getByRole("switch", { name: "Hide amounts" })
+const option = (name: string) => page.getByRole("radio", { name, exact: true })
+const message = () => useNotice.getState().notice?.message
+
+beforeEach(() => {
+  stored = initialLook
+  useNotice.setState({ notice: null })
+  server = fakeServer()
+  server.on(get, () => stored)
+  server.on(save, ({ key, value }) => {
+    stored = { ...stored, [key]: value }
+    return { settings: stored, changeId: crypto.randomUUID() }
+  })
+})
+afterEach(() => vi.unstubAllGlobals())
+
+it("shows what is chosen", async () => {
+  stored = { ...initialLook, theme: "night", sign: "", hidden: true }
+  open()
+  await expect.element(option("Night")).toBeChecked()
+  await expect.element(option("Auto")).not.toBeChecked()
+  await expect.element(page.getByRole("radio", { name: "None" })).toBeChecked()
+  await expect.element(hide).toBeChecked()
+})
+
+it("changes a switch with the keyboard", async () => {
+  open()
+  await expect.element(hide).not.toBeChecked()
+  hide.element().focus()
+  await userEvent.keyboard(" ")
+  await expect.element(hide).toBeChecked()
+  await expect.poll(message).toBe("Hide amounts: on")
+  expect(server.asked(save)).toEqual([{ key: "hidden", value: true }])
+})
+
+it("changes a choice with the keyboard", async () => {
+  open()
+  await expect.element(option("Auto")).toBeChecked()
+  option("Auto").element().focus()
+  await userEvent.keyboard("{ArrowRight}")
+  await expect.element(option("Day")).toBeChecked()
+  await expect.poll(message).toBe("Theme: Day")
+  expect(server.asked(save)).toEqual([{ key: "theme", value: "day" }])
+})
+
+it("does not say what is chosen before it knows", async () => {
+  server.on(get, () => new Promise(() => undefined))
+  open()
+  await expect.element(page.getByText("Theme")).toBeVisible()
+  expect(page.getByRole("radio").elements()).toEqual([])
+  expect(page.getByRole("switch").elements()).toEqual([])
+})
+
+it("says when the settings cannot be read, and tries again", async () => {
+  server.on(get, () => refuse("rule", "Not today."))
+  open()
+  await expect.element(page.getByRole("alert")).toHaveTextContent("Not today.")
+  server.on(get, () => stored)
+  await userEvent.click(page.getByRole("button", { name: "Try again" }))
+  await expect.element(option("Auto")).toBeChecked()
+})

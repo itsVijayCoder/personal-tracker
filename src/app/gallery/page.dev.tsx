@@ -1,7 +1,7 @@
 "use client"
 
 import { useSyncExternalStore } from "react"
-import { looks } from "@/components/preferences/looks"
+import { looks } from "@/shared/look"
 import { setPreferences, usePreferences } from "@/components/preferences/preferences"
 import { Button } from "@/components/ui/button"
 import { entries } from "./entries"

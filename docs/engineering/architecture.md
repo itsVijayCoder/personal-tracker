@@ -191,7 +191,7 @@ A `catch` handles the error or throws it again. Never return zero or an empty li
 | To add | Write | List it in |
 |---|---|---|
 | A decision card | one `DecisionRule` | `modules/decisions/domain/rules/index.ts` |
-| A setting | one `SettingDefinition` | `modules/settings/domain/definitions/index.ts` |
+| A setting | its key in `Settings`, one `SettingDefinition` | `modules/settings/domain/definitions/index.ts` |
 | An account behaviour | one `Behaviour` | `modules/money/domain/behaviours/index.ts` |
 | A form on the Add screen | one `EntryForm` | `modules/entry/ui/forms/index.ts` |
 | An area on Home | one `GlanceTile` | `modules/timeline/ui/tiles/index.ts` |
