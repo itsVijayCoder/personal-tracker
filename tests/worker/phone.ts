@@ -60,6 +60,24 @@ export class Phone {
     return { status: response.status, body: await response.json(), cookies }
   }
 
+  /**
+   * Lets something else happen once the next request for this use case was let in, as another
+   * request could. The request then goes on with what it was let in with.
+   */
+  interrupt(name: keyof Container["access"], happens: () => Promise<unknown>): void {
+    this.change = (use) => ({
+      ...use,
+      access: {
+        ...use.access,
+        [name]: async (...given: never[]) => {
+          this.change = (as) => as
+          await happens()
+          return (use.access[name] as (...all: never[]) => unknown)(...given)
+        },
+      },
+    })
+  }
+
   /** Enters the code and answers with a new passkey. */
   async setUp(different: Parameters<Authenticator["add"]>[1] = {}) {
     const { body } = await this.send(accessContracts.startSetUp, { code: env.SET_UP_CODE })
@@ -82,6 +100,20 @@ export class Phone {
     const { body } = await this.send(accessContracts.startUnlock, {})
     const answer = await this.fingerprint.use(body.challenge)
     return this.send(accessContracts.finishUnlock, { answer })
+  }
+
+  /** Confirms with the fingerprint, which allows one sensitive thing. */
+  async confirm() {
+    const { body } = await this.send(accessContracts.startFresh, {})
+    const answer = await this.fingerprint.use(body.challenge)
+    return this.send(accessContracts.finishFresh, { answer })
+  }
+
+  /** Makes a passkey for whoever has this recovery code. */
+  async recover(code: string) {
+    const { body } = await this.send(accessContracts.startRecovery, { code })
+    const answer = await this.fingerprint.add(body.challenge)
+    return this.send(accessContracts.finishRecovery, { answer, name: "New phone" })
   }
 }
 

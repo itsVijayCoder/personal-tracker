@@ -1,7 +1,14 @@
 export { codeBytes, readCode, writeCode } from "./code"
 export { days, LIMITS, minutes } from "./limits"
 export { type DeviceTimes, isLocked, type LockAfter, lockAfterChoices, openedAt } from "./lock"
-export { accessContracts, type AccessState, type Done } from "./contracts"
+export {
+  accessContracts,
+  type AccessState,
+  type DeviceInList,
+  type Done,
+  type NewCodes,
+  type PasskeyInList,
+} from "./contracts"
 export {
   addAnswerInput,
   type AddAnswer,

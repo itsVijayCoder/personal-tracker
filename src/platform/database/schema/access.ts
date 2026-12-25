@@ -4,9 +4,11 @@ import type { Grant, Passkey } from "@/modules/access/domain"
 import { storedColumns } from "./columns"
 
 /** One row, or none while the app belongs to nobody. */
-export const owner = sqliteTable("owner", storedColumns, (table) => [
-  check("owner_one_row", sql`${table.id} = 'owner'`),
-])
+export const owner = sqliteTable(
+  "owner",
+  { ...storedColumns, codesSavedAt: integer("codes_saved_at") },
+  (table) => [check("owner_one_row", sql`${table.id} = 'owner'`)],
+)
 
 export const passkeys = sqliteTable("passkeys", {
   ...storedColumns,

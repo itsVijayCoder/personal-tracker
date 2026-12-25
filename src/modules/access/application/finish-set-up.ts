@@ -7,22 +7,33 @@ import {
   type AddAnswer,
   challengeIn,
   type Device,
-  type Done,
+  type Grant,
+  type NewCodes,
   type Owner,
   type Passkey,
+  type RecoveryCode,
 } from "../domain"
+import { begin } from "./begin"
 import { checkChallenge } from "./challenges"
 import type { AccessReader, PasskeyChecker, Secrets } from "./ports"
-import { newDevice, newPasskey, newRow } from "./rows"
+import { shown } from "./recovery-codes"
+import { newRow } from "./rows"
 import { refuseSecondOwner } from "./start-set-up"
-import { makeToken, type WithTokens } from "./tokens"
+import type { WithTokens } from "./tokens"
 
 interface Ports {
-  access: Pick<AccessReader, "hasOwner">
+  access: Pick<AccessReader, "owner">
   settings: SettingsReader
   passkeys: Pick<PasskeyChecker, "finishAdd">
   secrets: Secrets
-  commit: Committer<{ owner: Owner; passkeys: Passkey; devices: Device; settings: StoredSettings }>
+  commit: Committer<{
+    owner: Owner
+    passkeys: Passkey
+    devices: Device
+    grants: Grant
+    recoveryCodes: RecoveryCode
+    settings: StoredSettings
+  }>
 }
 
 interface Given {
@@ -35,7 +46,7 @@ interface Given {
 
 /** The first passkey makes its holder the owner, and signs this device in. */
 export const makeFinishSetUp =
-  (ports: Ports): UseCase<Given, WithTokens<Done>> =>
+  (ports: Ports): UseCase<Given, WithTokens<NewCodes>> =>
   async ({ answer, name, timeZone }, context) => {
     const { access, settings, passkeys, secrets, commit } = ports
     await refuseSecondOwner(access)
@@ -46,13 +57,13 @@ export const makeFinishSetUp =
     const { challenge, once } = await checkChallenge(secrets, challengeIn(answer), wanted, now)
     const added = await passkeys.finishAdd(answer, challenge)
 
-    const { token, tokenHash } = await makeToken(secrets)
+    const { codes, changes, tokens } = await begin(secrets, { added, name, now, oldCodes: [] })
+    const owner: Owner = { ...newRow(), id: "owner", codesSavedAt: null }
     const before = await settings.row()
     await commit.commit(
       [
-        { op: "insert", table: "owner", row: { ...newRow(), id: "owner" } },
-        { op: "insert", table: "passkeys", row: newPasskey(added, name) },
-        { op: "insert", table: "devices", row: newDevice(tokenHash, name, now) },
+        { op: "insert", table: "owner", row: owner },
+        ...changes,
         { op: "update", table: "settings", before, after: { ...before, timeZone } },
       ],
       {
@@ -62,5 +73,5 @@ export const makeFinishSetUp =
       },
       context,
     )
-    return { answer: { ok: true }, session: { token } }
+    return { answer: shown(codes, owner), ...tokens }
   }

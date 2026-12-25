@@ -1,6 +1,7 @@
 import * as z from "zod"
 import { contract } from "@/shared/contract"
 import { timeZone } from "@/shared/date"
+import { id } from "@/shared/id"
 import { addAnswerInput, type AddOptions, useAnswerInput, type UseOptions } from "./passkey"
 import { pinInput } from "./pin"
 
@@ -19,7 +20,28 @@ export type AccessState =
   | { is: "signed_out"; setUpOpen: boolean }
   /** `null` when there is no MPIN. */
   | { is: "locked"; pinTriesLeft: number | null }
-  | { is: "unlocked" }
+  /** `missing` is the step of set-up that is still to do. */
+  | { is: "unlocked"; missing: "pin" | "codes" | null }
+
+/** Shown once. `version` says which ones they are, for when somebody says that they are saved. */
+export interface NewCodes {
+  codes: string[]
+  version: number
+}
+
+export interface PasskeyInList {
+  id: string
+  name: string
+  lastUsedAt: number | null
+}
+
+export interface DeviceInList {
+  id: string
+  name: string
+  lastUsedAt: number
+  /** The one that asks. */
+  current: boolean
+}
 
 export const accessContracts = {
   state: contract<AccessState>()({
@@ -35,7 +57,7 @@ export const accessContracts = {
     input: z.object({ code: z.string().max(100) }),
     maxBytes,
   }),
-  finishSetUp: contract<Done>()({
+  finishSetUp: contract<NewCodes>()({
     method: "POST",
     path: "/api/access/set-up/finish",
     access: "open",
@@ -54,6 +76,20 @@ export const accessContracts = {
     path: "/api/access/sign-in/finish",
     access: "open",
     input: z.object({ answer: useAnswerInput, name }),
+    maxBytes,
+  }),
+  startRecovery: contract<AddOptions>()({
+    method: "POST",
+    path: "/api/access/recover/start",
+    access: "open",
+    input: z.object({ code: z.string().max(100) }),
+    maxBytes,
+  }),
+  finishRecovery: contract<NewCodes>()({
+    method: "POST",
+    path: "/api/access/recover/finish",
+    access: "open",
+    input: z.object({ answer: addAnswerInput, name }),
     maxBytes,
   }),
   startUnlock: contract<UseOptions>()({
@@ -97,6 +133,81 @@ export const accessContracts = {
     access: "unlocked",
     /** Milliseconds since the last touch, move, scroll or key. */
     input: z.object({ sinceTouch: z.int().nonnegative() }),
+    maxBytes,
+  }),
+  devices: contract<DeviceInList[]>()({
+    method: "GET",
+    path: "/api/access/devices",
+    access: "unlocked",
+    input: z.object({}),
+  }),
+  signOutDevice: contract<Done>()({
+    method: "POST",
+    path: "/api/access/sign-out-device",
+    access: "unlocked",
+    input: z.object({ id }),
+    maxBytes,
+  }),
+  passkeys: contract<PasskeyInList[]>()({
+    method: "GET",
+    path: "/api/access/passkeys",
+    access: "unlocked",
+    input: z.object({}),
+  }),
+  startFresh: contract<UseOptions>()({
+    method: "POST",
+    path: "/api/access/fresh/start",
+    access: "unlocked",
+    input: z.object({}),
+    maxBytes,
+  }),
+  finishFresh: contract<Done>()({
+    method: "POST",
+    path: "/api/access/fresh/finish",
+    access: "unlocked",
+    input: z.object({ answer: useAnswerInput }),
+    maxBytes,
+  }),
+  setPin: contract<Done>()({
+    method: "POST",
+    path: "/api/access/set-pin",
+    access: "fresh",
+    input: z.object({ pin: pinInput }),
+    maxBytes,
+  }),
+  startAddPasskey: contract<AddOptions>()({
+    method: "POST",
+    path: "/api/access/add-passkey/start",
+    access: "unlocked",
+    input: z.object({}),
+    maxBytes,
+  }),
+  addPasskey: contract<Done>()({
+    method: "POST",
+    path: "/api/access/add-passkey",
+    access: "fresh",
+    input: z.object({ answer: addAnswerInput, name }),
+    maxBytes,
+  }),
+  removePasskey: contract<Done>()({
+    method: "POST",
+    path: "/api/access/remove-passkey",
+    access: "fresh",
+    input: z.object({ id }),
+    maxBytes,
+  }),
+  newCodes: contract<NewCodes>()({
+    method: "POST",
+    path: "/api/access/new-codes",
+    access: "fresh",
+    input: z.object({}),
+    maxBytes,
+  }),
+  codesSaved: contract<Done>()({
+    method: "POST",
+    path: "/api/access/codes-saved",
+    access: "unlocked",
+    input: z.object({ version: z.int() }),
     maxBytes,
   }),
 }

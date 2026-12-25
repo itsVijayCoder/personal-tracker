@@ -78,11 +78,17 @@ describe("the routes", () => {
       "POST /api/access/set-up/finish: open",
       "POST /api/access/sign-in/start: open",
       "POST /api/access/sign-in/finish: open",
+      "POST /api/access/recover/start: open",
+      "POST /api/access/recover/finish: open",
       "POST /api/access/unlock/start: device",
       "POST /api/access/unlock/finish: device",
       "POST /api/access/unlock-pin: device",
       "POST /api/access/lock: device",
       "POST /api/access/sign-out: device",
+      "POST /api/access/set-pin: fresh",
+      "POST /api/access/add-passkey: fresh",
+      "POST /api/access/remove-passkey: fresh",
+      "POST /api/access/new-codes: fresh",
     ])
   })
 })
@@ -129,6 +135,20 @@ describe("a real device", () => {
   })
 })
 
+describe("an open device without a fresh check", () => {
+  const sensitive = byName(contracts.filter(({ access }) => access === "fresh"))
+
+  it.each(sensitive)("gets nothing from %s", async (_, contract) => {
+    const phone = await Phone.new()
+    await phone.setUp()
+    phone.cookies.delete("__Host-grant")
+    before = await dump()
+    const answer = await phone.send(contract, {})
+    expect(answer).toMatchObject({ status: 403, body: { code: "needs_fresh" }, cookies: [] })
+    expect(await dump()).toEqual(before)
+  })
+})
+
 describe("a stranger", () => {
   const madeUp = {
     id: "AAAA",
@@ -149,6 +169,8 @@ describe("a stranger", () => {
     "POST /api/access/set-up/finish": { answer: madeUp, name: "x", timeZone: "UTC" },
     "POST /api/access/sign-in/start": {},
     "POST /api/access/sign-in/finish": { answer: madeUp, name: "x" },
+    "POST /api/access/recover/start": { code: "2222 2222 2222 2222" },
+    "POST /api/access/recover/finish": { answer: madeUp, name: "x" },
   }
   const open = byName(contracts.filter(({ access }) => access === "open"))
 

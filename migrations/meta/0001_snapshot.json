@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "5d8b73f2-6024-4e98-ad6c-c729083c141c",
+  "id": "7686581e-54d3-4ae8-9f3f-e0fafddaaf7b",
   "prevId": "96c25193-5e53-42be-9ab4-e7f2b310d2b3",
   "tables": {
     "settings": {
@@ -479,6 +479,13 @@
           "notNull": true,
           "autoincrement": false,
           "default": 0
+        },
+        "codes_saved_at": {
+          "name": "codes_saved_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {},

@@ -33,6 +33,7 @@ CREATE TABLE `owner` (
 	`id` text PRIMARY KEY NOT NULL,
 	`version` integer DEFAULT 0 NOT NULL,
 	`updated_at` integer DEFAULT 0 NOT NULL,
+	`codes_saved_at` integer,
 	CONSTRAINT "owner_one_row" CHECK("owner"."id" = 'owner')
 );
 --> statement-breakpoint

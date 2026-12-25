@@ -1,21 +1,21 @@
 import type { Committer } from "@/shared/commit"
 import { AppError } from "@/shared/errors"
 import type { UseCase } from "@/shared/use-case"
-import { type AddOptions, type Grant, LIMITS, minutes, readCode } from "../domain"
+import { type AddOptions, type Grant, readCode } from "../domain"
 import { makeChallenge } from "./challenges"
 import type { AccessReader, PasskeyChecker, Secrets } from "./ports"
-import { newRow } from "./rows"
-import { makeToken, type WithTokens } from "./tokens"
+import { newGrant } from "./rows"
+import type { WithTokens } from "./tokens"
 
 /** Once there is an owner nobody else can become one, whatever code they have. */
-export async function refuseSecondOwner(access: Pick<AccessReader, "hasOwner">): Promise<void> {
-  if (await access.hasOwner()) throw new AppError("rule", "This app is set up already.")
+export async function refuseSecondOwner(access: Pick<AccessReader, "owner">): Promise<void> {
+  if ((await access.owner()) !== null) throw new AppError("rule", "This app is set up already.")
 }
 
 /** Checks the set-up code, and gives ten minutes to make the first passkey. */
 export const makeStartSetUp =
   (ports: {
-    access: Pick<AccessReader, "hasOwner">
+    access: Pick<AccessReader, "owner">
     passkeys: Pick<PasskeyChecker, "startAdd">
     secrets: Secrets
     commit: Committer<{ grants: Grant }>
@@ -38,22 +38,7 @@ export const makeStartSetUp =
 
     const { now, deviceId } = context
     const challenge = await makeChallenge(secrets, { purpose: "set-up", deviceId }, now)
-    const { token, tokenHash } = await makeToken(secrets)
-    const grant: Grant = {
-      ...newRow(),
-      tokenHash,
-      kind: "set-up",
-      deviceId: null,
-      recoveryCodeId: null,
-      expiresAt: now + minutes(LIMITS.setUpMinutes),
-    }
-    await commit.commit(
-      [{ op: "insert", table: "grants", row: grant }],
-      { label: "Set-up code", undo: false },
-      context,
-    )
-    return {
-      answer: passkeys.startAdd(challenge, []),
-      grant: { token, minutes: LIMITS.setUpMinutes },
-    }
+    const { change, grant } = await newGrant(secrets, "set-up", now)
+    await commit.commit([change], { label: "Set-up code", undo: false }, context)
+    return { answer: passkeys.startAdd(challenge, []), grant }
   }

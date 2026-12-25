@@ -696,7 +696,7 @@ D1 is SQLite. Drizzle defines the tables and writes the migrations. Ids are UUID
 | `changes` | label, list (each row before and after), undone | |
 | `reviews` | date, steps done | date unique |
 | `push_subscriptions` | deviceId, endpoint, keys | endpoint unique |
-| `owner` (one row) | id; `updatedAt` is when set-up happened | |
+| `owner` (one row) | id, codesSavedAt? (empty until "I have saved these" was ticked for the newest codes) | |
 | `passkeys` | credentialId, publicKey, signCount, transports, name, lastUsedAt | credentialId unique |
 | `devices` | tokenHash, name, expiresAt, unlockedAt?, lastReportAt, lastTouchAt, wrongPins | tokenHash unique |
 | `used_once` | kind (`grant`, `challenge`, `recovery`, `owner`), key (a hash or an id), usedAt | kind, key unique |
@@ -736,7 +736,7 @@ One wrapper, `defineRoute`, handles every `/api` route: session, unlocked, origi
 - **Passkeys are checked by SimpleWebAuthn, and the session is ours.** An earlier draft used Better Auth. With one owner, no passwords and no other sign-in methods, most of it would sit unused, while the MPIN, lock, devices and recovery were ours already. The part we write is small, and it is the part most worth testing. Everything is in `modules/access`.
 - **A session is a row in `devices`.** Sign-in makes a random 256-bit token. The cookie holds the token, and the database holds only its hash. Signing out deletes the row.
 - **Challenges** are random, expire after five minutes, and are signed with their purpose and device, so one issued for unlocking cannot be used to add a passkey. They are not stored when issued. Once a passkey check succeeds, its challenge is recorded as used, in the same batch as the change it allows, so it cannot work twice.
-- **Adding or removing a passkey** needs an unlocked device and a `fresh` grant, which a passkey check gives for five minutes and one action. The only other way is a valid set-up or recovery grant.
+- **Adding or removing a passkey** needs an unlocked device and a `fresh` grant, which a passkey check gives for five minutes and one action. The only other way is a valid set-up or recovery grant. Finishing either of those is a passkey check too, so it also gives a `fresh` grant, and the first MPIN can be chosen without asking again.
 - **A stranger cannot write to the database.** Without a signed-in device, nothing is stored until a passkey, set-up code or recovery code has been accepted. That protects the free write limit. Both kinds of code carry at least 80 random bits, so they need no try limit, and there is no shared limit a stranger could use up to lock the owner out.
 - **Becoming the owner** needs a one-time set-up code, stored as a Cloudflare secret when the app is deployed. A stranger who finds the address first cannot claim it. Set-up is open only while the `owner` table is empty. "Delete everything" removes your records but keeps the owner, passkeys and devices, so nobody can claim the app afterwards.
 - **Recovery codes** use the same path. A valid code opens a 10-minute grant to create one passkey, and nothing else. Only once that passkey is saved is the code spent, every other session and open grant ended, the old passkeys and MPIN removed, and eight new codes shown. The grant remembers which code opened it. Cancelling halfway loses nothing. The set-up code works in the same order. Codes are stored hashed.

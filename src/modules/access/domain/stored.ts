@@ -2,8 +2,11 @@ import type { Stored } from "@/shared/commit"
 import type { Permission } from "@/shared/use-case"
 import type { Transport } from "./passkey"
 
-/** The one row that says the app belongs to somebody. `updatedAt` is when that happened. */
-export type Owner = Stored
+/** The one row that says the app belongs to somebody. */
+export interface Owner extends Stored {
+  /** Nothing while nobody has said that the newest recovery codes are saved. */
+  codesSavedAt: number | null
+}
 
 export interface Passkey extends Stored {
   /** What the browser calls it, as base64url. */

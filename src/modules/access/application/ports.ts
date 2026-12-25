@@ -1,13 +1,27 @@
-import type { AddAnswer, AddOptions, Device, Passkey, Pin, UseAnswer, UseOptions } from "../domain"
+import type {
+  AddAnswer,
+  AddOptions,
+  Device,
+  Owner,
+  Passkey,
+  Pin,
+  RecoveryCode,
+  UseAnswer,
+  UseOptions,
+} from "../domain"
 
 /** The rows that the use cases of access start from. */
 export interface AccessReader {
-  hasOwner: () => Promise<boolean>
+  /** Nothing while the app belongs to nobody. */
+  owner: () => Promise<Owner | null>
   device: (id: string) => Promise<Device | null>
+  devices: () => Promise<Device[]>
   /** By the name that the browser gives it. */
   passkey: (credentialId: string) => Promise<Passkey | null>
   passkeys: () => Promise<Passkey[]>
   pin: () => Promise<Pin | null>
+  recoveryCode: (hash: string) => Promise<RecoveryCode | null>
+  recoveryCodes: () => Promise<RecoveryCode[]>
 }
 
 /**

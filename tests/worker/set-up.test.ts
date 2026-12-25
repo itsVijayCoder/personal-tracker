@@ -30,10 +30,10 @@ describe("becoming the owner", () => {
     const { body } = await phone.send(startSetUp, { code })
     const berlin = { ...(await answerTo(body.challenge)), timeZone: "Europe/Berlin" }
     const finished = await phone.send(finishSetUp, berlin)
-    expect(finished).toMatchObject({ status: 200, body: { ok: true } })
+    expect(finished).toMatchObject({ status: 200, body: { version: 1 } })
 
     const after = await dump()
-    expect(after.owner).toMatchObject([{ id: "owner", updated_at: start }])
+    expect(after.owner).toMatchObject([{ id: "owner", version: 1, codes_saved_at: null }])
     expect(after.passkeys).toMatchObject([
       { credential_id: phone.fingerprint.credentialId, name: "Ravi's phone", sign_count: 0 },
     ])
@@ -47,6 +47,7 @@ describe("becoming the owner", () => {
     ])
     expect(after.settings).toMatchObject([{ time_zone: "Europe/Berlin" }])
     expect(after.used_once).toHaveLength(3)
+    expect(after.recovery_codes).toHaveLength(8)
     // One commit for the code, one for the rest.
     const revision = ({ data_state: rows }: typeof after) =>
       (rows?.[0] as { revision: number }).revision
@@ -80,6 +81,8 @@ describe("the cookies", () => {
     ])
     expect(finished.cookies).toEqual([
       expect.stringMatching(`^__Host-session=${token}; Path=/; Max-Age=7776000; ${rest}`),
+      // Making the passkey was a check of the person, so the MPIN needs no second one.
+      expect.stringMatching(`^__Host-grant=${token}; Path=/; Max-Age=300; ${rest}`),
     ])
     const stored = JSON.stringify(await dump())
     for (const secret of phone.cookies.values()) {

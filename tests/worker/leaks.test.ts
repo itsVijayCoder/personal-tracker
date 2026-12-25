@@ -9,11 +9,24 @@ import { choosePin, containerAt, forgetEverybody, Phone } from "./phone"
 /* A cookie, token, code, MPIN, challenge or passkey answer is in no log, error or thrown value. */
 
 const {
+  addPasskey,
+  codesSaved,
+  devices,
+  finishFresh,
+  finishRecovery,
   finishSetUp,
   finishSignIn,
   finishUnlock,
   lock,
+  newCodes,
+  passkeys,
+  removePasskey,
+  setPin,
   signOut,
+  signOutDevice,
+  startAddPasskey,
+  startFresh,
+  startRecovery,
   startSetUp,
   startSignIn,
   startUnlock,
@@ -79,14 +92,15 @@ async function send<I extends z.ZodType, O>(contract: Contract<I, O>, input: z.i
     one.length >= 6 && !harmless.has(one) && one !== phone.fingerprint.credentialId
   for (const one of textsIn(input).filter(isSecret)) secrets.add(one)
   const { status, body } = await phone.send(contract, input)
-  const { challenge } = body as { challenge?: string }
+  const { challenge, codes = [] } = body as { challenge?: string; codes?: string[] }
   if (challenge !== undefined) secrets.add(challenge)
+  for (const code of codes) secrets.add(code)
   for (const token of phone.cookies.values()) secrets.add(token)
   ;(status === 200 ? answers : refusals).push(JSON.stringify(body))
   return { status, body }
 }
 
-const challengeOf = async (contract: typeof startSignIn | typeof startUnlock) =>
+const challengeOf = async (contract: typeof startSignIn | typeof startUnlock | typeof startFresh) =>
   (await send(contract, {})).body.challenge
 
 function expectNoLeak() {
@@ -148,6 +162,42 @@ it("a whole life of a device, with every mistake on the way, tells no secret", a
   await send(state, {})
   await send(signOut, {})
   await send(state, {})
+  expectNoLeak()
+})
+
+it("recovery and every sensitive action, with every mistake on the way, tell no secret", async () => {
+  await phone.setUp()
+  const elsewhere = { origin: "https://elsewhere.test" }
+  const confirm = async () =>
+    send(finishFresh, { answer: await phone.fingerprint.use(await challengeOf(startFresh)) })
+  const missing = crypto.randomUUID()
+
+  const unconfirmed = await phone.fingerprint.use(await challengeOf(startFresh), elsewhere)
+  await send(finishFresh, { answer: unconfirmed })
+  await confirm()
+  for (const pin of ["111111", "739164", "739164"]) await send(setPin, { pin })
+  await confirm()
+  const { body } = await send(newCodes, {})
+  await send(newCodes, {})
+  await send(codesSaved, { version: body.version + 1 })
+  await send(codesSaved, { version: body.version })
+
+  const { challenge } = (await send(startAddPasskey, {})).body
+  await confirm()
+  for (const different of [elsewhere, {}]) {
+    const answer = await phone.fingerprint.add(challenge, different)
+    await send(addPasskey, { answer, name: "Another device" })
+  }
+  await send(removePasskey, { id: (await phone.send(passkeys, {})).body[0]?.id ?? "" })
+  await send(devices, {})
+  await send(signOutDevice, { id: missing })
+
+  await send(startRecovery, { code: "WRNG WRNG WRNG WRNG" })
+  const recovery = (await send(startRecovery, { code: body.codes[0] ?? "" })).body
+  for (const different of [elsewhere, {}, {}]) {
+    const answer = await phone.fingerprint.add(recovery.challenge, different)
+    await send(finishRecovery, { answer, name: "Another device" })
+  }
   expectNoLeak()
 })
 
