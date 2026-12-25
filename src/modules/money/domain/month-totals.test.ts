@@ -165,6 +165,10 @@ describe("what counts in a month", () => {
     expect(total([salary], new Map([["salary", "2026-12-31"]])).income).toBe(0)
   })
 
+  it("is not added up without all of its accounts", () => {
+    expect(() => total([entry({ accountId: "forgotten" })])).toThrow("not known")
+  })
+
   it("an entry without a category stays in the total", () => {
     expect(total([entry()]).byCategory).toEqual([
       { id: null, amount: 200_00, parts: [{ id: null, amount: 200_00 }] },

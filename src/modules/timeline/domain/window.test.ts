@@ -61,6 +61,18 @@ describe("the window of safe to spend", () => {
     expect(window(open(ended, started)).to).toBe("2027-01-04")
   })
 
+  it("ends at the first of several main incomes, and passes over one that is over", () => {
+    const pension = salary({ id: "pension", startsOn: "2026-12-29" })
+    const over = {
+      item: salary({ id: "old", startsOn: "2026-11-30", rule: { repeats: "once" } }),
+      settlements: [settled("2026-11-30", "paid")],
+    }
+    const items = [over, ...open(salary(), pension)]
+    for (const order of [items, items.toReversed()]) {
+      expect(window(order)).toMatchObject({ to: "2026-12-28", covers: "until-payday" })
+    }
+  })
+
   it("finds a payday that is far away", () => {
     const rule = { repeats: "month", every: 6, day: 30 } as const
     expect(window(open(salary({ rule, startsOn: "2027-06-30" }))).to).toBe("2027-06-29")

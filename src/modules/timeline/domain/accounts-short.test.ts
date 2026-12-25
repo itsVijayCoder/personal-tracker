@@ -42,6 +42,31 @@ describe("one account short while another covers it", () => {
     expect(short({ accounts, bills: [bill()], items: open(salary()) })).toEqual([])
   })
 
+  it("follows a planned transfer on both sides, and the days in their order", () => {
+    // The second bank passes ₹3,000 on, the card's bill leaves the day before.
+    const pass = once("2026-12-29", {
+      id: "pass",
+      entryKind: "move",
+      accountId: "second",
+      toAccountId: "bank",
+      amount: 3_000_00,
+    })
+    const bills = [bill({ dueDate: "2026-12-28", amount: 7_000_00 })]
+    const accounts = [holds(bank, 9_000_00), holds(secondBank, 20_000_00), holds(card, -7_000_00)]
+    const late = once("2026-12-30", { id: "late", amount: 1_500_00 })
+    const items = open(pass, rent, late, salary())
+    // 9,000 − 7,000, then + 3,000 − 6,000, then − 1,500.
+    expect(short({ accounts, bills, items })).toEqual([
+      {
+        accountId: "bank",
+        date: "2026-12-29",
+        amount: 1_000_00,
+        toMove: 2_500_00,
+        from: [{ accountId: "second", amount: 2_500_00 }],
+      },
+    ])
+  })
+
   it("is not said when all accounts together have too little", () => {
     const accounts = [holds(bank, 5_000_00), holds(secondBank, 999_99), holds(savings, 90_000_00)]
     expect(short({ accounts, items: open(rent, salary()) })).toEqual([])

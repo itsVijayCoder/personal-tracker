@@ -1,4 +1,5 @@
 import { type DateKey, daysBetween } from "@/shared/date"
+import { invariant } from "@/shared/invariant"
 import type { Paise } from "@/shared/money"
 import type { Account } from "./account"
 import { behaviourOf } from "./behaviours"
@@ -69,7 +70,7 @@ export function addUpMonth(
 
     for (const change of effect(entry)) {
       const account = holders.get(change.accountId)
-      if (account === undefined) continue
+      invariant(account !== undefined, "an entry in an account that is not known")
       const flow = account.holder === "person" ? "lent" : behaviourOf(account.behaviour).monthFlow
       if (flow !== null) flows[flow] += change.amount
     }
