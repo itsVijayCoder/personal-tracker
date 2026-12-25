@@ -24,7 +24,7 @@ export const runJobs: (jobs: readonly Job[], use: UseCases, context: Context) =>
 
 #### 1. `feat(money): store items, settlements and card bills`
 
-- `items`, `settlements`, `card_statements`, `usage`, their readers and twins.
+- `settlements` and `usage`, and the readers and twins for them, `items` and `card_statements`, whose tables exist since M6.
 - **Contract tests:** one settlement for an item and date, also from two devices at once; a settled bill and its entry are stored together or not at all.
 
 #### 2. `feat(money): create, change and end what repeats`
@@ -56,12 +56,12 @@ export const runJobs: (jobs: readonly Job[], use: UseCases, context: Context) =>
 #### 7. `feat(money): manage bills, subscriptions and salary`
 
 - One sheet for an item: amount, day, account, category; for a subscription "Used it today", Keep, Cancel, "Don't track use". Lists of each on a simple page that M11 moves into Plan.
-- **Tests:** yearly prices count as a twelfth in the monthly total and in full on their day; use counts for the right week.
+- **Tests:** yearly prices count as a twelfth in the monthly total and in full on their day; use counts for the week it happened in, Monday to Sunday.
 
 #### 8. `feat(server): look after bills every half hour`
 
 - `runJobs` with: assume bills due before today, then make statements, then clear expired challenges, grants, devices and undo records. Cron `*/30 * * * *`. Each run does one small batch and leaves the rest for the next.
-- **Tests, with a moved clock:** running twice changes nothing more; three missed days are caught up in order; a reopened bill and one with a possible match are left alone; in India, a bill due on the 25th is assumed after midnight on the 26th there, not at UTC midnight; a job that fails does not stop the others and is logged by name; a hundred open bills stay under the limits.
+- **Tests, with a moved clock:** running twice changes nothing more; three missed days are caught up in order; a reopened bill is left alone; in India, a bill due on the 25th is assumed after midnight on the 26th there, not at UTC midnight; a job that fails does not stop the others and is logged by name; a hundred open bills stay under the limits.
 
 #### 9. `test(money): walk through a month of bills`
 
@@ -72,7 +72,7 @@ export const runJobs: (jobs: readonly Job[], use: UseCases, context: Context) =>
 1. The job and a person settle the same bill at the same moment: one entry (task 1).
 2. A bill changed to an earlier day in the same month: not charged twice, not lost (task 2).
 3. The card's statement day is today and an entry is typed at 23:59 (task 4).
-4. Deleting a card or account that an item uses is stopped and names it (task 2, the obstacles from M6).
+4. Closing a card or account that an item uses is stopped and names it, for every kind of item (task 2, the obstacles from M6).
 5. The phone is in another time zone than the stored one: the stored one decides (task 8).
 
 ## Done when

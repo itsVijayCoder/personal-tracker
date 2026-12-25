@@ -139,7 +139,7 @@ Each comes from a known UX law. That these make the app easier for the owner is 
 - Shows the projected balance at the end of each day, from today to day 30, as a stepped line. Dots mark health, ideas and document dates.
 - At rest, the figure is **safe to spend**. Moved to another day, it is that day's projected balance, and the list below shows only that day. "Back to today" returns.
 - "Drag to look ahead" shows under the line until the first drag.
-- "Safe to spend: How?" opens the sum: each account that counts, plus any income that arrives before the lowest day, less bills up to that day, less what you owe on cards, less the cushion. The lines always add up to the figure.
+- "Safe to spend: How?" opens the sum: each account that counts, plus any income that arrives before the lowest day, less bills up to that day, less what you owe on cards, less the cushion. The lines always add up to the figure. When money is short, the last line says how much is missing.
 - Drag tracks the finger exactly, then snaps to the nearest day. Arrow keys move one day.
 - Sky warmth on a chosen day = `1 - clamp((balance / cushion - 1.75) / 1.5, 0, 1)`.
 - Sky warmth at rest = `1 - clamp(safe / (cushion / 2), 0, 1)`: fully clear when safe to spend is at least half the cushion, fully warm at ₹0. The sky and the figure can never disagree.
@@ -164,7 +164,7 @@ Each comes from a known UX law. That these make the app easier for the owner is 
 | Card bill ready, one for each card | The day after that card's statement day | It matches | Enter the amount: replaces the app's figure with the statement's |
 | Short of cushion | Lowest − set aside for cards, both from section 5, is under the cushion | See the bills: opens that day | Got it: quiet unless the shortfall grows by ₹500 or a tenth of the cushion, whichever is more |
 | Trial ending | 3 days before a trial ends | Keep it | Cancel it |
-| Little-used subscription | Charge due within 7 days, use known for at least 3 of the last 4 weeks, and used fewer than 4 times in the last 30 days | Keep it: quiet for 90 days | Cancel it |
+| Little-used subscription | Charge due within 7 days, use known for at least 3 of the last 4 finished weeks, and fewer than 4 uses lately (4.4) | Keep it: quiet for 90 days | Cancel it |
 | Reminder due | A reminder's date has arrived | Done | Tomorrow |
 | Loan cleared | A loan account reaches zero | Move its payment to the next loan | Stop the payment |
 | Weigh-in | 7 days since the last weight, only if one has been logged | Log weight | Skip this week |
@@ -282,8 +282,9 @@ Recognition is a fixed list of written rules that run on the device. There is no
 ### 4.4 Subscriptions
 
 - A row shows price, use and next charge. Its sheet offers "Used it today", Keep, Cancel, edit, and "Don't track use" for things that are always on.
-- Use is a count per week. "Used it today" adds one; the Sunday review asks for a rough number. A week with no answer is unknown, not zero.
-- Cost per use = monthly price / uses in the last 30 days. Until 3 of the last 4 weeks are known, show the price and make no judgement.
+- Use is a count per week, Monday to Sunday. "Used it today" adds one; the Sunday review asks for a rough number. A week with no answer is unknown, not zero.
+- **Uses lately** = the known ones among the last four finished weeks, scaled up to four weeks and rounded, plus this week so far. Until three of those four are known, show the price and make no judgement. The screen says "in the last 4 weeks", because weekly counts cannot say more than that.
+- Cost per use = monthly price / uses lately, shown as "about".
 - Bills are never judged by use.
 - Yearly prices count as one twelfth in the monthly total, but appear on the horizon in full on their real date.
 
@@ -410,6 +411,7 @@ Two separate things. **Signing in** proves who you are on a new device and is ra
 
 - If the app you use now can save a CSV file, Settings, Your data, "Bring in entries from another app" reads it on the phone. You match its columns, then its accounts and categories to yours, creating any that are missing. A summary by month shows what will be added before anything is.
 - Entries dated before an account's first balance check fill the charts and change no balance. Those from the same day or later are listed, and you choose whether to leave them out. Ones from the same day are saved as before the check unless you say otherwise.
+- A file can have 20,000 rows. At most 5,000 are taken in a day, so that the free limits hold; a larger file says how many days it needs and goes on by itself when the app is opened.
 - Bringing in the same file twice adds nothing new. Two identical rows in one file are still two entries. The whole import can be removed with one tap for as long as it exists.
 
 ### 4.11 Settings
@@ -672,6 +674,7 @@ D1 is SQLite. Drizzle defines the tables and writes the migrations. Ids are UUID
 | Table | Fields | Index |
 |---|---|---|
 | `settings` (one row) | Used in rules: timeZone, cushion, monthlyBudget?, budgetsOn, monthStart (`payday` or 1 to 28), cardsPaidFrom (`now`, `next`), payAccountId, incomeAccountId, heightCm?, bmiScale, weighDay?, lockAfter, extraLoanPayment, trackingSince, nudgeAt?, billNoticeDays, quietHours, categoryWords, typeWords, lastNotice (date, card keys), lastNudge, lastReviewNotice. Used only to draw: `look` and `layout`, as JSON checked by Zod. | |
+| `data_state` (one row) | generation, revision | |
 | `account_types` | name, icon, behaviour (`spend`, `aside`, `card`, `loan`), position | name unique |
 | `accounts` | holder (`me`, `person`), typeId? (none for a person), name, colour, position, counts, closedAt?, statementDay?, dueDay?, limit? and paidFromId? (cards only), rateBps? (loans only) | name unique among open ones of the same holder |
 | `categories` | kind (`out`, `in`), parentId?, name, icon, budget?, position, hidden | name unique among visible ones with the same kind and parent |
@@ -683,9 +686,9 @@ D1 is SQLite. Drizzle defines the tables and writes the migrations. Ids are UUID
 | `settlements` | itemId, date, result (`paid`, `skipped`, `reopened`), transactionId? | item, date unique |
 | `card_statements` | accountId, statementDate, dueDate, amount, confirmed, reopened, transactionId? | account, statementDate unique |
 | `usage` | itemId, weekOf, count | item, weekOf unique |
-| `imports` | file name, rows, date | |
+| `imports` | file name, rows, rows done, rows done today, date | |
 | `measures` | name, unit | name unique |
-| `measurements` | kind (`weight`, `waist`, `sleep`, `own`), measureId? (`own` only), value (grams, millimetres, minutes, or hundredths of the unit), date, clientId? | kind, date; clientId unique |
+| `measurements` | kind (`weight`, `waist`, `sleep`, `own`), measureId? (`own` only), value (grams, millimetres, minutes, or hundredths of the unit), date, clientId? | one a day for each kind, and for each own measure; clientId unique |
 | `ideas` | title, effort, impact, stage (`now`, `next`, `later`), returnsOn?, clientId? | stage; clientId unique |
 | `reminders` | title, area (`health`, `ideas`), date, doneOn?, clientId? | date; clientId unique |
 | `documents` | name, endsOn, clientId? | endsOn; clientId unique |
@@ -697,7 +700,7 @@ D1 is SQLite. Drizzle defines the tables and writes the migrations. Ids are UUID
 | `passkeys` | credentialId, publicKey, signCount, transports, name, lastUsedAt | credentialId unique |
 | `devices` | tokenHash, name, expiresAt, unlockedAt?, lastReportAt, lastTouchAt, wrongPins | tokenHash unique |
 | `used_challenges` | hash, expiresAt | hash unique |
-| `grants` | tokenHash, kind (`set-up`, `recovery`, `fresh`), deviceId?, recoveryCodeId?, expiresAt | tokenHash unique |
+| `grants` | tokenHash, kind (`set-up`, `recovery`, `fresh`, `export`), deviceId?, recoveryCodeId?, revision?, expiresAt | tokenHash unique |
 | `pins` (one row) | hash, salt, changedAt | |
 | `recovery_codes` | hash, usedAt? | |
 
@@ -716,6 +719,7 @@ Calculated, never stored: balances, occurrences, projections, safe to spend, lef
 - A `cardKey` names the question. Most include the date, such as `document:<id>:30`, so an answer never hides a later one. Two are deliberately wider: `use:<itemId>`, so "Keep it" stays quiet for 90 days, and `short`, which stores the shortfall it was answered at.
 - **Writes that belong together** commit together. A use case works out its full list of changes and hands it to one port, `commit(changes)`. The D1 version turns the list into a single `batch`, which stores all of it or none. Ports for reading never write. D1 has no open-ended transactions, so this is the one way to change data.
 - **Undo:** each change stores the rows as they were. Undo restores them only if nothing has changed them since; otherwise it says so and does nothing. An update that matches no rows does not make a D1 batch fail, so the batch starts with a statement that does fail when a `version` has moved.
+- **One after the other.** Every commit raises `revision` in `data_state`, and fails if it has moved since the use case began to read. The use case then runs again. So a decision made from several rows, such as "this is not the last passkey" or "the goals fit into the savings", still holds when it is stored.
 - **Guards.** The same failing first statement protects anything that may be used only once: a grant, a recovery code, a challenge, becoming the owner. Two requests racing for one grant cannot both win. Single conditional updates, such as counting an MPIN try or reporting a touch, go through a small `AccessStore` port that says whether a row changed.
 - **Backups:** on the free plan D1 can restore to any minute of the last 7 days. The copy you keep yourself is the real backup, so the Sunday review offers one each month.
 
@@ -763,6 +767,7 @@ Cloudflare schedules run in UTC and India is at a half hour, so the job runs eve
 - Opening the app offline shows only Add and how many entries are waiting. The MPIN and fingerprint are checked by the server, so figures need a connection. This is the cost of a lock that is real.
 - **Names are kept on the phone, figures are not.** The Add screen needs your accounts and categories to work, so their names, icons, colours and order are stored on the device. Amounts, budgets and people are not. "Someone will pay me back" and the effect on safe to spend therefore need a connection.
 - If an account was closed or a category hidden on another device in the meantime, the server refuses that entry with the reason, and it stays waiting until you pick another.
+- An entry that was typed before "Delete everything" is refused when it arrives later. The phone that holds it asks whether to throw it away or add it.
 - Waiting entries sit unencrypted on the phone until sent.
 - Everything else is disabled offline, with the reason shown.
 - **Matching happens on arrival.** The phone cannot offer "This is your rent" offline, so the server checks when the entry arrives. A possible match becomes a decision card, and that bill is not assumed paid until it is answered.
@@ -777,9 +782,9 @@ Web push. On iPhone this needs iOS 16.4 or later and the app added to the Home S
 
 - Passkeys are tied to the web address permanently. The owner has a domain on Cloudflare, so the address can be a name on it, at no extra cost. Which one is decided at the end of step 1, before the first real passkey. The free alternative is `<worker name>.<account name>.workers.dev`, which is free, so neither name can change after the first real passkey. Cloudflare's shared `workers.dev` is on the Public Suffix List, so nobody else's site there can use this app's passkeys or cookies. Other Workers on the owner's own account share part of the address, so passkeys use the full host name. Step 0 uses a separate test Worker and throwaway passkeys.
 - If every passkey and recovery code is lost, a command run from the developer's own terminal, with access to the Cloudflare account, sets a new set-up code and empties `owner`, `passkeys`, `pins`, `recovery_codes`, `devices` and `grants`, which opens set-up again. Your records stay. Whoever controls that Cloudflare account controls the app, so it should have two-factor sign-in.
-- No analytics or third-party scripts, with a content security policy that enforces it. Next.js puts small scripts inside each page, so the build lists their hashes in the `_headers` file, one policy for each page, with no two rules matching the same address. A line there is limited to 2,000 characters. The test page needed 378 of them for its 7 scripts, and the build fails if a line gets close. API answers set their headers in Hono. Logs hold route names and ids only.
+- No analytics or third-party scripts, with a content security policy that enforces it. Next.js puts small scripts inside each page, so the build lists their hashes in the `_headers` file, one policy for each page, with no two rules matching the same address. A line there is limited to 2,000 characters. The test page needed 378 of them for its 7 scripts, and the build fails if a line gets close. API answers set their headers in Hono. Logs hold route names, ids, statuses and times only, and Cloudflare's own request logs, which would keep addresses and search words, are off.
 - **A CSV brought in is treated as untrusted text:** read on the phone, limited to 5 MB and 20,000 rows, checked by the same schema as any entry, shown as plain text, and sent in batches of 100 so each request stays inside the free limits.
-- Export is one JSON file with everything, or a CSV of money entries for a spreadsheet. In the CSV, text that starts with `=`, `+`, `-` or `@` is made safe so a spreadsheet cannot run it as a formula. Deleting everything needs typing DELETE and a fresh passkey check.
+- Export is one JSON file with every record, or a CSV of money entries for a spreadsheet. Sign-in data, undo records and push addresses are never in it. It needs a fresh passkey check, and the whole file comes from one state of the data. In the CSV, text that starts with `=`, `+`, `-` or `@` is made safe so a spreadsheet cannot run it as a formula. Deleting everything needs typing DELETE and a fresh passkey check.
 
 ### Running it for nothing
 

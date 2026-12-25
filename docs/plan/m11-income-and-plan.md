@@ -11,7 +11,7 @@
 ## Contracts
 
 ```ts
-// tables: goals, goal_corrections. transactions.goalId is used from now on.
+// tables: goals, goal_corrections. New columns that point to them: transactions.goalId, items.goalId
 export const goalHolds: (goal, entries, corrections) => Paise
 export const goalsProblem: (goals, asideTotal: Paise) => { over: Paise } | null
 // use cases: saveGoal, correctGoals, saveBudget, settlePerson, saveLoanPlan, moveToLoan
@@ -28,14 +28,14 @@ export const goalsProblem: (goals, asideTotal: Paise) => { over: Paise } | null
 
 #### 2. `feat(money): lay out what is planned`
 - `/money/plan`: safe to spend as one bar, coming up, subscriptions with cost for each use, then the parts of the next tasks.
-- **Tests:** the bar's parts equal the money you have; when short, the cushion shrinks first; when bills and cards are more than you have, the bar is full and the line says so. Cost for each use appears from three known weeks of four, and no judgement before that.
+- **Tests:** the bar's parts equal the money you have; when short, the cushion shrinks first; when bills and cards are more than you have, the bar is full and the line says so. Uses are counted as spec 4.4 says: 2, 1, unknown, 3 in the last four finished weeks is 8, and one more this week makes 9; ₹1,500 a month is then about ₹167 each time; with two unknown weeks there is a price and no judgement.
 
 #### 3. `feat(money): keep an eye on budgets`
 - A budget for each category and one for the month; "of it for bills"; the suggestion after a full month.
 - **Tests:** ₹4,210 spent suggests ₹4,500; amber above 90%, red above 100%, with words; budgets never change safe to spend; the first month offers nothing.
 
 #### 4. `feat(money): save towards a goal`
-- **Tests:** money set aside for a goal, taken back, spent straight from savings; every kind of change that would make goals hold more than there is asks which goal it came from, and stores the answer in the same commit; undoing that change undoes the correction too.
+- **Tests:** money set aside for a goal, taken back, spent straight from savings; every kind of change that would make goals hold more than there is asks which goal it came from, and stores the answer in the same commit; two devices that each put the last ₹1,000 of savings into a different goal: the second is asked; undoing that change undoes the correction too.
 
 ### Part 2
 
@@ -49,7 +49,7 @@ export const goalsProblem: (goals, asideTotal: Paise) => { over: Paise } | null
 
 #### 7. `feat(decisions): ask about money before it hurts`
 - Rules: One account short, Short of cushion, Trial ending, Little-used subscription, Loan cleared.
-- **Tests:** each on the day before, the day and the day after; "Got it" stays quiet until the gap grows by ₹500 or a tenth of the cushion; "Keep it" is quiet for 90 days; "Move money" opens a transfer already filled in; a cleared loan's payment moves only on "yes".
+- **Tests:** each on the day before, the day and the day after; "Got it" on **One account short** is quiet only until its gap grows, so ₹100 more asks again; "Got it" on **Short of cushion** is quiet until the shortfall grows by ₹500 or a tenth of the cushion, whichever is more, so with a cushion of ₹10,000 ₹999 more stays quiet and ₹1,000 more asks; "Keep it" is quiet for 90 days; "Move money" opens a transfer already filled in; a cleared loan's payment moves only on "yes".
 
 #### 8. `test(money): steer a month`
 - **Story:** set a budget, start a goal, lend and get back, add a loan and an extra payment, answer each card, and check safe to spend after every step. It includes the step 4 tasks of the navigation check: cancel a subscription, then undo it.

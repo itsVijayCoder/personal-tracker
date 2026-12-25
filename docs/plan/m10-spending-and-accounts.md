@@ -59,8 +59,9 @@
 
 #### 8. `feat(settings): take all your data with you`
 
-- A fresh check, then JSON with everything, or CSV of entries. Cells that begin with `=`, `+`, `-`, `@`, a tab or a return are made safe. The file is made in the browser from pages of data, so no request is large.
-- **Tests:** the JSON holds every table that belongs to the owner and nothing from `modules/access`; it can be read back into an empty in-memory store with equal balances; commas, quotes, line breaks and emoji survive.
+- JSON with every record, or CSV of entries. Cells that begin with `=`, `+`, `-`, `@`, a tab or a return are made safe. The file is made in the browser from pages of data, so no request is large.
+- `POST /api/settings/start-export` (fresh) spends the fresh grant and gives an `export` grant for this device, ten minutes and the revision that its own commit leaves behind. `GET /api/settings/export-page` (unlocked) needs that grant. A page asked for after the revision moved answers `conflict`, and the browser starts the file again, at most three times, so a file never mixes two states.
+- **Tests:** the JSON holds every table that belongs to the owner, and nothing from `modules/access`, no undo record and no push address, with both lists read from the schema so that a new table must be put into one of them; an entry saved between two pages restarts the file; a page without the grant, from another device or after ten minutes is refused; it can be read back into an empty in-memory store with equal balances; commas, quotes, line breaks and emoji survive.
 
 #### 9. `test(money): live a month in ten minutes`
 

@@ -21,10 +21,10 @@ export const weekAverages: (points, today) => WeekAverage[]
 ## Tasks
 
 #### 1. `feat(health): store measurements and work out BMI`
-- **Tests:** 78.4 kg at 175 cm is 25.6; 18.5 and 25.0 belong to the upper range; 23 and 27.5 with the other scale; a missing height gives no BMI and asks for it; limits 20 to 400 kg, 30 to 250 cm, 24 hours; one value for each day and kind, a second one replaces it with Undo.
+- **Tests:** 78.4 kg at 175 cm is 25.6; 18.5 and 25.0 belong to the upper range; 23 and 27.5 with the other scale; a missing height gives no BMI and asks for it; limits 20 to 400 kg, 30 to 250 cm, 24 hours; one value a day for weight, waist and sleep, and one a day **for each** measure of your own, held by two partial unique indexes, `(kind, date)` without a measure and `(measureId, date)` with one; a second value for the same day replaces the first, with Undo; water and steps on the same day do not touch each other.
 
 #### 2. `feat(entry): add weight, waist, sleep and your own measures`
-- The Health form on Add, with a stepper from the last value, and the sentence each type answers with.
+- The Health form on Add, with a stepper that starts from today's value if there is one, so that one more glass is one tap, and otherwise from the last, and the sentence each type answers with.
 - **Tests:** weight answers with BMI and trend; a first value has no trend; sleep of 6 h 40 m is entered in two fields and kept as 400 minutes.
 
 #### 3. `feat(health): show weight, waist and sleep over time`

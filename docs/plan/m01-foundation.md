@@ -57,9 +57,9 @@ export interface Clock { now(): number }
 
 ### 4. `feat(server): answer a health check through one route wrapper`
 
-- `shared/contract.ts`, `shared/errors.ts`, `server/define-route.ts` (validation, one error shape, `no-store`, a log line with route, status, reference id and time), `server/app.ts`, `server/container.ts`, `worker/index.ts`, `wrangler.jsonc` (`run_worker_first: ["/api/*"]`, `not_found_handling: "404-page"`, `preview_urls: false`, observability on, D1 binding `DB` with a placeholder id), `client/api.ts` with `call(contract, input)` and `ApiError`.
+- `shared/contract.ts`, `shared/errors.ts`, `server/define-route.ts` (validation, one error shape, `no-store`, a log line with route, status, reference id and time), `server/app.ts`, `server/container.ts`, `worker/index.ts`, `wrangler.jsonc` (`run_worker_first: ["/api/*"]`, `not_found_handling: "404-page"`, `preview_urls: false`, observability with our own log lines only: `invocation_logs: false`, `redact_query_string: true`, traces and issues off, D1 binding `DB` with a placeholder id), `client/api.ts` with `call(contract, input)` and `ApiError`.
 - `GET /api/health` runs `SELECT 1` and answers `{ ok: true }`. Access is `open`, and until M4 every other access is refused.
-- **Tests in the Workers runtime:** health is 200 with `cache-control: no-store`; an unknown `/api/x` is 404 in the error shape; a body that breaks the schema is 422 and names the field; a thrown `Error("secret detail")` gives `unexpected` with a reference id, and neither the answer nor the log holds "secret detail"'s input; a contract with access `unlocked` is refused with 401.
+- **Tests in the Workers runtime:** health is 200 with `cache-control: no-store`; an unknown `/api/x` is 404 in the error shape; a body that breaks the schema is 422 and names the field; a thrown `Error("secret detail")` gives `unexpected` with a reference id, and neither the answer nor any log line holds "secret detail" or a value from the request; the configuration has the four log settings above; a contract with access `unlocked` is refused with 401.
 
 ### 5. `build: check the built pages before they ship`
 

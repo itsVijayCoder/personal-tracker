@@ -43,7 +43,7 @@ export const safeToSpend: (snapshot: MoneySnapshot) => SafeToSpend
 export const withEntry: (snapshot: MoneySnapshot, change: { before?: Entry; after?: Entry }) => MoneySnapshot
 ```
 
-`safeToSpend(s).lines` always add up to `raw`. `amount` is `max(0, raw)`.
+`amount` is `max(0, raw)`. `lines` always add up to `amount`: when `raw` is below zero, the last line is "Short by" with the missing sum, so the figure on Home and its explanation agree.
 
 ## Tasks
 
@@ -99,9 +99,9 @@ export const withEntry: (snapshot: MoneySnapshot, change: { before?: Entry; afte
 | Due after payday | next | ₹17,433 | ₹0 | ₹7,433 | ₹1,238 |
 | Due before payday | next | ₹17,433 | ₹3,000 | ₹4,433 | ₹738 |
 
-- The spec's third test: ₹20,000 in the bank, ₹5,000 rent today, ₹20,000 coming on day 3, ₹8,000 on the card, cushion ₹10,000: ₹0 whichever day the bill is due.
-- "Left today" does not shrink when you buy, does not grow when you overspend, and does not change when a bill is paid.
-- **Properties, 2,000 cases each in the normal run and 60,000 in the gate, for both modes unless named.** Safe to spend does not change with: a transfer between counted accounts; the same money split over two banks; paying a card in any part from a counted account ("now"); paying part of a bill due before payday ("next"); planning a payment of what is already set aside; the due day ("now"); the same debt over two cards with one payer ("now"); a write-off; paying a card from an account that does not count; the day the month starts. It falls by exactly the amount when: spending from a counted account; buying by card with nothing in credit ("now"); lending; paying a later bill early ("next"); planning that payment before payday ("next").
+- The spec's third test: ₹20,000 in the bank, ₹5,000 rent today, ₹20,000 coming on day 3, ₹8,000 on the card, cushion ₹10,000: ₹0 whichever day the bill is due, with `raw` at −₹3,000 and a last line "Short by ₹3,000".
+- Left today, six days, ₹7,433 safe: the share is ₹1,238. After ₹240 of everyday spending the share is still ₹1,238 and ₹998 is left. After ₹1,500 the share is still ₹1,238 and `leftToday` is −₹262. Paying a bill that was set aside changes neither.
+- **Properties, 2,000 cases each in the normal run and 60,000 in the gate, for both modes unless named. They are about `raw`, because `amount` stops at ₹0.** `raw` does not change with: a transfer between counted accounts; the same money split over two banks; paying a card in any part from a counted account ("now"); paying part of a bill due before payday ("next"); planning a payment of what is already set aside; the due day ("now"); the same debt over two cards with one payer ("now"); a write-off; paying a card whose own payer does not count, from that payer; the day the month starts. It rises by exactly the amount when savings pay part of what is owed on a card whose payer counts ("now"). It falls by exactly the amount when: spending from a counted account; buying by card with nothing in credit ("now"); lending; paying a later bill early ("next"); planning that payment before payday ("next").
 
 #### 9. `feat(entry): sum on the keypad and find the matching bill`
 

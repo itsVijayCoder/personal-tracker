@@ -16,7 +16,9 @@ export const readCsv: (text: string) => { header: string[]; rows: string[][]; pr
 export const guessColumns: (header, sample) => ColumnMap
 export const toEntries: (rows, map, lists) => { entries: ImportEntry[]; problems: Problem[]; byMonth: MonthSummary[] }
 export const clientIdOf: (entry: ImportEntry, nth: number) => string
-// use cases: startImport, addImportBatch (100 at a time), removeImport
+// table: imports, with rows done, and rows done today (UTC day). New column: transactions.importId
+// use cases: startImport, addImportBatch (100 at a time), removeImportBatch, importState
+export const IMPORT_ROWS_A_DAY = 5000
 ```
 
 ## Tasks
@@ -39,7 +41,8 @@ export const clientIdOf: (entry: ImportEntry, nth: number) => string
 
 #### 5. `feat(settings): bring in entries and take them out again`
 - Matching accounts and categories, creating missing ones, the summary by month, batches of 100 with progress, removing a whole import.
-- **Tests:** the same file twice adds nothing; two equal rows in one file are two entries; rows before the first check change no balance; rows after it are listed and you choose; a lost connection halfway goes on where it stopped; removing takes out exactly its entries, also after some were edited, and says so.
+- Each row costs about seven of the 100,000 rows that D1's free plan lets the whole account write in a day, because every index counts. So the server takes at most 5,000 rows a day, adding and removing together. A larger file says before it starts how many days it needs, keeps its place, and goes on when the app is open on a later day. The file stays on the phone that started it. The summary and charts say "3 of 4 parts brought in" until it is complete.
+- **Tests:** the same file twice adds nothing; two equal rows in one file are two entries; rows before the first check change no balance; rows after it are listed and you choose; a lost connection halfway goes on where it stopped; 12,000 rows take three days, with a moved clock, and the rows written each day, as D1 reports them, stay under 50,000; the limit follows the UTC day; removing takes out exactly its entries, also after some were edited, and says so.
 
 #### 6. `test(settings): move in from another app`
 - **Story:** change six settings and see each at work, then bring in a year, look at the charts, remove it, and be exactly where you were.

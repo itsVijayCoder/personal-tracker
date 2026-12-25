@@ -32,7 +32,7 @@ export interface EntryForm { id: "money" | "health" | "idea" | "document" | "rem
 
 #### 1. `feat(money): store entries and keep balances right`
 
-- `transactions` with all the fields of the spec and its indexes; `entries` reader and its twin; balances in SQL as grouped sums finished by `effect`.
+- `transactions` with the fields and indexes of the spec, except `goalId` (M11), `importId` (M12) and `maybeItemId` with `maybeDate` (M16), which arrive with what they belong to; `card_statements.transactionId`; `entries` reader and its twin; balances in SQL as grouped sums finished by `effect`.
 - **Contract tests:** the D1 balance equals the domain's for 500 random sets of accounts, checks and entries; a transfer without `toAccountId`, or to itself, is refused by the database too; every read uses an index.
 
 #### 2. `feat(money): save, change and remove an entry`

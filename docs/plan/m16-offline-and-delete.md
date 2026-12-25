@@ -12,8 +12,9 @@
 
 ```ts
 // client/offline
-export interface Waiting { clientId: string; contract: string; input: unknown; enteredAt: number; refused: { code: ErrorCode; message: string } | null }
+export interface Waiting { clientId: string; generation: number; contract: string; input: unknown; enteredAt: number; refused: { code: ErrorCode; message: string } | null }
 export const outbox: { add; list; send; retry; remove; count }
+// generation: which life of the data it was typed in. It comes with the names and is sent with every waiting entry.
 // `names`: accounts, categories, icons, colours and order, without any amount, budget or person
 ```
 
@@ -36,8 +37,9 @@ export const outbox: { add; list; send; retry; remove; count }
 - **Tests:** after signing out, storage, caches and IndexedDB hold nothing personal, checked by listing them all.
 
 #### 5. `feat(settings): delete everything`
-- DELETE typed out, a fresh check, an offer to export first. Removes all records, undo records and imports, and keeps owner, passkeys and devices.
-- **Tests:** every table with personal data is empty and the start lists are back; the test reads the table list from the schema, so a new table cannot be forgotten; set-up stays closed; other devices show the empty app.
+- DELETE typed out, a fresh check, an offer to export first. Removes all records, undo records and imports, raises `data_state.generation`, and keeps owner, passkeys and devices.
+- The server refuses a waiting entry from an older generation. The device that holds it says "Typed before everything was deleted", with "Throw away" first and "Add anyway" second. It is never sent by itself.
+- **Tests:** every table with personal data is empty and the start lists are back; the test reads the table list from the schema, so a new table cannot be forgotten; set-up stays closed; other devices show the empty app; a second device with a waiting expense, idea and weight comes back online after the deletion, and all tables stay empty until its owner chooses.
 
 #### 6. `test(entry): lose the network halfway`
 - **Story:** add three entries offline, one that matches a bill and one into an account closed elsewhere, restart, come back, answer, and check every balance. Then delete everything.

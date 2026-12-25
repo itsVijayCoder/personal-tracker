@@ -20,7 +20,7 @@ export const isLocked: (device: DeviceTimes, lockAfterMinutes: 0 | 1 | 2 | 5, no
 export const pinProblem: (pin: string) => "length" | "repeat" | "run" | null
 
 // modules/access/application/ports.ts
-export interface AccessStore {
+export interface AccessStore {                                              // only these change rows outside `commit`
   deviceByToken(tokenHash: string): Promise<Device | null>
   countTry(deviceId: string): Promise<{ allowed: boolean; left: number }>   // one conditional update
   reportTouch(deviceId: string, at: { touch: number; report: number }, stillUnlockedSince: number): Promise<boolean>
@@ -70,7 +70,7 @@ Routes, all under `/api/access`: `state` (open: signed out, locked or unlocked, 
 
 - Eight codes, stored hashed. A valid one opens a ten-minute grant for one new passkey. Finishing it, in one commit, spends the code, removes old passkeys, the MPIN, other sessions and grants, and makes eight new codes.
 - A fresh check gives a grant for five minutes and one action.
-- **Tests:** cancelling keeps the code; a code works once, also twice at the same moment; the last passkey cannot be removed; removing a passkey signs out nobody but is refused without a fresh grant; a grant for one device does not work on another; the set-up code does nothing after set-up.
+- **Tests:** cancelling keeps the code; a code works once, also twice at the same moment; the last passkey cannot be removed, also when two devices remove the last two different ones at the same moment; removing a passkey signs out nobody but is refused without a fresh grant; a grant for one device does not work on another; the set-up code does nothing after set-up.
 
 #### 7. `feat(access): show the lock over any page`
 

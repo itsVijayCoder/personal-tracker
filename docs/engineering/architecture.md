@@ -119,7 +119,7 @@ call(moneyContracts.saveEntry, input) // input and result are typed
 
 ```ts
 // shared/use-case.ts
-export interface Context { now: number; today: DateKey; timeZone: string; deviceId: string | null }
+export interface Context { now: number; today: DateKey; timeZone: string; deviceId: string | null; revision: number; generation: number }
 export type UseCase<I, O> = (input: I, context: Context) => Promise<O>
 
 // modules/money/application/save-entry.ts
@@ -148,7 +148,10 @@ export interface Committer<R> {
 }
 ```
 
-- The D1 version turns the list into one `batch`: a guard that fails if any `version` has moved or a one-time thing is already used, then the changes, then the undo record. All of it is stored, or none.
+- The D1 version turns the list into one `batch`: a guard, then the changes, then the undo record. All of it is stored, or none.
+- **Commits happen one after the other.** `data_state` is one row with a `revision`, which every commit raises by one, and a `generation`, which only "Delete everything" raises. `defineRoute` and the scheduled job read it into the `Context` **before** the use case reads anything, and the guard fails if it has moved since. So whatever a use case decided from what it read, such as "another passkey remains" or "the goals still fit into the savings", is still true when it is stored. Nobody has to remember which decisions need protection.
+- When the revision has moved, the wrapper runs the use case again from the start, at most three times, and then answers `conflict`. A use case has no effect outside `commit`, so running it again is safe.
+- `version` on a row answers a different question: did somebody change this row since the person opened the screen?
 - `once` names things that may be used a single time, such as a grant or a recovery code (M3).
 - Undo is the same list turned round: insert becomes delete, `before` and `after` swap. No use case writes its own undo.
 - A moved version is `AppError("conflict")`. The screen says what happened and shows the current values.
@@ -169,7 +172,7 @@ export class AppError extends Error { constructor(readonly code: ErrorCode, mess
 | Kind | Example | What the code does |
 |---|---|---|
 | Expected | A closed account, a changed row, a wrong MPIN | Throws `AppError`. The route turns it into `{ code, message, detail }` with its status. The screen says what to do next. |
-| Unexpected | The database is down | Not caught. The wrapper logs the route name, a reference id and the cause's message, never input or rows, and answers `unexpected` with that id. |
+| Unexpected | The database is down | Not caught. The wrapper logs the route name, a reference id, the error's class and, for D1, its `SQLITE_…` code, and answers `unexpected` with that id. It never logs a message or a stack, because Drizzle and SQLite put values into them. |
 | Impossible | A fraction of a paisa inside `domain` | `invariant()` throws. It is a bug, so it is loud. |
 
 A `catch` handles the error or throws it again. Never return zero or an empty list because something failed: a wrong confident number is the worst thing this app can do.

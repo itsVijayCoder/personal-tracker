@@ -47,7 +47,7 @@ export const orderCards: (cards: readonly DecisionCard[]) => readonly DecisionCa
 ### 4. `feat(timeline): explain the figure line by line`
 
 - "How?" from `lines`: each account, income before the lowest day, bills, each card on its own line, cushion.
-- **Test:** the lines on screen add up to the figure on screen, for each mode and for a shortfall.
+- **Test:** the lines on screen add up to the figure on screen, for each mode, and for a shortfall, where the last line says what is missing.
 
 ### 5. `feat(decisions): answer a question with one swipe`
 

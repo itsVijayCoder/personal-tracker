@@ -42,13 +42,13 @@ call(contract, input), queryKeys, useChange(contract, { update, message })
 
 ### 1. `feat(platform): open the database with its first tables`
 
-- `settings` (one row, id `settings`), `changes`, `commit_guard (ok INTEGER CHECK (ok = 1))`. First migration. `pnpm db:generate`, `pnpm db:migrate:local`. Workers tests apply migrations to a fresh database for each file.
+- `settings` (one row, id `settings`), `data_state` (one row: `generation`, `revision`), `changes`, `commit_guard (ok INTEGER CHECK (ok = 1))`. First migration. `pnpm db:generate`, `pnpm db:migrate:local`. Workers tests apply migrations to a fresh database for each file.
 - **Tests:** foreign keys are on; a second `settings` row is refused.
 
 ### 2. `feat(platform): store a list of changes completely or not at all`
 
 - `makeCommitter`: guard statement first, then the changes, then the undo record, in one `batch`. Tables come from one map, so a new table is one line.
-- **Contract tests, against both versions:** three changes of which the last breaks a constraint store nothing; a moved `version` gives `conflict` and stores nothing; a `once` key used twice, also by two commits at the same moment, succeeds once; `version` goes up by one and `updatedAt` is the context's time; more than 90 bound values are split without leaving the batch; an empty list is allowed and stores nothing.
+- **Contract tests, against both versions:** three changes of which the last breaks a constraint store nothing; a moved `version` gives `conflict` and stores nothing; a moved `revision` stores nothing and is told apart from a moved `version`; two commits that read the same revision and change different rows: one is stored; a `once` key used twice, also by two commits at the same moment, succeeds once; `version` goes up by one and `updatedAt` is the context's time; more than 90 bound values are split without leaving the batch; an empty list is allowed and stores nothing.
 
 ### 3. `feat(settings): undo any change`
 
@@ -57,7 +57,8 @@ call(contract, input), queryKeys, useChange(contract, { update, message })
 
 ### 4. `feat(server): check every request in one wrapper`
 
-- `defineRoute` in full: origin on writes, access, body limit (100 KB, more only by a field on the contract), Zod, use case, statuses, `no-store`, log.
+- `defineRoute` in full: origin on writes, access, body limit (100 KB, more only by a field on the contract), Zod, `data_state` into the context, use case, running again when the revision moved, statuses, `no-store`, log.
+- **Test with a made-up rule** "at least one row must remain": two removals of different rows at the same moment leave one row, against D1.
 - **Table test over every contract** as described in security.md, and: every contract has one route and the reverse; the list of routes that are not `unlocked` equals a list in the test.
 - A `GET` can never change data: a test spies on `commit` for every read contract.
 

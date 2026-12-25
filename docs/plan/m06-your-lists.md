@@ -3,7 +3,7 @@
 **Vision:** the app fits the person, not the other way round. Any number of cards, accounts, types and categories, named and ordered as you like, without a single special case in the code.
 
 **Builds:** tables and use cases for account types, accounts, categories and balance checks; one list editor for all of them; their pages in Settings.
-**Not here:** entries (M7), what keeps an account from closing because of a bill (M8), people (M7), budgets (M11).
+**Not here:** entries and people (M7), screens for bills and subscriptions (M8), budgets (M11).
 **Branch:** `feat/m06-your-lists`
 **Read:** spec 4.10 "Accounts are yours to define" and "Categories", 4.11 "Lists share one design", 6 "Data"; the prototype's Settings: Accounts and cards, Account types, Categories.
 **Skills:** `shadcn`, `vercel-composition-patterns`, `zod`
@@ -15,7 +15,7 @@
 export const accountInput: z.ZodType<AccountInput>       // the fields come from the behaviour's `fields`
 export const typeInput, categoryInput, reorderInput
 export type Obstacle = { kind: "not-zero"; amount: Paise } | { kind: "usual-account" } | { kind: "income-account" } | { kind: "last-spendable" }
-  | { kind: "pays"; accountName: string } | { kind: "open-item"; name: string }   // the last two arrive with M8
+  | { kind: "pays"; accountName: string } | { kind: "open-item"; name: string }
 export const whatStopsClosing: (account: Account, uses: AccountUses) => readonly Obstacle[]
 export const startLists: () => { types: AccountType[]; categories: Category[] }  // seven and seventeen
 
@@ -31,14 +31,15 @@ export const startLists: () => { types: AccountType[]; categories: Category[] } 
 
 ### 1. `feat(money): store accounts, types and categories`
 
-- Tables `account_types`, `accounts`, `categories`, `balance_checks` with the partial unique indexes of the spec. The start lists are written in the commit that makes the owner.
+- Tables `account_types`, `accounts`, `categories`, `balance_checks`, `items` and `card_statements`, with the partial unique indexes of the spec. The last two are here because a new card can have a bill already issued, and a loan's payment, day and payer live in its item. M8 builds everything else on them.
+- A column that points to a table arrives with that table, because SQLite refuses every insert into a table that points to one that does not exist. `items.goalId` comes in M11, `card_statements.transactionId` in M7. The start lists are written in the commit that makes the owner.
 - `GET /api/money/lists` in one batch.
 - **Tests:** two open accounts cannot share a name, and an open and a closed one can; a main category and a smaller one can share a name, two smaller ones of the same parent cannot; a person and an account can; a card without a payer is refused; days are 1 to 28.
 
 ### 2. `feat(money): create, change, order and close accounts`
 
 - `saveAccount` (with its opening check, signed by the behaviour), `reorder`, `closeAccount`, `reopenAccount`, `saveType`, `removeType`.
-- **Tests:** each `Obstacle` with its sentence; an account that was never used is deleted, a used one is closed; a type in use refuses a new behaviour; an account changes between spend and aside but never to or from a card or loan; the name of a closed account offers to bring it back; a new card with ₹5,000 owed of which ₹3,000 is billed has both; two reorders at once do not lose an account.
+- **Tests:** each `Obstacle` with its sentence; an account that was never used is deleted, a used one is closed; a type in use refuses a new behaviour; an account changes between spend and aside but never to or from a card or loan; the name of a closed account offers to bring it back; a new card with ₹5,000 owed of which ₹3,000 is billed has both; a new loan has its payment as an item, and changing the payment ends that item and starts the next; two reorders at once do not lose an account.
 
 ### 3. `feat(money): create, change, order and hide categories`
 
