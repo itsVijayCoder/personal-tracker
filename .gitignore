@@ -7,6 +7,7 @@ test-results/
 playwright-report/
 .wrangler/
 *.tsbuildinfo
+next-env.d.ts
 .DS_Store
 # secrets
 .env*
