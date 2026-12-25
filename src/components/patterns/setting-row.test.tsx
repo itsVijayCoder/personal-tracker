@@ -1,0 +1,35 @@
+import { useState } from "react"
+import { expect, it, vi } from "vitest"
+import { page, userEvent } from "vitest/browser"
+import { Switch } from "@/components/ui/switch"
+import { show } from "../../../tests/helpers/show"
+import { SettingRow } from "./setting-row"
+
+function Nudge() {
+  const [on, setOn] = useState(false)
+  return (
+    <SettingRow
+      title="Evening nudge"
+      note="At 9 pm"
+      control={<Switch checked={on} onCheckedChange={setOn} />}
+    />
+  )
+}
+
+it("names its control, says more about it, and answers to a tap on the name", async () => {
+  show(<Nudge />)
+  const control = page.getByRole("switch", { name: "Evening nudge" })
+  await expect.element(control).toHaveAccessibleDescription("At 9 pm")
+  await expect.element(control).not.toBeChecked()
+  await userEvent.click(page.getByText("Evening nudge"))
+  await expect.element(control).toBeChecked()
+  await userEvent.keyboard("{Tab}")
+  await userEvent.keyboard(" ")
+})
+
+it("shows the current value, and opens more when there is no control", async () => {
+  const onPress = vi.fn()
+  show(<SettingRow title="Locks after" value="1 minute" onPress={onPress} />)
+  await userEvent.click(page.getByRole("button", { name: "Locks after 1 minute" }))
+  expect(onPress).toHaveBeenCalledOnce()
+})

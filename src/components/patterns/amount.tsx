@@ -2,6 +2,7 @@
 
 import { cva } from "class-variance-authority"
 import { usePreferences } from "@/components/preferences/preferences"
+import { fit } from "@/components/text/fit"
 import { formatAmount, type Paise } from "@/shared/money"
 
 export interface AmountProps {
@@ -32,11 +33,6 @@ const amount = cva("whitespace-nowrap", {
   compoundVariants: [{ size: "row", tone: ["plain", "in", "out"], className: "font-medium" }],
 })
 
-const large = { figure: "var(--text-4xl)", title: "var(--text-3xl)" }
-
-/** How wide a text of the display font is at most, in em. */
-const widthOf = (text: string) => text.length * 0.45 + text.replaceAll(/[^\d•]/g, "").length * 0.15
-
 function direction({ value, tone, sign }: Required<Omit<AmountProps, "size">>, hidden: boolean) {
   if (sign === "never") return ""
   if (!hidden && value === 0) return ""
@@ -64,9 +60,7 @@ export function Amount({ value, size = "row", tone = "plain", sign = "auto" }: A
     )
   // A long sum is drawn smaller, never cut or broken over two lines. A page has 20 on each side.
   const fontSize =
-    size in large
-      ? `min(${large[size as keyof typeof large]}, (100vw - 40px) / ${widthOf(before + digits)})`
-      : undefined
+    size === "figure" || size === "title" ? fit(size, before + digits, "100vw - 40px") : undefined
 
   return (
     <span className={amount({ size, tone })} style={{ fontSize }}>

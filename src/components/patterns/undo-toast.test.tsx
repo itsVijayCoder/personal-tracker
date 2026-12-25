@@ -6,6 +6,8 @@ import { UndoToast, showUndo } from "./undo-toast"
 const undo = page.getByRole("button", { name: "Undo" })
 
 beforeEach(() => {
+  // The four seconds pass only when a test says so. On a busy computer a real click can take longer.
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
   show(<UndoToast />)
 })
 afterEach(() => {
@@ -41,7 +43,6 @@ it("replaces the first with the second, whose Undo undoes the second", async () 
 it("goes away by itself after four seconds, counted again for the second", async () => {
   // A mouse that rests on the toast keeps it, and the test before left it there.
   await userEvent.hover(document.body, { position: { x: 5, y: 5 } })
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
   const shown = () => undo.elements().length
   showUndo({ message: "Gym cancelled", onUndo: vi.fn() })
   await vi.advanceTimersByTimeAsync(3000)
@@ -49,7 +50,6 @@ it("goes away by itself after four seconds, counted again for the second", async
   await vi.advanceTimersByTimeAsync(3000)
   expect(shown()).toBe(1)
   await vi.advanceTimersByTimeAsync(1100)
-  vi.useRealTimers()
   await expect.poll(shown).toBe(0)
 })
 
@@ -57,7 +57,6 @@ it("stays while the mouse rests on it", async () => {
   showUndo({ message: "Gym cancelled", onUndo: vi.fn() })
   await expect.element(undo).toBeVisible()
   await userEvent.hover(undo)
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
   await vi.advanceTimersByTimeAsync(10_000)
   expect(undo.elements()).toHaveLength(1)
 })

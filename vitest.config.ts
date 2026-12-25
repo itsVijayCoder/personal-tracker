@@ -29,8 +29,11 @@ export default defineConfig({
         extends: true,
         // next/link asks Next.js for its settings, which a browser without Next.js does not have.
         define: { "process.env": {} },
-        // Found before the tests start. A package found halfway would load the page again.
-        optimizeDeps: { entries: ["src/components/**/*.{ts,tsx}", "tests/helpers/show.tsx"] },
+        // Found again before each run. A package found halfway would load the page again.
+        optimizeDeps: {
+          force: true,
+          entries: ["src/components/**/*.{ts,tsx}", "tests/helpers/show.tsx"],
+        },
         test: {
           name: "browser",
           include: inTheBrowser,
