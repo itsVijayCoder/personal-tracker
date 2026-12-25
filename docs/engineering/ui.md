@@ -24,7 +24,7 @@ If a screen needs a look that no pattern has, extend a pattern. If two modules d
 | `Stepper`, `ChoiceRow`, `SettingRow`, `FormField` | Choices and values | M2 |
 | `Meter`, `SplitBar`, `RangeBar` | Parts and limits | M2 |
 | `KeyGrid`, `Keypad`, `PinPad` | Keys. The last two are made of the first. | M2 |
-| `UndoToast` | What changed, with Undo | M2 |
+| `UndoToast` | What changed, with Undo, or why it was not saved, with Try again | M2 |
 | `ListEditor`, `IconGrid`, `ColourRow` | Lists the owner defines | M6 |
 | `AmountDisplay`, `CategoryGrid`, `AccountPicker` | The money screen | M7 |
 | `Horizon`, `SwipeCard`, `DecisionStack`, `GlanceTile` | Home | M9 |

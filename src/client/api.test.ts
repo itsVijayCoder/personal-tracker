@@ -1,6 +1,7 @@
-import { afterEach, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import * as z from "zod"
 import { contract } from "@/shared/contract"
+import { STATUS } from "@/shared/errors"
 import { ApiError, call } from "./api"
 
 const find = contract<{ found: number }>()({
@@ -63,4 +64,56 @@ it.each([
 ])("says that the app cannot be reached: %s", async (_, respond) => {
   answer(respond)
   await expect(call(save, { amount: 1 })).rejects.toMatchObject({ code: "unavailable" })
+})
+
+describe("busy", () => {
+  const busy = () =>
+    Response.json({ code: "busy", message: "Could not save just now." }, { status: 409 })
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  /** Answers with each in turn, and with the last one from then on. */
+  const inTurn = (...answers: (() => Response)[]) => {
+    let next = 0
+    return answer(() => (answers[Math.min(next++, answers.length - 1)] ?? busy)())
+  }
+
+  it("is sent again, the same request, after a short wait of another length each time", async () => {
+    const fetched = inTurn(busy, busy, () => Response.json({ saved: true }))
+    const wait = vi.spyOn(globalThis, "setTimeout")
+    const saved = call(save, { amount: 1 })
+    await vi.runAllTimersAsync()
+    expect(await saved).toEqual({ saved: true })
+    expect(fetched).toHaveBeenCalledTimes(3)
+    expect(new Set(fetched.mock.calls.map((sent) => JSON.stringify(sent))).size).toBe(1)
+
+    const waited = wait.mock.calls.map(([, ms]) => Number(ms))
+    expect(waited).toHaveLength(2)
+    expect(waited[0]).not.toBe(waited[1])
+    for (const ms of waited) expect(ms).toBeLessThan(500)
+  })
+
+  it("is given up after three times in all", async () => {
+    const fetched = inTurn(busy)
+    const refused = expect(call(save, { amount: 1 })).rejects.toMatchObject({ code: "busy" })
+    await vi.runAllTimersAsync()
+    await refused
+    expect(fetched).toHaveBeenCalledTimes(3)
+  })
+
+  it.each(Object.entries(STATUS).filter(([code]) => code !== "busy"))(
+    "is the only reason to send again, not %s",
+    async (code, status) => {
+      const fetched = inTurn(() => Response.json({ code, message: "No." }, { status }))
+      const refused = expect(call(save, { amount: 1 })).rejects.toMatchObject({ code })
+      await vi.runAllTimersAsync()
+      await refused
+      expect(fetched).toHaveBeenCalledOnce()
+    },
+  )
 })

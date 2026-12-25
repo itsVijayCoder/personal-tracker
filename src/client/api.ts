@@ -32,8 +32,7 @@ function toRequest(method: "GET" | "POST", path: string, input: unknown): [strin
   return [query.size > 0 ? `${path}?${query}` : path, { method }]
 }
 
-/** Calls a route. The contract gives the types of the input and of the result. */
-export async function call<I extends z.ZodType, O>(
+async function ask<I extends z.ZodType, O>(
   { method, path }: Contract<I, O>,
   input: z.input<I>,
 ): Promise<O> {
@@ -48,3 +47,33 @@ export async function call<I extends z.ZodType, O>(
   if (!refused.success) throw unreachable()
   throw new ApiError(refused.data.code, refused.data.message, refused.data.detail)
 }
+
+const triesInAll = 3
+
+/** Of another length each time, so that two devices do not meet again. */
+const aShortWhile = () => new Promise((resolve) => setTimeout(resolve, 50 + Math.random() * 200))
+
+/**
+ * Calls a route. The contract gives the types of the input and of the result.
+ *
+ * `busy` promises that nothing was stored, so the same request goes out again. No other answer
+ * promises that, and none is repeated here.
+ */
+export async function call<I extends z.ZodType, O>(
+  contract: Contract<I, O>,
+  input: z.input<I>,
+): Promise<O> {
+  for (let tries = 1; ; tries++) {
+    try {
+      return await ask(contract, input)
+    } catch (error) {
+      const busy = error instanceof ApiError && error.code === "busy"
+      if (!busy || tries === triesInAll) throw error
+      await aShortWhile()
+    }
+  }
+}
+
+/** Whether the same request could still succeed: the server was busy, broken or out of reach. */
+export const mayWorkLater = (error: unknown): boolean =>
+  error instanceof ApiError && (error.code === "busy" || STATUS[error.code] >= 500)

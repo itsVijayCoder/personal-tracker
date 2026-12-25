@@ -10,7 +10,12 @@ const inTheWorker = [
   "tests/worker/**/*.test.ts",
 ]
 
-const inTheBrowser = ["src/components/**/*.test.{ts,tsx}"]
+const inTheBrowser = [
+  "src/app/**/*.test.tsx",
+  "src/components/**/*.test.{ts,tsx}",
+  "src/client/**/*.test.tsx",
+  "src/modules/*/ui/**/*.test.tsx",
+]
 
 export default defineConfig({
   resolve: {
@@ -33,7 +38,12 @@ export default defineConfig({
         // Found again before each run. A package found halfway would load the page again.
         optimizeDeps: {
           force: true,
-          entries: ["src/components/**/*.{ts,tsx}", "tests/helpers/show.tsx"],
+          entries: [
+            "src/{components,client}/**/*.{ts,tsx}",
+            "src/app/**/*.test.tsx",
+            "src/modules/*/ui/**/*.{ts,tsx}",
+            "tests/helpers/*.tsx",
+          ],
         },
         test: {
           name: "browser",

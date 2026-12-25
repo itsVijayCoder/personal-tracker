@@ -216,8 +216,12 @@ The browser and the server run the same `domain` code on the same `MoneySnapshot
 | A form being filled in | The form |
 | Entries waiting to send, names for offline use | IndexedDB, from M16 |
 
-- A write updates the cached snapshot with the domain function first, then sends. A refusal puts the old value back and says why.
-- Locking clears the query cache.
+- A write goes through `useChange(contract, { update, message })`. `update` shows it at once with the domain function, `message` says it when it is stored. A refusal puts the old value back and says why.
+- Changes are sent one after the other, so two quick ones never make each other busy. After the last answer everything is read again, because a change can touch any figure.
+- A read is `useQuery(reading(contract, input))`. It is repeated when the server could not be reached, never when the server refused.
+- `call` sends a request again only on `busy`, three times in all. "Try again" sends the very same input, so a new row cannot be stored twice.
+- `client` may not use components. It puts a message into `stores/notice.ts`, and `app/(places)/notices.tsx` shows it as a toast.
+- `locked` and `signed_out` clear the query cache and the message, and tell `stores/lock.ts`. An answer that arrives later is ignored.
 - Query hooks live in the module's `ui` and are named after what they give: `useHome`, `useEntries`, `useSaveEntry`.
 
 ## Principles, as used here

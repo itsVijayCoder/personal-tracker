@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
 import { show } from "../../../tests/helpers/show"
-import { UndoToast, showUndo } from "./undo-toast"
+import { hideToast, showRefusal, showUndo, UndoToast } from "./undo-toast"
 
 const undo = page.getByRole("button", { name: "Undo" })
 
@@ -51,6 +51,32 @@ it("goes away by itself after four seconds, counted again for the second", async
   expect(shown()).toBe(1)
   await vi.advanceTimersByTimeAsync(1100)
   await expect.poll(shown).toBe(0)
+})
+
+it("has no button when nothing can be taken back, and none is left from the one before", async () => {
+  showUndo({ message: "Gym cancelled", onUndo: vi.fn() })
+  await expect.element(undo).toBeVisible()
+  showUndo({ message: "Nothing to change", onUndo: null })
+  await expect.element(page.getByText("Nothing to change").first()).toBeVisible()
+  expect(undo.elements()).toEqual([])
+})
+
+it("gives ten seconds to read why something was not saved, and tries again once", async () => {
+  await userEvent.hover(document.body, { position: { x: 5, y: 5 } })
+  const onRetry = vi.fn()
+  showRefusal({ message: "Could not save just now.", onRetry })
+  const again = page.getByRole("button", { name: "Try again" })
+  await vi.advanceTimersByTimeAsync(9000)
+  await userEvent.click(again)
+  expect(onRetry).toHaveBeenCalledOnce()
+  await expect.element(again).not.toBeInTheDocument()
+})
+
+it("can be taken away, as when the app is locked", async () => {
+  showUndo({ message: "Gym cancelled", onUndo: vi.fn() })
+  await expect.element(undo).toBeVisible()
+  hideToast()
+  await expect.element(undo).not.toBeInTheDocument()
 })
 
 it("stays while the mouse rests on it", async () => {

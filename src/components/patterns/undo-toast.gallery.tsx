@@ -2,21 +2,32 @@
 
 import type { GalleryEntry } from "@/components/gallery/entry"
 import { Button } from "@/components/ui/button"
-import { showUndo, UndoToast } from "./undo-toast"
+import { ButtonPair } from "./button-pair"
+import { showRefusal, showUndo, UndoToast } from "./undo-toast"
 
 export const undoToast: GalleryEntry = {
   name: "undo-toast",
   states: {
-    "Says what changed": () => (
+    "Says what changed, or why not": () => (
       <>
-        <Button
-          variant="secondary"
-          onClick={() => {
-            showUndo({ message: "₹649 freed before payday", onUndo: () => undefined })
-          }}
-        >
-          Show it
-        </Button>
+        <ButtonPair>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              showUndo({ message: "₹649 freed before payday", onUndo: () => undefined })
+            }}
+          >
+            Show it
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              showRefusal({ message: "Could not save just now.", onRetry: () => undefined })
+            }}
+          >
+            Show a refusal
+          </Button>
+        </ButtonPair>
         <UndoToast />
       </>
     ),

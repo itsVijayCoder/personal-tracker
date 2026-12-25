@@ -1,11 +1,12 @@
 import type { ReactNode } from "react"
 import { AppShell } from "@/components/patterns/app-shell"
 import { places } from "../places"
-import { LaterUndoToast } from "./later"
+import { Data } from "./data"
+import { LaterNotices } from "./later"
 
 export default function PlacesLayout({ children }: { children: ReactNode }) {
   return (
-    <>
+    <Data>
       <AppShell
         places={places}
         add={
@@ -16,7 +17,7 @@ export default function PlacesLayout({ children }: { children: ReactNode }) {
       >
         <main>{children}</main>
       </AppShell>
-      <LaterUndoToast />
-    </>
+      <LaterNotices />
+    </Data>
   )
 }
