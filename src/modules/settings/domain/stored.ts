@@ -14,6 +14,10 @@ type Chosen = Record<string, unknown>
 export interface StoredSettings extends Stored {
   timeZone: string
   lockAfter: LockAfter
+  /** What an expense is paid with unless told otherwise. Null until there is an account for it. */
+  payAccountId: string | null
+  /** Where income arrives unless told otherwise. */
+  incomeAccountId: string | null
   look: Chosen
   layout: Chosen
 }

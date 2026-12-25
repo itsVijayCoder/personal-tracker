@@ -1,3 +1,4 @@
+import type { Stored } from "@/shared/commit"
 import type { DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 
@@ -31,6 +32,21 @@ export interface Item {
   /** Nothing is charged before this day. */
   trialEnds: DateKey | null
 }
+
+/** An item as it is stored. Goals come later, and so does the column that points to them. */
+export interface StoredItem extends Omit<Item, "goalId">, Stored {
+  /** An ended one has no open dates left, and stays for the entries that it made. */
+  status: "active" | "ended"
+  /** Whether to ask if a subscription is used. */
+  tracksUse: boolean
+  cancelUrl: string | null
+  /** Made on a device without a connection, so that it cannot be stored twice. */
+  clientId: string | null
+}
+
+const ofLoans: Item["label"] = "loan"
+/** Whether it is the one that says what a loan costs each month, when, and who pays. */
+export const isLoanPayment = ({ label }: Pick<Item, "label">): boolean => label === ofLoans
 
 /** What became of one date of an item. A date without a settlement is open. */
 export interface Settlement {

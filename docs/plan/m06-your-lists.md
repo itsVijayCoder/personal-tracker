@@ -19,7 +19,8 @@ export type Obstacle = { kind: "not-zero"; amount: Paise } | { kind: "usual-acco
 export const whatStopsClosing: (account: Account, uses: AccountUses) => readonly Obstacle[]
 export const startLists: () => { types: AccountType[]; categories: Category[] }  // seven and seventeen
 
-// GET /api/money/lists -> { accounts, types, categories, people }: one request, shared by every screen
+// GET /api/money/lists -> { accounts, types, categories, people, payAccountId, incomeAccountId }
+// one request, shared by every screen. The last two are the usual account and where income goes.
 // modules/money/ui: useLists()
 
 // components/patterns
@@ -32,7 +33,7 @@ export const startLists: () => { types: AccountType[]; categories: Category[] } 
 ### 1. `feat(money): store accounts, types and categories`
 
 - Tables `account_types`, `accounts`, `categories`, `balance_checks`, `items` and `card_statements`, with the partial unique indexes of the spec. The last two are here because a new card can have a bill already issued, and a loan's payment, day and payer live in its item. M8 builds everything else on them.
-- A column that points to a table arrives with that table, because SQLite refuses every insert into a table that points to one that does not exist. `items.goalId` comes in M11, `card_statements.transactionId` in M7. The start lists are written in the commit that makes the owner.
+- A column that points to a table arrives with that table, because SQLite refuses every insert into a table that points to one that does not exist. `items.goalId` comes in M11, `card_statements.transactionId` in M7. `settings` gets `payAccountId` and `incomeAccountId` here, as closing an account has to know them; M12 lets them be chosen in Settings. The start lists are written in the commit that makes the owner.
 - `GET /api/money/lists` in one batch.
 - **Tests:** two open accounts cannot share a name, and an open and a closed one can; a main category and a smaller one can share a name, two smaller ones of the same parent cannot; a person and an account can; a card without a payer is refused; days are 1 to 28.
 

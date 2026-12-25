@@ -98,3 +98,5 @@ export function memoryStore<R>(start: { [T in keyof R & string]: readonly (R[T] 
     revision: () => revision,
   }
 }
+
+export type MemoryStore<R> = ReturnType<typeof memoryStore<R>>

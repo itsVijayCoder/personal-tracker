@@ -1,0 +1,175 @@
+import { type SQL, sql } from "drizzle-orm"
+import {
+  type AnySQLiteColumn,
+  check,
+  index,
+  integer,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core"
+import type { AccountType, Category, StoredAccount } from "@/modules/money/domain"
+import type { StoredItem } from "@/modules/timeline/domain"
+import type { DateKey } from "@/shared/date"
+import { storedColumns } from "./columns"
+
+/** What a row of a list has. `nameKey` is the name as it is compared, see `nameKey` in money. */
+const listColumns = {
+  ...storedColumns,
+  name: text().notNull(),
+  nameKey: text("name_key").notNull(),
+  position: integer().notNull(),
+}
+const flag = (name: string) => integer(name, { mode: "boolean" }).notNull()
+const date = (name: string) => text(name).$type<DateKey>()
+
+/** Every month has these days. */
+const isDay = (day: AnySQLiteColumn): SQL => sql`${day} BETWEEN 1 AND 28`
+
+export const accountTypes = sqliteTable(
+  "account_types",
+  {
+    ...listColumns,
+    icon: text().$type<AccountType["icon"]>().notNull(),
+    behaviour: text().$type<AccountType["behaviour"]>().notNull(),
+    cash: flag("cash"),
+  },
+  (table) => [
+    uniqueIndex("account_types_name").on(table.nameKey),
+    check("account_types_behaviour", sql`${table.behaviour} IN ('spend', 'aside', 'card', 'loan')`),
+  ],
+)
+
+/** A person is an account too, so that a transfer can point at either. No screen says so. */
+export const accounts = sqliteTable(
+  "accounts",
+  {
+    ...listColumns,
+    holder: text().$type<StoredAccount["holder"]>().notNull(),
+    typeId: text("type_id").references(() => accountTypes.id),
+    colour: text().$type<StoredAccount["colour"]>().notNull(),
+    counts: flag("counts"),
+    closedAt: integer("closed_at"),
+    statementDay: integer("statement_day"),
+    dueDay: integer("due_day"),
+    limit: integer("credit_limit"),
+    paidFromId: text("paid_from_id").references((): AnySQLiteColumn => accounts.id),
+    rateBps: integer("rate_bps"),
+  },
+  (table) => [
+    uniqueIndex("accounts_open_name")
+      .on(table.holder, table.nameKey)
+      .where(sql`${table.closedAt} IS NULL`),
+    index("accounts_type").on(table.typeId),
+    index("accounts_paid_from").on(table.paidFromId),
+    check("accounts_holder", sql`${table.holder} IN ('me', 'person')`),
+    check("accounts_type", sql`(${table.holder} = 'me') = (${table.typeId} IS NOT NULL)`),
+    // A card has all three or it is no card.
+    check(
+      "accounts_card",
+      sql`(${table.statementDay} IS NULL) = (${table.paidFromId} IS NULL) AND (${table.dueDay} IS NULL) = (${table.paidFromId} IS NULL)`,
+    ),
+    check("accounts_days", sql`${isDay(table.statementDay)} AND ${isDay(table.dueDay)}`),
+    check("accounts_limit", sql`${table.limit} > 0`),
+    check("accounts_rate", sql`${table.rateBps} >= 0`),
+    check("accounts_payer", sql`${table.paidFromId} <> ${table.id}`),
+  ],
+)
+
+export const categories = sqliteTable(
+  "categories",
+  {
+    ...listColumns,
+    kind: text().$type<Category["kind"]>().notNull(),
+    parentId: text("parent_id").references((): AnySQLiteColumn => categories.id),
+    icon: text().$type<NonNullable<Category["icon"]>>(),
+    hidden: flag("hidden"),
+    starter: text().$type<NonNullable<Category["starter"]>>().unique(),
+  },
+  (table) => [
+    // Two, because SQLite takes one empty parent for another one than the next.
+    uniqueIndex("categories_main_name")
+      .on(table.kind, table.nameKey)
+      .where(sql`${table.hidden} = 0 AND ${table.parentId} IS NULL`),
+    uniqueIndex("categories_smaller_name")
+      .on(table.parentId, table.nameKey)
+      .where(sql`${table.hidden} = 0 AND ${table.parentId} IS NOT NULL`),
+    index("categories_parent").on(table.parentId),
+    check("categories_kind", sql`${table.kind} IN ('out', 'in')`),
+    check("categories_icon", sql`(${table.parentId} IS NULL) = (${table.icon} IS NOT NULL)`),
+    check("categories_parent_other", sql`${table.parentId} <> ${table.id}`),
+  ],
+)
+
+/** The real figure of an account, signed: what is owed is below zero. */
+export const balanceChecks = sqliteTable(
+  "balance_checks",
+  {
+    ...storedColumns,
+    accountId: text("account_id")
+      .notNull()
+      .references(() => accounts.id),
+    amount: integer().notNull(),
+    date: date("date").notNull(),
+    checkedAt: integer("checked_at").notNull(),
+    gap: integer().notNull(),
+    ofStatement: flag("of_statement"),
+  },
+  (table) => [index("balance_checks_latest").on(table.accountId, table.date, table.checkedAt)],
+)
+
+export const items = sqliteTable(
+  "items",
+  {
+    ...storedColumns,
+    seriesId: text("series_id").notNull(),
+    entryKind: text("entry_kind").$type<StoredItem["entryKind"]>().notNull(),
+    label: text().$type<StoredItem["label"]>().notNull(),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => accounts.id),
+    toAccountId: text("to_account_id").references(() => accounts.id),
+    name: text().notNull(),
+    amount: integer().notNull(),
+    categoryId: text("category_id").references(() => categories.id),
+    rule: text({ mode: "json" }).$type<StoredItem["rule"]>().notNull(),
+    startsOn: date("starts_on").notNull(),
+    endsOn: date("ends_on"),
+    isMainIncome: flag("is_main_income"),
+    trialEnds: date("trial_ends"),
+    tracksUse: flag("tracks_use"),
+    cancelUrl: text("cancel_url"),
+    status: text().$type<StoredItem["status"]>().notNull(),
+    clientId: text("client_id").unique(),
+  },
+  (table) => [
+    index("items_status").on(table.status),
+    index("items_account").on(table.accountId),
+    index("items_to_account").on(table.toAccountId),
+    index("items_category").on(table.categoryId),
+    check("items_kind", sql`${table.entryKind} IN ('out', 'in', 'move')`),
+    check("items_label", sql`${table.label} IN ('bill', 'subscription', 'income', 'loan', 'move')`),
+    check("items_status", sql`${table.status} IN ('active', 'ended')`),
+    check("items_amount", sql`${table.amount} > 0`),
+    check("items_move", sql`(${table.entryKind} = 'move') = (${table.toAccountId} IS NOT NULL)`),
+    check("items_two_accounts", sql`${table.toAccountId} <> ${table.accountId}`),
+    check("items_rule", sql`json_type(${table.rule}) = 'object'`),
+  ],
+)
+
+/** A bill of a card. `amount` is what was owed, so above zero. */
+export const cardStatements = sqliteTable(
+  "card_statements",
+  {
+    ...storedColumns,
+    accountId: text("account_id")
+      .notNull()
+      .references(() => accounts.id),
+    statementDate: date("statement_date").notNull(),
+    dueDate: date("due_date").notNull(),
+    amount: integer().notNull(),
+    confirmed: flag("confirmed"),
+    reopened: flag("reopened"),
+  },
+  (table) => [uniqueIndex("card_statements_day").on(table.accountId, table.statementDate)],
+)

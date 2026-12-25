@@ -7,12 +7,14 @@ import { makeContainer } from "./container"
 import { defineRoute } from "./define-route"
 import { log } from "./log"
 import { accessRoutes } from "./routes/access"
+import { moneyRoutes } from "./routes/money"
 import { settingsRoutes } from "./routes/settings"
 
 export const routes = [
   defineRoute(healthCheck, (use) => use.checkHealth),
   ...accessRoutes,
   ...settingsRoutes,
+  ...moneyRoutes,
 ]
 
 export const app = new Hono<{ Bindings: Env }>()

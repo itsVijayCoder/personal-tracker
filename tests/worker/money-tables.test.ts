@@ -1,0 +1,123 @@
+import { beforeEach, describe, expect, it } from "vitest"
+import type { Rows } from "../../src/platform/database/tables"
+import { BrokenConstraint, type Change } from "../../src/shared/commit"
+import {
+  accountRow,
+  cardRow,
+  categoryRow,
+  checkRow,
+  idOf,
+  itemRow,
+  personRow,
+  startTypes,
+} from "../fixtures/lists"
+import { contextOf } from "../helpers/context"
+import { openD1, type World } from "./worlds"
+
+/* What the database itself refuses, whatever a use case has overlooked. */
+
+const bank = accountRow("Main bank")
+const food = categoryRow("Food at home")
+let world: World
+
+beforeEach(async () => {
+  world = await openD1({ accountTypes: startTypes, accounts: [bank], categories: [food] })
+})
+
+const insert = <T extends keyof Rows>(table: T, ...rows: Rows[T][]) =>
+  world.commit.commit(
+    rows.map((row) => ({ op: "insert", table, row }) as Change<Rows>),
+    { label: "", undo: false },
+    contextOf(),
+  )
+const stored = (running: Promise<unknown>) => expect(running).resolves.toBeDefined()
+const refused = (running: Promise<unknown>) => expect(running).rejects.toThrow(BrokenConstraint)
+
+/** The same name once more, on a row of its own. */
+const again = <Row extends { id: string }>(row: Row, change: Partial<Row> = {}): Row => ({
+  ...row,
+  id: idOf("again"),
+  ...change,
+})
+
+describe("a name", () => {
+  it("belongs to one open account", () => refused(insert("accounts", again(bank))))
+  it("can be that of a closed account as well", () =>
+    stored(insert("accounts", again(bank, { closedAt: 1 }))))
+  it("can be that of a person as well", async () => {
+    await stored(insert("accounts", personRow("Ravi"), again(accountRow("Ravi"))))
+  })
+
+  it("belongs to one main category of a kind", async () => {
+    await refused(insert("categories", again(food)))
+    await stored(insert("categories", again(food, { kind: "in" })))
+  })
+  it("can be that of a hidden category as well", () =>
+    stored(insert("categories", again(food, { hidden: true }))))
+  it("belongs to one smaller category of the same main one, which can share it", async () => {
+    const inside = categoryRow("Food at home", { id: idOf("inside"), parentId: food.id })
+    await refused(insert("categories", inside, again(inside)))
+    const other = categoryRow("Other food")
+    await stored(insert("categories", other, inside, again(inside, { parentId: other.id })))
+  })
+
+  it("belongs to one type", () =>
+    refused(insert("accountTypes", ...startTypes.slice(0, 1).map((type) => again(type)))))
+})
+
+describe("an account", () => {
+  it("of your own has a type, and a person has none", async () => {
+    await refused(insert("accounts", accountRow("Cash", { typeId: null })))
+    await refused(insert("accounts", { ...personRow("Meena"), typeId: bank.typeId }))
+  })
+
+  it("that is a card has both days and somebody who pays", async () => {
+    await refused(insert("accounts", cardRow("Card", { paidFromId: null })))
+    await refused(insert("accounts", cardRow("Card", { dueDay: null })))
+    await refused(insert("accounts", cardRow("Card", { statementDay: null })))
+    await refused(insert("accounts", cardRow("Card", { paidFromId: idOf("Card") })))
+    await stored(insert("accounts", cardRow("Card")))
+  })
+
+  it.each([0, 29])("has no day %i", async (day) => {
+    await refused(insert("accounts", cardRow("Card", { statementDay: day })))
+    await refused(insert("accounts", cardRow("Card", { dueDay: day })))
+  })
+  it("can have the days 1 and 28", () =>
+    stored(insert("accounts", cardRow("Card", { statementDay: 1, dueDay: 28 }))))
+})
+
+describe("an item", () => {
+  it.each([
+    ["without an amount", { amount: 0 }],
+    ["that moves money nowhere", { entryKind: "move", label: "move" }],
+    ["that is an expense and reaches an account", { toAccountId: idOf("Second") }],
+    ["from an account to itself", { entryKind: "move", toAccountId: bank.id }],
+    ["of an account that does not exist", { accountId: idOf("Nowhere") }],
+  ] as const)("%s is refused", async (_, change) => {
+    await refused(insert("items", itemRow("Rent", change)))
+  })
+})
+
+it("keeps one bill of a card for each statement day", async () => {
+  const bill = {
+    id: idOf("one"),
+    version: 0,
+    updatedAt: 0,
+    accountId: bank.id,
+    statementDate: "2026-12-20",
+    dueDate: "2027-01-08",
+    amount: 3_000_00,
+    confirmed: true,
+    reopened: false,
+  } as const
+  await refused(insert("cardStatements", bill, { ...bill, id: idOf("two") }))
+})
+
+it("does not let go of an account that something points to", async () => {
+  await insert("balanceChecks", checkRow("Main bank", 0))
+  const change = { op: "delete", table: "accounts", before: { ...bank } } as const
+  await refused(
+    world.commit.commit([change], { label: "", undo: false }, contextOf({ revision: 1 })),
+  )
+})

@@ -22,6 +22,13 @@
       "when": 1798229506955,
       "tag": "0002_locked_stays_locked",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1798242486915,
+      "tag": "0003_your_lists",
+      "breakpoints": true
     }
   ]
 }

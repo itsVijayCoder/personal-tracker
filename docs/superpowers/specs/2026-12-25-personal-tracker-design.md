@@ -678,12 +678,12 @@ D1 is SQLite. Drizzle defines the tables and writes the migrations. Ids are UUID
 | `data_state` (one row) | generation, revision | |
 | `account_types` | name, icon, behaviour (`spend`, `aside`, `card`, `loan`), cash (money moved there was withdrawn), position | name unique |
 | `accounts` | holder (`me`, `person`), typeId? (none for a person), name, colour, position, counts, closedAt?, statementDay?, dueDay?, limit? and paidFromId? (cards only), rateBps? (loans only) | name unique among open ones of the same holder |
-| `categories` | kind (`out`, `in`), parentId?, name, icon, budget?, position, hidden | name unique among visible ones with the same kind and parent |
-| `balance_checks` | accountId, amount, date, checkedAt, gap, ofStatement (it came with a card's statement) | account, checkedAt |
+| `categories` | kind (`out`, `in`), parentId?, name, icon? (a smaller one has that of its main one), starter? (the key the code knows a starting category by), budget?, position, hidden | name unique among visible ones with the same kind and parent |
+| `balance_checks` | accountId, amount, date, checkedAt, gap, ofStatement (it came with a card's statement) | account, date, checkedAt |
 | `transactions` | kind (`out`, `in`, `back`, `move`), accountId (where it leaves, or arrives for `in` and `back`), toAccountId? (`move` only), amount (above zero), date, enteredAt, note, categoryId?, goalId?, assumed, beforeCheck, toBeforeCheck, nextBill, itemId?, importId?, maybeItemId?, maybeDate?, clientId? | date; account, date; to account, date; category, date; clientId unique |
 | `goals` | name, target, monthly, opening, status | |
 | `goal_corrections` | goalId, amount (signed), date, balanceCheckId? | goal |
-| `items` | seriesId, entryKind (`out`, `in`, `move`), label (`bill`, `subscription`, `income`, `loan`, `move`), accountId, toAccountId?, goalId?, name, amount (above zero), categoryId?, rule (including `once`), startsOn, endsOn?, isMainIncome, trialEnds?, tracksUse, cancelUrl?, status, clientId? | status; clientId unique |
+| `items` | seriesId, entryKind (`out`, `in`, `move`), label (`bill`, `subscription`, `income`, `loan`, `move`), accountId, toAccountId?, goalId?, name, amount (above zero), categoryId?, rule (including `once`), startsOn, endsOn?, isMainIncome, trialEnds?, tracksUse, cancelUrl?, status (`active`, `ended`), clientId? | status; clientId unique |
 | `settlements` | itemId, date, result (`paid`, `skipped`, `reopened`), transactionId? | item, date unique |
 | `card_statements` | accountId, statementDate, dueDate, amount, confirmed, reopened, transactionId? | account, statementDate unique |
 | `usage` | itemId, weekOf, count | item, weekOf unique |
@@ -712,6 +712,7 @@ D1 is SQLite. Drizzle defines the tables and writes the migrations. Ids are UUID
 - `maybeItemId` holds a possible match for an entry that arrived from offline, until you answer its card.
 - `balance_checks` store the signed figure, so what you owe is below zero.
 - A loan's payment, its day and the account that pays it live in its `items` row only, so the horizon and the payoff date cannot disagree.
+- **Names are compared as a person reads them:** without spaces at the ends, capitals or invisible signs. An emoji makes another name. The compared form is stored beside the name.
 - **Names are unique only among what is in use,** through partial indexes, with main categories indexed apart from smaller ones because SQLite treats two empty parents as different. Creating a name that a closed account or hidden category has offers to bring that one back.
 - Rows that history needs are never deleted: an account is closed, a category hidden. Foreign keys refuse a delete that would orphan an entry, even if the interface got it wrong.
 

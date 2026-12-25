@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm"
 import { check, integer, sqliteTable, text } from "drizzle-orm/sqlite-core"
 import type { LockAfter } from "@/modules/access/domain"
 import { storedColumns } from "./columns"
+import { accounts } from "./money"
 
 const choices = () => text({ mode: "json" }).$type<Record<string, unknown>>().notNull().default({})
 
@@ -15,6 +16,8 @@ export const settings = sqliteTable(
     ...storedColumns,
     timeZone: text("time_zone").notNull().default("Asia/Kolkata"),
     lockAfter: integer("lock_after").$type<LockAfter>().notNull().default(1),
+    payAccountId: text("pay_account_id").references(() => accounts.id),
+    incomeAccountId: text("income_account_id").references(() => accounts.id),
     look: choices(),
     layout: choices(),
   },

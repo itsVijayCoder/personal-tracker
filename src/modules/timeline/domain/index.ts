@@ -1,6 +1,13 @@
 export { type AccountShort, accountsShort } from "./accounts-short"
 export { horizonSky, monthlyPrice } from "./horizon-sky"
-export type { Item, ItemState, Rule, Settlement } from "./item"
+export {
+  isLoanPayment,
+  type Item,
+  type ItemState,
+  type Rule,
+  type Settlement,
+  type StoredItem,
+} from "./item"
 export { billsToCome, moneyMonthOf, salariesDue } from "./money-month"
 export { changeAhead, longestGap, occurrences } from "./occurrences"
 export { mustBeConfirmed, type OpenOccurrence, openOccurrences, takenAsPaid } from "./open"

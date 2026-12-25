@@ -98,7 +98,9 @@ describe.each([
 })
 
 it("has a definition for every column that can be chosen", () => {
-  const notChosen = ["id", "version", "updatedAt", "timeZone", "look", "layout"]
+  // The two accounts are chosen as accounts are made and closed, until Settings offers them.
+  const accounts = ["payAccountId", "incomeAccountId"]
+  const notChosen = ["id", "version", "updatedAt", "timeZone", "look", "layout", ...accounts]
   const columns = Object.keys(getTableColumns(settings))
   expect(columns).toEqual(expect.arrayContaining(notChosen))
   const chosen = columns.filter((name) => !notChosen.includes(name))

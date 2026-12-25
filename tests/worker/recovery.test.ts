@@ -248,7 +248,13 @@ describe("losing every passkey and code", () => {
     await forgetEverybody()
 
     const left = Object.entries(await dump()).filter(([, rows]) => rows.length > 0)
-    expect(left.map(([name]) => name)).toEqual(["changes", "data_state", "settings"])
+    expect(left.map(([name]) => name)).toEqual([
+      "account_types",
+      "categories",
+      "changes",
+      "data_state",
+      "settings",
+    ])
     expect((await dump()).settings).toEqual(settings)
     expect(await settingsOf(phone)).toBe(401)
     expect((await other.setUp()).status).toBe(200)

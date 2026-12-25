@@ -29,6 +29,8 @@ import {
   makePasskeyChecker,
   makeSessionReader,
 } from "@/modules/access/infrastructure"
+import { makeGetLists } from "@/modules/money/application"
+import { makeMoneyReader } from "@/modules/money/infrastructure"
 import { makeGetSettings, makeSaveSetting, makeUndoChange } from "@/modules/settings/application"
 import { makeChangeReader, makeSettingsReader } from "@/modules/settings/infrastructure"
 import { clockFor } from "@/platform/clock"
@@ -42,12 +44,14 @@ export function makeContainer(env: Env) {
   const database = openDatabase(env)
   const commit = makeCommitter(database)
   const settings = makeSettingsReader(database)
+  const money = makeMoneyReader(database)
   const secrets = makeSecrets(env.HMAC_KEY)
   const access = {
     access: makeAccessReader(database),
     store: makeAccessStore(database),
     passkeys: makePasskeyChecker(env.APP_ORIGIN),
     settings,
+    money,
     secrets,
     commit,
   }
@@ -90,6 +94,9 @@ export function makeContainer(env: Env) {
         changes: makeChangeReader(database),
         commit: makeUndoCommitter(database),
       }),
+    },
+    money: {
+      lists: makeGetLists({ money }),
     },
   }
 }

@@ -1,3 +1,4 @@
+import type { StarterKey } from "@/modules/money/domain"
 import { wordsOf } from "./words"
 
 const spendingWords = {
@@ -11,7 +12,7 @@ const spendingWords = {
   bills: "electric electricity water gas internet wifi phone recharge insurance emi",
   shopping: "shopping shirt shoes amazon flipkart headphones clothes bag gift",
   fun: "movie cinema book game concert party",
-} as const
+} as const satisfies Partial<Record<StarterKey, string>>
 const incomeWords = {
   salary: "salary payday wages",
   freelance: "freelance invoice client",
@@ -19,7 +20,7 @@ const incomeWords = {
   interest: "interest dividend",
   gift: "gift",
   sold: "sold",
-} as const
+} as const satisfies Partial<Record<StarterKey, string>>
 
 /** The categories that the app starts with, by the names that the code knows them by. */
 export type StarterCategory = keyof typeof spendingWords | keyof typeof incomeWords

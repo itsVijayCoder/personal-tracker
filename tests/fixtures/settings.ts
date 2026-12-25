@@ -7,6 +7,8 @@ export const settingsRow = (different: Partial<StoredSettings> = {}): StoredSett
   updatedAt: 0,
   timeZone: "Asia/Kolkata",
   lockAfter: 1,
+  payAccountId: null,
+  incomeAccountId: null,
   look: {},
   layout: {},
   ...different,

@@ -1,3 +1,5 @@
+import type { MoneyReader } from "@/modules/money/application"
+import { type AccountType, type Category, startLists } from "@/modules/money/domain"
 import type { SettingsReader } from "@/modules/settings/application"
 import type { StoredSettings } from "@/modules/settings/domain"
 import type { Committer } from "@/shared/commit"
@@ -24,6 +26,7 @@ import type { WithTokens } from "./tokens"
 interface Ports {
   access: Pick<AccessReader, "owner">
   settings: SettingsReader
+  money: Pick<MoneyReader, "hasLists">
   passkeys: Pick<PasskeyChecker, "finishAdd">
   secrets: Secrets
   commit: Committer<{
@@ -33,7 +36,19 @@ interface Ports {
     grants: Grant
     recoveryCodes: RecoveryCode
     settings: StoredSettings
+    accountTypes: AccountType
+    categories: Category
   }>
+}
+
+/** Set-up can open again after every way in was lost. The lists stayed then, like all records. */
+async function firstLists(money: Ports["money"]) {
+  if (await money.hasLists()) return []
+  const { types, categories } = startLists()
+  return [
+    ...types.map((row) => ({ op: "insert", table: "accountTypes", row }) as const),
+    ...categories.map((row) => ({ op: "insert", table: "categories", row }) as const),
+  ]
 }
 
 interface Given {
@@ -44,11 +59,11 @@ interface Given {
   timeZone: string
 }
 
-/** The first passkey makes its holder the owner, and signs this device in. */
+/** The first passkey makes its holder the owner, signs this device in and writes the first lists. */
 export const makeFinishSetUp =
   (ports: Ports): UseCase<Given, WithTokens<NewCodes>> =>
   async ({ answer, name, timeZone }, context) => {
-    const { access, settings, passkeys, secrets, commit } = ports
+    const { access, settings, money, passkeys, secrets, commit } = ports
     await refuseSecondOwner(access)
     const { now, deviceId, grant } = context
     if (grant?.kind !== "set-up") throw new AppError("rule", "Enter the set-up code again.")
@@ -65,6 +80,7 @@ export const makeFinishSetUp =
         { op: "insert", table: "owner", row: owner },
         ...changes,
         { op: "update", table: "settings", before, after: { ...before, timeZone } },
+        ...(await firstLists(money)),
       ],
       {
         label: "Set-up",

@@ -1,0 +1,80 @@
+import type { Stored } from "@/shared/commit"
+import type { Paise } from "@/shared/money"
+import type { BalanceCheck } from "./balance"
+import type { BehaviourId } from "./behaviours"
+import type { CardStatement } from "./card-bills"
+import type { AccountColour } from "./colours"
+import type { ListIcon } from "./icons"
+
+/* The rows of the lists that a person owns, as they are stored. */
+
+interface Named extends Stored {
+  name: string
+  /** What tells it from the others, see `nameKey`. The database compares this one. */
+  nameKey: string
+  /** Its place in the list, from 0. */
+  position: number
+}
+
+/** A name, an icon and one of the behaviours. */
+export interface AccountType extends Named {
+  icon: ListIcon
+  behaviour: BehaviourId
+  /** Notes and coins: what is moved there was withdrawn. */
+  cash: boolean
+}
+
+/** An account of your own, or a person. What a loan is paid with, and when, is in its item. */
+export interface StoredAccount extends Named {
+  holder: "me" | "person"
+  /** Null for a person. */
+  typeId: string | null
+  colour: AccountColour
+  counts: boolean
+  /** Null while it is in use. */
+  closedAt: number | null
+  statementDay: number | null
+  dueDay: number | null
+  limit: Paise | null
+  /** The account that usually pays a card. */
+  paidFromId: string | null
+  rateBps: number | null
+}
+
+/** The categories that the code knows by name. A person may call them something else. */
+export type StarterKey =
+  | "house"
+  | "food"
+  | "groceries"
+  | "bills"
+  | "subscriptions"
+  | "shopping"
+  | "travel"
+  | "fun"
+  | "health"
+  | "other"
+  | "salary"
+  | "freelance"
+  | "bonus"
+  | "interest"
+  | "gift"
+  | "sold"
+  | "other-income"
+
+export interface Category extends Named {
+  kind: "out" | "in"
+  /** The main category that a smaller one is inside. */
+  parentId: string | null
+  /** Null for a smaller one, which has the icon of its main one. */
+  icon: ListIcon | null
+  hidden: boolean
+  /** Null for one of your own. */
+  starter: StarterKey | null
+}
+
+export interface StoredCheck extends BalanceCheck, Stored {
+  /** How far the figure was from what the app had worked out. */
+  gap: Paise
+}
+
+export interface StoredStatement extends CardStatement, Stored {}
