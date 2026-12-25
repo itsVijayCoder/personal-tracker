@@ -17,12 +17,22 @@ const refuse = (...checks) => ({
 })
 
 export default defineConfig(
-  globalIgnores([".next/", "out/", "coverage/", "docs/", "next-env.d.ts"]),
+  globalIgnores([
+    ".next/",
+    "out/",
+    "coverage/",
+    "docs/",
+    "next-env.d.ts",
+    "worker-configuration.d.ts",
+  ]),
   next,
   nextTypeScript,
   tseslint.configs.strictTypeChecked,
   {
-    languageOptions: { parserOptions: { projectService: true } },
+    languageOptions: {
+      // The Worker has other globals than a browser, so its side is a project of its own.
+      parserOptions: { project: ["tsconfig.json", "tsconfig.worker.json"] },
+    },
     linterOptions: { reportUnusedDisableDirectives: "error" },
     // eslint-plugin-react cannot find the version itself under ESLint 10.
     settings: { react: { version: "19.3" } },

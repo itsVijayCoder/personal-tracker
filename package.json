@@ -8,13 +8,14 @@
     "node": ">=24"
   },
   "scripts": {
-    "prepare": "next typegen",
+    "prepare": "next typegen && pnpm types:worker",
     "dev": "next dev",
     "build": "next build",
     "check": "pnpm format:check && pnpm types && pnpm lint && pnpm test && pnpm dup && pnpm unused && pnpm cycles",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "types": "tsc",
+    "types": "pnpm types:worker && tsc && tsc -p tsconfig.worker.json",
+    "types:worker": "wrangler types --strict-vars=false",
     "lint": "eslint --max-warnings 0",
     "test": "vitest run",
     "dup": "jscpd src",
@@ -22,12 +23,14 @@
     "cycles": "knip --cycles"
   },
   "dependencies": {
+    "hono": "5.0.5",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.13.2",
     "@types/node": "24.19.5",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
@@ -41,6 +44,7 @@
     "prettier": "3.10.3",
     "typescript": "6.0.3",
     "typescript-eslint": "8.77.0",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "wrangler": "4.177.0"
   }
 }

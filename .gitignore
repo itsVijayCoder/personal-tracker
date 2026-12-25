@@ -8,6 +8,7 @@ playwright-report/
 .wrangler/
 *.tsbuildinfo
 next-env.d.ts
+worker-configuration.d.ts
 .DS_Store
 # secrets
 .env*

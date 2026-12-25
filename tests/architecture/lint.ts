@@ -5,7 +5,7 @@ import tseslint from "typescript-eslint"
 const eslint = new ESLint({
   overrideConfig: [
     tseslint.configs.disableTypeChecked,
-    { languageOptions: { parserOptions: { projectService: false } } },
+    { languageOptions: { parserOptions: { project: null } } },
   ],
 })
 

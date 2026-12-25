@@ -1,0 +1,32 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "personal-tracker",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-17",
+  // A preview address would keep an old version reachable.
+  "preview_urls": false,
+  "assets": {
+    "directory": "out",
+    // Only these addresses run code. Everything else is a fixed file, which is free to serve.
+    "run_worker_first": ["/api/*"],
+    "not_found_handling": "404-page",
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "personal-tracker",
+      // The owner puts the real id here before the first deployment.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+    },
+  ],
+  "vars": {
+    "ENVIRONMENT": "production",
+  },
+  // Only our own log lines are kept. Cloudflare's hold addresses and search words.
+  "observability": {
+    "redact_query_string": true,
+    "logs": { "enabled": true, "invocation_logs": false },
+    "traces": { "enabled": false },
+    "issues": { "enabled": false },
+  },
+}

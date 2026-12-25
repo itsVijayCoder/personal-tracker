@@ -39,5 +39,14 @@
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts"
   ],
-  "exclude": ["node_modules", "out"]
+  "exclude": [
+    "node_modules",
+    "out",
+    "worker",
+    "worker-configuration.d.ts",
+    "src/platform",
+    "src/server",
+    "src/modules/*/application",
+    "src/modules/*/infrastructure"
+  ]
 }

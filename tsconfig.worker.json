@@ -1,0 +1,20 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2024"],
+    "types": ["@cloudflare/vitest-plugin/types"],
+    "plugins": [],
+    "tsBuildInfoFile": "node_modules/.cache/tsconfig.worker.tsbuildinfo"
+  },
+  "include": [
+    "worker-configuration.d.ts",
+    "worker",
+    "src/shared",
+    "src/platform",
+    "src/server",
+    "src/modules/*/domain",
+    "src/modules/*/application",
+    "src/modules/*/infrastructure"
+  ],
+  "exclude": []
+}
