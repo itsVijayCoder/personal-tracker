@@ -19,6 +19,7 @@
     "dev": "next dev",
     "build": "next build && node scripts/build-headers.mjs && pnpm build:worker && node scripts/check-build.mjs",
     "build:worker": "wrangler deploy --dry-run --outdir .wrangler/bundle",
+    "build:gallery": "GALLERY=1 next build && node scripts/build-headers.mjs out-gallery",
     "check": "pnpm format:check && pnpm types && pnpm lint && pnpm test && pnpm dup && pnpm unused && pnpm cycles",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -26,11 +27,16 @@
     "types:worker": "wrangler types --strict-vars=false",
     "lint": "eslint --max-warnings 0",
     "test": "vitest run",
-    "test:e2e": "playwright test",
+    "test:e2e": "pnpm build:gallery && playwright test",
     "gate": "sh scripts/gate.sh",
     "dup": "jscpd src",
     "unused": "knip",
     "cycles": "knip --cycles"
+  },
+  "knip": {
+    "entry": [
+      "src/app/gallery/page.dev.tsx"
+    ]
   },
   "dependencies": {
     "@base-ui/react": "1.10.0",

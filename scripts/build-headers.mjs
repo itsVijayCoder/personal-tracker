@@ -83,4 +83,4 @@ export function writeHeaders(out) {
   }
 }
 
-if (import.meta.main) writeHeaders("out")
+if (import.meta.main) writeHeaders(process.argv[2] ?? "out")

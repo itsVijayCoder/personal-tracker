@@ -27,6 +27,7 @@ export default defineConfig(
     ".next/",
     ".wrangler/",
     "out/",
+    "out-gallery/",
     "coverage/",
     "docs/",
     "next-env.d.ts",

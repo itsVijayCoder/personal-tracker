@@ -15,6 +15,7 @@ If a screen needs a look that no pattern has, extend a pattern. If two modules d
 | Component | Shows | Arrives in |
 |---|---|---|
 | `Amount` | A sum in the owner's format, with the small rupee sign, sign handling and hidden state. The only way money is drawn. | M2 |
+| `ButtonPair` | Two choices side by side, in a stack when text is large | M2 |
 | `AreaDot`, `ListRow`, `Section`, `Box`, `ShowMore` | Rows, grouped boxes, three rows then "Show all" | M2 |
 | `PageHeader`, `AppShell`, `TabBar`, `SideNav`, `MoreMenu` | Navigation | M2 |
 | `ResponsiveSheet` | Drawer on phones, dialog on desktop | M2 |
@@ -27,7 +28,7 @@ If a screen needs a look that no pattern has, extend a pattern. If two modules d
 | `Horizon`, `SwipeCard`, `DecisionStack`, `GlanceTile` | Home | M9 |
 | `Skyline`, `PairedBars`, `TrendLine`, `WalletStack` | Money charts | M10 |
 
-`/gallery` shows every pattern in every state, by day and night. It exists in development and tests only. A pattern without a gallery entry is not finished.
+`/gallery` shows every pattern in every state, by day and night. It exists in development and tests only: `pnpm dev`, or `pnpm build:gallery` into `out-gallery/`. A pattern `<name>.tsx` describes its states in `<name>.gallery.tsx`, which `src/app/gallery/entries.ts` lists. A pattern without a gallery entry is not finished. Every state there is checked for contrast, focus, 200% text, forced colours and calm movement, so a state that is not shown is not checked.
 
 ## Tokens
 

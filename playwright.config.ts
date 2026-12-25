@@ -18,10 +18,13 @@ const freePort = () =>
 
 // Each worker process reads this file again and must find what the first one chose.
 const port = (process.env.E2E_PORT ??= await freePort())
+const galleryPort = (process.env.E2E_GALLERY_PORT ??= await freePort())
 const state = (process.env.E2E_STATE ??= mkdtempSync(join(tmpdir(), "tracker-e2e-")))
 const baseURL = `http://127.0.0.1:${port}`
 
 const chrome = devices["Desktop Chrome"]
+const ofTheGallery = "gallery.spec.ts"
+const serve = `wrangler dev --ip 127.0.0.1 --inspector-port 0`
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -33,15 +36,32 @@ export default defineConfig({
   projects: [
     {
       name: "phone",
+      testIgnore: ofTheGallery,
       use: { ...chrome, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
     },
-    { name: "desktop", use: { ...chrome, viewport: { width: 1100, height: 800 } } },
+    {
+      name: "desktop",
+      testIgnore: ofTheGallery,
+      use: { ...chrome, viewport: { width: 1100, height: 800 } },
+    },
+    {
+      name: "gallery",
+      testMatch: ofTheGallery,
+      use: { ...chrome, baseURL: `http://127.0.0.1:${galleryPort}` },
+    },
   ],
-  webServer: {
-    command: [
-      `wrangler dev --ip 127.0.0.1 --port ${port} --inspector-port 0 --persist-to ${state}`,
-      `--var ENVIRONMENT:test --var FIXED_NOW:${fixedNow}`,
-    ].join(" "),
-    url: `${baseURL}/api/health`,
-  },
+  webServer: [
+    {
+      command: [
+        `${serve} --port ${port} --persist-to ${state}`,
+        `--var ENVIRONMENT:test --var FIXED_NOW:${fixedNow}`,
+      ].join(" "),
+      url: `${baseURL}/api/health`,
+    },
+    {
+      // Any page will do: the gallery is only files.
+      command: `${serve} --port ${galleryPort} --persist-to ${state}-gallery --assets out-gallery`,
+      url: `http://127.0.0.1:${galleryPort}/gallery`,
+    },
+  ],
 })
