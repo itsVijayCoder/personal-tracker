@@ -1,8 +1,11 @@
 import { env } from "cloudflare:workers"
 import type * as z from "zod"
+import { hashPin } from "../../src/modules/access/application"
 import { accessContracts } from "../../src/modules/access/domain"
 import { routes } from "../../src/server/app"
+import { makeSecrets } from "../../src/platform/crypto"
 import { type Container, makeContainer } from "../../src/server/container"
+import { toBase64Url } from "../../src/shared/bytes"
 import type { Contract } from "../../src/shared/contract"
 import { fixedNow } from "../helpers/clock"
 import { type Authenticator, makeAuthenticator } from "./authenticator"
@@ -18,7 +21,7 @@ export interface Answer<O> {
 }
 
 /** The real container at a chosen time. Its clock moves only when a test says so. */
-const containerAt = (now: number): Container => ({
+export const containerAt = (now: number): Container => ({
   ...makeContainer(env),
   clock: { now: () => now },
 })
@@ -73,6 +76,23 @@ export class Phone {
     const answer = await this.fingerprint.use(body.challenge, different)
     return this.send(accessContracts.finishSignIn, { answer, name: "Another device" })
   }
+
+  /** Opens it with the fingerprint. */
+  async unlock() {
+    const { body } = await this.send(accessContracts.startUnlock, {})
+    const answer = await this.fingerprint.use(body.challenge)
+    return this.send(accessContracts.finishUnlock, { answer })
+  }
+}
+
+/** Stores an MPIN as the app does, in place of the one there was. */
+export async function choosePin(pin: string): Promise<void> {
+  const secrets = makeSecrets(env.HMAC_KEY)
+  const salt = toBase64Url(secrets.random(16))
+  const hash = await hashPin(secrets, { pin, salt })
+  await env.DB.prepare("INSERT OR REPLACE INTO pins (id, hash, salt) VALUES ('pins', ?, ?)")
+    .bind(hash, salt)
+    .run()
 }
 
 /** Takes the app back to the day before set-up. */

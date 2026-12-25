@@ -1,4 +1,4 @@
-import type { AddAnswer, AddOptions, Device, Passkey, UseAnswer, UseOptions } from "../domain"
+import type { AddAnswer, AddOptions, Device, Passkey, Pin, UseAnswer, UseOptions } from "../domain"
 
 /** The rows that the use cases of access start from. */
 export interface AccessReader {
@@ -6,6 +6,8 @@ export interface AccessReader {
   device: (id: string) => Promise<Device | null>
   /** By the name that the browser gives it. */
   passkey: (credentialId: string) => Promise<Passkey | null>
+  passkeys: () => Promise<Passkey[]>
+  pin: () => Promise<Pin | null>
 }
 
 /**

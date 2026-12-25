@@ -21,7 +21,17 @@ export function tokenIn(request: Request, name: Name): string | null {
 const cookie = (name: Name, token: string, lasts: number) =>
   `${names[name]}=${token}; Path=/; Max-Age=${lasts / 1000}; HttpOnly; Secure; SameSite=Lax`
 
-export const cookiesFor = ({ session, grant }: Omit<WithTokens<unknown>, "answer">): string[] => [
-  ...(session === undefined ? [] : [cookie("session", session.token, days(LIMITS.sessionDays))]),
-  ...(grant === undefined ? [] : [cookie("grant", grant.token, minutes(grant.minutes))]),
-]
+/** The cookies that a use case asks for. A renewed session keeps the token that the request has. */
+export function cookiesFor(
+  request: Request,
+  { session, grant }: Omit<WithTokens<unknown>, "answer">,
+): string[] {
+  const token = typeof session === "object" ? session.token : tokenIn(request, "session")
+  return [
+    ...(session === "end" ? [cookie("session", "", 0)] : []),
+    ...(session !== undefined && session !== "end" && token !== null
+      ? [cookie("session", token, days(LIMITS.sessionDays))]
+      : []),
+    ...(grant === undefined ? [] : [cookie("grant", grant.token, minutes(grant.minutes))]),
+  ]
+}

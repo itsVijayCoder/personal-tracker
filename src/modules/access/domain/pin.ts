@@ -1,3 +1,4 @@
+import * as z from "zod"
 import { LIMITS } from "./limits"
 
 const digits = new RegExp(`^[0-9]{${LIMITS.pinLength}}$`)
@@ -13,3 +14,6 @@ export function pinProblem(pin: string): "length" | "repeat" | "run" | null {
   if (allAre(0)) return "repeat"
   return allAre(1) || allAre(9) ? "run" : null
 }
+
+/** What can be sent as an MPIN. Whether it may be chosen is for `pinProblem` to say. */
+export const pinInput = z.string().regex(digits, `An MPIN has ${LIMITS.pinLength} digits`)

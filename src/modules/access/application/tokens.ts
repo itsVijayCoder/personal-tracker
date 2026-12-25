@@ -15,6 +15,7 @@ export async function makeToken(secrets: Pick<Secrets, "hash" | "random">) {
  */
 export interface WithTokens<Answer> {
   answer: Answer
-  session?: { token: string }
+  /** A new token, 90 more days for the one that the request came with, or no session any more. */
+  session?: { token: string } | "renew" | "end"
   grant?: { token: string; minutes: number }
 }

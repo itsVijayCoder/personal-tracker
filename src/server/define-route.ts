@@ -36,7 +36,12 @@ function checkInput<I extends z.ZodType>(schema: I, input: unknown): z.output<I>
  */
 function routeFor<I extends z.ZodType, O>(
   contract: Contract<I, O>,
-  run: (use: Container, input: z.output<I>, context: Context) => Promise<Response>,
+  run: (
+    use: Container,
+    input: z.output<I>,
+    context: Context,
+    request: Request,
+  ) => Promise<Response>,
 ): Route {
   const { method, path, access, input, maxBytes = usualMaxBytes } = contract
   return {
@@ -57,7 +62,7 @@ function routeFor<I extends z.ZodType, O>(
           method === "GET"
             ? Object.fromEntries(new URL(request.url).searchParams)
             : await readBody(request, maxBytes)
-        return finish(await run(use, checkInput(input, given), context))
+        return finish(await run(use, checkInput(input, given), context, request))
       } catch (error) {
         return finish(answerError(error, reference), error)
       }
@@ -77,7 +82,7 @@ export const defineTokenRoute = <I extends z.ZodType, O>(
   contract: Contract<I, O>,
   pick: (use: Container) => UseCase<z.output<I>, WithTokens<O>>,
 ): Route =>
-  routeFor(contract, async (use, input, context) => {
+  routeFor(contract, async (use, input, context, request) => {
     const { answer: result, ...tokens } = await pick(use)(input, context)
-    return answer(result, cookiesFor(tokens))
+    return answer(result, cookiesFor(request, tokens))
   })

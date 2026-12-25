@@ -1,12 +1,19 @@
 import {
   makeFinishSetUp,
   makeFinishSignIn,
+  makeFinishUnlock,
   makeGetState,
+  makeLock,
+  makeReportTouch,
+  makeSignOut,
   makeStartSetUp,
   makeStartSignIn,
+  makeStartUnlock,
+  makeUnlockWithPin,
 } from "@/modules/access/application"
 import {
   makeAccessReader,
+  makeAccessStore,
   makePasskeyChecker,
   makeSessionReader,
 } from "@/modules/access/infrastructure"
@@ -26,6 +33,7 @@ export function makeContainer(env: Env) {
   const secrets = makeSecrets(env.HMAC_KEY)
   const access = {
     access: makeAccessReader(database),
+    store: makeAccessStore(database),
     passkeys: makePasskeyChecker(env.APP_ORIGIN),
     settings,
     secrets,
@@ -43,6 +51,12 @@ export function makeContainer(env: Env) {
       finishSetUp: makeFinishSetUp(access),
       startSignIn: makeStartSignIn(access),
       finishSignIn: makeFinishSignIn(access),
+      startUnlock: makeStartUnlock(access),
+      finishUnlock: makeFinishUnlock(access),
+      unlockWithPin: makeUnlockWithPin(access),
+      lock: makeLock(access),
+      signOut: makeSignOut(access),
+      reportTouch: makeReportTouch(access),
     },
     settings: {
       get: makeGetSettings({ settings }),

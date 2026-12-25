@@ -12,6 +12,6 @@ export {
   type UseAnswer,
   type UseOptions,
 } from "./passkey"
-export { pinProblem } from "./pin"
+export { pinInput, pinProblem } from "./pin"
 export { current, refusal, type Session } from "./refusal"
 export type { Device, Grant, Owner, Passkey, Pin, RecoveryCode } from "./stored"

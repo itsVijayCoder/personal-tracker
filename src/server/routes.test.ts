@@ -3,8 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import type * as z from "zod"
 import type { Contract } from "@/shared/contract"
 import * as sharedContracts from "@/shared/health-check"
+import { accessContracts } from "@/modules/access/domain"
 import { dump } from "../../tests/worker/dump"
-import { origin, refused, requestFor, signedIn } from "../../tests/worker/requests"
+import { forgetEverybody, Phone } from "../../tests/worker/phone"
+import { origin, requestFor, signedIn } from "../../tests/worker/requests"
 import { routes } from "./app"
 import { makeContainer } from "./container"
 
@@ -37,6 +39,7 @@ const byName = (all: AnyContract[]) => all.map((one) => [nameOf(one), one] as co
 const writes = byName(contracts.filter(({ method }) => method === "POST"))
 const reads = byName(contracts.filter(({ method }) => method === "GET"))
 const closed = byName(contracts.filter(({ access }) => access !== "open"))
+const behindTheLock = closed.filter(([, { access }]) => access !== "device")
 
 function routeOf(contract: AnyContract) {
   const route = routes.find((one) => nameOf(one) === nameOf(contract))
@@ -47,6 +50,7 @@ function routeOf(contract: AnyContract) {
 let before: Awaited<ReturnType<typeof dump>>
 beforeEach(async () => {
   vi.spyOn(console, "log").mockImplementation(() => undefined)
+  await forgetEverybody()
   before = await dump()
 })
 
@@ -74,20 +78,54 @@ describe("the routes", () => {
       "POST /api/access/set-up/finish: open",
       "POST /api/access/sign-in/start: open",
       "POST /api/access/sign-in/finish: open",
+      "POST /api/access/unlock/start: device",
+      "POST /api/access/unlock/finish: device",
+      "POST /api/access/unlock-pin: device",
+      "POST /api/access/lock: device",
+      "POST /api/access/sign-out: device",
     ])
   })
 })
 
-describe("signed out or locked", () => {
-  it.each(closed)("%s", async (_, contract) => {
-    const { handle } = routeOf(contract)
-    // The real check. Without sessions it lets nobody in.
-    await expectRefusal(
-      await handle(requestFor(contract, {}), makeContainer(env)),
-      401,
-      "signed_out",
-    )
-    await expectRefusal(await handle(requestFor(contract, {}), refused("locked")), 423, "locked")
+describe("a real device", () => {
+  let phone: Phone
+
+  beforeEach(async () => {
+    phone = await Phone.new()
+    await phone.setUp()
+  })
+
+  async function expectNothing(contract: AnyContract, status: number, code: string) {
+    before = await dump()
+    const answer = await phone.send(contract, {})
+    expect(answer).toMatchObject({ status, body: { code }, cookies: [] })
+    expect(await dump()).toEqual(before)
+  }
+
+  it.each(closed)("that is signed out gets nothing from %s", async (_, contract) => {
+    const token = phone.cookies.get("__Host-session") ?? ""
+    await phone.send(accessContracts.signOut, {})
+    await expectNothing(contract, 401, "signed_out")
+    // Nor with the token that it had, or with one that was never given out.
+    for (const old of [token, "A".repeat(43)]) {
+      phone.cookies.set("__Host-session", old)
+      await expectNothing(contract, 401, "signed_out")
+    }
+  })
+
+  it.each(closed)("that was away for 90 days gets nothing from %s", async (_, contract) => {
+    phone.now += 90 * 24 * 60 * 60_000
+    await expectNothing(contract, 401, "signed_out")
+  })
+
+  it.each(behindTheLock)("that is locked gets nothing from %s", async (_, contract) => {
+    await phone.send(accessContracts.lock, {})
+    await expectNothing(contract, 423, "locked")
+  })
+
+  it.each(behindTheLock)("that nobody touched gets nothing from %s", async (_, contract) => {
+    phone.now += 5 * 60_000
+    await expectNothing(contract, 423, "locked")
   })
 })
 
