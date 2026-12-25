@@ -62,6 +62,10 @@ describe("a snapshot with an entry added", () => {
     expect(withEntry(start, { after: morning })).toEqual(start)
   })
 
+  it("stays the same for an entry with a date ahead, until its day comes", () => {
+    expect(withEntry(start, { after: { ...lunch, date: "2026-12-26" } })).toEqual(start)
+  })
+
   it("shows the effect of a change, not of adding it again", () => {
     const with240 = withEntry(start, { after: lunch })
     const with300 = withEntry(with240, { before: lunch, after: { ...lunch, amount: 300_00 } })
@@ -123,6 +127,13 @@ describe("what was spent today", () => {
     const quick = { ...card, card: { ...card.card, statementDay: 26, dueDay: 28 } }
     const early = snapshotOf(history({ settings: next, accounts: [bank, quick] }))
     expect(spent({ accountId: "card" }, early)).toEqual([240_00, 240_00])
+    // Paid on the last day before the salary, and on the day of the salary.
+    const [last, payday] = [30, 31].map((dueDay) => {
+      const account = { ...card, card: { ...card.card, statementDay: 26, dueDay } }
+      return snapshotOf(history({ settings: next, accounts: [bank, account] }))
+    })
+    expect(spent({ accountId: "card" }, last)).toEqual([240_00, 240_00])
+    expect(spent({ accountId: "card" }, payday)).toEqual([240_00, 0])
   })
 })
 
@@ -135,7 +146,8 @@ describe("the preview of any change", () => {
         kind: fc.constantFrom("out", "in", "back", "move"),
         sides: fc.uniqueArray(fc.constantFrom(...ids), { minLength: 2, maxLength: 2 }),
         amount: fc.integer({ min: 1, max: 9_000_00 }),
-        day: fc.oneof(fc.nat(40), fc.constantFrom(0, 5, 20)),
+        // Below zero for a day to come.
+        day: fc.oneof(fc.integer({ min: -5, max: 40 }), fc.constantFrom(0, 5, 20)),
         typed: when,
         beforeCheck: fc.boolean(),
         toBeforeCheck: fc.boolean(),

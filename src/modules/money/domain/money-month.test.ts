@@ -67,6 +67,24 @@ describe("a money month", () => {
     },
   )
 
+  it("is the same from a payday as from that day of the month", () => {
+    for (let day = 1; day <= 28; day++) {
+      expect(monthsOver(paydaysOn(day), "2027-01-01", 400)).toEqual(
+        monthsOver(day, "2027-01-01", 400),
+      )
+    }
+  })
+
+  it("without a payday in its month starts on the day of the last one before", () => {
+    const stopped: DateKey[] = ["2026-10-05", "2026-11-16"]
+    expect(moneyMonth("2026-12-20", stopped).start).toBe("2026-12-16")
+    expect(moneyMonth("2027-01-20", stopped).start).toBe("2027-01-16")
+  })
+
+  it("starts on the 16th in the month in which payday moves there", () => {
+    expect(moneyMonth("2026-12-20", ["2026-11-10", "2026-12-16"]).start).toBe("2026-12-16")
+  })
+
   it("before the first known payday uses that same day of the month", () => {
     const paydays = paydaysOn(25)
     expect(moneyMonth("2026-08-30", paydays)).toEqual({

@@ -204,6 +204,8 @@ describe("a transfer", () => {
       move("card", { id: "guess", date: "2026-12-20", assumed: true }),
       move("card", { id: "old", date: "2026-11-20", assumed: true }),
       move("loan", { id: "other", date: "2026-12-20", assumed: true }),
+      // It settled a planned transfer, which is offered itself.
+      move("card", { id: "planned", date: "2026-12-24", assumed: true, itemId: "plan" }),
     ]
     expect(matchItems(move("card"), facts({ assumed }))).toEqual([
       {

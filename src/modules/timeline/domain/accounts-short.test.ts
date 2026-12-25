@@ -67,6 +67,26 @@ describe("one account short while another covers it", () => {
     ])
   })
 
+  it("is judged at the end of a day, whatever leaves or comes first on it", () => {
+    const pass = once("2026-12-29", {
+      id: "pass",
+      entryKind: "move",
+      accountId: "second",
+      toAccountId: "bank",
+      amount: 1_000_00,
+    })
+    const accounts = [holds(bank, 5_000_00), holds(secondBank, 20_000_00)]
+    expect(short({ accounts, items: open(rent, pass, salary()) })).toEqual([])
+    expect(short({ accounts, items: open(pass, rent, salary()) })).toEqual([])
+  })
+
+  it("takes the smallest sum that another account can spare", () => {
+    const accounts = [holds(bank, 5_999_00), holds(secondBank, 1_00)]
+    expect(short({ accounts, items: open(rent, salary()) })).toMatchObject([
+      { amount: 1_00, from: [{ accountId: "second", amount: 1_00 }] },
+    ])
+  })
+
   it("is not said when all accounts together have too little", () => {
     const accounts = [holds(bank, 5_000_00), holds(secondBank, 999_99), holds(savings, 90_000_00)]
     expect(short({ accounts, items: open(rent, salary()) })).toEqual([])

@@ -292,6 +292,32 @@ describe("what is set aside for cards", () => {
     const accounts = [holds(bank, 38_400_00), holds(card, -100_00)]
     const advance = once(today, { entryKind: "move", accountId: "card", toAccountId: "bank" })
     expect(withCards({ accounts, items: open(salary(), advance) })[0]?.amount).toBe(100_00)
+    const cashback = once("2026-12-28", { entryKind: "in", accountId: "card", amount: 50_00 })
+    expect(withCards({ accounts, items: open(salary(), cashback) })[0]?.amount).toBe(100_00)
+    // Nor is money that was only planned from the card on the bill that is due before payday.
+    const quick = { ...card, card: { ...card.card, statementDay: 26, dueDay: 28 } }
+    const soon = { accounts: [holds(bank, 38_400_00), holds(quick, -100_00)], settings: next }
+    expect(withCards({ ...soon, items: open(salary(), advance) })[0]?.amount).toBe(100_00)
+  })
+})
+
+describe("the lowest day", () => {
+  const out = (day: DateKey, amount: number) => once(day, { id: `out ${day}`, amount })
+  const comes = (day: DateKey, amount: number) =>
+    once(day, { id: `in ${day}`, entryKind: "in", amount })
+  const lowest = (...items: Item[]) =>
+    safeToSpend(given({ items: open(...items, salary()) })).lowest
+
+  it("is judged at its end, whatever leaves or comes first on it", () => {
+    const [rent, gift] = [out("2026-12-28", 9_000_00), comes("2026-12-28", 6_000_00)]
+    const evening = { date: "2026-12-28", amount: 35_400_00 }
+    expect(lowest(rent, gift)).toEqual(evening)
+    expect(lowest(gift, rent)).toEqual(evening)
+  })
+
+  it("is the first of two that are as low", () => {
+    const again = [out("2026-12-26", 5_000_00), comes("2026-12-27", 5_000_00)]
+    expect(lowest(...again, out("2026-12-28", 5_000_00)).date).toBe("2026-12-26")
   })
 })
 
@@ -405,6 +431,15 @@ describe("when money is short", () => {
       because: "cards",
       cards: 2,
     })
+  })
+
+  it("names only the cards that need something, once the balance alone just keeps the cushion", () => {
+    const accounts = [holds(bank, 10_000_00), holds(card, -500_00), holds(secondCard, -700_00)]
+    const bills = [bill({ accountId: "second-card", dueDate: "2026-12-28", amount: 700_00 })]
+    const found = safeToSpend(given({ accounts, bills, settings: next, items: open(salary()) }))
+    // The everyday card waits for the salary.
+    expect(found.setAside.map(({ amount }) => amount)).toEqual([0, 700_00])
+    expect(found.short).toEqual({ amount: 700_00, date: today, because: "cards", cards: 1 })
   })
 
   it("is not short at exactly ₹0", () => {

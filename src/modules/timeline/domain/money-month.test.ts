@@ -82,6 +82,8 @@ describe("the bills still to come", () => {
   it("are the open ones up to the last day, overdue ones included", () => {
     expect(upTo("2026-12-30", rent, gym)).toBe(23_500_00)
     expect(upTo("2027-01-04", rent, gym)).toBe(25_000_00)
+    // The last day of the month is today, and the rent is due.
+    expect(upTo(today, item({ startsOn: today }))).toBe(22_000_00)
     expect(upTo("2027-01-05", rent, gym)).toBe(47_000_00)
   })
 
