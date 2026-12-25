@@ -30,12 +30,23 @@ export const useGate = create<Gate>()(() => ({
   asked: 0,
 }))
 
+let channel: BroadcastChannel | undefined
+/** The other tabs of this browser. They share its session, and one that lies open asks for nothing. */
+const tabs = () => (channel ??= new BroadcastChannel("access"))
+
+/** Has each of them ask the server what it may show, so it is said after the server was told. */
+export const tellTabs = (): void => {
+  tabs().postMessage("closed")
+}
+
 async function answer(): Promise<Access> {
   try {
     if (useGate.getState().untold) {
-      await call(accessContracts.lock, {}, { keepalive: true }).catch((error: unknown) => {
-        if (!(error instanceof ApiError && error.code === "signed_out")) throw error
-      })
+      await call(accessContracts.lock, {}, { keepalive: true })
+        .catch((error: unknown) => {
+          if (!(error instanceof ApiError && error.code === "signed_out")) throw error
+        })
+        .finally(tellTabs)
       useGate.setState({ untold: false })
     }
     return await call(accessContracts.state, {})
@@ -85,10 +96,15 @@ export function followLock(client: QueryClient): () => void {
     if (useGate.getState().access.is !== "unlocked") useGate.setState({ asksAtOnce: true })
     askAgain()
   }
+  const hear = () => {
+    if (useGate.getState().access.is === "unlocked") closeApp(client, "signed_out")
+  }
+  tabs().addEventListener("message", hear)
   window.addEventListener("online", askAgain)
   document.addEventListener("visibilitychange", turn)
   return () => {
     stop()
+    tabs().removeEventListener("message", hear)
     window.removeEventListener("online", askAgain)
     document.removeEventListener("visibilitychange", turn)
   }

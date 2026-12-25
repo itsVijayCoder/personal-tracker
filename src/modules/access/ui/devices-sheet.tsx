@@ -7,6 +7,7 @@ import type { Answer } from "@/client/use-answer"
 import { ResponsiveSheet } from "@/components/patterns/responsive-sheet"
 import { accessContracts, type DeviceInList } from "../domain"
 import { AccessList } from "./access-list"
+import { tellTabs } from "./gate"
 import { SheetProblem } from "./sheet-problem"
 import { useTask } from "./use-task"
 
@@ -25,6 +26,7 @@ export function DevicesSheet({ devices, ...sheet }: DevicesSheetProps) {
       if (current) {
         await call(accessContracts.signOut, {})
         closeApp(client, "signed_out")
+        tellTabs()
         return
       }
       await call(accessContracts.signOutDevice, { id })

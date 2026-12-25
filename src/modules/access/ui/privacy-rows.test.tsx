@@ -90,10 +90,17 @@ describe("devices", () => {
     expect(passkeys.asked).toEqual([])
   })
 
-  it("closes the app when it signs out this one", async () => {
+  it("closes the app when it signs out this one, in every tab", async () => {
+    const other = new BroadcastChannel("access")
+    const heard = vi.fn()
+    other.addEventListener("message", heard)
     await userEvent.click(button("Sign out Safari on iPhone"))
     await expect.poll(() => useLock.getState().state).toBe("signed_out")
     expect(server.asked(routes.signOut)).toHaveLength(1)
+    await vi.waitFor(() => {
+      expect(heard).toHaveBeenCalledOnce()
+    })
+    other.close()
   })
 
   it("says why one could not be signed out", async () => {

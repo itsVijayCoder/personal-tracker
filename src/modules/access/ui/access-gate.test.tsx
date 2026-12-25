@@ -319,6 +319,53 @@ describe("signed out", () => {
   })
 })
 
+describe("two tabs", () => {
+  /** What another tab of this browser hears and says. */
+  let other: BroadcastChannel
+  let heard: number
+  beforeEach(async () => {
+    heard = 0
+    other = new BroadcastChannel("access")
+    other.addEventListener("message", () => (heard += 1))
+    start()
+    await expect.element(page.getByText("57000 left")).toBeVisible()
+  })
+  afterEach(() => {
+    other.close()
+  })
+
+  it("close together, also when this one cannot reach the server", async () => {
+    server.on(routes.state, () => Promise.reject(new TypeError("Failed to fetch")))
+    other.postMessage("closed")
+    await expect.element(page.getByText("Your figures need a connection.")).toBeVisible()
+    expect(text()).not.toContain("57000")
+  })
+
+  it("stay open when the server says that nothing has changed", async () => {
+    other.postMessage("closed")
+    await vi.waitFor(() => {
+      expect(server.asked(routes.state)).toHaveLength(2)
+    })
+    await expect.element(page.getByText("57000 left")).toBeVisible()
+    expect(heard).toBe(0)
+  })
+
+  it("hear of a lock once the server knows it, and answer nothing", async () => {
+    let known = false
+    server.on(routes.lock, () => {
+      expect(heard).toBe(0)
+      known = true
+      state = locked()
+      return done
+    })
+    lockNow(client)
+    await vi.waitFor(() => {
+      expect(heard).toBe(1)
+    })
+    expect(known).toBe(true)
+  })
+})
+
 it("tells the server about a lock that was made without a connection, before it opens again", async () => {
   start()
   await expect.element(heading("Money")).toBeVisible()
