@@ -215,17 +215,23 @@ test("a notch covers nothing, whichever way the phone is held", async ({ page, i
     await page.evaluate(() => {
       window.scrollTo(0, document.documentElement.scrollHeight)
     })
-    const parts = page.locator(
-      "nav a:visible, nav button:visible, main h1, main p, main button:visible",
-    )
-    expect(await parts.count()).toBeGreaterThan(5)
-    for (const part of await parts.all()) {
-      const box = await part.boundingBox()
-      const about = `${await part.innerText()} at ${width}`
-      expect(box?.x, about).toBeGreaterThanOrEqual(insets.left)
-      expect((box?.x ?? 0) + (box?.width ?? 0), about).toBeLessThanOrEqual(width - insets.right)
-      expect(box?.y, about).toBeGreaterThanOrEqual(insets.top)
+    const clear = async (parts: Locator) => {
+      expect(await parts.count()).toBeGreaterThan(3)
+      for (const part of await parts.all()) {
+        const box = await part.boundingBox()
+        const about = `${await part.evaluate((element) => element.outerHTML.slice(0, 90))} at ${width}`
+        expect(box?.x, about).toBeGreaterThanOrEqual(insets.left)
+        expect((box?.x ?? 0) + (box?.width ?? 0), about).toBeLessThanOrEqual(width - insets.right)
+        expect(box?.y, about).toBeGreaterThanOrEqual(insets.top)
+      }
     }
+    await clear(
+      page.locator("nav a:visible, nav button:visible, main h1, main p, main button:visible"),
+    )
+    if (width >= 900) continue
+    await page.getByRole("button", { name: "More" }).click()
+    await expect(more(page)).toBeVisible()
+    await clear(more(page).locator("h2, a, svg"))
   }
 })
 

@@ -59,7 +59,7 @@ export function DrawerBody({ className, ...props }: DrawerPrimitive.Content.Prop
     <DrawerPrimitive.Content
       data-slot="drawer-content"
       className={cn(
-        "min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-1.5 pb-[calc(18px+var(--safe-bottom))] wide:px-6 wide:pt-5.5 wide:pb-6",
+        "min-h-0 flex-1 overflow-y-auto overscroll-contain pt-1.5 pr-[calc(20px+var(--safe-right))] pb-[calc(18px+var(--safe-bottom))] pl-[calc(20px+var(--safe-left))] wide:px-6 wide:pt-5.5 wide:pb-6",
         className,
       )}
       {...props}
