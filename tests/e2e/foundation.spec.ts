@@ -5,7 +5,7 @@ import { expect, test } from "../helpers/story"
 test("the page opens, asks the app and says that it is running", async ({ page }) => {
   const response = await page.goto("/")
   expect(response?.headers()["content-security-policy"]).toContain("script-src 'self' 'sha256-")
-  await expect(page.getByRole("heading", { name: "Personal tracker" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Home" })).toBeVisible()
   await expect(page.getByRole("status")).toHaveText("The app is running.")
   await expectNoAxeFindings(page)
 })

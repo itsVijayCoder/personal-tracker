@@ -29,6 +29,7 @@ export default defineConfig(
     "out/",
     "out-gallery/",
     "coverage/",
+    "test-results/",
     "docs/",
     "next-env.d.ts",
     "worker-configuration.d.ts",
@@ -65,7 +66,7 @@ export default defineConfig(
     rules: refuseAllBut(),
   },
   {
-    files: ["src/app/**/*.tsx"],
+    files: ["src/app/**/*.tsx", "src/app/manifest.ts"],
     rules: refuseAllBut("defaultExports"),
   },
   {

@@ -33,6 +33,7 @@ export function AppStatus() {
       </p>
       {status.is === "failed" && (
         <Button
+          className="mt-3"
           onClick={() => {
             setStatus({ is: "asking" })
           }}

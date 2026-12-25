@@ -632,21 +632,21 @@ Limits, to keep it simple: a port only where something outside the code sits beh
 
 | Need | Built from |
 |---|---|
-| Add sheet, item sheets | `ResponsiveSheet`: shadcn Drawer on phones, Dialog on desktop |
-| Lists | `ListRow` on Item, `AreaDot`, `Amount` |
+| Add sheet, item sheets | `ResponsiveSheet`: shadcn Drawer, drawn as a dialog on desktop, so that turning a tablet keeps what was typed |
+| Lists | `ListRow`, `AreaDot`, `Amount` |
 | Settings and first run | Field, Input, Select, Switch, ToggleGroup |
 | Extra loan payment | Slider |
-| Weight and balance | `Stepper` on ButtonGroup and Input |
+| Weight and balance | `Stepper`, made of Buttons |
 | Weight, sleep, income and category charts | `TrendLine` and `PairedBars` on one `ChartFrame`, drawn as SVG. shadcn's Chart brings a library of about 100 KB, a third of the size budget, for shapes this simple. |
 | Money tabs, filters, small choices | ToggleGroup |
-| Budgets | `Meter` on Progress |
+| Budgets | `Meter` on Base UI's Meter |
 | Category, account and icon pickers | `CategoryGrid`, `AccountPicker`, `IconGrid` of Buttons |
 | Accounts, types, categories, measures | `ListEditor`: one component for the list, New, and Reorder; each list supplies its row and its form |
-| Desktop navigation | Sidebar |
+| Desktop navigation | `SideNav` |
 | Delete everything | AlertDialog |
 | Undo | Toast |
 | Loading and empty | Skeleton, Empty |
-| MPIN | Input OTP for the digits, and `PinPad` made of Buttons |
+| MPIN | `PinPad`: keys and dots, without a field that a browser could remember |
 | Adding and editing money | `EntryScreen`, made of `AmountDisplay`, `Keypad`, `CategoryGrid`, `ChoiceRow` and `AccountPicker`. The keypad and `PinPad` share one key component. |
 | Other forms on Add | Field and Input. `EntryPreview` for the typed line. |
 | More menu | `ResponsiveSheet` with `ListRow` |

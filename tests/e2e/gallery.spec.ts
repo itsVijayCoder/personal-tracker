@@ -99,7 +99,7 @@ test("whatever takes the focus shows it, also in forced colours", async ({ page 
   await openGallery(page, { width: 390 })
   for (const forcedColors of ["none", "active"] as const) {
     await page.emulateMedia({ forcedColors })
-    await page.locator("h1").click()
+    await page.getByRole("heading", { name: "Gallery" }).click()
     const seen = new Set<string>()
     for (;;) {
       await page.keyboard.press("Tab")

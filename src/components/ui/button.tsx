@@ -2,7 +2,7 @@ import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 
-const buttonVariants = cva(
+export const buttonVariants = cva(
   "press edge inline-flex shrink-0 items-center justify-center font-semibold disabled:pointer-events-none disabled:opacity-40 [&_svg]:shrink-0",
   {
     variants: {

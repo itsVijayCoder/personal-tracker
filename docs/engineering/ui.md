@@ -40,6 +40,7 @@ If a screen needs a look that no pattern has, extend a pattern. If two modules d
 - Day and night stand side by side in `light-dark(day, night)`, so a theme is one line of CSS and follows the device without a script.
 - `data-theme`, `data-sky`, `data-buttons` and `data-motion` on `<html>` choose a set. A component never asks which one is active.
 - `components/preferences` keeps the choices on the device. It is with the components because `Amount` reads the sign and the grouping. A script in the page sets the attributes before anything is drawn.
+- What cannot read a CSS variable gets its colour from the same file through `scripts/tokens.mjs`: the theme colours and the manifest in `next.config.ts`, and the app's icon, which `node scripts/icons.mjs` draws again.
 - Sizes and corners use Tailwind's names, such as `text-3xl` for the title of a page. `cn` does not know other names and would drop them.
 - Text contrast is at least 4.5, dots and lines at least 3. A test measures every pair in the token file.
 
@@ -48,7 +49,11 @@ If a screen needs a look that no pattern has, extend a pattern. If two modules d
 - Built at 390 wide, checked at 360, then 900 and wider. Content never scrolls sideways.
 - Touch targets are at least 44. Inputs are at least 16 px, so iPhone does not zoom.
 - Safe areas are respected, through `--safe-top`, `--safe-right`, `--safe-bottom` and `--safe-left`. The page does not bounce, and controls do not select text.
-- Desktop, from 900: side navigation of 176, two columns with a gap of 34, sheets become dialogs 420 wide.
+- Desktop, from 900: side navigation of 176, wider when text is large, two columns with a gap of 34, sheets become dialogs 420 wide.
+
+## Places
+
+`src/app/places.ts` lists what the navigation shows. A place joins with its first page, in `src/app/(places)/`, where the layout gives it the navigation, Add and Undo. Sheets and the undo message load right after the page, which works without them.
 
 ## Every screen has five states
 
