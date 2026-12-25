@@ -15,9 +15,12 @@ interface MeterProps {
   label: string
 }
 
-/** 99.9% is not 100%, so the number is cut, not rounded. */
+/**
+ * 99.9% is not 100%, so the number is cut, not rounded. Multiplied first, because 2900 / 10000 * 100
+ * is a little less than 29.
+ */
 function inWords(value: number, max: number) {
-  const percent = max > 0 ? `${Math.floor((value / max) * 100)}%` : value > 0 ? "" : "0%"
+  const percent = max > 0 ? `${Math.floor((value * 100) / max)}%` : value > 0 ? "" : "0%"
   return [percent, value > max ? "over" : ""].filter(Boolean).join(", ")
 }
 
