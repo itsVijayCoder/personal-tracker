@@ -1,0 +1,13 @@
+import type { Behaviour } from "./behaviour"
+
+/** Owed and cleared every month: credit cards. */
+export const card: Behaviour = {
+  id: "card",
+  owes: true,
+  mayCount: false,
+  fields: ["statementDay", "dueDay", "paidFromId", "billed", "limit"],
+  canBecome: (next) => next === "card",
+  opening: "owe",
+  paymentName: (account) => `${account} bill paid`,
+  namedAsSource: true,
+}

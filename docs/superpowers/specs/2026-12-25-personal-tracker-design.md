@@ -676,7 +676,7 @@ D1 is SQLite. Drizzle defines the tables and writes the migrations. Ids are UUID
 |---|---|---|
 | `settings` (one row) | Used in rules: timeZone, cushion, monthlyBudget?, budgetsOn, monthStart (`payday` or 1 to 28), cardsPaidFrom (`now`, `next`), payAccountId, incomeAccountId, heightCm?, bmiScale, weighDay?, lockAfter, extraLoanPayment, trackingSince, nudgeAt?, billNoticeDays, quietHours, categoryWords, typeWords, lastNotice (date, card keys), lastNudge, lastReviewNotice. Used only to draw: `look` and `layout`, as JSON checked by Zod. | |
 | `data_state` (one row) | generation, revision | |
-| `account_types` | name, icon, behaviour (`spend`, `aside`, `card`, `loan`), position | name unique |
+| `account_types` | name, icon, behaviour (`spend`, `aside`, `card`, `loan`), cash (money moved there was withdrawn), position | name unique |
 | `accounts` | holder (`me`, `person`), typeId? (none for a person), name, colour, position, counts, closedAt?, statementDay?, dueDay?, limit? and paidFromId? (cards only), rateBps? (loans only) | name unique among open ones of the same holder |
 | `categories` | kind (`out`, `in`), parentId?, name, icon, budget?, position, hidden | name unique among visible ones with the same kind and parent |
 | `balance_checks` | accountId, amount, date, checkedAt, gap | account, checkedAt |

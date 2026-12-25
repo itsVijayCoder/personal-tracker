@@ -1,0 +1,32 @@
+export type BehaviourId = "spend" | "aside" | "card" | "loan"
+
+/** What an account has beyond its name, type, colour, place in the list and opening amount. */
+export type AccountField =
+  | "counts"
+  | "statementDay"
+  | "dueDay"
+  | "billed"
+  | "limit"
+  | "rateBps"
+  | "payment"
+  | "paymentDay"
+  | "paidFromId"
+
+/** All that tells one sort of account from another. Other code asks this and never compares the id. */
+export interface Behaviour {
+  id: BehaviourId
+  /** Shown as "owed", without a minus. */
+  owes: boolean
+  /** May be part of safe to spend. */
+  mayCount: boolean
+  /** What the form and its schema ask for. */
+  fields: readonly AccountField[]
+  /** Whether a used account can change to a type with this behaviour. */
+  canBecome: (next: BehaviourId) => boolean
+  /** Whether the opening amount is what you have or what you owe. */
+  opening: "have" | "owe"
+  /** What money that reaches it is called, if that says more than its name. */
+  paymentName: ((account: string) => string) | null
+  /** Money that leaves it is called after it, not after where it goes. */
+  namedAsSource: boolean
+}
