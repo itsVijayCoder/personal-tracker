@@ -54,10 +54,18 @@ export function PageHeader({ title, back }: PageHeaderProps) {
   )
 }
 
-/** To the page before, if it is ours. Safari before 26.2 cannot tell, and follows the link. */
+/** Every page that is opened from here on makes the history longer. */
+const lengthAtStart = typeof window === "undefined" ? 0 : window.history.length
+
+/** Safari says it since 26.2. Before that, a history that grew has a page of ours behind this one. */
+function hasPageBefore() {
+  const { navigation, history } = window as Partial<Window> & Pick<Window, "history">
+  return navigation?.canGoBack ?? history.length > lengthAtStart
+}
+
+/** To the page before, if it is ours. Otherwise the link is followed. */
 function goBack(event: MouseEvent) {
-  const { navigation } = window as Partial<Window>
-  if (navigation?.canGoBack !== true) return
+  if (!hasPageBefore()) return
   event.preventDefault()
   window.history.back()
 }

@@ -44,6 +44,12 @@ const ways: { name: string; press: (wanted: Locator) => Promise<void> }[] = [
   },
 ]
 
+/** Safari before 26.2 does not say what is in the history. */
+const forgetNavigation = (page: Page) =>
+  page.addInitScript(() => {
+    Object.defineProperty(window, "navigation", { value: undefined })
+  })
+
 for (const { name: way, press } of ways) {
   test(`walks through the places ${way}, and back`, async ({ page, isMobile }) => {
     await page.goto("/")
@@ -74,6 +80,22 @@ test("Back leads home when there is nothing to go back to", async ({ page, isMob
   test.skip(!isMobile, "a desktop shows every place, and no Back")
   await page.goto("/documents")
   await page.getByRole("link", { name: "Back" }).click()
+  await expectPlace(page, "Home")
+})
+
+test("Back finds the page before in an older Safari too", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "a desktop shows every place, and no Back")
+  await forgetNavigation(page)
+  const back = page.getByRole("link", { name: "Back" })
+  await page.goto("/money")
+  await page.getByRole("button", { name: "More" }).click()
+  await more(page).getByRole("link", { name: "Documents" }).click()
+  await expectPlace(page, "Documents")
+  await back.click()
+  await expectPlace(page, "Money")
+
+  await page.goto("/documents")
+  await back.click()
   await expectPlace(page, "Home")
 })
 
