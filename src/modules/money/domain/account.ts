@@ -1,4 +1,4 @@
-import type { BehaviourId } from "./behaviours"
+import { type BehaviourId, behaviourOf } from "./behaviours"
 
 interface Named {
   id: string
@@ -24,6 +24,8 @@ export interface OwnAccount extends Named {
   behaviour: BehaviourId
   /** Notes and coins: what arrives here was withdrawn. */
   cash: boolean
+  /** Not switched off for safe to spend. It says nothing for an account that can never count. */
+  counts: boolean
   /** Null for all but a card. */
   card: CardTerms | null
   /** Null for all but a loan. */
@@ -38,3 +40,7 @@ export interface Person extends Named {
 
 /** Whatever money can leave or reach. */
 export type Account = OwnAccount | Person
+
+/** Whether what an account holds is part of safe to spend. */
+export const isCounted = (account: Account): boolean =>
+  account.holder === "me" && account.counts && behaviourOf(account.behaviour).mayCount

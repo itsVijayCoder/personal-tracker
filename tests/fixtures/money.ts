@@ -6,6 +6,7 @@ const own = (id: string, name: string, change: Partial<OwnAccount> = {}): OwnAcc
   holder: "me",
   behaviour: "spend",
   cash: false,
+  counts: true,
   card: null,
   loan: null,
   ...change,

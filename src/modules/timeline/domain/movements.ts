@@ -1,0 +1,141 @@
+import type { DateKey } from "@/shared/date"
+import type { Paise } from "@/shared/money"
+import {
+  type BillAhead,
+  billsAhead,
+  type CardAccount,
+  type Effect,
+  effect,
+  followLoan,
+  interestAddedUpTo,
+  isCounted,
+} from "@/modules/money/domain"
+import type { Item } from "./item"
+import { mustBeConfirmed, openOccurrences } from "./open"
+import type { AccountState, MoneySnapshot } from "./snapshot"
+
+/** Money that will move on a day to come. */
+interface Moves {
+  on: DateKey
+  amount: Paise
+  /** What it does to each account. */
+  effects: readonly Effect[]
+}
+export interface PlannedMove extends Moves {
+  of: "item"
+  item: Item
+  due: DateKey
+  /** Money that was due by today and that nobody has confirmed. No figure counts on it. */
+  awaited: boolean
+}
+export interface CardBillMove extends Moves {
+  of: "card-bill"
+  card: CardAccount
+  bill: BillAhead
+}
+export type Movement = PlannedMove | CardBillMove
+
+/** Tells the accounts that are part of safe to spend from the others. */
+export function countedIn({ accounts }: Pick<MoneySnapshot, "accounts">) {
+  const counted = new Set(
+    accounts.flatMap(({ account }) => (isCounted(account) ? [account.id] : [])),
+  )
+  return (accountId: string) => counted.has(accountId)
+}
+
+/** The accounts that behave as cards. */
+const cardsIn = ({ accounts }: Pick<MoneySnapshot, "accounts">) =>
+  accounts.flatMap(({ account, balance }) =>
+    account.holder === "me" && account.card !== null
+      ? [{ account: { ...account, card: account.card }, balance }]
+      : [],
+  )
+
+const followLoans = (accounts: readonly AccountState[], today: DateKey) =>
+  new Map(
+    accounts.flatMap(({ account, balance, check }) => {
+      const terms = account.holder === "me" ? account.loan : null
+      if (terms === null) return []
+      return [[account.id, followLoan(terms, balance, interestAddedUpTo(terms, check.date, today))]]
+    }),
+  )
+
+/** What the items will move up to a day, in order, with everything that is overdue. */
+function plannedUntil(snapshot: MoneySnapshot, until: DateKey): readonly PlannedMove[] {
+  const { today, accounts, items } = snapshot
+  const counts = countedIn(snapshot)
+  const loans = followLoans(accounts, today)
+  const dates = items.flatMap((state) => {
+    const confirmed = mustBeConfirmed(state.item, counts)
+    return openOccurrences(state, today, until).map(({ due, on }) => {
+      return { item: state.item, due, on, awaited: confirmed && due <= today }
+    })
+  })
+  return dates
+    .sort((a, b) => (a.on < b.on ? -1 : a.on > b.on ? 1 : 0))
+    .flatMap((date) => {
+      const { entryKind: kind, accountId, toAccountId } = date.item
+      let { amount } = date.item
+      if (!date.awaited) {
+        const paid = toAccountId === null ? undefined : loans.get(toAccountId)
+        amount = paid?.(date.on, amount) ?? amount
+        loans.get(accountId)?.(date.on, -amount)
+      }
+      if (amount === 0) return []
+      return [
+        { of: "item", ...date, amount, effects: effect({ kind, accountId, toAccountId, amount }) },
+      ]
+    })
+}
+
+/** The bills of one card up to a day, with the charges that are planned for it. */
+function billsOf(
+  { account, balance }: ReturnType<typeof cardsIn>[number],
+  { bills, today }: MoneySnapshot,
+  planned: readonly PlannedMove[],
+  until: DateKey,
+): readonly BillAhead[] {
+  const charges = planned.flatMap(({ on, item, amount, awaited }) =>
+    item.accountId === account.id && item.entryKind !== "in" && !awaited ? [{ on, amount }] : [],
+  )
+  const own = bills.filter(({ accountId }) => accountId === account.id)
+  return billsAhead(account, balance, own, charges, today, until)
+}
+
+/** A transfer that is planned to a card takes the place of that much of its next bills. */
+function lessPlanned(bills: readonly BillAhead[], payments: readonly PlannedMove[]) {
+  const left = bills.map((bill) => ({ ...bill }))
+  for (const { on, amount } of payments) {
+    let rest = amount
+    for (const bill of left) {
+      if (bill.on < on) continue
+      const taken = Math.min(bill.left, rest)
+      bill.left -= taken
+      rest -= taken
+    }
+  }
+  return left.filter((bill) => bill.left > 0)
+}
+
+/** Everything that will move up to a day, card bills on their due days, in order. */
+export function movementsUntil(snapshot: MoneySnapshot, until: DateKey): readonly Movement[] {
+  const planned = plannedUntil(snapshot, until)
+  const cardBills = cardsIn(snapshot).flatMap((state) => {
+    const { account: card } = state
+    const payments = planned.filter(({ item }) => item.toAccountId === card.id)
+    const bills = lessPlanned(billsOf(state, snapshot, planned, until), payments)
+    return bills.map((bill): CardBillMove => {
+      const sides = { accountId: card.card.paidFromId, toAccountId: card.id }
+      const { on, left: amount } = bill
+      return {
+        of: "card-bill",
+        on,
+        amount,
+        effects: effect({ kind: "move", ...sides, amount }),
+        card,
+        bill,
+      }
+    })
+  })
+  return [...planned, ...cardBills]
+}

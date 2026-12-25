@@ -7,6 +7,14 @@ type Repeating = Exclude<Rule, { repeats: "once" }>
 /** The longest that one of them can last, in days. */
 const longest = { week: 7, month: 31, year: 366 } as const
 
+/** No two dates of an item in a row are further apart, in days. */
+export const longestGap = (rule: Rule): number =>
+  rule.repeats === "once" ? 0 : longest[rule.repeats] * rule.every
+
+/** The day on which an item happens first. Nothing is charged before a trial ends. */
+export const firstDate = ({ startsOn, trialEnds }: Item): DateKey =>
+  trialEnds !== null && trialEnds > startsOn ? trialEnds : startsOn
+
 /** The first date, then the one after it, and so on. Each is counted from the first. */
 function dateAfter(first: DateKey, rule: Repeating): (times: number) => DateKey {
   if (rule.repeats === "week") return (times) => addDays(first, times * rule.every * 7)
@@ -18,8 +26,8 @@ function dateAfter(first: DateKey, rule: Repeating): (times: number) => DateKey 
 
 /** Every date on which an item happens, from one day to another, both included. Settled or not. */
 export function occurrences(item: Item, from: DateKey, to: DateKey): readonly DateKey[] {
-  const { rule, startsOn, trialEnds, endsOn } = item
-  const first = trialEnds !== null && trialEnds > startsOn ? trialEnds : startsOn
+  const { rule, endsOn } = item
+  const first = firstDate(item)
   const last = endsOn !== null && endsOn < to ? endsOn : to
   if (rule.repeats === "once") return first >= from && first <= last ? [first] : []
 
@@ -29,7 +37,7 @@ export function occurrences(item: Item, from: DateKey, to: DateKey): readonly Da
   )
   const dateOf = dateAfter(first, rule)
   // Leaps close to the first date that is wanted, never past it, so an old item costs no more.
-  const leap = Math.ceil(daysBetween(first, from) / (longest[rule.repeats] * rule.every))
+  const leap = Math.ceil(daysBetween(first, from) / longestGap(rule))
   const dates: DateKey[] = []
   let times = Math.max(0, leap)
   for (let date = dateOf(times); date <= last; date = dateOf(++times)) {

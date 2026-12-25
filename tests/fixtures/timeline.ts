@@ -1,4 +1,9 @@
-import type { Item } from "@/modules/timeline/domain"
+import type { Account, CardBill } from "@/modules/money/domain"
+import type { AccountState, Item, ItemState, MoneySnapshot } from "@/modules/timeline/domain"
+import { bank, check } from "./money"
+
+/** Christmas Day 2026, a Friday. */
+export const today = "2026-12-25"
 
 /** Rent of ₹22,000 on the 5th of each month, from the main bank, since June, unless told otherwise. */
 export const item = (change: Partial<Item> = {}): Item => ({
@@ -17,5 +22,60 @@ export const item = (change: Partial<Item> = {}): Item => ({
   endsOn: null,
   isMainIncome: false,
   trialEnds: null,
+  ...change,
+})
+
+/** ₹80,000 on the 31st of each month into the main bank, all paid so far, unless told otherwise. */
+export const salary = (change: Partial<Item> = {}): Item =>
+  item({
+    id: "salary",
+    seriesId: "salary",
+    entryKind: "in",
+    label: "income",
+    name: "Salary",
+    amount: 80_000_00,
+    rule: { repeats: "month", every: 1, day: 31 },
+    startsOn: "2026-12-31",
+    isMainIncome: true,
+    ...change,
+  })
+
+/** An item that happens once. */
+export const once = (startsOn: Item["startsOn"], change: Partial<Item> = {}): Item =>
+  item({ id: `once on ${startsOn}`, rule: { repeats: "once" }, startsOn, ...change })
+
+/** Items with nothing settled yet. */
+export const open = (...items: readonly Item[]): readonly ItemState[] =>
+  items.map((item) => ({ item, settlements: [] }))
+
+/** An account that was checked this morning. What is owed is below zero. */
+export const holds = (account: Account, balance: number): AccountState => ({
+  account,
+  balance,
+  check: check({ accountId: account.id, amount: balance, date: today }),
+  entries: [],
+})
+
+/** ₹3,000 on the everyday card, billed on 20 December and due on 8 January. */
+export const bill = (change: Partial<CardBill> = {}): CardBill => ({
+  accountId: "card",
+  statementDate: "2026-12-20",
+  dueDate: "2027-01-08",
+  amount: 3_000_00,
+  confirmed: true,
+  reopened: false,
+  paid: 0,
+  ...change,
+})
+
+/** ₹38,400 in the main bank and nothing else, with a cushion of ₹10,000. */
+export const snapshot = (change: Partial<MoneySnapshot> = {}): MoneySnapshot => ({
+  today,
+  accounts: [holds(bank, 38_400_00)],
+  items: [],
+  bills: [],
+  settings: { cushion: 10_000_00, cardsPaidFrom: "now", monthStart: "payday" },
+  everydayToday: 0,
+  mainIncome: null,
   ...change,
 })

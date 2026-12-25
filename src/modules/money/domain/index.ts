@@ -1,6 +1,15 @@
-export type { Account, CardAccount, CardTerms, LoanTerms, OwnAccount, Person } from "./account"
+export {
+  type Account,
+  type CardAccount,
+  type CardTerms,
+  isCounted,
+  type LoanTerms,
+  type OwnAccount,
+  type Person,
+} from "./account"
 export { type BalanceCheck, balanceOf, latestCheck } from "./balance"
 export { type AccountField, type Behaviour, type BehaviourId, behaviourOf } from "./behaviours"
+export { type BillAhead, billsAhead } from "./bills-ahead"
 export { leftOfBudget, suggestedBudget } from "./budget"
 export {
   type CardBill,
@@ -16,6 +25,7 @@ export {
 export { type Effect, effect } from "./effect"
 export type { Entry, EntryKind } from "./entry"
 export { interestAddedUpTo } from "./interest"
+export { followLoan } from "./loan-ahead"
 export { loanPayment, type LoanState, type Payoff, payoff, payoffTogether } from "./loans"
 export { type MoneyMonth, moneyMonth, type MonthStart } from "./money-month"
 export { addUpMonth, type MonthTotals, usualDay } from "./month-totals"

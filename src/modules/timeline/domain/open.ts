@@ -1,6 +1,6 @@
-import type { DateKey } from "@/shared/date"
+import { addDays, type DateKey } from "@/shared/date"
 import type { Item, ItemState } from "./item"
-import { occurrences } from "./occurrences"
+import { firstDate, longestGap, occurrences } from "./occurrences"
 
 export interface OpenOccurrence {
   due: DateKey
@@ -22,6 +22,15 @@ export function openOccurrences(
     if (result === "paid" || result === "skipped") return []
     return [{ due, on: due < today ? today : due, reopened: result === "reopened" }]
   })
+}
+
+/** The next date that is not settled, tomorrow or later. */
+export function nextOpen(state: ItemState, today: DateKey): DateKey | null {
+  const { item, settlements } = state
+  const first = firstDate(item)
+  const settledAhead = settlements.filter(({ date }) => date > today).length
+  const until = addDays(first > today ? first : today, longestGap(item.rule) * (settledAhead + 1))
+  return openOccurrences(state, today, until).find(({ due }) => due > today)?.due ?? null
 }
 
 /**
