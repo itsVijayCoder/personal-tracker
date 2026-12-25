@@ -164,6 +164,12 @@ describe("the main income", () => {
     expect(due("2026-12-24", { isMainIncome: false })).toEqual(["2026-12-31"])
   })
 
+  it("is matched within three days when it comes weekly", () => {
+    const weekly = { rule: { repeats: "week", every: 1 }, startsOn: "2026-12-26" } as const
+    expect(due("2026-12-22", weekly)).toEqual([])
+    expect(due("2026-12-23", weekly)).toEqual(["2026-12-26"])
+  })
+
   it("is matched within a week when it comes once", () => {
     expect(due("2026-12-24", { rule: { repeats: "once" } })).toEqual(["2026-12-31"])
   })

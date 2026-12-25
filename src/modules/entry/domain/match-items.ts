@@ -77,9 +77,9 @@ function datesFor(draft: MatchDraft, dates: readonly Due[], reach: number, today
   return [...dates.filter(isOverdue), ...nearest.slice(0, 1)]
 }
 
-/** How far from its day an item is still looked for. The main income is often early or late. */
+/** How far from its day an item is still looked for: for the main income, half of its period. */
 const reachOf = ({ isMainIncome, rule }: Item) =>
-  isMainIncome ? Math.max(nearby, Math.floor(longestGap(rule) / 2)) : nearby
+  isMainIncome && rule.repeats !== "once" ? Math.floor(longestGap(rule) / 2) : nearby
 
 function datesOf(state: ItemState, until: DateKey, { today, assumed }: MatchFacts): readonly Due[] {
   const { item, settlements } = state
