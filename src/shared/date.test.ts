@@ -1,0 +1,90 @@
+import * as fc from "fast-check"
+import { describe, expect, it } from "vitest"
+import {
+  addDays,
+  addMonths,
+  type DateKey,
+  dateKey,
+  daysBetween,
+  minutesInto,
+  todayIn,
+} from "./date"
+
+const india = "Asia/Kolkata"
+const anyDate = fc
+  .date({ min: new Date("1900-01-01"), max: new Date("2200-12-31"), noInvalidDate: true })
+  .map((date) => dateKey.parse(date.toISOString().slice(0, 10)))
+
+describe("dateKey", () => {
+  it("takes a real day", () => {
+    expect(dateKey.parse("2028-02-29")).toBe("2028-02-29")
+  })
+
+  it.each(["2027-02-30", "2027-02-29", "2027-13-01", "2027-1-1", "2027-01-01T00:00", "", 20270101])(
+    "refuses %s",
+    (value) => {
+      expect(dateKey.safeParse(value).success).toBe(false)
+    },
+  )
+})
+
+describe("addDays", () => {
+  it("crosses the end of a year", () => {
+    expect(addDays("2026-12-31", 1)).toBe("2027-01-01")
+    expect(addDays("2027-01-01", -1)).toBe("2026-12-31")
+  })
+
+  it("moves by exactly as many days as daysBetween counts", async () => {
+    await fc.assert(
+      fc.property(anyDate, fc.integer({ min: -100_000, max: 100_000 }), (date, days) => {
+        expect(daysBetween(date, addDays(date, days))).toBe(days)
+      }),
+    )
+  })
+
+  it("refuses a part of a day", () => {
+    expect(() => addDays("2027-01-01", 0.5)).toThrow()
+  })
+})
+
+describe("addMonths", () => {
+  it.each<[DateKey, number, number | undefined, DateKey]>([
+    ["2027-01-31", 1, undefined, "2027-02-28"],
+    ["2027-02-28", 1, 31, "2027-03-31"],
+    ["2028-01-31", 1, undefined, "2028-02-29"],
+    ["2026-12-15", 1, undefined, "2027-01-15"],
+    ["2027-01-15", -1, undefined, "2026-12-15"],
+    ["2027-03-31", -13, undefined, "2026-02-28"],
+    ["2027-01-10", 0, 31, "2027-01-31"],
+  ])("%s and %i months, day %s, is %s", (date, months, day, expected) => {
+    expect(addMonths(date, months, day)).toBe(expected)
+  })
+})
+
+describe("daysBetween", () => {
+  it("counts from one year into the next", () => {
+    expect(daysBetween("2026-12-31", "2027-01-01")).toBe(1)
+    expect(daysBetween("2027-01-01", "2026-12-31")).toBe(-1)
+  })
+})
+
+describe("todayIn", () => {
+  const midnight = Date.UTC(2026, 11, 25, 18, 30)
+
+  it("starts the day at midnight in India", () => {
+    expect(todayIn(midnight, india)).toBe("2026-12-26")
+    expect(todayIn(midnight - 1, india)).toBe("2026-12-25")
+  })
+
+  it("is already today at 5 in the morning, when it is still yesterday in UTC", () => {
+    expect(todayIn(Date.UTC(2026, 11, 25, 23, 30), india)).toBe("2026-12-26")
+  })
+})
+
+describe("minutesInto", () => {
+  it("counts from midnight in India", () => {
+    expect(minutesInto(Date.UTC(2026, 11, 25, 18, 30), india)).toBe(0)
+    expect(minutesInto(Date.UTC(2026, 11, 25, 18, 29), india)).toBe(23 * 60 + 59)
+    expect(minutesInto(Date.UTC(2026, 11, 25, 3, 30), india)).toBe(9 * 60)
+  })
+})
