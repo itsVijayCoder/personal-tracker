@@ -1,0 +1,55 @@
+import type { DateKey } from "@/shared/date"
+import { invariant } from "@/shared/invariant"
+import type { Paise } from "@/shared/money"
+import type { Account } from "./account"
+import { effect } from "./effect"
+import type { Entry } from "./entry"
+import { movedPast } from "./next-bill"
+
+/** The real figure of an account, as somebody read it. */
+export interface BalanceCheck {
+  accountId: string
+  /** Signed: what is owed is below zero. */
+  amount: Paise
+  /** The day the figure is about. For a card's statement that is the statement day. */
+  date: DateKey
+  /** When it was entered, for a statement often days after its date. */
+  checkedAt: number
+  /** It came with a card's statement, so it leaves out what was moved to the next bill. */
+  ofStatement: boolean
+}
+
+/** The one that counts: about the latest day, and of one day the one entered last. */
+export function latestCheck(checks: readonly BalanceCheck[]): BalanceCheck | null {
+  return checks.reduce<BalanceCheck | null>((latest, check) => {
+    if (latest === null || check.date > latest.date) return check
+    return check.date === latest.date && check.checkedAt > latest.checkedAt ? check : latest
+  }, null)
+}
+
+/** Whether an entry changes this account since the check, or was in the checked figure already. */
+function countsAfter(check: BalanceCheck, entry: Entry): boolean {
+  if (entry.date > check.date) return true
+  const leavesHere = entry.accountId === check.accountId
+  if (check.ofStatement && leavesHere && movedPast(check.date, entry)) return true
+  const known = leavesHere ? entry.beforeCheck : entry.toBeforeCheck
+  return entry.date === check.date && entry.enteredAt > check.checkedAt && !known
+}
+
+/** What an account holds at the end of a day, below zero for what is owed. */
+export function balanceOf(
+  account: Account,
+  check: BalanceCheck,
+  entries: readonly Entry[],
+  today: DateKey,
+): Paise {
+  invariant(check.accountId === account.id, "the check of another account")
+  let balance = check.amount
+  for (const entry of entries) {
+    if (entry.date > today || !countsAfter(check, entry)) continue
+    for (const { accountId, amount } of effect(entry)) {
+      if (accountId === account.id) balance += amount
+    }
+  }
+  return balance
+}
