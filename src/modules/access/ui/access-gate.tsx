@@ -67,7 +67,7 @@ export function AccessGate({ children }: { children: ReactNode }) {
       ) : shows ? (
         <>
           {children}
-          {access.is === "unlocked" && access.missing === null && <StayOpen />}
+          {access.is === "unlocked" && <StayOpen />}
         </>
       ) : (
         <main>

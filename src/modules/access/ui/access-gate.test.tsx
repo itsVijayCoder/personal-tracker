@@ -388,6 +388,20 @@ it("has the MPIN chosen twice, and refuses one that is easy to guess", async () 
   expect(server.asked(routes.setPin)).toEqual([{ pin: "485173" }])
 })
 
+it("stays open during set-up while somebody is there, and covers it when they leave", async () => {
+  router.path = "/set-up"
+  state = { is: "unlocked", missing: "codes" }
+  start(<SetUpScreen />)
+  await expect.element(heading("Save these codes")).toBeVisible()
+  // Without a report the server would lock after a minute.
+  await vi.waitFor(() => {
+    expect(server.asked(routes.touch)).toHaveLength(1)
+  })
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
+  document.dispatchEvent(new Event("visibilitychange"))
+  expect(useGate.getState().covered).toBe(true)
+})
+
 it("forgets codes that were not saved when the app locks", async () => {
   router.path = "/set-up"
   state = { is: "unlocked", missing: "codes" }
