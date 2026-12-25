@@ -167,6 +167,28 @@ describe("slots", () => {
     expect(readdirSync(slots)).toEqual(["2"])
   })
 
+  it("leaves a slot that another gate took over a moment ago", async () => {
+    const { pid } = spawnSync("true")
+    const slots = slotOf(pid)
+    writeFileSync(join(slots, "2/pid"), String(process.pid))
+    // The gate reads the id of a dead process. Before it can act, another gate takes the slot.
+    writeFileSync(
+      join(folder, "bin/cat"),
+      `#!/bin/sh
+/bin/cat "$@"
+case $1 in */1/pid) [ -f "${slots}/taken" ] || { echo ${process.pid} >"$1"; : >"${slots}/taken"; } ;; esac
+`,
+    )
+    chmodSync(join(folder, "bin/cat"), 0o755)
+    commit("feat: add a step")
+    const waiting = spawn("sh", [gate], { cwd: repository, env: { ...env, GATE_SLOTS: slots } })
+    await Promise.race([once(waiting.stdout, "data"), once(waiting, "close")])
+    waiting.kill()
+    if (waiting.exitCode === null && waiting.signalCode === null) await once(waiting, "close")
+    expect(asked()).toEqual([])
+    expect(readFileSync(join(slots, "1/pid"), "utf8").trim()).toBe(String(process.pid))
+  })
+
   it("waits for a process that is alive, and leaves its slot alone", async () => {
     const slots = slotOf(process.pid)
     commit("feat: add a step")

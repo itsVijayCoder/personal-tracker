@@ -41,8 +41,10 @@ case $(node --version) in v"$wanted".*) ;; *) refuse "Node $wanted is needed, as
 
 slot=
 clone=
+clearing=
 clean_up() {
   [ -z "$clone" ] || rm -rf "$clone"
+  [ -z "$clearing" ] || rmdir "$clearing"
   [ -z "$slot" ] || rm -rf "$slot"
 }
 trap clean_up EXIT
@@ -54,17 +56,29 @@ take() {
   echo $$ >"$slot/pid"
 }
 
+is_dead() {
+  owner=$(cat "$1/pid" 2>/dev/null)
+  [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null
+}
+
+# Frees a slot whose process is gone. One gate at a time, and it looks again once it is alone:
+# another gate may have freed and taken the slot since.
+free_if_dead() {
+  is_dead "$1" || return
+  mkdir "$GATE_SLOTS/clearing" 2>/dev/null || return
+  clearing=$GATE_SLOTS/clearing
+  if is_dead "$1"; then rm -rf "$1"; fi
+  rmdir "$clearing"
+  clearing=
+}
+
 # A slot is a folder with the id of the process that holds it.
 take_slot() {
   mkdir -p "$GATE_SLOTS"
   while :; do
     for place in "$GATE_SLOTS/1" "$GATE_SLOTS/2"; do
+      free_if_dead "$place"
       take "$place" && return
-      owner=$(cat "$place/pid" 2>/dev/null)
-      if [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; then
-        rm -rf "$place"
-        take "$place" && return
-      fi
     done
     [ -n "${said:-}" ] || echo "Waiting for another heavy run to end."
     said=yes
