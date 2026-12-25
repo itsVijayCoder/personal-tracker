@@ -60,9 +60,15 @@ it("keeps a sum of twelve digits whole on a narrow phone, beside a long name", a
   await page.viewport(390, 844)
 })
 
-it("puts a long sum below its name when large text leaves no room beside it", async () => {
+it.each([
+  ["the font of this device", ""],
+  // About as wide as the fonts of a Linux desktop.
+  ["a wide font", "Verdana, sans-serif"],
+])("puts a long sum below its name when large text leaves no room, in %s", async (_, font) => {
+  const { style } = document.documentElement
   await page.viewport(360, 640)
-  document.documentElement.style.fontSize = "200%"
+  style.fontSize = "200%"
+  document.body.style.fontFamily = font
   show(
     <Box>
       <ListRow
@@ -78,7 +84,8 @@ it("puts a long sum below its name when large text leaves no room beside it", as
     .element()
     .getBoundingClientRect()
   const sum = page.getByText("₹9,99,99,99,999.99").element().getBoundingClientRect()
-  document.documentElement.style.fontSize = ""
+  style.fontSize = ""
+  document.body.style.fontFamily = ""
   await page.viewport(390, 844)
   // Long enough for its words, and not under the sum.
   expect(name.width).toBeGreaterThan(150)

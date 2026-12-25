@@ -1,13 +1,19 @@
+/** The display font comes with the app. The other one is the device's, and some are much wider. */
+const display = { digit: 0.6, other: 0.45 }
+const device = { digit: 0.7, other: 0.5 }
+
 const sizes = {
-  figure: "var(--text-4xl)",
-  title: "var(--text-3xl)",
-  row: "var(--text-base)",
-  note: "var(--text-xs)",
+  figure: { size: "var(--text-4xl)", font: display },
+  title: { size: "var(--text-3xl)", font: display },
+  row: { size: "var(--text-base)", font: device },
+  note: { size: "var(--text-xs)", font: device },
 }
 
-/** How wide a text of digits is at most, in em. */
-const widthOf = (text: string) => text.length * 0.45 + text.replaceAll(/[^\d•]/g, "").length * 0.15
-
 /** The size of a text that must stay on one line: smaller if there is no room for it. */
-export const fit = (size: keyof typeof sizes, text: string, room: string): string =>
-  `min(${sizes[size]}, (${room}) / ${widthOf(text)})`
+export function fit(name: keyof typeof sizes, text: string, room: string): string {
+  const { size, font } = sizes[name]
+  const digits = text.replaceAll(/[^\d•]/g, "").length
+  // At most, in em.
+  const width = digits * font.digit + (text.length - digits) * font.other
+  return `min(${size}, (${room}) / ${width})`
+}

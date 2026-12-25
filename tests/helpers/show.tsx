@@ -5,6 +5,12 @@ import { afterEach, expect } from "vitest"
 import { cdp } from "vitest/browser"
 import "../../src/app/globals.css"
 
+// The app brings this font itself. Without it a test would measure whatever the computer has.
+const fontFile = new URL("../../src/app/fonts/hanken-grotesk.woff2", import.meta.url)
+const hanken = new FontFace("hanken", `url(${fontFile.href})`, { weight: "100 900" })
+document.fonts.add(await hanken.load())
+document.documentElement.style.setProperty("--font-hanken", "hanken")
+
 /** What React and the browser complain about. A test with a complaint fails, as in a story. */
 const problems: string[] = []
 const { error } = console
