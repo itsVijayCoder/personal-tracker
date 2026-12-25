@@ -1,9 +1,17 @@
 import type { ReactNode } from "react"
 import { flushSync } from "react-dom"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach } from "vitest"
+import { afterEach, expect } from "vitest"
 import { cdp } from "vitest/browser"
 import "../../src/app/globals.css"
+
+/** What React and the browser complain about. A test with a complaint fails, as in a story. */
+const problems: string[] = []
+const { error } = console
+console.error = (...about: unknown[]) => {
+  problems.push(about.join(" "))
+  error(...about)
+}
 
 let shown: { root: Root; place: HTMLElement } | undefined
 
@@ -39,4 +47,5 @@ afterEach(async () => {
   shown?.place.remove()
   shown = undefined
   await device({})
+  expect(problems.splice(0)).toEqual([])
 })

@@ -100,7 +100,8 @@ export function KeyGrid<Key extends string>({
     <div ref={place} className={grid({ look })} data-base-ui-swipe-ignore>
       {keys.map((entry, index) =>
         entry === null ? (
-          <span key={index} />
+          // Not the number alone: 9 is a key of its own.
+          <span key={`empty ${index}`} />
         ) : (
           <button
             key={entry.key}
