@@ -1,0 +1,46 @@
+import type { Stored } from "@/shared/commit"
+
+/** The one row that says the app belongs to somebody. `updatedAt` is when that happened. */
+export type Owner = Stored
+
+export interface Passkey extends Stored {
+  /** What the browser calls it, as base64url. */
+  credentialId: string
+  /** The COSE key, as base64url. */
+  publicKey: string
+  signCount: number
+  transports: readonly string[]
+  name: string
+  lastUsedAt: number | null
+}
+
+/** A session. Its token is in the cookie of the device and nowhere else. */
+export interface Device extends Stored {
+  tokenHash: string
+  name: string
+  expiresAt: number
+  unlockedAt: number | null
+  lastTouchAt: number
+  lastReportAt: number
+  wrongPins: number
+}
+
+/** A permission for one thing, such as creating the first passkey. Used once, and not for long. */
+export interface Grant extends Stored {
+  tokenHash: string
+  kind: "set-up" | "recovery" | "fresh" | "export"
+  /** Whose it is. Set-up and recovery happen before there is a device. */
+  deviceId: string | null
+  recoveryCodeId: string | null
+  expiresAt: number
+}
+
+/** The one MPIN. `updatedAt` is when it was chosen. */
+export interface Pin extends Stored {
+  hash: string
+  salt: string
+}
+
+export interface RecoveryCode extends Stored {
+  hash: string
+}

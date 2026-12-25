@@ -8,6 +8,13 @@
       "when": 1798213050089,
       "tag": "0000_first_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1798220326081,
+      "tag": "0001_access",
+      "breakpoints": true
     }
   ]
 }

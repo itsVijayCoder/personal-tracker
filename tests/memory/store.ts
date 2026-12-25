@@ -73,11 +73,25 @@ export function memoryStore<R>(start: { [T in keyof R & string]: readonly (R[T] 
     return { changeId }
   }
 
+  const updateNow = (name: string, id: string, change: (row: Stored) => Stored | null): boolean => {
+    const row = tables.get(name)?.get(id)
+    const after = row === undefined ? null : change(structuredClone(row))
+    if (after === null) return false
+    tables.get(name)?.set(id, after)
+    return true
+  }
+
   const rowsOf = (name: string) => structuredClone([...(tables.get(name)?.values() ?? [])])
 
   return {
     commit: (async (...given) =>
       Promise.resolve(commitNow(...given))) satisfies Committer<AnyRows>["commit"],
+    /** One conditional update outside `commit`. Gives back nothing to change nothing. */
+    updateAlone: async <T extends keyof R & string>(
+      table: T,
+      id: string,
+      change: (row: R[T]) => R[T] | null,
+    ) => Promise.resolve(updateNow(table, id, change as (row: Stored) => Stored | null)),
     // Only rows of these types were put in.
     rows: <T extends keyof R & string>(table: T) => rowsOf(table) as R[T][],
     records: () => rowsOf("changes") as ChangeRecord[],

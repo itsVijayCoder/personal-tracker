@@ -696,13 +696,13 @@ D1 is SQLite. Drizzle defines the tables and writes the migrations. Ids are UUID
 | `changes` | label, list (each row before and after), undone | |
 | `reviews` | date, steps done | date unique |
 | `push_subscriptions` | deviceId, endpoint, keys | endpoint unique |
-| `owner` (one row) | id, createdAt | |
+| `owner` (one row) | id; `updatedAt` is when set-up happened | |
 | `passkeys` | credentialId, publicKey, signCount, transports, name, lastUsedAt | credentialId unique |
 | `devices` | tokenHash, name, expiresAt, unlockedAt?, lastReportAt, lastTouchAt, wrongPins | tokenHash unique |
 | `used_once` | kind (`grant`, `challenge`, `recovery`, `owner`), key (a hash or an id), usedAt | kind, key unique |
 | `grants` | tokenHash, kind (`set-up`, `recovery`, `fresh`, `export`), deviceId?, recoveryCodeId?, expiresAt | tokenHash unique |
-| `pins` (one row) | hash, salt, changedAt | |
-| `recovery_codes` | hash, usedAt? | |
+| `pins` (one row) | hash, salt; `updatedAt` is when it was chosen | |
+| `recovery_codes` | hash; a used one is in `used_once` | hash unique |
 
 - **A person is a row in `accounts`,** because the sums are identical and a transfer can then point at either with one foreign key. The interface never calls a person an account, and people never appear under "Paid with".
 - **Check constraints** hold the shape: `toAccountId` exists for `move` and only then, and differs from `accountId`; a category's parent has the same kind and no parent of its own (checked in the use case, inside the same commit); amounts are above zero.

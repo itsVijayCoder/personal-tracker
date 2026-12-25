@@ -21,7 +21,6 @@ export const pinProblem: (pin: string) => "length" | "repeat" | "run" | null
 
 // modules/access/application/ports.ts
 export interface AccessStore {                                              // single conditional updates, outside `commit`
-  deviceByToken(tokenHash: string): Promise<Device | null>
   countTry(deviceId: string): Promise<{ allowed: boolean; left: number }>
   unlockWithPin(deviceId: string, pinHash: string, now: number): Promise<boolean> // only while the stored MPIN still has this hash
   lock(deviceId: string): Promise<void>
@@ -30,6 +29,8 @@ export interface AccessStore {                                              // s
 export interface PasskeyChecker { startAdd; finishAdd; startUse; finishUse }  // SimpleWebAuthn behind it
 export interface Secrets { hmac(purpose: "pin" | "challenge", data: Uint8Array): Promise<Uint8Array> }
 ```
+
+The device of a request is not read through `AccessStore`: `makeAccessCheck` reads it in one batch with the revision, so that `commit` notices when either has changed since.
 
 Times count as `now - then >= limit`. A `lockAfter` of 0 is one minute on the server, because the phone may not manage to say goodbye.
 
