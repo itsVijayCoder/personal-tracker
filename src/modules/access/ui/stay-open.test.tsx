@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { now } from "@/client/clock"
 import { makeQueryClient } from "@/client/query-client"
 import { useLock } from "@/client/stores/lock"
 import { fakeServer, refuse } from "../../../../tests/helpers/fake-server"
@@ -91,6 +92,26 @@ it("locks when it was away for as long as was chosen, also without a connection"
   turn("visible")
   expect(isLocked()).toBe(true)
   expect(useGate.getState().asksAtOnce).toBe(true)
+})
+
+it("locks after five minutes without a touch, also when some of them were away", async () => {
+  server.on(routes.touch, () => Promise.reject(new TypeError("Failed to fetch")))
+  await pass(4 * minute + 40 * second)
+  turn("hidden")
+  await pass(20 * second)
+  turn("visible")
+  expect(isLocked()).toBe(true)
+  expect(useGate.getState().asksAtOnce).toBe(true)
+})
+
+it("locks a computer that slept, though the first movement comes before any timer", () => {
+  vi.setSystemTime(now() + 5 * minute)
+  press()
+  expect(isLocked()).toBe(true)
+  // Those that follow at once change nothing any more.
+  useLock.setState({ state: "open" })
+  press()
+  expect(isLocked()).toBe(false)
 })
 
 it("locks on leaving when that was chosen", () => {

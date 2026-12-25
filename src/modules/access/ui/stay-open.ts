@@ -21,6 +21,7 @@ const idle = minutes(LIMITS.idleMinutes)
  * server decides the same from its own clock. This one is for the screen, which it cannot reach.
  */
 export function stayOpen(client: QueryClient, rules: () => Rules): () => void {
+  const stop = new AbortController()
   let touched = now()
   let left: number | null = null
   let next: ReturnType<typeof setTimeout> | undefined
@@ -40,9 +41,16 @@ export function stayOpen(client: QueryClient, rules: () => Rules): () => void {
     const untilIdle = Math.max(0, touched + idle - now())
     next = setTimeout(tick, Math.min(untilIdle, LIMITS.reportSeconds * 1000))
   }
+  /** Whatever happens until the page has gone is no sign of life any more. */
+  const lock = (as?: { asksAtOnce: boolean }) => {
+    stop.abort()
+    clearTimeout(next)
+    lockNow(client, as)
+  }
+  const isIdle = () => now() - touched >= idle
   const tick = () => {
-    if (now() - touched >= idle) {
-      lockNow(client)
+    if (isIdle()) {
+      lock()
       return
     }
     report()
@@ -50,7 +58,9 @@ export function stayOpen(client: QueryClient, rules: () => Rules): () => void {
   }
 
   const touch = () => {
-    touched = now()
+    // A computer that slept ran no timer, so the first movement may come before it.
+    if (isIdle()) lock({ asksAtOnce: true })
+    else touched = now()
   }
   const uncover = () => {
     useGate.setState({ covered: false })
@@ -61,7 +71,7 @@ export function stayOpen(client: QueryClient, rules: () => Rules): () => void {
     clearTimeout(next)
     const { lockAfter, cover } = rules()
     if (cover) useGate.setState({ covered: true })
-    if (lockAfter === 0) lockNow(client)
+    if (lockAfter === 0) lock()
     // The time away counts from here.
     else report()
   }
@@ -71,8 +81,8 @@ export function stayOpen(client: QueryClient, rules: () => Rules): () => void {
     const away = now() - left
     left = null
     const { lockAfter } = rules()
-    if (lockAfter !== null && away >= minutes(lockAfter)) {
-      lockNow(client, { asksAtOnce: true })
+    if (isIdle() || (lockAfter !== null && away >= minutes(lockAfter))) {
+      lock({ asksAtOnce: true })
       return
     }
     touch()
@@ -91,7 +101,6 @@ export function stayOpen(client: QueryClient, rules: () => Rules): () => void {
     }
   }
 
-  const stop = new AbortController()
   const quietly = { capture: true, passive: true, signal: stop.signal }
   for (const sign of signsOfLife) window.addEventListener(sign, touch, quietly)
   document.addEventListener("visibilitychange", turn, { signal: stop.signal })
