@@ -11,7 +11,7 @@
 ## Contracts
 
 ```ts
-// platform/database: openDatabase(env), schema/*.ts, makeCommitter(database)
+// platform/database: openDatabase(env), schema/*.ts, tables.ts, makeCommitter(database)
 // tests/memory: memoryStore(rows) gives a Committer and readers over plain objects
 
 // shared/commit.ts as in architecture.md, plus one-time things:

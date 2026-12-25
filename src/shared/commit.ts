@@ -1,5 +1,9 @@
-/** What every row has that can be changed. `commit` alone counts `version` and sets `updatedAt`. */
-interface Stored {
+import { AppError } from "./errors"
+import { invariant } from "./invariant"
+import type { Context } from "./use-case"
+
+/** What every row has that can be changed. A new one starts with version 0, `commit` does the rest. */
+export interface Stored {
   id: string
   version: number
   updatedAt: number
@@ -20,3 +24,71 @@ export interface Once {
   kind: "grant" | "challenge" | "recovery" | "owner"
   key: string
 }
+
+interface About {
+  /** Says in words what changed. */
+  label: string
+  undo: boolean
+  once?: readonly Once[]
+}
+
+interface CommitterOf<OneChange> {
+  commit: (
+    changes: readonly OneChange[],
+    about: About,
+    context: Context,
+  ) => Promise<{ changeId: string | null }>
+}
+
+/**
+ * The one way to change data. Stores the whole list or nothing, and refuses with `busy` when
+ * anything was stored since the request was let in, or `conflict` when a row is not as it was read.
+ *
+ * Written by way of the changes, so that TypeScript lets a use case that knows three tables take
+ * the committer that knows them all.
+ */
+export type Committer<R> = CommitterOf<Change<R>>
+
+/** What is kept to undo a commit: its list, as it was stored. */
+export interface ChangeRecord extends Stored {
+  label: string
+  list: readonly Change<AnyRows>[]
+  undone: boolean
+}
+
+/**
+ * The database refused a row, such as a second one with the same id. A use case checks before it
+ * commits, so this is a bug there. In undo it means that something else depends on the row by now.
+ */
+export class BrokenConstraint extends Error {
+  override readonly name = "BrokenConstraint"
+}
+
+/** A row as `commit` stores it. Versions only go up, so an old one can never fit again. */
+export const stamp = <Row extends Stored>(row: Row, { now }: Pick<Context, "now">): Row => ({
+  ...row,
+  version: row.version + 1,
+  updatedAt: now,
+})
+
+/** The list as it is stored, the same for every version of `commit`. */
+export function stampAll(changes: readonly Change<AnyRows>[], context: Context): Change<AnyRows>[] {
+  const rows = changes.map((change) => {
+    const { id } = change.op === "insert" ? change.row : change.before
+    return `${change.table} ${id}`
+  })
+  invariant(new Set(rows).size === rows.length, "one commit that changes a row twice")
+
+  return changes.map((change) => {
+    if (change.op === "delete") return change
+    if (change.op === "insert") return { ...change, row: stamp(change.row, context) }
+    const { before, after } = change
+    invariant(before.id === after.id, "a change of the id of a row")
+    return { ...change, after: stamp({ ...after, version: before.version }, context) }
+  })
+}
+
+export const busy = () => new AppError("busy", "Could not save just now.")
+export const movedVersion = () =>
+  new AppError("conflict", "This was changed somewhere else in the meantime.")
+export const usedBefore = () => new AppError("conflict", "This works once, and it was used before.")

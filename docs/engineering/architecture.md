@@ -143,8 +143,9 @@ export type Change<R> = { [T in keyof R & string]:
   | { op: "insert"; table: T; row: R[T] }
   | { op: "update"; table: T; before: R[T]; after: R[T] }
   | { op: "delete"; table: T; before: R[T] } }[keyof R & string]
-export interface Committer<R> {
-  commit(changes: readonly Change<R>[], about: { label: string; undo: boolean; once?: readonly Once[] }, context: Context): Promise<{ changeId: string | null }>
+export interface Once { kind: "grant" | "challenge" | "recovery" | "owner"; key: string } // the key is a hash or an id
+export type Committer<R> = {
+  commit: (changes: readonly Change<R>[], about: { label: string; undo: boolean; once?: readonly Once[] }, context: Context) => Promise<{ changeId: string | null }>
 }
 ```
 
@@ -154,7 +155,11 @@ export interface Committer<R> {
 - **To keep that promise, a use case either commits or makes single conditional updates, never both.** The second kind is for the few things that must count at once or may not be repeated: an MPIN try, unlocking with the MPIN, a touch report, locking, and the record that a notice is about to be sent. They have their own small ports, such as `AccessStore`, do not raise the revision and never answer `busy`.
 - Each scheduled job gets its own fresh `Context`. One that is `busy` leaves its work to the next run, because jobs look at what is still open.
 - `version` on a row answers a different question: did somebody change this row since the person opened the screen?
-- `once` names things that may be used a single time, such as a grant or a recovery code (M3).
+- `once` names things that may be used a single time, such as a grant or a recovery code. They are kept in `used_once`, whose key is unique, so the second use breaks the batch.
+- A use case makes a new row with version 0. `commit` stores every row with the next version and the time of the context, also in undo, so an old version never fits again. `stamp` gives a use case the row as it will be stored.
+- One commit changes a row at most once. The order of the list is the order in which it is stored.
+- `BrokenConstraint` means that the database refused a row. A use case checks first, so it is a bug there and answers `unexpected`. Undo turns it into a sentence.
+- A new table is one line in `platform/database/tables.ts`.
 - Undo is the same list turned round: insert becomes delete, `before` and `after` swap. No use case writes its own undo.
 - A moved version is `AppError("conflict")`. The screen says what happened and shows the current values.
 - Readers never write.

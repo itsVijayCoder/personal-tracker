@@ -1,3 +1,4 @@
+import { findInFailure } from "@/platform/database/failure"
 import { AppError } from "@/shared/errors"
 
 export interface LogLine {
@@ -6,12 +7,6 @@ export interface LogLine {
   status: number
   reference: string
   ms: number
-}
-
-/** Follows the causes, because Drizzle wraps what D1 threw. */
-function sqliteCode(error: unknown): string | undefined {
-  if (!(error instanceof Error)) return undefined
-  return /\bSQLITE_[A-Z_]+/.exec(error.message)?.[0] ?? sqliteCode(error.cause)
 }
 
 /**
@@ -25,7 +20,7 @@ export function log(line: LogLine, failure?: unknown): void {
       ...line,
       ...(unexpected && {
         error: failure instanceof Error ? failure.name : typeof failure,
-        sqlite: sqliteCode(failure),
+        sqlite: findInFailure(failure, /\bSQLITE_[A-Z_]+/),
       }),
     }),
   )
