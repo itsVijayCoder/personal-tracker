@@ -12,6 +12,13 @@ export interface CardTerms {
   paidFromId: string
 }
 
+/** What a loan costs and when its month turns. The payment itself is an item that repeats. */
+export interface LoanTerms {
+  /** The yearly rate in hundredths of a percent. Null when it is not known. */
+  rateBps: number | null
+  paymentDay: number
+}
+
 export interface OwnAccount extends Named {
   holder: "me"
   behaviour: BehaviourId
@@ -19,6 +26,8 @@ export interface OwnAccount extends Named {
   cash: boolean
   /** Null for all but a card. */
   card: CardTerms | null
+  /** Null for all but a loan. */
+  loan: LoanTerms | null
 }
 export type CardAccount = OwnAccount & { card: CardTerms }
 

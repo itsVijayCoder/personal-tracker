@@ -7,6 +7,7 @@ const own = (id: string, name: string, change: Partial<OwnAccount> = {}): OwnAcc
   behaviour: "spend",
   cash: false,
   card: null,
+  loan: null,
   ...change,
 })
 
@@ -25,8 +26,15 @@ export const secondCard: CardAccount = {
   ...own("second-card", "Online card", { behaviour: "card" }),
   card: { statementDay: 5, dueDay: 25, paidFromId: "bank" },
 }
-export const loan = own("loan", "Personal loan", { behaviour: "loan" })
-export const secondLoan = own("second-loan", "Old card balance", { behaviour: "loan" })
+/** At 12% a year, which is 1% a month, paid on the 5th. */
+export const loan = own("loan", "Personal loan", {
+  behaviour: "loan",
+  loan: { rateBps: 1200, paymentDay: 5 },
+})
+export const secondLoan = own("second-loan", "Old card balance", {
+  behaviour: "loan",
+  loan: { rateBps: 2400, paymentDay: 5 },
+})
 export const ravi: Account = { id: "ravi", name: "Ravi", holder: "person" }
 export const meena: Account = { id: "meena", name: "Meena", holder: "person" }
 
