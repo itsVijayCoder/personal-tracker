@@ -24,6 +24,8 @@ export type InstallState =
   | "not-offered"
   | "cannot"
 
+const version = (firefox: string) => Number(/Firefox\/(\d+)/.exec(firefox)?.[1] ?? 0)
+
 /** Where installing the app stands, as far as this device and this browser let anybody know. */
 export function installState({ agent, fingers, brands, ownWindow, heard }: SeenHere): InstallState {
   if (ownWindow) return "running"
@@ -42,7 +44,7 @@ export function installState({ agent, fingers, brands, ownWindow, heard }: SeenH
       return system === "Mac" ? "dock" : "cannot"
     case "Firefox":
       if (system === "Android") return "menu-of-firefox-on-android"
-      return system === "Windows" ? "address-bar-of-firefox" : "cannot"
+      return system === "Windows" && version(agent) >= 143 ? "address-bar-of-firefox" : "cannot"
     case "Chrome":
     case "Edge":
       return brands.includes("Google Chrome") ? "menu-of-chrome" : "not-offered"

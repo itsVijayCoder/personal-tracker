@@ -53,6 +53,7 @@ it.each<[keyof typeof agents, Partial<SeenHere>, InstallState]>([
   // Firefox
   ["firefoxOnAndroid", { fingers: 5 }, "menu-of-firefox-on-android"],
   ["firefoxOnWindows", {}, "address-bar-of-firefox"],
+  ["olderFirefoxOnWindows", {}, "cannot"],
   ["firefoxOnMac", {}, "cannot"],
   ["firefoxOnLinux", {}, "cannot"],
 ])("%s with %o is %s", (agent, more, state) => {

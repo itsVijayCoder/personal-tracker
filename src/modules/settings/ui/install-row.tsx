@@ -20,7 +20,8 @@ const notes: Record<InstallState, string> = {
   "menu-of-chrome":
     "This browser has not offered it. It may be installed already. If not, its menu has “Install”, on a computer under “Cast, save, and share”.",
   "menu-of-firefox-on-android": "In the menu of Firefox: “Add app to Home screen”",
-  "address-bar-of-firefox": "In the address bar of Firefox: “Add tab to taskbar”",
+  "address-bar-of-firefox":
+    "If Firefox shows “Add tab to taskbar” in the address bar, that does it.",
   "not-offered": "This browser has not offered it. It may be installed already.",
   cannot: "This browser cannot install it. Chrome and Edge can, and Safari on Apple devices.",
 }

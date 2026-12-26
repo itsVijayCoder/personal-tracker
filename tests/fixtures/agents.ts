@@ -26,6 +26,7 @@ export const agents = {
   insideAnAndroidApp: `Mozilla/5.0 (Linux; Android 15; K; wv) ${chromium} Version/4.0 Chrome/140.0.0.0 Mobile Safari/537.36`,
   firefoxOnAndroid: "Mozilla/5.0 (Android 15; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0",
   edgeOnWindows: `${windows}) ${chromium} Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0`,
-  firefoxOnWindows: `${windows}; rv:145.0) Gecko/20100101 Firefox/145.0`,
+  firefoxOnWindows: `${windows}; rv:143.0) Gecko/20100101 Firefox/143.0`,
+  olderFirefoxOnWindows: `${windows}; rv:142.0) Gecko/20100101 Firefox/142.0`,
   firefoxOnLinux: "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0",
 }
