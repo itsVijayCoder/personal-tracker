@@ -1,4 +1,11 @@
 export { type AccountShort, accountsShort } from "./accounts-short"
+export {
+  changeItem,
+  hasSameFigures,
+  type ItemChange,
+  neverHappened,
+  nextToChange,
+} from "./change-item"
 export { timelineContracts } from "./contracts"
 export { horizonSky, monthlyPrice } from "./horizon-sky"
 export {
@@ -11,8 +18,9 @@ export {
   type StoredSettlement,
   type StoredUse,
 } from "./item"
+export { type ItemInput, itemInput, itemProblems } from "./item-input"
 export { billsToCome, moneyMonthOf, salariesDue } from "./money-month"
-export { changeAhead, longestGap, occurrences } from "./occurrences"
+export { changeAhead, firstDate, longestGap, occurrences } from "./occurrences"
 export {
   mustBeConfirmed,
   nextOpen,

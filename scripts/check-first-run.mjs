@@ -22,7 +22,9 @@ const budgets = {
   "money/lists": 6,
   "money/save-account": 13,
   "money/save-entry": 18,
-  "timeline/money-snapshot": 4,
+  "timeline/save-item": 7.5,
+  "timeline/money-snapshot": 8,
+  "timeline/end-item": 2.3,
 }
 
 /** @typedef {{ route: string, KB: number }} Row */
@@ -268,8 +270,16 @@ export async function measure({ bundle, migrations }) {
     ...{ accountId, toAccountId: null, beforeCheck: false, toBeforeCheck: false },
     categoryId: category?.id,
   })
-  // With something in it, as the figures of an empty account run next to nothing.
+  const itemId = crypto.randomUUID()
+  await step("timeline/save-item", {
+    ...{ id: itemId, version: 0, entryKind: "out", label: "bill", name: "Internet" },
+    ...{ accountId, toAccountId: null, amount: 500_00, categoryId: category?.id },
+    ...{ rule: { repeats: "month", every: 1, day: Number(today.slice(8)) }, startsOn: today },
+    ...{ isMainIncome: false, trialEnds: null, tracksUse: false, cancelUrl: null },
+  })
+  // With something in it, as the figures of an empty app run next to nothing.
   await step("timeline/money-snapshot")
+  await step("timeline/end-item", { id: itemId, version: 1 })
   return rows
 }
 

@@ -135,16 +135,19 @@ function categoryProblem(
     : undefined
 }
 
-function targetProblem({ kind, accountId, toAccountId }: EntryInput, lists: Lists, before: Before) {
+function targetProblem({ kind, accountId, toAccountId }: Placed, lists: Lists, before: Before) {
   if (kind !== "move") return undefined
   if (toAccountId === null) return "Choose where it goes."
   if (toAccountId === accountId) return "Choose two different accounts."
   return accountProblem(toAccountId, lists, before)
 }
 
+/** What an entry has that depends on the lists and the day. */
+type Placed = Pick<EntryInput, "kind" | "accountId" | "toAccountId" | "categoryId" | "date">
+
 /** What is wrong with an entry in the lists as they are now, for the form and the server alike. */
 export function entryProblems(
-  input: EntryInput,
+  input: Placed,
   lists: Lists,
   { before, today }: { before: Before; today: DateKey },
 ): Partial<Record<EntryField, string>> {

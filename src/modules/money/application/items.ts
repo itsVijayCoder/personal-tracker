@@ -8,7 +8,7 @@ import type { DateKey } from "@/shared/date"
 import type { StoredLists } from "./ports"
 
 /** An item as the rules know it. */
-function itemOf(row: StoredItem): Item {
+export function itemOf(row: StoredItem): Item {
   const { id, seriesId, entryKind, label, accountId, toAccountId, name, amount } = row
   const { categoryId, rule, startsOn, endsOn, isMainIncome, trialEnds } = row
   return {

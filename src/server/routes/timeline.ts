@@ -3,4 +3,6 @@ import { defineRoute } from "../define-route"
 
 export const timelineRoutes = [
   defineRoute(timelineContracts.moneySnapshot, (use) => use.timeline.moneySnapshot),
+  defineRoute(timelineContracts.saveItem, (use) => use.timeline.saveItem),
+  defineRoute(timelineContracts.endItem, (use) => use.timeline.endItem),
 ]

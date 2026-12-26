@@ -1,0 +1,96 @@
+import * as z from "zod"
+import { amountInput, entryProblems, type MoneyLists, nameInput } from "@/modules/money/domain"
+import { addMonths, dateKey, type DateKey } from "@/shared/date"
+import { id } from "@/shared/id"
+import type { Item } from "./item"
+
+const upTo = (most: number) => z.int().min(1).max(most)
+const day = upTo(31)
+const rule = z.discriminatedUnion("repeats", [
+  z.strictObject({ repeats: z.literal("once") }),
+  z.strictObject({ repeats: z.literal("week"), every: upTo(52) }),
+  z.strictObject({ repeats: z.literal("month"), every: upTo(24), day }),
+  z.strictObject({ repeats: z.literal("year"), every: upTo(10), day }),
+])
+
+/** What each of them can be called. The payment of a loan is changed on its account. */
+const labels: Readonly<Record<Item["entryKind"], readonly Item["label"][]>> = {
+  out: ["bill", "subscription"],
+  in: ["income"],
+  move: ["move"],
+}
+
+/** What repeats, or happens on a day to come, as a form sends it. A new one has version 0. */
+export const itemInput = z
+  .strictObject({
+    id,
+    version: z.int().min(0),
+    entryKind: z.enum(["out", "in", "move"]),
+    label: z.enum(["bill", "subscription", "income", "move"]),
+    accountId: id,
+    /** Where a transfer arrives. Null for everything else. */
+    toAccountId: id.nullable(),
+    name: nameInput,
+    amount: amountInput("Enter an amount."),
+    categoryId: id.nullable(),
+    rule,
+    /** The next day on which it happens. A change holds from there on. */
+    startsOn: dateKey,
+    isMainIncome: z.boolean(),
+    /** Of a subscription, like the two below. Nothing is charged before this day. */
+    trialEnds: dateKey.nullable(),
+    tracksUse: z.boolean(),
+    cancelUrl: z
+      .url({ protocol: /^https$/, error: "Use a link with https." })
+      .max(500)
+      .nullable(),
+  })
+  .refine(({ entryKind, label }) => labels[entryKind].includes(label), {
+    path: ["label"],
+    error: "It cannot be called that.",
+  })
+  .refine(({ entryKind, toAccountId }) => (entryKind === "move") === (toAccountId !== null), {
+    path: ["toAccountId"],
+    error: "A transfer goes to another account, and nothing else does.",
+  })
+  .refine((one) => !one.isMainIncome || (one.entryKind === "in" && one.rule.repeats !== "once"), {
+    path: ["isMainIncome"],
+    error: "Only income that repeats can be your main income.",
+  })
+  .refine(
+    (one) => !("day" in one.rule) || addMonths(one.startsOn, 0, one.rule.day) === one.startsOn,
+    { path: ["startsOn"], error: "This is not one of its days." },
+  )
+export type ItemInput = z.infer<typeof itemInput>
+
+/** A day further away is a slip of the finger. */
+const yearsAhead = 10
+
+/** What is wrong with it in the lists as they are now, for the form and the server alike. */
+export function itemProblems(
+  input: ItemInput,
+  lists: Pick<MoneyLists, "accounts" | "people" | "categories">,
+  { before, today }: { before: Item | null; today: DateKey },
+): Partial<Record<"startsOn" | "accountId" | "toAccountId" | "categoryId", string>> {
+  const { entryKind: kind, accountId, toAccountId, categoryId, startsOn } = input
+  // The same rules as for the entries that it will make.
+  const entry = { kind, accountId, toAccountId, categoryId, date: today }
+  const {
+    accountId: from,
+    toAccountId: to,
+    categoryId: category,
+  } = entryProblems(entry, lists, {
+    before,
+    today,
+  })
+  const problems = {
+    startsOn:
+      startsOn < today
+        ? "This day is over. Choose today or a day to come."
+        : startsOn > addMonths(today, yearsAhead * 12)
+          ? "Choose a day within the next ten years."
+          : undefined,
+    ...{ accountId: from, toAccountId: to, categoryId: category },
+  }
+  return Object.fromEntries(Object.entries(problems).filter(([, problem]) => problem !== undefined))
+}

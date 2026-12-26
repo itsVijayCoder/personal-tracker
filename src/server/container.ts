@@ -31,6 +31,7 @@ import {
 } from "@/modules/access/infrastructure"
 import {
   makeCloseAccount,
+  makeEndItem,
   makeGetEntries,
   makeGetEntry,
   makeGetLists,
@@ -43,6 +44,7 @@ import {
   makeSaveAccount,
   makeSaveCategory,
   makeSaveEntry,
+  makeSaveItem,
   makeSavePerson,
   makeSaveType,
   makeShowCategory,
@@ -141,7 +143,11 @@ export function makeContainer(env: Env, stores: Stores = makeStores(env)) {
       saveType: makeSaveType({ money, commit }),
       removeType: makeRemoveType({ money, commit }),
     },
-    timeline: { moneySnapshot: makeGetMoneySnapshot({ money }) },
+    timeline: {
+      moneySnapshot: makeGetMoneySnapshot({ money }),
+      saveItem: makeSaveItem({ money, commit }),
+      endItem: makeEndItem({ money, commit }),
+    },
   }
 }
 

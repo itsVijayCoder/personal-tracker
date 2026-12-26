@@ -1,5 +1,6 @@
 import {
   makeCloseAccount,
+  makeEndItem,
   makeGetEntries,
   makeGetEntry,
   makeGetLists,
@@ -12,6 +13,7 @@ import {
   makeSaveAccount,
   makeSaveCategory,
   makeSaveEntry,
+  makeSaveItem,
   makeSavePerson,
   makeSaveType,
   makeShowCategory,
@@ -68,6 +70,8 @@ export function appOn(ports: Ports) {
     savePerson: asked(makeSavePerson(ports)),
     saveEntry: asked(makeSaveEntry(ports)),
     removeEntry: asked(makeRemoveEntry(ports)),
+    saveItem: asked(makeSaveItem(ports)),
+    endItem: asked(makeEndItem(ports)),
     showCategory: asked(makeShowCategory(ports)),
     undo: async ({ changeId }: { changeId: string | null }) =>
       asked(makeUndoChange({ changes: ports.changes, commit: ports.undoCommit }))({

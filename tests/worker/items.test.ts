@@ -1,0 +1,412 @@
+import { beforeEach, describe, expect, it } from "vitest"
+import type { ItemInput, StoredItem } from "../../src/modules/timeline/domain"
+import { openOccurrences } from "../../src/modules/timeline/domain"
+import { newId } from "../../src/shared/id"
+import {
+  accountRow,
+  cardRow,
+  categoryOf,
+  checkRow,
+  entryRow,
+  idOf,
+  itemRow,
+  personRow,
+  settlementRow,
+  startCategories,
+  startTypes,
+  typeOf,
+  useRow,
+} from "../fixtures/lists"
+import type { MoneyApp } from "../memory/money-app"
+import type { Start } from "../memory/world"
+import { moneyWorlds, refusal } from "./money-worlds"
+
+/* Christmas Day 2026. The rent of ₹22,000 is due on the 5th, and was paid in October, November and
+ * December. */
+
+const [bank, card] = [idOf("Main bank"), idOf("Everyday card")]
+const house = categoryOf("House").id
+const paidDays = ["2026-10-05", "2026-11-05", "2026-12-05"] as const
+const rent = itemRow("Rent", { amount: 22_000_00, categoryId: house })
+
+const start: Start = {
+  accountTypes: startTypes,
+  accounts: [
+    accountRow("Main bank"),
+    cardRow("Everyday card", { position: 1 }),
+    accountRow("Savings", { position: 2, typeId: typeOf("Savings").id }),
+    accountRow("Bike loan", { position: 3, typeId: typeOf("Loan").id }),
+    personRow("Ravi"),
+  ],
+  balanceChecks: ["Main bank", "Everyday card", "Savings", "Bike loan", "Ravi"].map((name) =>
+    checkRow(name, 0),
+  ),
+  categories: startCategories,
+  items: [rent],
+  transactions: paidDays.map((date) =>
+    entryRow(`Rent paid ${date}`, { itemId: rent.id, amount: 22_000_00, date }),
+  ),
+  settlements: paidDays.map((date) => settlementRow("Rent", date)),
+}
+
+/** What the sheet of an item sends when nothing was changed on it. */
+const formOf = (row: StoredItem, startsOn: ItemInput["startsOn"]): ItemInput => {
+  const { id, version, entryKind, label, accountId, toAccountId, name, amount } = row
+  const { categoryId, rule, isMainIncome, trialEnds, tracksUse, cancelUrl } = row
+  if (label === "loan") throw new Error("a loan has a form of its own")
+  return {
+    ...{ id, version, entryKind, label, accountId, toAccountId, name, amount, categoryId },
+    ...{ rule, startsOn, isMainIncome, trialEnds, tracksUse, cancelUrl },
+  }
+}
+const newItem = (change: Partial<ItemInput> = {}): ItemInput => ({
+  ...formOf(itemRow("Internet", { categoryId: categoryOf("Bills").id }), "2027-01-05"),
+  id: newId(),
+  version: 0,
+  ...change,
+})
+
+describe.each(moneyWorlds)("what repeats, in %s", (_, open) => {
+  let app: MoneyApp
+  beforeEach(async () => {
+    app = await open(start)
+  })
+  const items = () => app.rows("items")
+  const rowsOf = async (name: string) =>
+    (await items())
+      .filter((row) => row.name === name)
+      .sort((a, b) => a.startsOn.localeCompare(b.startsOn))
+  /** The dates that are still to come, up to a day, with their amounts. */
+  const ahead = async (until: ItemInput["startsOn"]) => {
+    const { items: states, today } = await app.snapshot()
+    return states
+      .flatMap((state) =>
+        openOccurrences(state, today, until).map(({ due }) => [due, state.item.amount] as const),
+      )
+      .sort(([a], [b]) => a.localeCompare(b))
+  }
+
+  describe("a new one", () => {
+    it("is on its days from the first one on, and Undo takes it away", async () => {
+      const saved = await app.saveItem(newItem({ startsOn: "2027-01-05" }))
+      expect(await rowsOf("Internet")).toMatchObject([
+        { startsOn: "2027-01-05", endsOn: null, status: "active", version: 1 },
+      ])
+      expect((await ahead("2027-02-10")).filter(([, amount]) => amount === 500_00)).toEqual([
+        ["2027-01-05", 500_00],
+        ["2027-02-05", 500_00],
+      ])
+      await app.undo(saved)
+      expect(await rowsOf("Internet")).toEqual([])
+    })
+
+    it("that is sent twice is there once", async () => {
+      const input = newItem()
+      await app.saveItem(input)
+      expect(await app.saveItem(input)).toEqual({ changeId: null })
+      expect(await rowsOf("Internet")).toHaveLength(1)
+    })
+
+    it("can happen once, on a day ahead", async () => {
+      const once = { rule: { repeats: "once" }, startsOn: "2027-01-12" } as const
+      await app.saveItem(newItem({ ...once, amount: 12_000_00 }))
+      expect(await ahead("2027-01-31")).toEqual([
+        ["2027-01-05", 22_000_00],
+        ["2027-01-12", 12_000_00],
+      ])
+    })
+
+    it("in a trial is charged when the trial ends", async () => {
+      const trial = { trialEnds: "2027-01-09", tracksUse: true } as const
+      const rule = { repeats: "month", every: 1, day: 9 } as const
+      await app.saveItem(newItem({ ...trial, label: "subscription", rule, startsOn: "2027-01-09" }))
+      expect((await ahead("2027-02-10")).filter(([, amount]) => amount === 500_00)).toEqual([
+        ["2027-01-09", 500_00],
+        ["2027-02-09", 500_00],
+      ])
+    })
+
+    it.each<[string, Partial<ItemInput>, string]>([
+      [
+        "on a day that has passed",
+        { startsOn: "2026-12-05" },
+        "This day is over. Choose today or a day to come.",
+      ],
+      ["in ten years", { startsOn: "2037-01-05" }, "Choose a day within the next ten years."],
+      ["without a category", { categoryId: null }, "Pick a category."],
+      [
+        "in a category of the other kind",
+        { categoryId: categoryOf("Salary").id },
+        "Salary is for income. Pick another one.",
+      ],
+      [
+        "from an account that is not there",
+        { accountId: idOf("Nowhere") },
+        "This account is not there any more. Choose another one.",
+      ],
+      [
+        "to the account it leaves",
+        { entryKind: "move", label: "move", toAccountId: bank, categoryId: null },
+        "Choose two different accounts.",
+      ],
+    ])("%s is refused", async (_case, change, message) => {
+      expect(await refusal(app.saveItem(newItem(change)))).toBe(message)
+      expect(await items()).toHaveLength(1)
+    })
+  })
+
+  describe("a change", () => {
+    it("of the amount holds from the next date, and leaves the past months", async () => {
+      const saved = await app.saveItem({ ...formOf(rent, "2027-01-05"), amount: 23_000_00 })
+      const [before, after] = await rowsOf("Rent")
+      expect(before).toMatchObject({ id: rent.id, amount: 22_000_00, endsOn: "2027-01-04" })
+      expect(after).toMatchObject({ amount: 23_000_00, startsOn: "2027-01-05", endsOn: null })
+      expect(after?.seriesId).toBe(rent.seriesId)
+      expect(await ahead("2027-02-05")).toEqual([
+        ["2027-01-05", 23_000_00],
+        ["2027-02-05", 23_000_00],
+      ])
+
+      // Undo brings back both halves.
+      await app.undo(saved)
+      expect(await rowsOf("Rent")).toMatchObject([{ amount: 22_000_00, endsOn: null }])
+      expect(await ahead("2027-01-05")).toEqual([["2027-01-05", 22_000_00]])
+    })
+
+    it("of the name or the category alone stays the same item", async () => {
+      const change = { name: "Flat", categoryId: categoryOf("Bills").id }
+      await app.saveItem({ ...formOf(rent, "2027-01-05"), ...change })
+      expect(await items()).toMatchObject([{ id: rent.id, ...change, endsOn: null }])
+    })
+
+    it("that changes nothing stores nothing", async () => {
+      expect(await app.saveItem(formOf(rent, "2027-01-05"))).toEqual({ changeId: null })
+      expect(await app.revision()).toBe(0)
+    })
+
+    it("that is sent twice, as its answer was lost, is made once", async () => {
+      const input = { ...formOf(rent, "2027-01-05"), amount: 23_000_00 }
+      await app.saveItem(input)
+      expect(await app.saveItem(input)).toEqual({ changeId: null })
+      expect(await rowsOf("Rent")).toHaveLength(2)
+    })
+
+    it("to an earlier day of the same month is charged once in that month", async () => {
+      const rule = { repeats: "month", every: 1, day: 2 } as const
+      await app.saveItem({ ...formOf(rent, "2027-01-02"), rule })
+      expect(await ahead("2027-02-28")).toEqual([
+        ["2027-01-02", 22_000_00],
+        ["2027-02-02", 22_000_00],
+      ])
+    })
+
+    it("of the day of a bill that is due today moves that bill", async () => {
+      app = await open({
+        ...start,
+        items: [{ ...rent, startsOn: "2026-10-25", rule: { repeats: "month", every: 1, day: 25 } }],
+        transactions: [],
+        settlements: [
+          settlementRow("Rent", "2026-10-25", { result: "skipped" }),
+          settlementRow("Rent", "2026-11-25", { result: "skipped" }),
+        ],
+      })
+      const [row] = await rowsOf("Rent")
+      if (row === undefined) throw new Error("no rent")
+      const rule = { repeats: "month", every: 1, day: 28 } as const
+      await app.saveItem({ ...formOf(row, "2026-12-28"), rule })
+      expect(await ahead("2027-01-30")).toEqual([
+        ["2026-12-28", 22_000_00],
+        ["2027-01-28", 22_000_00],
+      ])
+    })
+
+    it("leaves a bill that is overdue as it was", async () => {
+      app = await open({ ...start, settlements: start.settlements?.slice(0, 2) ?? [] })
+      await app.saveItem({ ...formOf(rent, "2027-01-05"), amount: 23_000_00 })
+      expect(await ahead("2027-01-05")).toEqual([
+        ["2026-12-05", 22_000_00],
+        ["2027-01-05", 23_000_00],
+      ])
+    })
+
+    it("cannot go back before a date that is settled", async () => {
+      const early = settlementRow("Rent", "2027-01-05", { result: "skipped" })
+      app = await open({ ...start, settlements: [...(start.settlements ?? []), early] })
+      const rule = { repeats: "month", every: 1, day: 2 } as const
+      const input = { ...formOf(rent, "2027-01-02"), rule }
+      expect(await refusal(app.saveItem(input))).toBe(
+        "A later date of it is settled already. Choose a day after that.",
+      )
+    })
+
+    it("of one that has never happened changes it in its place", async () => {
+      const input = newItem()
+      await app.saveItem(input)
+      const rule = { repeats: "month", every: 1, day: 28 } as const
+      const change = { rule, startsOn: "2026-12-28", amount: 700_00 } as const
+      await app.saveItem({ ...input, version: 1, ...change })
+      expect(await rowsOf("Internet")).toMatchObject([{ id: input.id, ...change }])
+    })
+
+    it("cannot make another kind of it, or change the payment of a loan", async () => {
+      const income = { entryKind: "in", label: "income", categoryId: categoryOf("Salary").id }
+      expect(
+        await refusal(app.saveItem({ ...formOf(rent, "2027-01-05"), ...income } as ItemInput)),
+      ).toBe("It cannot become something else. End it and add another one.")
+
+      const loan = { entryKind: "move", toAccountId: idOf("Bike loan"), categoryId: null } as const
+      app = await open({
+        ...start,
+        items: [rent, itemRow("Bike loan", { ...loan, label: "loan" })],
+      })
+      const form = { ...newItem(loan), label: "move", id: idOf("Bike loan"), version: 1 } as const
+      const told = "This is the payment of a loan. Change it on the page of the loan."
+      expect(await refusal(app.saveItem(form))).toBe(told)
+      expect(await refusal(app.endItem({ id: idOf("Bike loan"), version: 1 }))).toBe(told)
+    })
+
+    it("made on two devices is made on one, and the other is told", async () => {
+      await app.saveItem({ ...formOf(rent, "2027-01-05"), amount: 23_000_00 })
+      expect(
+        await refusal(app.saveItem({ ...formOf(rent, "2027-01-05"), amount: 24_000_00 })),
+      ).toBe("This was changed somewhere else in the meantime.")
+      expect(await rowsOf("Rent")).toHaveLength(2)
+    })
+  })
+
+  describe("the main income", () => {
+    const salary = (name: string, day: number): ItemInput => ({
+      ...newItem({ name, amount: 80_000_00, categoryId: categoryOf("Salary").id }),
+      ...({ entryKind: "in", label: "income", isMainIncome: true } as const),
+      rule: { repeats: "month", every: 1, day },
+      startsOn: `2027-01-${String(day).padStart(2, "0")}` as ItemInput["startsOn"],
+    })
+
+    it("is one item at most", async () => {
+      await app.saveItem(salary("Old job", 28))
+      expect((await app.snapshot()).mainIncome).toEqual({ payday: "2027-01-28", late: null })
+      const saved = await app.saveItem(salary("New job", 10))
+      const main = (await items()).filter(({ isMainIncome }) => isMainIncome)
+      expect(main.map(({ name }) => name)).toEqual(["New job"])
+      expect((await app.snapshot()).mainIncome).toEqual({ payday: "2027-01-10", late: null })
+
+      await app.undo(saved)
+      expect((await app.snapshot()).mainIncome).toEqual({ payday: "2027-01-28", late: null })
+    })
+
+    it("stays that of the months in which it was", async () => {
+      const old = itemRow("Old job", { entryKind: "in", label: "income", isMainIncome: true })
+      const paid = entryRow("Salary", { kind: "in", itemId: old.id, date: "2026-12-05" })
+      app = await open({
+        ...start,
+        items: [{ ...old, startsOn: "2026-12-05", categoryId: categoryOf("Salary").id }],
+        transactions: [paid],
+        settlements: [settlementRow("Old job", "2026-12-05", { transactionId: paid.id })],
+      })
+      await app.saveItem(salary("New job", 10))
+      expect(await rowsOf("Old job")).toMatchObject([
+        { isMainIncome: true, endsOn: "2027-01-04" },
+        { isMainIncome: false, startsOn: "2027-01-05", endsOn: null },
+      ])
+    })
+  })
+
+  describe("ending one", () => {
+    it("leaves what was, and nothing to come", async () => {
+      const saved = await app.endItem({ id: rent.id, version: 1 })
+      expect(saved).toMatchObject({ deleted: false })
+      expect(await rowsOf("Rent")).toMatchObject([{ endsOn: "2027-01-04" }])
+      expect(await ahead("2027-06-05")).toEqual([])
+      expect(await app.endItem({ id: rent.id, version: 2 })).toEqual({
+        changeId: null,
+        deleted: false,
+      })
+      await app.undo(saved)
+      expect(await ahead("2027-01-05")).toHaveLength(1)
+    })
+
+    it("keeps a date that is due already, which can still be charged", async () => {
+      app = await open({ ...start, settlements: start.settlements?.slice(0, 2) ?? [] })
+      await app.endItem({ id: rent.id, version: 1 })
+      expect(await ahead("2027-06-05")).toEqual([["2026-12-05", 22_000_00]])
+    })
+
+    it("before its first date removes it", async () => {
+      const input = newItem()
+      await app.saveItem(input)
+      const saved = await app.endItem({ id: input.id, version: 1 })
+      expect(saved).toMatchObject({ deleted: true })
+      expect(await rowsOf("Internet")).toEqual([])
+      await app.undo(saved)
+      expect(await rowsOf("Internet")).toHaveLength(1)
+    })
+
+    it("before its first date keeps one whose use was counted", async () => {
+      const music = itemRow("Music", { label: "subscription", startsOn: "2027-01-05" })
+      const week = useRow("Music", "2026-12-21", 3)
+      app = await open({
+        ...start,
+        items: [music],
+        transactions: [],
+        settlements: [],
+        usage: [week],
+      })
+      expect(await app.endItem({ id: music.id, version: 1 })).toMatchObject({ deleted: false })
+      expect(await ahead("2027-06-05")).toEqual([])
+    })
+
+    it("of the half that is to come removes only that half", async () => {
+      await app.saveItem({ ...formOf(rent, "2027-01-05"), amount: 23_000_00 })
+      const [, after] = await rowsOf("Rent")
+      await app.endItem({ id: after?.id ?? "", version: 1 })
+      expect(await rowsOf("Rent")).toMatchObject([{ id: rent.id, endsOn: "2027-01-04" }])
+      expect(await ahead("2027-06-05")).toEqual([])
+    })
+  })
+
+  describe("an account that something still uses cannot be closed", () => {
+    const uses: [string, string, Partial<StoredItem>][] = [
+      ["a bill", "Main bank", {}],
+      ["a subscription on a card", "Everyday card", { label: "subscription", accountId: card }],
+      ["income", "Main bank", { entryKind: "in", label: "income" }],
+      [
+        "a transfer from it",
+        "Savings",
+        { entryKind: "move", label: "move", accountId: idOf("Savings"), toAccountId: idOf("Ravi") },
+      ],
+      [
+        "a transfer to it",
+        "Savings",
+        { entryKind: "move", label: "move", toAccountId: idOf("Savings") },
+      ],
+      [
+        "something that happens once",
+        "Main bank",
+        { rule: { repeats: "once" }, startsOn: "2027-01-12" },
+      ],
+      ["a date that was not settled", "Main bank", { endsOn: "2026-10-30" }],
+    ]
+    it.each(uses)("%s", async (_kind, name, change) => {
+      app = await open({
+        ...start,
+        items: [itemRow("Something", change)],
+        transactions: [],
+        settlements: [],
+      })
+      const { stops } = await app.account(name)
+      expect(stops).toContainEqual({ kind: "open-item", name: "Something" })
+    })
+
+    it("and can once it is over", async () => {
+      const once = { rule: { repeats: "once" }, startsOn: "2026-12-05" } as const
+      app = await open({
+        ...start,
+        items: [itemRow("Something", once)],
+        transactions: [],
+        settlements: [settlementRow("Something", "2026-12-05", { result: "skipped" })],
+      })
+      const { stops } = await app.account("Main bank")
+      expect(stops.filter(({ kind }) => kind === "open-item")).toEqual([])
+    })
+  })
+})
