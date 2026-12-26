@@ -29,6 +29,13 @@
       "when": 1798251094802,
       "tag": "0003_your_lists",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1798254232261,
+      "tag": "0004_entries",
+      "breakpoints": true
     }
   ]
 }

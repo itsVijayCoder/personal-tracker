@@ -6,6 +6,7 @@ import {
   cardRow,
   categoryRow,
   checkRow,
+  entryRow,
   idOf,
   itemRow,
   personRow,
@@ -25,12 +26,17 @@ beforeEach(async () => {
   world = await openD1({ accountTypes: startTypes, accounts: [bank], categories: [food] })
 })
 
-const insert = <T extends keyof Rows>(table: T, ...rows: Rows[T][]) =>
-  world.commit.commit(
-    rows.map((row) => ({ op: "insert", table, row }) as Change<Rows>),
-    { label: "", undo: false },
-    contextOf(),
-  )
+const insertAt =
+  (revision: number) =>
+  <T extends keyof Rows>(table: T, ...rows: Rows[T][]) =>
+    world.commit.commit(
+      rows.map((row) => ({ op: "insert", table, row }) as Change<Rows>),
+      { label: "", undo: false },
+      contextOf({ revision }),
+    )
+const insert = insertAt(0)
+/** After something else was stored. */
+const next = insertAt(1)
 const stored = (running: Promise<unknown>) => expect(running).resolves.toBeDefined()
 const refused = (running: Promise<unknown>) => expect(running).rejects.toThrow(BrokenConstraint)
 
@@ -114,6 +120,42 @@ describe("an item", () => {
   })
 })
 
+describe("an entry", () => {
+  const second = accountRow("Second bank", { position: 1 })
+  const move = { kind: "move", toAccountId: second.id } as const
+  beforeEach(async () => {
+    await insert("accounts", second)
+  })
+
+  it.each([
+    ["without an amount", { amount: 0 }],
+    ["of a kind that does not exist", { kind: "gift" as "in" }],
+    ["that moves money nowhere", { kind: "move" }],
+    ["that is an expense and reaches an account", { toAccountId: second.id }],
+    ["that is income and reaches an account", { kind: "in", toAccountId: second.id }],
+    ["that is a refund and reaches an account", { kind: "back", toAccountId: second.id }],
+    ["from an account to itself", { kind: "move", toAccountId: bank.id }],
+    ["of an account that does not exist", { accountId: idOf("Nowhere") }],
+    ["to an account that does not exist", { ...move, toAccountId: idOf("Nowhere") }],
+    ["in a category that does not exist", { categoryId: idOf("Nowhere") }],
+    ["of an item that does not exist", { itemId: idOf("Nowhere") }],
+  ] as const)("%s is refused", (_, change) =>
+    refused(next("transactions", entryRow("Lunch", change))),
+  )
+
+  it.each([
+    ["an expense", { categoryId: food.id }],
+    ["income", { kind: "in" }],
+    ["a refund", { kind: "back", categoryId: food.id }],
+    ["a transfer", move],
+  ] as const)("can be %s", (_, change) => stored(next("transactions", entryRow("Any", change))))
+
+  it("that was made on a device without a connection is stored once", () => {
+    const row = entryRow("Tea", { clientId: "made-offline" })
+    return refused(next("transactions", row, { ...row, id: idOf("Tea again") }))
+  })
+})
+
 it("keeps one bill of a card for each statement day", async () => {
   const bill = {
     id: idOf("one"),
@@ -125,6 +167,7 @@ it("keeps one bill of a card for each statement day", async () => {
     amount: 3_000_00,
     confirmed: true,
     reopened: false,
+    transactionId: null,
   } as const
   await refused(insert("cardStatements", bill, { ...bill, id: idOf("two") }))
 })

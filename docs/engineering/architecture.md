@@ -147,7 +147,8 @@ export interface Stored { id: string; version: number; updatedAt: number }
 export type Change<R> = { [T in keyof R & string]:
   | { op: "insert"; table: T; row: R[T] }
   | { op: "update"; table: T; before: R[T]; after: R[T] }
-  | { op: "delete"; table: T; before: R[T] } }[keyof R & string]
+  | { op: "delete"; table: T; before: R[T] }
+  | { op: "repoint"; table: T; column: keyof R[T] & string; ids: readonly string[]; from: string; to: string } }[keyof R & string]
 export interface Once { kind: "grant" | "challenge" | "recovery" | "owner"; key: string } // the key is a hash or an id
 export type Committer<R> = {
   commit: (changes: readonly Change<R>[], about: { label: string; undo: boolean; once?: readonly Once[] }, context: Context) => Promise<{ changeId: string | null }>
@@ -162,6 +163,7 @@ export type Committer<R> = {
 - `version` on a row answers a different question: did somebody change this row since the person opened the screen?
 - `once` names things that may be used a single time, such as a grant or a recovery code. They are kept in `used_once`, whose key is unique, so the second use breaks the batch.
 - A use case makes a new row with version 0. `commit` stores every row with the next version and the time of the context, also in undo, so an old version never fits again. `stamp` gives a use case the row as it will be stored.
+- `repoint` is for rows by the thousand that point to one row and are to point to another, such as the entries of a category that goes. It is one statement, and names the rows by id only ([0007](../adr/0007-many-rows-that-point-elsewhere.md)).
 - One commit changes a row at most once. The order of the list is the order in which it is stored.
 - `BrokenConstraint` means that the database refused a row. A use case checks first, so it is a bug there and answers `unexpected`. Undo turns it into a sentence.
 - A new table is one line in `platform/database/tables.ts`.

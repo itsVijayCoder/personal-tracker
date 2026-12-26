@@ -1,7 +1,16 @@
 import type { StoredSettings } from "@/modules/settings/domain"
 import type { StoredItem } from "@/modules/timeline/domain"
 import type { Committer } from "@/shared/commit"
-import type { AccountType, Category, StoredAccount, StoredCheck, StoredStatement } from "../domain"
+import type { DateKey } from "@/shared/date"
+import type {
+  AccountType,
+  Category,
+  EntrySum,
+  StoredAccount,
+  StoredCheck,
+  StoredEntry,
+  StoredStatement,
+} from "../domain"
 
 /** Every row behind the lists, from one moment. The lists are in the order of their owner. */
 export interface StoredLists {
@@ -13,6 +22,12 @@ export interface StoredLists {
   checks: StoredCheck[]
   /** The last bill of each card. */
   statements: StoredStatement[]
+  /** What came after the last check of each account, up to today. Not of loans. */
+  sums: EntrySum[]
+  /** The entries of loans since the day of their last check, up to today, one by one. */
+  loanEntries: StoredEntry[]
+  /** How many entries are in each category that has any. The count stops at `manyUses`. */
+  entryUses: { categoryId: string; entries: number }[]
   /** The accounts that have more behind them than what they were made with. */
   usedIds: string[]
   /** Active and ended, the latest first. */
@@ -21,7 +36,9 @@ export interface StoredLists {
 }
 
 export interface MoneyReader {
-  lists: () => Promise<StoredLists>
+  lists: (today: DateKey) => Promise<StoredLists>
+  /** Which entries are in some categories. There can be thousands. */
+  entriesIn: (categoryIds: readonly string[]) => Promise<{ id: string; categoryId: string }[]>
   /** Whether the lists to start with were written, or anything else is there. */
   hasLists: () => Promise<boolean>
 }
@@ -33,6 +50,7 @@ export interface MoneyRows {
   balanceChecks: StoredCheck
   cardStatements: StoredStatement
   items: StoredItem
+  transactions: StoredEntry
   settings: StoredSettings
 }
 

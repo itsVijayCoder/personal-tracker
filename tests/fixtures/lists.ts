@@ -5,6 +5,7 @@ import {
   startLists,
   type StoredAccount,
   type StoredCheck,
+  type StoredEntry,
 } from "../../src/modules/money/domain"
 import type { StoredItem } from "../../src/modules/timeline/domain"
 
@@ -125,6 +126,28 @@ export const itemRow = (name: string, change: Partial<StoredItem> = {}): StoredI
   cancelUrl: null,
   rateBps: null,
   status: "active",
+  clientId: null,
+  ...change,
+})
+
+/** An expense of ₹200 from the main bank on 21 December 2026, unless told otherwise. */
+export const entryRow = (name: string, change: Partial<StoredEntry> = {}): StoredEntry => ({
+  id: idOf(name),
+  version: 1,
+  updatedAt: 0,
+  kind: "out",
+  accountId: idOf("Main bank"),
+  toAccountId: null,
+  amount: 200_00,
+  date: "2026-12-21",
+  enteredAt: 1,
+  note: "",
+  categoryId: null,
+  itemId: null,
+  assumed: false,
+  beforeCheck: false,
+  toBeforeCheck: false,
+  nextBill: false,
   clientId: null,
   ...change,
 })

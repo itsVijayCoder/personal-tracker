@@ -37,6 +37,25 @@ export function countsAfter(check: BalanceCheck, entry: Entry): boolean {
   return entry.date === check.date && entry.enteredAt > check.checkedAt && !known
 }
 
+/**
+ * Entries of one kind between the same accounts, added up. Those are in it that count for one of
+ * the accounts since its last check, as only one side of a transfer may have been checked since.
+ */
+export interface EntrySum extends Pick<Entry, "kind" | "accountId" | "toAccountId" | "amount"> {
+  countedFor: string
+}
+
+/**
+ * What an account holds, from sums of what counts since its check. Not for a loan, whose interest
+ * depends on the day of each payment: that takes `balanceOf`.
+ */
+export const withSums = (check: BalanceCheck, sums: readonly EntrySum[]): Paise =>
+  sums.reduce(
+    (balance, sum) =>
+      sum.countedFor === check.accountId ? balance + changeOf(sum, check.accountId) : balance,
+    check.amount,
+  )
+
 /** What an account holds at the end of a day, below zero for what is owed. */
 export function balanceOf(
   account: Account,

@@ -8,6 +8,7 @@ import {
   categoryOf,
   categoryRow,
   checkRow,
+  entryRow,
   idOf,
   itemRow,
   personRow,
@@ -125,6 +126,67 @@ describe.each(moneyWorlds)("the lists in %s", (_, open) => {
     })
     expect(lists.accounts).toMatchObject([{ balance: 3_00 }])
     expect(lists.people).toMatchObject([{ name: "Ravi", holder: "person", balance: -5_00 }])
+  })
+
+  it("add what came after the last check, for both sides of a transfer", async () => {
+    const [main, second, ravi] = ["Main bank", "Second bank", "Ravi"].map(idOf)
+    if (main === undefined || second === undefined || ravi === undefined) throw new Error("no id")
+    const lists = await read({
+      accountTypes: startTypes,
+      accounts: [
+        accountRow("Main bank"),
+        accountRow("Second bank", { position: 1 }),
+        personRow("Ravi"),
+      ],
+      balanceChecks: [
+        checkRow("Main bank", 1_000_00, { checkedAt: 5 }),
+        checkRow("Second bank", 50_00, { date: "2026-12-22" }),
+        checkRow("Ravi", 0),
+      ],
+      transactions: [
+        entryRow("Before", { date: "2026-12-19" }),
+        entryRow("Same day, earlier", { date: "2026-12-20", enteredAt: 4 }),
+        entryRow("Same day, later", { date: "2026-12-20", enteredAt: 6, amount: 1_00 }),
+        entryRow("Seen already", { date: "2026-12-20", enteredAt: 7, beforeCheck: true }),
+        entryRow("Lunch", { amount: 120_00 }),
+        entryRow("Taken back", { kind: "back", amount: 20_00 }),
+        entryRow("Interest", { kind: "in", amount: 3_00, date: "2026-12-25" }),
+        // Known already in the second bank, and new for the first.
+        entryRow("Moved", { kind: "move", toAccountId: second, amount: 300_00 }),
+        entryRow("Lent", { kind: "move", toAccountId: ravi, amount: 40_00 }),
+        entryRow("Tomorrow", { date: "2026-12-26" }),
+      ],
+    })
+    expect(lists.accounts).toMatchObject([
+      { id: main, balance: 1_000_00 - 1_00 - 120_00 + 20_00 + 3_00 - 300_00 - 40_00 },
+      { id: second, balance: 50_00 },
+    ])
+    expect(lists.people).toMatchObject([{ id: ravi, balance: 40_00 }])
+  })
+
+  it("add to a check of a statement what was moved to the next bill, of that month only", async () => {
+    const onCard = { accountId: idOf("Everyday card"), nextBill: true, amount: 1_00 }
+    const lists = await read({
+      accountTypes: startTypes,
+      accounts: [accountRow("Main bank"), cardRow("Everyday card", { position: 1 })],
+      balanceChecks: [
+        checkRow("Main bank", 0),
+        checkRow("Everyday card", -500_00, { ofStatement: true, checkedAt: 9 }),
+      ],
+      transactions: [
+        entryRow("Of the bill before", { ...onCard, date: "2026-11-20" }),
+        entryRow("First day", { ...onCard, date: "2026-11-21" }),
+        entryRow("Last day", { ...onCard, date: "2026-12-20" }),
+        entryRow("At the same moment", {
+          ...onCard,
+          nextBill: false,
+          date: "2026-12-20",
+          enteredAt: 9,
+        }),
+        entryRow("On the bill", { ...onCard, nextBill: false, date: "2026-12-18" }),
+      ],
+    })
+    expect(lists.accounts).toMatchObject([{ balance: 0 }, { balance: -502_00 }])
   })
 
   it("add the interest of a loan since its check", async () => {

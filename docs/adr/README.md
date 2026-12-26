@@ -10,6 +10,7 @@ One file for each decision that is expensive to change. The spec, section 2, hol
 | [0004](0004-four-entries-four-behaviours.md) | Four kinds of entry and four account behaviours | Accepted |
 | [0005](0005-shared-contracts-and-rules.md) | Routes and money rules are written once and run on both sides | Accepted |
 | [0006](0006-tools-and-versions.md) | Tools and versions | Accepted |
+| [0007](0007-many-rows-that-point-elsewhere.md) | Many rows that point elsewhere are changed in one statement | Accepted |
 
 ```
 # NNNN Title

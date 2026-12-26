@@ -8,7 +8,7 @@ import { lastOf, named, newRow, refuseProblems, rowToSave, seen } from "./rows"
 export const makeSaveType =
   ({ money, commit }: MoneyPorts): UseCase<TypeInput, { changeId: string | null }> =>
   async (input, context) => {
-    const stored = await money.lists()
+    const stored = await money.lists(context.today)
     const { before, isRepeated } = rowToSave(stored.types, input)
     if (isRepeated) return { changeId: null }
     refuseProblems({ ...typeProblems(input, toLists(stored, context.today)) })
@@ -33,7 +33,7 @@ export const makeRemoveType =
     commit,
   }: MoneyPorts): UseCase<{ id: string; version: number }, { changeId: string | null }> =>
   async (given, context) => {
-    const stored = await money.lists()
+    const stored = await money.lists(context.today)
     const before = seen(stored.types, given)
     const uses = usesOfType(toLists(stored, context.today), before.id)
     if (uses > 0) {

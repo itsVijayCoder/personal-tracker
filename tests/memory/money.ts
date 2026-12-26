@@ -1,5 +1,12 @@
 import type { MoneyReader } from "../../src/modules/money/application"
-import { latestCheck } from "../../src/modules/money/domain"
+import {
+  type BehaviourId,
+  behaviourOf,
+  countsAfter,
+  type EntrySum,
+  latestCheck,
+  manyUses,
+} from "../../src/modules/money/domain"
 import type { Rows } from "../../src/platform/database/tables"
 import { invariant } from "../../src/shared/invariant"
 import type { MemoryStore } from "./store"
@@ -7,21 +14,43 @@ import type { MemoryStore } from "./store"
 const byPosition = (a: { position: number; id: string }, b: { position: number; id: string }) =>
   a.position - b.position || a.id.localeCompare(b.id)
 
+const addsInterest = (id: BehaviourId | null) => id !== null && behaviourOf(id).addsInterest
+
 export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => ({
-  lists: () => {
+  lists: (today) => {
     const [settings] = store.rows("settings")
     invariant(settings !== undefined, "a store without the row of settings")
     const accounts = store.rows("accounts").sort(byPosition)
     const checks = store.rows("balanceChecks")
     const statements = store.rows("cardStatements")
+    const lastOf = (id: string) => latestCheck(checks.filter(({ accountId }) => accountId === id))
+    const entries = store.rows("transactions")
+    const past = entries.filter(({ date }) => date <= today)
+    const touches = (entry: (typeof entries)[number], id: string) =>
+      entry.accountId === id || entry.toAccountId === id
+    const loans = accounts.filter(({ behaviour }) => addsInterest(behaviour))
+    const inCategory = Map.groupBy(entries, ({ categoryId }) => categoryId)
+    inCategory.delete(null)
     return Promise.resolve({
       types: store.rows("accountTypes").sort(byPosition),
       accounts,
       categories: store.rows("categories").sort(byPosition),
       checks: accounts.flatMap(({ id }) => {
-        const last = latestCheck(checks.filter(({ accountId }) => accountId === id))
+        const last = lastOf(id)
         return checks.filter((check) => check === last)
       }),
+      sums: accounts.flatMap(({ id, behaviour }): EntrySum[] => {
+        const last = lastOf(id)
+        if (last === null || addsInterest(behaviour)) return []
+        return past
+          .filter((row) => touches(row, id) && countsAfter(last, { ...row, goalId: null }))
+          .map((row) => ({ ...row, countedFor: id }))
+      }),
+      loanEntries: past.filter((row) => loans.some(({ id }) => touches(row, id))),
+      entryUses: Array.from(inCategory, ([categoryId, rows]) => ({
+        categoryId: categoryId ?? "",
+        entries: Math.min(rows.length, manyUses),
+      })),
       statements: accounts.flatMap(({ id }) =>
         statements
           .filter(({ accountId }) => accountId === id)
@@ -30,10 +59,11 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => ({
       ),
       usedIds: accounts
         .map(({ id }) => id)
-        .filter((id) =>
-          [checks, statements].some(
-            (rows) => rows.filter(({ accountId }) => accountId === id).length > 1,
-          ),
+        .filter(
+          (id) =>
+            [checks, statements].some(
+              (rows) => rows.filter(({ accountId }) => accountId === id).length > 1,
+            ) || entries.some((entry) => touches(entry, id)),
         ),
       items: store
         .rows("items")
@@ -41,5 +71,13 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => ({
       settings,
     })
   },
+  entriesIn: (categoryIds) =>
+    Promise.resolve(
+      store
+        .rows("transactions")
+        .flatMap(({ id, categoryId }) =>
+          categoryId !== null && categoryIds.includes(categoryId) ? [{ id, categoryId }] : [],
+        ),
+    ),
   hasLists: () => Promise.resolve(store.rows("categories").length > 0),
 })

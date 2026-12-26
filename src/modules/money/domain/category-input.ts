@@ -27,6 +27,9 @@ const always: readonly (StarterKey | null)[] = ["other", "other-income"]
 export const alwaysStays = ({ starter }: Pick<ListedCategory, "starter">): boolean =>
   always.includes(starter)
 
+/** Where the count of the entries in a category stops. Above it, only that there are many matters. */
+export const manyUses = 50
+
 type Categories = readonly ListedCategory[]
 
 /** The main ones that can be chosen, of both kinds. */

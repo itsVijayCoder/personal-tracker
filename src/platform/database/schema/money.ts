@@ -10,7 +10,7 @@ import {
   unique,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core"
-import type { AccountType, Category, StoredAccount } from "@/modules/money/domain"
+import type { AccountType, Category, StoredAccount, StoredEntry } from "@/modules/money/domain"
 import type { StoredItem } from "@/modules/timeline/domain"
 import type { DateKey } from "@/shared/date"
 import { storedColumns } from "./columns"
@@ -174,6 +174,42 @@ export const items = sqliteTable(
   ],
 )
 
+/** Every entry. `effect` says what it does to an account. */
+export const transactions = sqliteTable(
+  "transactions",
+  {
+    ...storedColumns,
+    kind: text().$type<StoredEntry["kind"]>().notNull(),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => accounts.id),
+    toAccountId: text("to_account_id").references(() => accounts.id),
+    amount: integer().notNull(),
+    date: date("date").notNull(),
+    enteredAt: integer("entered_at").notNull(),
+    note: text().notNull(),
+    categoryId: text("category_id").references(() => categories.id),
+    itemId: text("item_id").references(() => items.id),
+    assumed: flag("assumed"),
+    beforeCheck: flag("before_check"),
+    toBeforeCheck: flag("to_before_check"),
+    nextBill: flag("next_bill"),
+    clientId: text("client_id").unique(),
+  },
+  (table) => [
+    index("transactions_date").on(table.date),
+    index("transactions_account").on(table.accountId, table.date),
+    index("transactions_to_account").on(table.toAccountId, table.date),
+    index("transactions_category").on(table.categoryId, table.date),
+    // Without it, deleting an item would look at every entry there is.
+    index("transactions_item").on(table.itemId),
+    check("transactions_kind", sql`${table.kind} IN ('out', 'in', 'back', 'move')`),
+    check("transactions_amount", sql`${table.amount} > 0`),
+    check("transactions_move", sql`(${table.kind} = 'move') = (${table.toAccountId} IS NOT NULL)`),
+    check("transactions_two_accounts", sql`${table.toAccountId} <> ${table.accountId}`),
+  ],
+)
+
 /** A bill of a card. `amount` is what was owed, so above zero. */
 export const cardStatements = sqliteTable(
   "card_statements",
@@ -187,6 +223,10 @@ export const cardStatements = sqliteTable(
     amount: integer().notNull(),
     confirmed: flag("confirmed"),
     reopened: flag("reopened"),
+    transactionId: text("transaction_id").references(() => transactions.id),
   },
-  (table) => [uniqueIndex("card_statements_day").on(table.accountId, table.statementDate)],
+  (table) => [
+    uniqueIndex("card_statements_day").on(table.accountId, table.statementDate),
+    index("card_statements_transaction").on(table.transactionId),
+  ],
 )

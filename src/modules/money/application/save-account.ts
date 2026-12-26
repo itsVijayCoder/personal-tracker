@@ -35,7 +35,13 @@ function firstBill(row: StoredAccount, billed: Paise, today: DateKey): Change<Mo
   const { id, statementDay, dueDay } = row
   if (billed === 0 || statementDay === null || dueDay === null) return []
   const bill = billAtStart({ statementDay, dueDay }, billed, today)
-  return [{ op: "insert", table: "cardStatements", row: { ...newRow(), accountId: id, ...bill } }]
+  return [
+    {
+      op: "insert",
+      table: "cardStatements",
+      row: { ...newRow(), accountId: id, transactionId: null, ...bill },
+    },
+  ]
 }
 
 /** Keeps an account chosen for paying and for income that can be spent from, if there is one. */
@@ -69,7 +75,7 @@ export const makeSaveAccount =
   ({ money, commit }: MoneyPorts): UseCase<AccountInput, { changeId: string | null }> =>
   async (input, context) => {
     const { today, now } = context
-    const stored = await money.lists()
+    const stored = await money.lists(today)
     const { before, isRepeated } = rowToSave(stored.accounts, input)
     if (isRepeated) return { changeId: null }
     refuseProblems(accountProblems(input, toLists(stored, today)))

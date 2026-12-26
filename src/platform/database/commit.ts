@@ -33,8 +33,10 @@ function chunks<Item>(items: readonly Item[], valuesOfEach: number): Item[][] {
   )
 }
 
+type Repoint = Extract<Change<AnyRows>, { op: "repoint" }>
+
 interface Run {
-  op: Change<AnyRows>["op"]
+  op: Exclude<Change<AnyRows>["op"], "repoint">
   table: string
   rows: Stored[]
   /** The columns in which any of the rows of an update is not as it was. */
@@ -47,14 +49,18 @@ const changedIn = (before: object, after: object): string[] => {
 }
 
 /** Neighbours with the same operation and table become one. The order of the list stays. */
-function runsOf(list: readonly Change<AnyRows>[]): Run[] {
-  const runs: Run[] = []
+function runsOf(list: readonly Change<AnyRows>[]): (Run | Repoint)[] {
+  const runs: (Run | Repoint)[] = []
   for (const change of list) {
+    if (change.op === "repoint") {
+      runs.push(change)
+      continue
+    }
     const { op, table } = change
     const row = op === "insert" ? change.row : op === "update" ? change.after : change.before
     const last = runs.at(-1)
     const run =
-      last?.op === op && last.table === table
+      last !== undefined && last.op === op && last.table === table
         ? last
         : { op, table, rows: [], changed: new Set<string>() }
     if (run !== last) runs.push(run)
@@ -141,7 +147,21 @@ export function committerFor(
     })
   }
 
-  const store = (run: Run): Statement[] => {
+  /** One statement, however many rows there are. The ids are a single bound value. */
+  const repoint = ({ table: name, column, ids, from, to }: Repoint, now: number): Statement => {
+    const table = tableOf(name)
+    const pointer = getTableColumns(table)[column]
+    invariant(pointer !== undefined, `no column ${column} in ${name}`)
+    return database
+      .update(table)
+      .set({ [column]: to, version: sql`${table.version} + 1`, updatedAt: now })
+      .where(
+        sql`${pointer} = ${from} AND ${table.id} IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
+      )
+  }
+
+  const store = (run: Run | Repoint, now: number): Statement[] => {
+    if (run.op === "repoint") return [repoint(run, now)]
     const { op, rows } = run
     const table = tableOf(run.table)
     switch (op) {
@@ -167,7 +187,7 @@ export function committerFor(
 
       const list = stampAll(given, context)
       const read = Object.groupBy(
-        list.flatMap((change) => (change.op === "insert" ? [] : [change])),
+        list.filter((change) => change.op === "update" || change.op === "delete"),
         ({ table }) => table,
       )
       const record: ChangeRecord | null =
@@ -190,7 +210,7 @@ export function committerFor(
               rows.map(({ before }) => before),
             ),
           ),
-          ...runsOf(list).flatMap(store),
+          ...runsOf(list).flatMap((run) => store(run, context.now)),
           ...insertAll(changes, record === null ? [] : [record]),
         ])
       } catch (error) {

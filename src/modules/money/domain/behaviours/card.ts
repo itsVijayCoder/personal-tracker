@@ -7,6 +7,7 @@ export const card: Behaviour = {
   result: "Comes off safe to spend straight away",
   example: "Shopping card",
   owes: true,
+  addsInterest: false,
   mayCount: false,
   fields: ["statementDay", "dueDay", "paidFromId", "billed", "limit"],
   canBecome: (next) => next === "card",

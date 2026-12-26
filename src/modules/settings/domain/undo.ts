@@ -13,6 +13,8 @@ export const turnRound = (list: readonly Change<AnyRows>[]): Change<AnyRows>[] =
         return { op, table, before: change.after, after: change.before }
       case "delete":
         return { op: "insert", table, row: change.before }
+      case "repoint":
+        return { ...change, from: change.to, to: change.from }
     }
   })
 

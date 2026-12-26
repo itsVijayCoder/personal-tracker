@@ -15,6 +15,7 @@ import {
   categoryProblems,
   isUsedCategory,
   type ListedCategory,
+  manyUses,
   type MoneyLists,
   namesakeIn,
   smallerOf,
@@ -164,10 +165,11 @@ function CategoryForm({ category, kind, categories, onDone }: CategoryFormProps)
   )
 }
 
-const movedText = (name: string, uses: number, main: string) =>
-  uses === 1
-    ? `${name} is used once. That goes to ${main}.`
-    : `${name} is used ${uses} times. Those go to ${main}.`
+function movedText(name: string, uses: number, main: string) {
+  if (uses === 1) return `${name} is used once. That goes to ${main}.`
+  const times = uses < manyUses ? `${uses} times` : `${manyUses} times or more`
+  return `${name} is used ${times}. Those go to ${main}.`
+}
 
 interface TakeAwayCategoryProps {
   category: ListedCategory

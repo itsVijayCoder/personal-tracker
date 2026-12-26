@@ -7,7 +7,14 @@ export {
   type OwnAccount,
   type Person,
 } from "./account"
-export { type BalanceCheck, balanceOf, countsAfter, latestCheck } from "./balance"
+export {
+  type BalanceCheck,
+  balanceOf,
+  countsAfter,
+  type EntrySum,
+  latestCheck,
+  withSums,
+} from "./balance"
 export {
   type AccountField,
   type Behaviour,
@@ -66,6 +73,7 @@ export {
   categoryProblems,
   isInside,
   isUsedCategory,
+  manyUses,
   shownCategories,
   smallerOf,
 } from "./category-input"
@@ -91,6 +99,7 @@ export type {
   StarterKey,
   StoredAccount,
   StoredCheck,
+  StoredEntry,
   StoredStatement,
 } from "./stored"
 export { transferName } from "./transfer-name"

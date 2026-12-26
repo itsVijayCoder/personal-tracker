@@ -7,7 +7,7 @@ import { database, openD1 } from "./worlds"
 
 /* The use cases of money, once on the real database and once on tables in memory. */
 
-const inD1 = async (start: Start): Promise<MoneyApp> =>
+export const inD1 = async (start: Start): Promise<MoneyApp> =>
   appOn({
     ...(await openD1(start)),
     money: makeMoneyReader(database),

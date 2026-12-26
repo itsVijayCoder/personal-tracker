@@ -6,11 +6,13 @@ import {
   categoryOf,
   categoryRow,
   checkRow,
+  entryRow,
   idOf,
   itemRow,
   startCategories,
   startTypes,
 } from "../fixtures/lists"
+import { contextOf } from "../helpers/context"
 import type { MoneyApp } from "../memory/money-app"
 import { moneyWorlds, refusal } from "./money-worlds"
 
@@ -154,6 +156,75 @@ describe.each(moneyWorlds)("categories in %s", (_, open) => {
       expect(await find("Lunch")).toMatchObject({ uses: 2 })
     })
 
+    it("take their entries to the main one, and Undo finds each of them again", async () => {
+      const [spent, sipped] = [{ categoryId: lunch.id }, { categoryId: coffee.id }]
+      app = await open({
+        accountTypes: startTypes,
+        accounts: [accountRow("Main bank")],
+        balanceChecks: [checkRow("Main bank", 0)],
+        categories: [...startCategories, lunch, coffee],
+        items: [itemRow("Canteen", spent)],
+        transactions: [
+          entryRow("Idli", spent),
+          entryRow("Dosa", spent),
+          entryRow("Filter coffee", sipped),
+          entryRow("Dinner", { categoryId: food.id }),
+          entryRow("Taxi", { categoryId: categoryOf("Travel").id }),
+        ],
+      })
+      const placed = async () =>
+        Object.fromEntries((await app.rows("transactions")).map((row) => [row.id, row.categoryId]))
+      const before = await placed()
+
+      const saved = await app.saveCategory(await edit("Food", { smaller: [] }))
+      expect(saved).toMatchObject({ moved: 4 })
+      expect(Object.values(await placed()).filter((id) => id === food.id)).toHaveLength(4)
+      expect(await find("Food")).toMatchObject({ uses: 5 })
+      // A device that still shows an old one must not store it as it was.
+      expect(await app.rows("transactions")).toContainEqual(
+        expect.objectContaining({ id: idOf("Idli"), version: 2, updatedAt: contextOf().now }),
+      )
+
+      await app.undo(saved)
+      expect(await placed()).toEqual(before)
+    })
+
+    it("give back on Undo only what is still where it went", async () => {
+      const spent = { categoryId: lunch.id }
+      app = await open({
+        accountTypes: startTypes,
+        accounts: [accountRow("Main bank")],
+        balanceChecks: [checkRow("Main bank", 0)],
+        categories: [...startCategories, lunch],
+        transactions: [entryRow("Idli", spent), entryRow("Dosa", spent), entryRow("Vada", spent)],
+      })
+      const saved = await app.saveCategory(await edit("Food", { smaller: [] }))
+      const rowOf = async (name: string) => {
+        const row = (await app.rows("transactions")).find(({ id }) => id === idOf(name))
+        if (row === undefined) throw new Error(`no entry ${name}`)
+        return row
+      }
+      const [idli, dosa] = [await rowOf("Idli"), await rowOf("Dosa")]
+      const travel = categoryOf("Travel").id
+      await app.commit.commit(
+        [
+          {
+            op: "update",
+            table: "transactions",
+            before: idli,
+            after: { ...idli, categoryId: travel },
+          },
+          { op: "delete", table: "transactions", before: dosa },
+        ],
+        { label: "", undo: false },
+        contextOf({ revision: await app.revision() }),
+      )
+      await app.undo(saved)
+      expect(await rowOf("Idli")).toMatchObject({ categoryId: travel })
+      expect(await rowOf("Vada")).toMatchObject({ categoryId: lunch.id })
+      expect(await app.rows("transactions")).toHaveLength(2)
+    })
+
     it("cannot have their own", async () => {
       const never = "A smaller category is changed inside its main one, and has none of its own."
       const { version } = await find("Lunch")
@@ -207,6 +278,23 @@ describe.each(moneyWorlds)("categories in %s", (_, open) => {
         expect(await find(name)).toMatchObject({ hidden: false })
       }
       expect(await within("Food")).toEqual(["Lunch", "Coffee"])
+    })
+
+    it("hides it when an entry is in it, or in one inside it", async () => {
+      app = await open({
+        accountTypes: startTypes,
+        accounts: [accountRow("Main bank")],
+        balanceChecks: [checkRow("Main bank", 0)],
+        categories: [...startCategories, lunch],
+        transactions: [
+          entryRow("Idli", { categoryId: lunch.id }),
+          entryRow("Taxi", { categoryId: categoryOf("Travel").id }),
+        ],
+      })
+      expect(await remove("Food")).toMatchObject({ deleted: false })
+      expect(await remove("Travel")).toMatchObject({ deleted: false })
+      expect(await remove("House")).toMatchObject({ deleted: true })
+      expect(await find("Travel")).toMatchObject({ hidden: true, uses: 1 })
     })
 
     it.each(["Other", "Other income"])("never takes %s, whatever it is called", async (name) => {

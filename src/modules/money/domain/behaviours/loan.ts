@@ -7,6 +7,7 @@ export const loan: Behaviour = {
   result: "Only the monthly payment counts",
   example: "Bike loan",
   owes: true,
+  addsInterest: true,
   mayCount: false,
   fields: ["payment", "rateBps", "paymentDay", "paidFromId"],
   canBecome: (next) => next === "loan",

@@ -16,7 +16,16 @@ import { invariant } from "../../src/shared/invariant"
 
 type Table = Map<string, Stored>
 
-function apply(table: Table, change: Change<AnyRows>): void {
+function apply(table: Table, change: Change<AnyRows>, now: number): void {
+  if (change.op === "repoint") {
+    const { column, ids, from, to } = change
+    for (const id of ids) {
+      const row = table.get(id)
+      if (row === undefined || new Map(Object.entries(row)).get(column) !== from) continue
+      table.set(id, { ...stamp(row, { now }), [column]: to })
+    }
+    return
+  }
   if (change.op === "delete") {
     table.delete(change.before.id)
     return
@@ -56,16 +65,17 @@ export function memoryStore<R>(start: { [T in keyof R & string]: readonly (R[T] 
       nextUsed.add(`${kind} ${key}`)
     }
     for (const change of list) {
-      if (change.op === "insert") continue
+      if (change.op === "insert" || change.op === "repoint") continue
       const { id, version } = change.before
       if (tableOf(change.table).get(id)?.version !== version) throw movedVersion()
     }
-    for (const change of list) apply(tableOf(change.table), change)
+    for (const change of list) apply(tableOf(change.table), change, context.now)
 
     const changeId = undo && list.length > 0 ? newId() : null
     if (changeId !== null) {
       const record = { id: changeId, version: 0, updatedAt: 0, label, list, undone: false }
-      apply(tableOf("changes"), { op: "insert", table: "changes", row: stamp(record, context) })
+      const row = stamp(record, context)
+      apply(tableOf("changes"), { op: "insert", table: "changes", row }, context.now)
     }
     tables = next
     used = nextUsed

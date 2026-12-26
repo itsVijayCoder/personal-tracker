@@ -23,6 +23,8 @@ export interface Behaviour {
   example: string
   /** Shown as "owed", without a minus. */
   owes: boolean
+  /** Interest is added over time, so what it holds depends on the day of each entry. */
+  addsInterest: boolean
   /** May be part of safe to spend. */
   mayCount: boolean
   /** What the form and its schema ask for. */

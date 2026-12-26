@@ -4,6 +4,7 @@ import type { BalanceCheck } from "./balance"
 import type { BehaviourId } from "./behaviours"
 import type { CardStatement } from "./card-bills"
 import type { AccountColour } from "./colours"
+import type { Entry } from "./entry"
 import type { ListIcon } from "./icons"
 
 /* The rows of the lists that a person owns, as they are stored. */
@@ -78,4 +79,13 @@ export interface StoredCheck extends BalanceCheck, Stored {
   gap: Paise
 }
 
-export interface StoredStatement extends CardStatement, Stored {}
+export interface StoredStatement extends CardStatement, Stored {
+  /** The transfer that paid it in full. */
+  transactionId: string | null
+}
+
+/** An entry as it is stored. Goals come later, and so does the column that points to them. */
+export interface StoredEntry extends Omit<Entry, "goalId">, Stored {
+  /** Made on a device without a connection, so that it cannot be stored twice. */
+  clientId: string | null
+}

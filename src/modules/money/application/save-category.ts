@@ -10,7 +10,7 @@ import {
   isUsedCategory,
 } from "../domain"
 import { toLists } from "./listed"
-import type { MoneyPorts, MoneyRows, StoredLists } from "./ports"
+import type { MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
 import { lastOf, named, newRow, refuseProblems, rowToSave, seen } from "./rows"
 
 type Changes = Change<MoneyRows>[]
@@ -35,8 +35,12 @@ function addMain(stored: StoredLists, row: Omit<Category, "position">): Changes 
 }
 
 /** Smaller ones that were added, changed or left out. What was in those goes to the main one. */
-function changeSmaller(stored: StoredLists, { id: parentId, kind, smaller }: CategoryInput) {
-  const there = stored.categories.filter((one) => one.parentId === parentId)
+async function changeSmaller(
+  { categories, items, entryUses }: StoredLists,
+  { id: parentId, kind, smaller }: CategoryInput,
+  { entriesIn }: Pick<MoneyReader, "entriesIn">,
+) {
+  const there = categories.filter((one) => one.parentId === parentId)
   const kept = smaller.map(({ id, name }, position): Changes[number] => {
     const before = there.find((one) => one.id === id)
     if (before === undefined) {
@@ -53,7 +57,11 @@ function changeSmaller(stored: StoredLists, { id: parentId, kind, smaller }: Cat
   })
 
   const gone = there.filter(({ id }) => !smaller.some((one) => one.id === id))
-  const homeless = stored.items.filter(({ categoryId }) => gone.some(({ id }) => id === categoryId))
+  const homeless = items.filter(({ categoryId }) => gone.some(({ id }) => id === categoryId))
+  const withEntries = gone
+    .map(({ id }) => id)
+    .filter((id) => entryUses.some(({ categoryId }) => categoryId === id))
+  const entries = withEntries.length === 0 ? [] : await entriesIn(withEntries)
   const changes: Changes = [
     ...homeless.map((before) => ({
       op: "update" as const,
@@ -61,11 +69,19 @@ function changeSmaller(stored: StoredLists, { id: parentId, kind, smaller }: Cat
       before,
       after: { ...before, categoryId: parentId },
     })),
+    ...withEntries.map((from) => ({
+      op: "repoint" as const,
+      table: "transactions" as const,
+      column: "categoryId" as const,
+      ids: entries.filter(({ categoryId }) => categoryId === from).map(({ id }) => id),
+      from,
+      to: parentId,
+    })),
     // Those that go make room for a new one of the same name.
     ...gone.map((before) => ({ op: "delete" as const, table: "categories" as const, before })),
     ...kept,
   ]
-  return { changes, moved: homeless.length }
+  return { changes, moved: homeless.length + entries.length }
 }
 
 /**
@@ -76,15 +92,17 @@ export const makeSaveCategory =
   ({
     money,
     commit,
-  }: MoneyPorts): UseCase<CategoryInput, { changeId: string | null; moved: number }> =>
+  }: MoneyPorts & {
+    money: Pick<MoneyReader, "entriesIn">
+  }): UseCase<CategoryInput, { changeId: string | null; moved: number }> =>
   async (input, context) => {
-    const stored = await money.lists()
+    const stored = await money.lists(context.today)
     const { before, isRepeated } = rowToSave(stored.categories, input)
     if (isRepeated) return { changeId: null, moved: 0 }
     refuseProblems({ ...categoryProblems(input, toLists(stored, context.today).categories) })
 
     const { id, kind, name, icon } = input
-    const { changes, moved } = changeSmaller(stored, input)
+    const { changes, moved } = await changeSmaller(stored, input, money)
     const main: Changes =
       before === null
         ? addMain(stored, {
@@ -118,7 +136,7 @@ export const makeRemoveCategory =
     { changeId: string | null; deleted: boolean }
   > =>
   async (given, context) => {
-    const stored = await money.lists()
+    const stored = await money.lists(context.today)
     const before = seen(stored.categories, given)
     if (before.parentId !== null) throw new AppError("rule", isInside)
     if (alwaysStays(before)) {
@@ -140,7 +158,7 @@ export const makeShowCategory =
     commit,
   }: MoneyPorts): UseCase<{ id: string; version: number }, { changeId: string | null }> =>
   async (given, context) => {
-    const stored = await money.lists()
+    const stored = await money.lists(context.today)
     const before = seen(stored.categories, given)
     if (!before.hidden) return { changeId: null }
     const isTaken = stored.categories.some(

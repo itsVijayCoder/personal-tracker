@@ -1,4 +1,18 @@
-import { asc, desc, eq, getTableColumns, or, sql } from "drizzle-orm"
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  getTableColumns,
+  inArray,
+  isNull,
+  lte,
+  notInArray,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm"
+import { union, unionAll } from "drizzle-orm/sqlite-core"
 import type { Database } from "@/platform/database/open"
 import {
   accounts,
@@ -7,10 +21,13 @@ import {
   cardStatements,
   categories,
   items,
+  transactions,
 } from "@/platform/database/schema/money"
 import { settings } from "@/platform/database/schema/settings"
+import type { DateKey } from "@/shared/date"
 import { invariant } from "@/shared/invariant"
 import type { MoneyReader } from "../application"
+import { behaviours, manyUses } from "../domain"
 
 /** The id of the check that counts for an account: about the latest day, entered last. */
 const lastCheck = sql`(
@@ -28,38 +45,139 @@ const hasMore = (table: typeof balanceChecks | typeof cardStatements) => sql`EXI
   SELECT 1 FROM ${table} AS more WHERE more.account_id = ${accounts.id} LIMIT 1 OFFSET 1
 )`
 
+type Side = "accountId" | "toAccountId"
+const hasEntry = (side: Side) =>
+  sql`EXISTS (SELECT 1 FROM ${transactions} WHERE ${transactions[side]} = ${accounts.id})`
+const isUsed = sql`${or(
+  hasMore(balanceChecks),
+  hasMore(cardStatements),
+  hasEntry("accountId"),
+  hasEntry("toAccountId"),
+)}`.mapWith(Boolean)
+
+/** In a list of columns Drizzle leaves the table out, and another table here has an `id` too. */
+const ownCategory = sql`${categories}.${sql.identifier(categories.id.name)}`
+const entriesOfCategory = sql<number>`(
+  SELECT count(*) FROM (
+    SELECT 1 FROM ${transactions} AS used WHERE used.category_id = ${ownCategory} LIMIT ${manyUses}
+  )
+)`
+
+const loans = behaviours.filter(({ addsInterest }) => addsInterest).map(({ id }) => id)
+const isLoan = inArray(accounts.behaviour, loans)
+/** A person has no behaviour at all. */
+const isNoLoan = or(isNull(accounts.behaviour), notInArray(accounts.behaviour, loans))
+
+/** `countsAfter` of the rules, for one side of an entry. A test holds the two together. */
+function countsAfterCheck(side: Side): SQL {
+  const { date, enteredAt, beforeCheck, toBeforeCheck, nextBill } = transactions
+  const { date: checked, checkedAt, ofStatement } = balanceChecks
+  const known = side === "accountId" ? beforeCheck : toBeforeCheck
+  const since = sql`(${date} > ${checked} OR (${enteredAt} > ${checkedAt} AND NOT ${known}))`
+  if (side === "toAccountId") return sql`${date} >= ${checked} AND ${since}`
+  // The day of a statement is in every month, so the one before is a calendar month earlier.
+  const before = sql`date(${checked}, '-1 month')`
+  return sql`${date} >= CASE WHEN ${ofStatement} THEN ${before} ELSE ${checked} END
+    AND ((${date} >= ${checked} AND ${since})
+      OR (${ofStatement} AND ${nextBill} AND ${date} > ${before} AND ${date} <= ${checked}))`
+}
+
+/*
+ * The cross joins below are there for SQLite, which never changes their order. Otherwise it starts
+ * from every entry up to today, and not from the few accounts.
+ */
+
+/** What changed each account since its last check, added up, so that `effect` can finish it. */
+const sumsOf = (database: Database, side: Side, today: DateKey) =>
+  database
+    .select({
+      countedFor: accounts.id,
+      kind: transactions.kind,
+      accountId: transactions.accountId,
+      toAccountId: transactions.toAccountId,
+      amount: sql<number>`sum(${transactions.amount})`.as("amount"),
+    })
+    .from(accounts)
+    .innerJoin(balanceChecks, eq(balanceChecks.id, lastCheck))
+    .crossJoin(transactions)
+    .where(
+      and(
+        eq(transactions[side], accounts.id),
+        isNoLoan,
+        lte(transactions.date, today),
+        countsAfterCheck(side),
+      ),
+    )
+    .groupBy(accounts.id, transactions.kind, transactions.accountId, transactions.toAccountId)
+
+const loanEntriesOf = (database: Database, side: Side, today: DateKey) =>
+  database
+    .select(getTableColumns(transactions))
+    .from(accounts)
+    .innerJoin(balanceChecks, eq(balanceChecks.id, lastCheck))
+    .crossJoin(transactions)
+    .where(
+      and(
+        eq(transactions[side], accounts.id),
+        isLoan,
+        sql`${transactions.date} >= ${balanceChecks.date}`,
+        lte(transactions.date, today),
+      ),
+    )
+
 export const makeMoneyReader = (database: Database): MoneyReader => ({
-  lists: async () => {
-    const [types, own, all, checks, statements, used, planned, [row]] = await database.batch([
-      database.select().from(accountTypes).orderBy(asc(accountTypes.position), accountTypes.id),
-      database.select().from(accounts).orderBy(asc(accounts.position), accounts.id),
-      database.select().from(categories).orderBy(asc(categories.position), categories.id),
-      database
-        .select(getTableColumns(balanceChecks))
-        .from(accounts)
-        .innerJoin(balanceChecks, eq(balanceChecks.id, lastCheck)),
-      database
-        .select(getTableColumns(cardStatements))
-        .from(accounts)
-        .innerJoin(cardStatements, eq(cardStatements.id, lastStatement)),
-      database
-        .select({ id: accounts.id })
-        .from(accounts)
-        .where(or(hasMore(balanceChecks), hasMore(cardStatements))),
-      database.select().from(items).orderBy(desc(items.startsOn), items.id),
-      database.select().from(settings),
-    ])
+  lists: async (today) => {
+    const [types, own, all, checks, sums, loanEntries, statements, planned, [row]] =
+      await database.batch([
+        database.select().from(accountTypes).orderBy(asc(accountTypes.position), accountTypes.id),
+        database
+          .select({ account: accounts, isUsed })
+          .from(accounts)
+          .orderBy(asc(accounts.position), accounts.id),
+        database
+          .select({ category: categories, entries: entriesOfCategory })
+          .from(categories)
+          .orderBy(asc(categories.position), categories.id),
+        database
+          .select(getTableColumns(balanceChecks))
+          .from(accounts)
+          .innerJoin(balanceChecks, eq(balanceChecks.id, lastCheck)),
+        unionAll(sumsOf(database, "accountId", today), sumsOf(database, "toAccountId", today)),
+        // One between two loans is found from both sides, and is one entry.
+        union(
+          loanEntriesOf(database, "accountId", today),
+          loanEntriesOf(database, "toAccountId", today),
+        ),
+        database
+          .select(getTableColumns(cardStatements))
+          .from(accounts)
+          .innerJoin(cardStatements, eq(cardStatements.id, lastStatement)),
+        database.select().from(items).orderBy(desc(items.startsOn), items.id),
+        database.select().from(settings),
+      ])
     invariant(row !== undefined, "a database without its first rows")
     return {
       types,
-      accounts: own,
-      categories: all,
+      accounts: own.map(({ account }) => account),
+      categories: all.map(({ category }) => category),
       checks,
+      sums,
+      loanEntries,
+      entryUses: all
+        .filter(({ entries }) => entries > 0)
+        .map(({ category, entries }) => ({ categoryId: category.id, entries })),
       statements,
-      usedIds: used.map(({ id }) => id),
+      usedIds: own.filter((one) => one.isUsed).map(({ account }) => account.id),
       items: planned,
       settings: row,
     }
+  },
+  entriesIn: async (categoryIds) => {
+    const rows = await database
+      .select({ id: transactions.id, categoryId: transactions.categoryId })
+      .from(transactions)
+      .where(inArray(transactions.categoryId, [...categoryIds]))
+    return rows.flatMap(({ id, categoryId }) => (categoryId === null ? [] : [{ id, categoryId }]))
   },
   // Not the types, which can all be removed. "Other" always stays.
   hasLists: async () =>

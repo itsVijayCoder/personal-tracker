@@ -10,7 +10,7 @@ type Listed<Row> = Omit<Row, "updatedAt" | "nameKey" | "position">
 
 export type ListedType = Listed<AccountType>
 export interface ListedCategory extends Listed<Category> {
-  /** How many entries and bills are in it, without those of its smaller ones. */
+  /** How many entries, up to `manyUses`, and bills are in it, without those of its smaller ones. */
   uses: number
 }
 

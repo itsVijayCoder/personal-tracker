@@ -33,7 +33,7 @@ const placesOf = (rows: readonly { position: number }[]): readonly number[] =>
 export const makeReorder =
   ({ money, commit }: MoneyPorts): UseCase<ReorderInput, { changeId: string | null }> =>
   async ({ list, ids }, context) => {
-    const { table, rows } = rowsOf(await money.lists(), list)
+    const { table, rows } = rowsOf(await money.lists(context.today), list)
     const places = placesOf(rows)
     const changes = inOrder<(typeof rows)[number]>(rows, ids).flatMap((before, index) => {
       const position = places[index] ?? index

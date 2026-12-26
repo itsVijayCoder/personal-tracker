@@ -15,6 +15,7 @@ import {
   type OwnAccount,
   type StoredAccount,
   whatStopsClosing,
+  withSums,
 } from "../domain"
 import { loanIn, paymentsOf } from "./loan-payment"
 import type { StoredLists } from "./ports"
@@ -82,10 +83,14 @@ export function toLists(stored: StoredLists, today: DateKey): MoneyLists {
   const checks = new Map<string, BalanceCheck>(
     stored.checks.map((check) => [check.accountId, check]),
   )
+  const loanEntries = stored.loanEntries.map((row) => ({ ...row, goalId: null }))
+  const entriesIn = new Map(stored.entryUses.map((one) => [one.categoryId, one.entries]))
   const balance = (account: Account) => {
     const check = checks.get(account.id)
     invariant(check !== undefined, "an account that was never checked")
-    return balanceOf(account, check, [], today)
+    return account.holder === "me" && behaviourOf(account.behaviour).addsInterest
+      ? balanceOf(account, check, loanEntries, today)
+      : withSums(check, stored.sums)
   }
 
   const typeOf = ({ typeId }: StoredAccount): AccountType | undefined =>
@@ -151,7 +156,8 @@ export function toLists(stored: StoredLists, today: DateKey): MoneyLists {
         icon,
         hidden,
         starter,
-        uses: stored.items.filter((item) => item.categoryId === id).length,
+        uses:
+          stored.items.filter((item) => item.categoryId === id).length + (entriesIn.get(id) ?? 0),
       }),
     ),
     payAccountId,

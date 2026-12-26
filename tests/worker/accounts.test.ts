@@ -15,6 +15,7 @@ import {
   cardRow,
   categoryRow,
   checkRow,
+  entryRow,
   idOf,
   itemRow,
   startTypes,
@@ -523,6 +524,23 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
 
       await app.reopenAccount(closed)
       expect(await app.account("Old bank")).toMatchObject({ closed: false })
+    })
+
+    it.each([
+      ["leaves it", { accountId: idOf("Old bank") }],
+      ["reaches it", { kind: "move", toAccountId: idOf("Old bank") }],
+    ] as const)("closes one that only an entry %s, and deletes nothing", async (_what, change) => {
+      app = await open({
+        accountTypes: startTypes,
+        accounts: [accountRow("Main bank"), accountRow("Old bank")],
+        balanceChecks: [checkRow("Main bank", 0), checkRow("Old bank", 0)],
+        // Before the check, so it changes no balance, and it is still part of the past.
+        transactions: [entryRow("Long ago", { ...change, date: "2026-11-01" })],
+      })
+      expect(await app.account("Old bank")).toMatchObject({ used: true, balance: 0, stops: [] })
+      expect(await close("Old bank")).toMatchObject({ deleted: false })
+      expect(await app.account("Old bank")).toMatchObject({ closed: true })
+      expect(await app.rows("transactions")).toHaveLength(1)
     })
 
     it("names everything that is in the way, and refuses with the first of it", async () => {

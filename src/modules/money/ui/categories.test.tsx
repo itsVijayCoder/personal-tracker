@@ -8,6 +8,7 @@ import {
   categoryOf,
   categoryRow,
   checkRow,
+  entryRow,
   itemRow,
   startCategories,
   startTypes,
@@ -41,6 +42,7 @@ beforeEach(async () => {
   await device({ "prefers-reduced-motion": "reduce" })
   const { id: parentId } = categoryOf("Food")
   const lunch = categoryRow("Lunch", { parentId })
+  const snacks = categoryRow("Snacks", { parentId, position: 2 })
   app = await openMoney({
     accountTypes: startTypes,
     accounts: [accountRow("Main bank")],
@@ -49,12 +51,16 @@ beforeEach(async () => {
       ...startCategories,
       lunch,
       categoryRow("Coffee", { parentId, position: 1 }),
+      snacks,
       categoryRow("Pets", { position: 10, hidden: true }),
     ],
     items: [
       itemRow("Canteen", { categoryId: lunch.id }),
       itemRow("House rent", { categoryId: categoryOf("House").id }),
     ],
+    transactions: Array.from({ length: 60 }, (_, index) =>
+      entryRow(`Snack ${String(index)}`, { categoryId: snacks.id }),
+    ),
   })
   server = moneyServer(app)
   show(
@@ -69,7 +75,7 @@ afterEach(() => {
 })
 
 it("shows expense and income apart, with what is inside", async () => {
-  expect(rows()).toContain("Food Lunch, Coffee")
+  expect(rows()).toContain("Food Lunch, Coffee, Snacks")
   expect(rows()).toContain("Travel No smaller categories")
   expect(rows()).toContain("Pets Hidden")
   expect(rows()).toHaveLength(11)
@@ -132,10 +138,13 @@ it("says first where the entries of a smaller one go when it is removed", async 
   expect(page.getByText(/^Used/).elements()).toHaveLength(0)
   await press("Remove Lunch")
   await expect.element(page.getByText("Lunch is used once. That goes to Food.")).toBeVisible()
+  await press("Remove Snacks")
+  const often = page.getByText(/Snacks is used 50 times or more\. Those go to Food\.$/)
+  await expect.element(often).toBeVisible()
   await press("Save changes")
   await expect.element(button(/^Food\s*No smaller categories/)).toBeVisible()
   await expect.poll(notice).toBe("Category saved")
-  expect(await find("Food")).toMatchObject({ uses: 1 })
+  expect(await find("Food")).toMatchObject({ uses: 51 })
 })
 
 it("hides one that is used, deletes one that is not, and never Other", async () => {

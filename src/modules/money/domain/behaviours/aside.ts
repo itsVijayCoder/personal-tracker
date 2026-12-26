@@ -7,6 +7,7 @@ export const aside: Behaviour = {
   result: "Yours, but never counted as safe to spend",
   example: "Fixed deposit",
   owes: false,
+  addsInterest: false,
   mayCount: false,
   fields: [],
   canBecome: (next) => next === "aside" || next === "spend",

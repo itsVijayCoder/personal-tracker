@@ -25,9 +25,10 @@ D1 is SQLite. Drizzle defines the tables in `src/platform/database/schema/`, one
 
 - SQL is written with Drizzle in a module's `infrastructure`, or in `platform` for commit. Nowhere else.
 - A read names its columns, uses an index, and is bounded: a page, a month, or everything after the last balance check.
-- `EXPLAIN QUERY PLAN` runs in the tests for every read on `transactions`. A full scan fails.
+- `EXPLAIN QUERY PLAN` runs in the tests for every read on `transactions`. A full scan fails. A database with ten years of entries holds each read to its rows as well, as an index can be the wrong one.
+- SQLite chooses the order of a join. Where a few accounts are to lead to their entries, `crossJoin` holds it to the order that is written.
 - Rows of one table that a commit changes share statements, and only the columns that changed are sent. A new order of a hundred categories is three of them, and nineteen for the whole request.
-- One screen is one request. A request is at most three batches: session and revision, the reads, the commit.
+- One screen is one request. A request is at most three batches: session and revision, the reads, the commit. Only removing a category that has entries needs one more, for their ids.
 - Rows that must belong together come from one batch. Two batches can see two different states.
 
 ## Limits to stay inside

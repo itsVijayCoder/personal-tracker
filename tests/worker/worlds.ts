@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers"
+import { getTableColumns } from "drizzle-orm"
 import { makeCommitter } from "../../src/platform/database/commit"
 import { openDatabase } from "../../src/platform/database/open"
 import { readState } from "../../src/platform/database/state"
@@ -22,8 +23,9 @@ const inOrder = [
   "accounts",
   "categories",
   "balanceChecks",
-  "cardStatements",
   "items",
+  "transactions",
+  "cardStatements",
 ] as const satisfies (keyof Rows)[]
 
 export const openD1 = async (start: Start): Promise<World> => {
@@ -40,7 +42,13 @@ export const openD1 = async (start: Start): Promise<World> => {
     ),
   )
   for (const name of inOrder) {
-    for (const row of start[name] ?? []) await database.insert(tables[name]).values(row)
+    const rows = start[name] ?? []
+    // One statement takes no more bound values, and one batch is much faster than each on its own.
+    const inOne = Math.floor(90 / Object.keys(getTableColumns(tables[name])).length)
+    const [first, ...rest] = Array.from({ length: Math.ceil(rows.length / inOne) }, (_, index) =>
+      database.insert(tables[name]).values(rows.slice(index * inOne, (index + 1) * inOne)),
+    )
+    if (first !== undefined) await database.batch([first, ...rest])
   }
   await database.update(tables.settings).set(settings)
   return {

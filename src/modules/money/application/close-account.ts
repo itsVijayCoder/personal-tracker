@@ -44,7 +44,7 @@ export const makeCloseAccount =
   > =>
   async ({ id, version, insteadId }, context) => {
     const { today, now } = context
-    const stored = await money.lists()
+    const stored = await money.lists(today)
     const before = seen(stored.accounts, { id, version })
     const { accounts } = toLists(stored, today)
     const account = accounts.find((one) => one.id === id)
@@ -100,7 +100,7 @@ export const makeCloseAccount =
 export const makeReopenAccount =
   ({ money, commit }: MoneyPorts): UseCase<Seen, { changeId: string | null }> =>
   async (given, context) => {
-    const stored = await money.lists()
+    const stored = await money.lists(context.today)
     const before = seen(stored.accounts, given)
     if (before.closedAt === null) return { changeId: null }
     const open = stored.accounts.filter(({ closedAt }) => closedAt === null)

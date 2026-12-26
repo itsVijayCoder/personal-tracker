@@ -7,6 +7,7 @@ export const spend: Behaviour = {
   result: "Counts in safe to spend",
   example: "Joint account",
   owes: false,
+  addsInterest: false,
   mayCount: true,
   fields: ["counts"],
   canBecome: (next) => next === "spend" || next === "aside",

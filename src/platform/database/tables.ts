@@ -8,6 +8,7 @@ import {
   cardStatements,
   categories,
   items,
+  transactions,
 } from "./schema/money"
 import { settings } from "./schema/settings"
 
@@ -28,6 +29,7 @@ export const tables = {
   balanceChecks,
   cardStatements,
   items,
+  transactions,
 } satisfies Record<string, StoredTable>
 
 export type Rows = { [T in keyof typeof tables]: (typeof tables)[T]["$inferSelect"] }
