@@ -1,4 +1,5 @@
-import type { Browser, Locator, Page } from "@playwright/test"
+import type { Browser, Locator, Page, Request } from "@playwright/test"
+import { accessContracts } from "../../src/modules/access/domain"
 import { Fingerprint } from "../helpers/authenticator"
 import { fixedNow } from "../helpers/clock"
 import { madeUpSecrets } from "../helpers/secrets.mjs"
@@ -22,6 +23,29 @@ function expectRefusals(problems: string[], ...statuses: number[]) {
 }
 const unlock = (page: Page) => button(page, /^Unlock with/).click()
 
+/** Pages whose app has opened and told the server that somebody is there. */
+const reported = new WeakSet<Page>()
+
+/**
+ * Each time the app opens it reports a touch. The server refuses one that arrives after a lock, and
+ * nobody locks as fast as a test. So a test waits for the report, as it would for a figure.
+ */
+function followReports(page: Page): void {
+  let latest: Request | null = null
+  page.on("request", (request) => {
+    const isReport = new URL(request.url()).pathname === accessContracts.touch.path
+    // It opens with a page, and with each step that lets somebody in.
+    const isStep = request.method() === "POST" && request.url().includes("/api/access/")
+    if (isReport) latest = request
+    else if (isStep || request.isNavigationRequest()) latest = null
+    else return
+    reported.delete(page)
+  })
+  page.on("requestfinished", (request) => {
+    if (request === latest) reported.add(page)
+  })
+}
+
 /** Another device of the same person, with nothing on it yet. */
 async function newDevice(browser: Browser, at: Page) {
   const context = await browser.newContext({
@@ -30,6 +54,7 @@ async function newDevice(browser: Browser, at: Page) {
     userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/150.0.0.0 Safari/537.36 Edg/150.0",
   })
   const page = await context.newPage()
+  followReports(page)
   await page.clock.setFixedTime(fixedNow)
   return { page, fingerprint: await Fingerprint.on(page) }
 }
@@ -56,6 +81,7 @@ async function choosePinAndSaveCodes(page: Page, digits: string): Promise<string
 }
 
 async function setUp(page: Page) {
+  followReports(page)
   const fingerprint = await Fingerprint.on(page)
   await page.goto("/")
   await expectTitle(page, "Set up your tracker")
@@ -65,6 +91,7 @@ async function setUp(page: Page) {
 }
 
 async function lock(page: Page) {
+  await expect.poll(() => reported.has(page), "the app says that somebody is there").toBe(true)
   const more = button(page, "More")
   if (await more.isVisible()) await more.click()
   await button(page, /^Lock now/).click()
