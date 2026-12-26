@@ -1,7 +1,7 @@
 "use client"
 
 import { type ReactNode, useEffect, useId, useRef, useState } from "react"
-import { closeEntry, useEntryScreen } from "@/client/stores/entry"
+import { useEntryScreen } from "@/client/stores/entry"
 import { useAnswer, useKept } from "@/client/use-answer"
 import { AmountDisplay } from "@/components/patterns/amount-display"
 import { ChoiceRow } from "@/components/patterns/choice-row"
@@ -20,7 +20,6 @@ import {
   amountOf,
   type DraftAction,
   effectText,
-  isWritten,
   missing,
   newDraft,
   reduceDraft,
@@ -106,10 +105,6 @@ function Money({ lists, isOld, snapshot, isUnknown }: MoneyProps) {
   const send = (then: "close" | "next") => {
     // Two taps can come before the next drawing.
     if (!isReady || useEntryScreen.getState().saving) return
-    if (draft.editing !== null && !isWritten(draft)) {
-      closeEntry()
-      return
-    }
     save(draft, lists, then)
     if (then === "next") focusAmount()
   }

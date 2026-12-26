@@ -15,11 +15,16 @@ interface EntryScreenState {
   saving: boolean
   /** What was sent last, until an answer says what became of it. It may be stored. */
   unanswered: EntryInput | null
+  /** What was asked for while an entry had no answer yet. It opens once that one is stored. */
+  next: (() => void) | null
   /** What the last try to save came to, until something else is done. */
   said: { words: string; wrong: boolean } | null
 }
 
-const atRest = { open: false, draft: null, saving: false, unanswered: null, said: null }
+const atRest = {
+  ...{ open: false, draft: null, saving: false },
+  ...{ unanswered: null, next: null, said: null },
+}
 
 export const useEntryScreen = create<EntryScreenState>()(() => ({
   ...atRest,
@@ -27,19 +32,22 @@ export const useEntryScreen = create<EntryScreenState>()(() => ({
   times: 0,
 }))
 
+/** Opens the screen, unless an entry on it has no answer yet. That one comes first. */
+const openOnce = (fill: Pick<EntryScreenState, "mode"> & { draft?: Draft }): void => {
+  const open = () => {
+    useEntryScreen.setState(({ times }) => ({ ...atRest, ...fill, open: true, times: times + 1 }))
+  }
+  if (useEntryScreen.getState().saving) useEntryScreen.setState({ open: true, next: open })
+  else open()
+}
+
 export const openEntry = (mode: EntryKind = "out"): void => {
-  useEntryScreen.setState(({ times }) => ({ ...atRest, open: true, mode, times: times + 1 }))
+  openOnce({ mode })
 }
 
 /** Opens one that is there already, to change or delete it. */
 export const openEntryToChange = (entry: SeenEntry): void => {
-  useEntryScreen.setState(({ times }) => ({
-    ...atRest,
-    open: true,
-    mode: entry.kind,
-    draft: draftOf(entry),
-    times: times + 1,
-  }))
+  openOnce({ mode: entry.kind, draft: draftOf(entry) })
 }
 
 /** Closes it for good. What was half-written is gone. */
@@ -47,11 +55,26 @@ export const closeEntry = (): void => {
   useEntryScreen.setState(atRest)
 }
 
+/** The entry is stored. What was asked for meanwhile takes its place. */
+export const finishEntry = (): void => {
+  const { next } = useEntryScreen.getState()
+  closeEntry()
+  next?.()
+}
+
+/** Whether closing the screen would lose something. */
+export const holdsWork = ({
+  draft,
+  unanswered,
+}: Pick<EntryScreenState, "draft" | "unanswered">): boolean =>
+  draft !== null && (isWritten(draft) || unanswered !== null)
+
 /** The page goes away behind a lock. Something half-written is there again when it comes back. */
 export const lockEntry = (): void => {
-  useEntryScreen.setState(({ open, draft }) =>
-    open && draft !== null && (draft.editing === null || isWritten(draft))
-      ? { saving: false }
-      : atRest,
-  )
+  useEntryScreen.setState((now) => {
+    const { open, draft, saving } = now
+    // One that was sent comes back too, as nobody knows whether it was stored.
+    const stays = draft !== null && (saving || (open && (draft.editing === null || holdsWork(now))))
+    return stays ? { open: true, saving: false, next: null } : atRest
+  })
 }

@@ -315,6 +315,59 @@ describe("saving", () => {
     await amountIs("₹570")
   })
 
+  /** Sends ₹570 and closes the screen. Gives back what answers it. */
+  const closeBeforeTheAnswer = async () => {
+    await start()
+    await type("570")
+    await pick("Food")
+    let answer: (response: Response | Promise<Response>) => void = () => undefined
+    let store: () => Promise<Response> = () => Promise.reject(new Error("nothing was sent"))
+    behind.server.on(routes.saveEntry, (input) => {
+      store = async () => Response.json(await behind.app.saveEntry(input))
+      return new Promise<Response>((resolve) => (answer = resolve))
+    })
+    await press("Save ₹570")
+    await userEvent.keyboard("{Escape}")
+    await gone()
+    return {
+      refuseIt: () => {
+        answer(refuse("rule", "This account is closed."))
+      },
+      storeIt: () => {
+        answer(store())
+      },
+    }
+  }
+
+  it("does not lose it to the next one that is opened before it is refused", async () => {
+    const { refuseIt } = await closeBeforeTheAnswer()
+    openEntry("in")
+    await amountIs("₹570")
+    refuseIt()
+    await expect
+      .element(page.getByRole("alert").first())
+      .toHaveTextContent("This account is closed.")
+    await amountIs("₹570")
+    await expect.element(button("Save ₹570")).toBeEnabled()
+  })
+
+  it("goes on with the one that was opened meanwhile, once it is stored", async () => {
+    const { storeIt } = await closeBeforeTheAnswer()
+    openEntry("in")
+    storeIt()
+    await expect.element(page.getByRole("radio", { name: "Income" })).toBeChecked()
+    await amountIs("₹0")
+    expect(message()).toBe("₹570 saved to Food")
+    expect(await balance("Everyday card")).toBe(-(1_801_00 + 570_00))
+  })
+
+  it("is not lost to a lock that comes before the answer", async () => {
+    await closeBeforeTheAnswer()
+    closeApp(behind.client, "locked")
+    const { open: isOpen, draft, saving } = useEntryScreen.getState()
+    expect([isOpen, draft?.keypad.written, saving]).toEqual([true, "570", false])
+  })
+
   it("shows no old balance when the lists cannot be read again, and fills none in", async () => {
     await start("move")
     await press("Pay Everyday card")

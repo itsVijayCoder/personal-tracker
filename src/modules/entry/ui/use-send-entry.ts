@@ -3,7 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query"
 import { ApiError, call } from "@/client/api"
 import { lockIfTold } from "@/client/changes"
-import { closeEntry, useEntryScreen } from "@/client/stores/entry"
+import { finishEntry, useEntryScreen } from "@/client/stores/entry"
 import { useNotice } from "@/client/stores/notice"
 import { type Asker, useChange } from "@/client/use-change"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
@@ -14,7 +14,15 @@ import {
   type MoneyLists,
 } from "@/modules/money/domain"
 import { newId } from "@/shared/id"
-import { afterNoAnswer, type Draft, draftOf, reduceDraft, savedText, toEntry } from "../domain"
+import {
+  afterNoAnswer,
+  type Draft,
+  draftOf,
+  isWritten,
+  reduceDraft,
+  savedText,
+  toEntry,
+} from "../domain"
 
 const { getState, setState } = useEntryScreen
 
@@ -47,7 +55,8 @@ export function useSendEntry() {
     return {
       stored: (notice) => {
         const said = `${words}${notice.message}`
-        if (stayFor !== undefined && isStillHere() && getState().open) {
+        const { open, next } = getState()
+        if (stayFor !== undefined && isStillHere() && open && next === null) {
           setState({
             draft: stayFor(),
             saving: false,
@@ -56,7 +65,7 @@ export function useSendEntry() {
           })
           return
         }
-        if (isStillHere()) closeEntry()
+        if (isStillHere()) finishEntry()
         useNotice.setState({ notice: { ...notice, message: said } })
       },
       refused: (why, { mayBeStored }) => {
@@ -64,6 +73,7 @@ export function useSendEntry() {
           setState({
             open: true,
             saving: false,
+            next: null,
             unanswered: mayBeStored ? sent : null,
             said: { words: why, wrong: true },
           })
@@ -89,7 +99,7 @@ export function useSendEntry() {
       (error: unknown) => {
         if (lockIfTold(client, error)) return
         const words = error instanceof ApiError ? error.message : "Something went wrong."
-        setState({ open: true, saving: false, said: { words, wrong: true } })
+        setState({ open: true, saving: false, next: null, said: { words, wrong: true } })
       },
     )
   }
@@ -97,6 +107,11 @@ export function useSendEntry() {
   return {
     save: (given: Draft, lists: MoneyLists, then: "close" | "next") => {
       settle(given, (draft) => {
+        if (draft.editing !== null && !isWritten(draft)) {
+          // It is stored just as it stands there.
+          finishEntry()
+          return
+        }
         const sent = toEntry(draft)
         const words = savedText(draft, lists, write)
         const next = () => reduceDraft(draft, { do: "next", id: newId() }, lists)
@@ -110,7 +125,7 @@ export function useSendEntry() {
         const deleted = "Entry deleted"
         if (isGone) {
           // The last try did it.
-          closeEntry()
+          finishEntry()
           useNotice.setState({ notice: { kind: "stored", message: deleted, onUndo: null } })
           void client.invalidateQueries()
           return

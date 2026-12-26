@@ -264,6 +264,32 @@ describe("an entry that is opened", () => {
     expect(message()).toBe("Entry deleted")
   })
 
+  it("is set back to what it was after a lost answer, and not left as it was sent", async () => {
+    await list()
+    await press(/^Coffee/)
+    behind.server.on(routes.saveEntry, async (input) => {
+      await behind.app.saveEntry(input)
+      return refuse("unavailable", "The app cannot be reached.")
+    })
+    await press("Delete last")
+    await press("Save changes")
+    await expect
+      .element(page.getByRole("alert").first())
+      .toHaveTextContent("The app cannot be reached.")
+    behind.server = moneyServer(behind.app)
+    expect(await balance("Everyday card")).toBe(1_000_00 - 14_00 - 300_00)
+    await type("0")
+    await amountIs("₹140")
+    // It is as it was opened, but not as it is stored, so it is not thrown away in silence.
+    await userEvent.keyboard("{Escape}")
+    await expect.element(sheet("Throw these changes away?")).toBeVisible()
+    await press("Keep writing")
+    await press("Save changes")
+    await expect.poll(message).toBe("Entry changed")
+    await gone("Change entry")
+    expect(await balance("Everyday card")).toBe(1_000_00 - 140_00 - 300_00)
+  })
+
   it("is refused when another device deleted it, and nothing typed is lost", async () => {
     await list()
     await press(/^Coffee/)

@@ -1,11 +1,10 @@
 "use client"
 
 import { useState } from "react"
-import { closeEntry, useEntryScreen } from "@/client/stores/entry"
+import { closeEntry, holdsWork, useEntryScreen } from "@/client/stores/entry"
 import { ButtonPair } from "@/components/patterns/button-pair"
 import { ResponsiveSheet } from "@/components/patterns/responsive-sheet"
 import { Button } from "@/components/ui/button"
-import { isWritten } from "../domain"
 import { forms } from "./forms"
 
 /** Where everything is added. It stands once in the app and opens from anywhere. */
@@ -20,7 +19,7 @@ export function EntryScreen() {
       onOpenChange={() => {
         // What was sent is not lost: it comes back here if it is refused.
         if (saving) useEntryScreen.setState({ open: false })
-        else if (draft !== null && isWritten(draft)) setAsking(true)
+        else if (holdsWork({ draft, unanswered })) setAsking(true)
         else closeEntry()
       }}
       title={isChange ? "Change entry" : "Add"}
