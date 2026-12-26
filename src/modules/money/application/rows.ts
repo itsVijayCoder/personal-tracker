@@ -12,7 +12,8 @@ export const named = (name: string) => ({ name, nameKey: nameKey(name) })
 export const lastOf = (rows: readonly { position: number }[]): number =>
   Math.max(-1, ...rows.map(({ position }) => position)) + 1
 
-const gone = () => new AppError("conflict", "This was deleted somewhere else in the meantime.")
+export const gone = () =>
+  new AppError("conflict", "This was deleted somewhere else in the meantime.")
 
 /** The row that somebody has seen, in the version that they saw. `commit` refuses an older one. */
 export function seen<Row extends Stored>(

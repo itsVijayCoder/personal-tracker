@@ -1,4 +1,5 @@
 import type { Change } from "@/shared/commit"
+import type { DateKey } from "@/shared/date"
 import { AppError } from "@/shared/errors"
 import type { UseCase } from "@/shared/use-case"
 import { isAboutChoice, isToSpend, nameKey, obstacleText, type StoredAccount } from "../domain"
@@ -96,31 +97,36 @@ export const makeCloseAccount =
     return { ...(await commit.commit(changes, about, context)), deleted: !account.used }
   }
 
-/** Brings a closed account back, and the payment of a loan from its next day on. */
+/** What brings a closed account back, and the payment of a loan from its next day on. */
+export function reopen(
+  stored: StoredLists,
+  before: StoredAccount,
+  today: DateKey,
+): Change<MoneyRows>[] {
+  const open = stored.accounts.filter(({ closedAt }) => closedAt === null)
+  if (open.some((one) => one.holder === before.holder && one.nameKey === nameKey(before.name))) {
+    throw new AppError("rule", "You already have an account with that name. Rename that one first.")
+  }
+
+  const [payment] = paymentsOf(stored, before.id)
+  const payerId = payment?.accountId ?? before.paidFromId
+  const payer = stored.accounts.find(({ id }) => id === payerId)
+  if (payer !== undefined && payer.closedAt !== null) {
+    throw new AppError("rule", `${payer.name} pays it and is closed. Show that one first.`)
+  }
+  return [
+    { op: "update", table: "accounts", before, after: { ...before, closedAt: null } },
+    ...(payment === undefined ? [] : [resumePayment(payment, today)]),
+  ]
+}
+
+/** Brings a closed account back because somebody asked for it. */
 export const makeReopenAccount =
   ({ money, commit }: MoneyPorts): UseCase<Seen, { changeId: string | null }> =>
   async (given, context) => {
     const stored = await money.lists(context.today)
     const before = seen(stored.accounts, given)
     if (before.closedAt === null) return { changeId: null }
-    const open = stored.accounts.filter(({ closedAt }) => closedAt === null)
-    if (open.some((one) => one.holder === before.holder && one.nameKey === nameKey(before.name))) {
-      throw new AppError(
-        "rule",
-        "You already have an account with that name. Rename that one first.",
-      )
-    }
-
-    const [payment] = paymentsOf(stored, before.id)
-    const payerId = payment?.accountId ?? before.paidFromId
-    const payer = stored.accounts.find(({ id }) => id === payerId)
-    if (payer !== undefined && payer.closedAt !== null) {
-      throw new AppError("rule", `${payer.name} pays it and is closed. Show that one first.`)
-    }
-
-    const changes: Change<MoneyRows>[] = [
-      { op: "update", table: "accounts", before, after: { ...before, closedAt: null } },
-    ]
-    if (payment !== undefined) changes.push(resumePayment(payment, context.today))
+    const changes = reopen(stored, before, context.today)
     return commit.commit(changes, { label: before.name, undo: true }, context)
   }

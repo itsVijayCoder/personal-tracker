@@ -37,6 +37,11 @@ export interface StoredLists {
 
 export interface MoneyReader {
   lists: (today: DateKey) => Promise<StoredLists>
+  /** The same, with one entry from the same moment. Null when it is not there. */
+  listsAndEntry: (
+    today: DateKey,
+    entryId: string,
+  ) => Promise<{ stored: StoredLists; entry: StoredEntry | null }>
   /** Which entries are in some categories. There can be thousands. */
   entriesIn: (categoryIds: readonly string[]) => Promise<{ id: string; categoryId: string }[]>
   /** Whether the lists to start with were written, or anything else is there. */

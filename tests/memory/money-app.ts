@@ -2,11 +2,13 @@ import {
   makeCloseAccount,
   makeGetLists,
   makeRemoveCategory,
+  makeRemoveEntry,
   makeRemoveType,
   makeReopenAccount,
   makeReorder,
   makeSaveAccount,
   makeSaveCategory,
+  makeSaveEntry,
   makeSaveType,
   makeShowCategory,
   type MoneyReader,
@@ -54,6 +56,8 @@ export function appOn(ports: Ports) {
     removeType: asked(makeRemoveType(ports)),
     saveCategory: asked(makeSaveCategory(ports)),
     removeCategory: asked(makeRemoveCategory(ports)),
+    saveEntry: asked(makeSaveEntry(ports)),
+    removeEntry: asked(makeRemoveEntry(ports)),
     showCategory: asked(makeShowCategory(ports)),
     undo: async ({ changeId }: { changeId: string | null }) =>
       asked(makeUndoChange({ changes: ports.changes, commit: ports.undoCommit }))({

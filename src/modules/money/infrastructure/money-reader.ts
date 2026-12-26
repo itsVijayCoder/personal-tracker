@@ -12,6 +12,7 @@ import {
   type SQL,
   sql,
 } from "drizzle-orm"
+import type { BatchResponse } from "drizzle-orm/batch"
 import { union, unionAll } from "drizzle-orm/sqlite-core"
 import type { Database } from "@/platform/database/open"
 import {
@@ -26,7 +27,7 @@ import {
 import { settings } from "@/platform/database/schema/settings"
 import type { DateKey } from "@/shared/date"
 import { invariant } from "@/shared/invariant"
-import type { MoneyReader } from "../application"
+import type { MoneyReader, StoredLists } from "../application"
 import { behaviours, manyUses } from "../domain"
 
 /** The id of the check that counts for an account: about the latest day, entered last. */
@@ -125,52 +126,73 @@ const loanEntriesOf = (database: Database, side: Side, today: DateKey) =>
       ),
     )
 
+/** Every read behind the lists, for one batch. */
+const listReads = (database: Database, today: DateKey) =>
+  [
+    database.select().from(accountTypes).orderBy(asc(accountTypes.position), accountTypes.id),
+    database
+      .select({ account: accounts, isUsed })
+      .from(accounts)
+      .orderBy(asc(accounts.position), accounts.id),
+    database
+      .select({ category: categories, entries: entriesOfCategory })
+      .from(categories)
+      .orderBy(asc(categories.position), categories.id),
+    database
+      .select(getTableColumns(balanceChecks))
+      .from(accounts)
+      .innerJoin(balanceChecks, eq(balanceChecks.id, lastCheck)),
+    unionAll(sumsOf(database, "accountId", today), sumsOf(database, "toAccountId", today)),
+    // One between two loans is found from both sides, and is one entry.
+    union(
+      loanEntriesOf(database, "accountId", today),
+      loanEntriesOf(database, "toAccountId", today),
+    ),
+    database
+      .select(getTableColumns(cardStatements))
+      .from(accounts)
+      .innerJoin(cardStatements, eq(cardStatements.id, lastStatement)),
+    database.select().from(items).orderBy(desc(items.startsOn), items.id),
+    database.select().from(settings),
+  ] as const
+
+function toStored([
+  types,
+  own,
+  all,
+  checks,
+  sums,
+  loanEntries,
+  statements,
+  planned,
+  [row],
+]: BatchResponse<ReturnType<typeof listReads>>): StoredLists {
+  invariant(row !== undefined, "a database without its first rows")
+  return {
+    types,
+    accounts: own.map(({ account }) => account),
+    categories: all.map(({ category }) => category),
+    checks,
+    sums,
+    loanEntries,
+    entryUses: all
+      .filter(({ entries }) => entries > 0)
+      .map(({ category, entries }) => ({ categoryId: category.id, entries })),
+    statements,
+    usedIds: own.filter((one) => one.isUsed).map(({ account }) => account.id),
+    items: planned,
+    settings: row,
+  }
+}
+
 export const makeMoneyReader = (database: Database): MoneyReader => ({
-  lists: async (today) => {
-    const [types, own, all, checks, sums, loanEntries, statements, planned, [row]] =
-      await database.batch([
-        database.select().from(accountTypes).orderBy(asc(accountTypes.position), accountTypes.id),
-        database
-          .select({ account: accounts, isUsed })
-          .from(accounts)
-          .orderBy(asc(accounts.position), accounts.id),
-        database
-          .select({ category: categories, entries: entriesOfCategory })
-          .from(categories)
-          .orderBy(asc(categories.position), categories.id),
-        database
-          .select(getTableColumns(balanceChecks))
-          .from(accounts)
-          .innerJoin(balanceChecks, eq(balanceChecks.id, lastCheck)),
-        unionAll(sumsOf(database, "accountId", today), sumsOf(database, "toAccountId", today)),
-        // One between two loans is found from both sides, and is one entry.
-        union(
-          loanEntriesOf(database, "accountId", today),
-          loanEntriesOf(database, "toAccountId", today),
-        ),
-        database
-          .select(getTableColumns(cardStatements))
-          .from(accounts)
-          .innerJoin(cardStatements, eq(cardStatements.id, lastStatement)),
-        database.select().from(items).orderBy(desc(items.startsOn), items.id),
-        database.select().from(settings),
-      ])
-    invariant(row !== undefined, "a database without its first rows")
-    return {
-      types,
-      accounts: own.map(({ account }) => account),
-      categories: all.map(({ category }) => category),
-      checks,
-      sums,
-      loanEntries,
-      entryUses: all
-        .filter(({ entries }) => entries > 0)
-        .map(({ category, entries }) => ({ categoryId: category.id, entries })),
-      statements,
-      usedIds: own.filter((one) => one.isUsed).map(({ account }) => account.id),
-      items: planned,
-      settings: row,
-    }
+  lists: async (today) => toStored(await database.batch(listReads(database, today))),
+  listsAndEntry: async (today, entryId) => {
+    const [[entry = null], ...rows] = await database.batch([
+      database.select().from(transactions).where(eq(transactions.id, entryId)),
+      ...listReads(database, today),
+    ])
+    return { stored: toStored(rows), entry }
   },
   entriesIn: async (categoryIds) => {
     const rows = await database

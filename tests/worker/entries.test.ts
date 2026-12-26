@@ -1,0 +1,378 @@
+import { beforeEach, describe, expect, it } from "vitest"
+import type { EntryInput } from "../../src/modules/money/domain"
+import { newId } from "../../src/shared/id"
+import {
+  accountRow,
+  cardRow,
+  categoryOf,
+  categoryRow,
+  checkRow,
+  entryRow,
+  idOf,
+  itemRow,
+  personRow,
+  startCategories,
+  startTypes,
+  typeOf,
+} from "../fixtures/lists"
+import { contextOf } from "../helpers/context"
+import type { MoneyApp } from "../memory/money-app"
+import { moneyWorlds, refusal } from "./money-worlds"
+
+const food = categoryOf("Food").id
+const lunch = categoryRow("Lunch", { parentId: food })
+const [bank, second, card, loan, ravi, old] = [
+  "Main bank",
+  "Second bank",
+  "Everyday card",
+  "Bike loan",
+  "Ravi",
+  "Old bank",
+].map(idOf) as [string, string, string, string, string, string]
+
+/** Lunch for ₹570 by card today, as the form sends it, unless told otherwise. */
+const newEntry = (change: Partial<EntryInput> = {}): EntryInput => ({
+  id: newId(),
+  version: 0,
+  kind: "out",
+  accountId: card,
+  toAccountId: null,
+  amount: 570_00,
+  date: "2026-12-25",
+  note: "",
+  categoryId: food,
+  ...change,
+})
+
+describe.each(moneyWorlds)("entries in %s", (_, open) => {
+  let app: MoneyApp
+
+  beforeEach(async () => {
+    app = await open({
+      accountTypes: startTypes,
+      accounts: [
+        accountRow("Main bank"),
+        accountRow("Second bank", { position: 1 }),
+        cardRow("Everyday card", { position: 2 }),
+        accountRow("Bike loan", { position: 3, typeId: typeOf("Loan").id }),
+        personRow("Ravi"),
+        accountRow("Old bank", { position: 5, closedAt: 9 }),
+      ],
+      balanceChecks: [
+        checkRow("Main bank", 5_000_00),
+        checkRow("Second bank", 0),
+        checkRow("Everyday card", -1_000_00),
+        checkRow("Bike loan", -60_000_00),
+        checkRow("Ravi", 0),
+        checkRow("Old bank", 0, { date: "2026-12-01" }),
+      ],
+      categories: [...startCategories, lunch, categoryRow("Pets", { hidden: true, position: 30 })],
+      items: [
+        itemRow("Bike loan", {
+          entryKind: "move",
+          label: "loan",
+          toAccountId: loan,
+          rateBps: 1200,
+        }),
+      ],
+      transactions: [
+        entryRow("Old pet food", { categoryId: idOf("Pets"), amount: 100_00 }),
+        entryRow("Old lunch", { accountId: old, categoryId: food, amount: 50_00 }),
+        entryRow("Old salary", {
+          kind: "in",
+          accountId: old,
+          categoryId: categoryOf("Salary").id,
+          amount: 50_00,
+        }),
+      ],
+    })
+  })
+
+  const rowOf = async (id: string) => (await app.rows("transactions")).find((row) => row.id === id)
+  /** The form as it opens for an entry that is there. */
+  const edit = async (name: string, change: Partial<EntryInput> = {}): Promise<EntryInput> => {
+    const row = await rowOf(idOf(name))
+    if (row === undefined) throw new Error(`no entry ${name}`)
+    const { id, version, kind, accountId, toAccountId, amount, date, note, categoryId } = row
+    return { id, version, kind, accountId, toAccountId, amount, date, note, categoryId, ...change }
+  }
+  const balanceIn = async (id: string) => {
+    const { accounts, people } = await app.lists()
+    return [...accounts, ...people].find((one) => one.id === id)?.balance
+  }
+
+  describe("a new one", () => {
+    it("is stored as it was sent, at the moment it came", async () => {
+      const entry = newEntry({ note: "Lunch with Meena" })
+      await app.saveEntry(entry)
+      expect(await rowOf(entry.id)).toEqual({
+        ...entry,
+        version: 1,
+        updatedAt: contextOf().now,
+        enteredAt: contextOf().now,
+        note: "Lunch with Meena",
+        itemId: null,
+        assumed: false,
+        beforeCheck: false,
+        toBeforeCheck: false,
+        nextBill: false,
+        clientId: null,
+      })
+    })
+
+    it("is stored once when the request comes twice", async () => {
+      const entry = newEntry()
+      const first = await app.saveEntry(entry)
+      expect(first).toMatchObject({ balances: [{ accountId: card, balance: -1_570_00 }] })
+      expect(await app.saveEntry(entry)).toEqual({ ...first, changeId: null })
+      expect(await balanceIn(card)).toBe(-1_570_00)
+    })
+
+    it.each<[string, Partial<EntryInput>, Record<string, number>]>([
+      ["an expense", {}, { [card]: -1_570_00 }],
+      [
+        "income",
+        { kind: "in", accountId: bank, categoryId: categoryOf("Salary").id },
+        { [bank]: 5_470_00 },
+      ],
+      ["a refund", { kind: "back" }, { [card]: -430_00 }],
+      [
+        "a card payment",
+        { kind: "move", accountId: bank, toAccountId: card, categoryId: null },
+        { [bank]: 4_330_00, [card]: -430_00 },
+      ],
+      [
+        "a loan payment",
+        { kind: "move", accountId: bank, toAccountId: loan, categoryId: null },
+        { [bank]: 4_330_00, [loan]: -59_430_00 },
+      ],
+      [
+        "something a friend will pay back",
+        { kind: "move", accountId: card, toAccountId: ravi, categoryId: food },
+        { [card]: -1_570_00, [ravi]: 570_00 },
+      ],
+      ["what a friend will not pay back", { accountId: ravi }, { [ravi]: -570_00 }],
+    ])("can be %s, and says what its accounts hold now", async (_kind, change, balances) => {
+      const saved = await app.saveEntry(newEntry(change))
+      const said = Object.fromEntries(
+        saved.balances.map(({ accountId, balance }) => [accountId, balance]),
+      )
+      expect(said).toEqual(balances)
+      for (const [id, balance] of Object.entries(balances))
+        expect(await balanceIn(id)).toBe(balance)
+    })
+
+    it("from before the last check changes no balance, and says so", async () => {
+      const saved = await app.saveEntry(newEntry({ date: "2026-12-19" }))
+      expect(saved).toMatchObject({ balances: [{ accountId: card, balance: -1_000_00 }] })
+    })
+
+    it("can be undone", async () => {
+      const entry = newEntry()
+      await app.undo(await app.saveEntry(entry))
+      expect(await rowOf(entry.id)).toBeUndefined()
+      expect(await balanceIn(card)).toBe(-1_000_00)
+    })
+
+    it.each<[string, Partial<EntryInput>, string, string]>([
+      ["of tomorrow", { date: "2026-12-26" }, "date", "This day is still to come."],
+      ["without a category", { categoryId: null }, "categoryId", "Pick a category."],
+      [
+        "in a category that is gone",
+        { categoryId: idOf("Nowhere") },
+        "categoryId",
+        "This category is not there any more. Pick another one.",
+      ],
+      [
+        "in a hidden category",
+        { categoryId: idOf("Pets") },
+        "categoryId",
+        "Pets is hidden now. Pick another one.",
+      ],
+      [
+        "of an expense among income",
+        { categoryId: categoryOf("Salary").id },
+        "categoryId",
+        "Salary is for income. Pick another one.",
+      ],
+      [
+        "of income among expenses",
+        { kind: "in" },
+        "categoryId",
+        "Food is for expenses. Pick another one.",
+      ],
+      [
+        "from an account that is gone",
+        { accountId: idOf("Nowhere") },
+        "accountId",
+        "This account is not there any more. Choose another one.",
+      ],
+      [
+        "from a closed account",
+        { accountId: old },
+        "accountId",
+        "Old bank is closed now. Choose another one.",
+      ],
+      [
+        "that goes nowhere",
+        { kind: "move", categoryId: null },
+        "toAccountId",
+        "Choose where it goes.",
+      ],
+      [
+        "to where it came from",
+        { kind: "move", toAccountId: card, categoryId: null },
+        "toAccountId",
+        "Choose two different accounts.",
+      ],
+      [
+        "to a closed account",
+        { kind: "move", toAccountId: old, categoryId: null },
+        "toAccountId",
+        "Old bank is closed now. Choose another one.",
+      ],
+    ])("%s is refused, and says at which field", async (_what, change, field, message) => {
+      await expect(app.saveEntry(newEntry(change))).rejects.toMatchObject({
+        code: "rule",
+        detail: { [field]: message },
+      })
+      expect(await app.revision()).toBe(0)
+    })
+
+    it("cannot go into a smaller category of a hidden one", async () => {
+      const hidden = await app.lists()
+      const { id, version } = hidden.categories.find((one) => one.id === food) ?? newEntry()
+      await app.removeCategory({ id, version })
+      expect(await refusal(app.saveEntry(newEntry({ categoryId: lunch.id })))).toBe(
+        "Lunch is hidden now. Pick another one.",
+      )
+    })
+  })
+
+  describe("a change", () => {
+    it("moves it from one account to another, and names both", async () => {
+      const entry = newEntry()
+      await app.saveEntry(entry)
+      const saved = await app.saveEntry({ ...entry, version: 1, accountId: bank, amount: 70_00 })
+      expect(new Map(saved.balances.map((one) => [one.accountId, one.balance]))).toEqual(
+        new Map([
+          [card, -1_000_00],
+          [bank, 4_830_00],
+        ]),
+      )
+      await app.undo(saved)
+      expect(await rowOf(entry.id)).toMatchObject({ accountId: card, amount: 570_00 })
+    })
+
+    it("can turn an expense into a transfer", async () => {
+      const entry = newEntry()
+      await app.saveEntry(entry)
+      const move = { kind: "move", accountId: bank, toAccountId: card, categoryId: null } as const
+      await app.saveEntry({ ...entry, version: 1, ...move })
+      expect(await balanceIn(card)).toBe(-430_00)
+      expect(await balanceIn(bank)).toBe(4_330_00)
+    })
+
+    it("keeps when it was typed and what is known of it", async () => {
+      app = await open({
+        accountTypes: startTypes,
+        accounts: [accountRow("Main bank"), accountRow("Second bank", { position: 1 })],
+        balanceChecks: [
+          checkRow("Main bank", 0, { date: "2026-12-21", checkedAt: 5 }),
+          checkRow("Second bank", 0, { date: "2026-12-21", checkedAt: 5 }),
+        ],
+        categories: startCategories,
+        transactions: [
+          entryRow("Tea", { enteredAt: 7, assumed: true, nextBill: true, beforeCheck: true }),
+        ],
+      })
+      await app.saveEntry(await edit("Tea", { categoryId: food, note: "Tea" }))
+      const known = { enteredAt: 7, assumed: false, nextBill: true }
+      expect(await rowOf(idOf("Tea"))).toMatchObject({ ...known, beforeCheck: true })
+      // Whether the figure held it already was said about the other account.
+      await app.saveEntry(await edit("Tea", { accountId: second }))
+      expect(await rowOf(idOf("Tea"))).toMatchObject({ beforeCheck: false, nextBill: false })
+    })
+
+    it("keeps a hidden category, and cannot choose another hidden one", async () => {
+      await app.saveEntry(await edit("Old pet food", { note: "Pet food", amount: 120_00 }))
+      expect(await rowOf(idOf("Old pet food"))).toMatchObject({ categoryId: idOf("Pets") })
+      const moved = await edit("Old lunch", { categoryId: idOf("Pets") })
+      expect(await refusal(app.saveEntry(moved))).toBe("Pets is hidden now. Pick another one.")
+    })
+
+    it("in a closed account that leaves it at zero leaves it closed", async () => {
+      const saved = await app.saveEntry(await edit("Old lunch", { note: "Tiffin" }))
+      expect(saved).toMatchObject({ reopened: [], balances: [{ accountId: old, balance: 0 }] })
+      expect(await app.account("Old bank")).toMatchObject({ closed: true })
+    })
+
+    it("in a closed account that is no longer at zero opens it again, and says so", async () => {
+      const saved = await app.saveEntry(await edit("Old lunch", { amount: 30_00 }))
+      expect(saved).toMatchObject({
+        reopened: ["Old bank"],
+        balances: [{ accountId: old, balance: 20_00 }],
+      })
+      expect(await app.account("Old bank")).toMatchObject({ closed: false, balance: 20_00 })
+      await app.undo(saved)
+      expect(await app.account("Old bank")).toMatchObject({ closed: true, balance: 0 })
+    })
+
+    it("is refused while the name of the closed account is taken", async () => {
+      app = await open({
+        accountTypes: startTypes,
+        accounts: [
+          accountRow("Old bank", { closedAt: 9 }),
+          accountRow("Old bank", { id: idOf("New bank") }),
+        ],
+        balanceChecks: [
+          checkRow("Old bank", 0),
+          checkRow("Old bank", 0, { id: idOf("c"), accountId: idOf("New bank") }),
+        ],
+        categories: startCategories,
+        transactions: [entryRow("Tea", { accountId: old, categoryId: food })],
+      })
+      expect(await refusal(app.saveEntry(await edit("Tea", { amount: 1_00 })))).toBe(
+        "You already have an account with that name. Rename that one first.",
+      )
+    })
+
+    it("is refused when another device has changed or deleted it meanwhile", async () => {
+      const [phone, laptop] = [await edit("Old pet food"), await edit("Old pet food")]
+      await app.saveEntry({ ...phone, amount: 1_00 })
+      await expect(app.saveEntry({ ...laptop, amount: 2_00 })).rejects.toMatchObject({
+        code: "conflict",
+        message: "This was changed somewhere else in the meantime.",
+      })
+      await app.removeEntry({ id: phone.id, version: 2 })
+      await expect(app.saveEntry({ ...laptop, version: 2 })).rejects.toMatchObject({
+        code: "conflict",
+        message: "This was deleted somewhere else in the meantime.",
+      })
+    })
+  })
+
+  describe("removing one", () => {
+    it("gives the money back, and can be undone", async () => {
+      const removed = await app.removeEntry({ id: idOf("Old pet food"), version: 1 })
+      expect(removed).toMatchObject({ balances: [{ accountId: bank, balance: 5_000_00 }] })
+      expect(await balanceIn(bank)).toBe(5_000_00)
+      await app.undo(removed)
+      expect(await balanceIn(bank)).toBe(4_900_00)
+    })
+
+    it("opens a closed account again that is no longer at zero", async () => {
+      const removed = await app.removeEntry({ id: idOf("Old lunch"), version: 1 })
+      expect(removed).toMatchObject({ reopened: ["Old bank"] })
+      expect(await app.account("Old bank")).toMatchObject({ closed: false, balance: 50_00 })
+    })
+
+    it("does nothing when it is gone already", async () => {
+      const seen = { id: idOf("Old lunch"), version: 1 }
+      await app.removeEntry(seen)
+      expect(await refusal(app.removeEntry(seen))).toBe(
+        "This was deleted somewhere else in the meantime.",
+      )
+    })
+  })
+})

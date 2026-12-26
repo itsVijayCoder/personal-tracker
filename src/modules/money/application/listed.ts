@@ -1,4 +1,4 @@
-import { isLoanPayment, type StoredItem } from "@/modules/timeline/domain"
+import { type AccountState, isLoanPayment, type StoredItem } from "@/modules/timeline/domain"
 import { invariant } from "@/shared/invariant"
 import type { DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
@@ -6,14 +6,16 @@ import {
   type Account,
   type AccountUses,
   type AccountType,
-  type BalanceCheck,
   balanceOf,
   behaviourOf,
+  changeOf,
+  type Entry,
   type ListedAccount,
   type ListedPerson,
   type MoneyLists,
   type OwnAccount,
   type StoredAccount,
+  type StoredEntry,
   whatStopsClosing,
   withSums,
 } from "../domain"
@@ -77,22 +79,36 @@ function ownAccount(stored: StoredLists, row: StoredAccount, type: AccountType):
   }
 }
 
+/** An entry as the rules of money know it. */
+export const entryOf = (row: StoredEntry): Entry => ({ ...row, goalId: null })
+
+/** Every account and person as they stand on a given day, in their order, closed ones too. */
+export function accountStates(stored: StoredLists, today: DateKey): AccountState[] {
+  const types = new Map(stored.types.map((type) => [type.id, type]))
+  const checks = new Map(stored.checks.map((check) => [check.accountId, check]))
+  const loanEntries = stored.loanEntries.map(entryOf)
+  return stored.accounts.map((row) => {
+    const { id, name, typeId } = row
+    const check = checks.get(id)
+    invariant(check !== undefined, "an account that was never checked")
+    const type = typeId === null ? null : types.get(typeId)
+    invariant(type !== undefined, "an account of a type that is not there")
+    const account: Account =
+      type === null ? { id, name, holder: "person" } : ownAccount(stored, row, type)
+
+    if (type === null || !behaviourOf(type.behaviour).addsInterest) {
+      return { account, check, entries: [], balance: withSums(check, stored.sums) }
+    }
+    const entries = loanEntries.filter((entry) => changeOf(entry, id) !== 0)
+    return { account, check, entries, balance: balanceOf(account, check, entries, today) }
+  })
+}
+
 /** What the screens get, on a given day. */
 export function toLists(stored: StoredLists, today: DateKey): MoneyLists {
   const types = new Map(stored.types.map((type) => [type.id, type]))
-  const checks = new Map<string, BalanceCheck>(
-    stored.checks.map((check) => [check.accountId, check]),
-  )
-  const loanEntries = stored.loanEntries.map((row) => ({ ...row, goalId: null }))
+  const states = new Map(accountStates(stored, today).map((state) => [state.account.id, state]))
   const entriesIn = new Map(stored.entryUses.map((one) => [one.categoryId, one.entries]))
-  const balance = (account: Account) => {
-    const check = checks.get(account.id)
-    invariant(check !== undefined, "an account that was never checked")
-    return account.holder === "me" && behaviourOf(account.behaviour).addsInterest
-      ? balanceOf(account, check, loanEntries, today)
-      : withSums(check, stored.sums)
-  }
-
   const typeOf = ({ typeId }: StoredAccount): AccountType | undefined =>
     typeId === null ? undefined : types.get(typeId)
   const spendable = new Set(
@@ -107,17 +123,15 @@ export function toLists(stored: StoredLists, today: DateKey): MoneyLists {
   const accounts: ListedAccount[] = []
   const people: ListedPerson[] = []
   for (const row of stored.accounts) {
-    const { id, name, version, typeId } = row
-    if (typeId === null) {
-      const person = { id, name, holder: "person" } as const
-      people.push({ ...person, version, balance: balance(person) })
+    const { id, version, typeId } = row
+    const state = states.get(id)
+    invariant(state !== undefined, "an account without its state")
+    const { account, balance: amount } = state
+    if (account.holder === "person" || typeId === null) {
+      if (account.holder === "person") people.push({ ...account, version, balance: amount })
       continue
     }
-    const type = typeOf(row)
-    invariant(type !== undefined, "an account of a type that is not there")
-    const account = ownAccount(stored, row, type)
     const payment = paymentOf(stored, id)
-    const amount = balance(account)
     const closed = row.closedAt !== null
     const uses = usesOf(stored, account, amount, today, spendable)
     accounts.push({

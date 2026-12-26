@@ -1,9 +1,11 @@
 import * as z from "zod"
 import { contract } from "@/shared/contract"
 import { id } from "@/shared/id"
+import type { Paise } from "@/shared/money"
 import { accountInput } from "./account-input"
 import { categoryInput } from "./category-input"
 import type { MoneyLists } from "./lists"
+import { entryInput } from "./entry-input"
 import { reorderInput } from "./reorder-input"
 import { typeInput } from "./type-input"
 
@@ -11,6 +13,14 @@ import { typeInput } from "./type-input"
 const seen = z.strictObject({ id, version: z.int().min(1) })
 interface Saved {
   changeId: string | null
+}
+
+/** What an entry did when it was stored or removed. */
+export interface EntrySaved extends Saved {
+  /** What the accounts that it touched hold now. */
+  balances: readonly { accountId: string; balance: Paise }[]
+  /** The closed accounts that are open again, by name, as they are no longer at zero. */
+  reopened: readonly string[]
 }
 
 export const moneyContracts = {
@@ -68,6 +78,18 @@ export const moneyContracts = {
     path: "/api/money/save-type",
     access: "unlocked",
     input: typeInput,
+  }),
+  saveEntry: contract<EntrySaved>()({
+    method: "POST",
+    path: "/api/money/save-entry",
+    access: "unlocked",
+    input: entryInput,
+  }),
+  removeEntry: contract<EntrySaved>()({
+    method: "POST",
+    path: "/api/money/remove-entry",
+    access: "unlocked",
+    input: seen,
   }),
   removeType: contract<Saved>()({
     method: "POST",

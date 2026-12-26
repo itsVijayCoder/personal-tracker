@@ -1,0 +1,90 @@
+import * as z from "zod"
+import { dateKey, type DateKey } from "@/shared/date"
+import { id } from "@/shared/id"
+import type { Entry } from "./entry"
+import { amountInput } from "./limits"
+import type { ListedCategory, MoneyLists } from "./lists"
+
+const mostLetters = 120
+const note = z
+  .string()
+  .transform((text) => text.normalize("NFC").trim().replace(/\s+/g, " "))
+  .refine((text) => Array.from(text).length <= mostLetters, `Use ${mostLetters} letters at most.`)
+
+/** An entry as a form sends it. A new one has version 0, and names its own id. */
+export const entryInput = z
+  .strictObject({
+    id,
+    version: z.int().min(0),
+    kind: z.enum(["out", "in", "back", "move"]),
+    accountId: id,
+    /** Where a transfer arrives. Null for everything else. */
+    toAccountId: id.nullable(),
+    amount: amountInput("Enter an amount."),
+    date: dateKey,
+    note,
+    categoryId: id.nullable(),
+  })
+  .refine(({ kind, toAccountId }) => kind === "move" || toAccountId === null, {
+    path: ["toAccountId"],
+    error: "Only a transfer goes to another account.",
+  })
+export type EntryInput = z.infer<typeof entryInput>
+
+export type EntryField = "date" | "accountId" | "toAccountId" | "categoryId"
+type Lists = Pick<MoneyLists, "accounts" | "people" | "categories">
+
+/** Accounts and categories that an entry has already may stay, whatever became of them since. */
+type Before = Pick<Entry, "accountId" | "toAccountId" | "categoryId"> | null
+
+function accountProblem(accountId: string, { accounts, people }: Lists, before: Before) {
+  if (accountId === before?.accountId || accountId === before?.toAccountId) return undefined
+  if (people.some((one) => one.id === accountId)) return undefined
+  const account = accounts.find((one) => one.id === accountId)
+  if (account === undefined) return "This account is not there any more. Choose another one."
+  return account.closed ? `${account.name} is closed now. Choose another one.` : undefined
+}
+
+/** Whether it can be picked no more, itself or with its main one. */
+export const isHidden = (category: ListedCategory, categories: readonly ListedCategory[]) =>
+  category.hidden || categories.some(({ id, hidden }) => hidden && id === category.parentId)
+
+function categoryProblem(
+  { kind, categoryId }: Pick<EntryInput, "kind" | "categoryId">,
+  { categories }: Lists,
+  before: Before,
+) {
+  // A transfer has one only to remember what somebody will pay back.
+  if (categoryId === null) return kind === "move" ? undefined : "Pick a category."
+  const category = categories.find((one) => one.id === categoryId)
+  if (category === undefined) return "This category is not there any more. Pick another one."
+  if (category.kind !== (kind === "in" ? "in" : "out")) {
+    const holds = category.kind === "in" ? "income" : "expenses"
+    return `${category.name} is for ${holds}. Pick another one.`
+  }
+  return categoryId !== before?.categoryId && isHidden(category, categories)
+    ? `${category.name} is hidden now. Pick another one.`
+    : undefined
+}
+
+function targetProblem({ kind, accountId, toAccountId }: EntryInput, lists: Lists, before: Before) {
+  if (kind !== "move") return undefined
+  if (toAccountId === null) return "Choose where it goes."
+  if (toAccountId === accountId) return "Choose two different accounts."
+  return accountProblem(toAccountId, lists, before)
+}
+
+/** What is wrong with an entry in the lists as they are now, for the form and the server alike. */
+export function entryProblems(
+  input: EntryInput,
+  lists: Lists,
+  { before, today }: { before: Before; today: DateKey },
+): Partial<Record<EntryField, string>> {
+  const problems = {
+    date: input.date > today ? "This day is still to come." : undefined,
+    accountId: accountProblem(input.accountId, lists, before),
+    toAccountId: targetProblem(input, lists, before),
+    categoryId: categoryProblem(input, lists, before),
+  }
+  return Object.fromEntries(Object.entries(problems).filter(([, problem]) => problem !== undefined))
+}

@@ -44,7 +44,7 @@ export { interestAddedUpTo } from "./interest"
 export { followLoan } from "./loan-ahead"
 export { amountLimits } from "./limits"
 export { loanPayment, type LoanState, type Payoff, payoff, payoffTogether } from "./loans"
-export { moneyContracts } from "./contracts"
+export { type EntrySaved, moneyContracts } from "./contracts"
 export {
   type AccountDetails,
   type AccountFormField,
@@ -56,6 +56,13 @@ export {
   namesakeIn,
   signedOpening,
 } from "./account-input"
+export {
+  type EntryField,
+  type EntryInput,
+  entryInput,
+  entryProblems,
+  isHidden,
+} from "./entry-input"
 export { inOrder, type ReorderInput } from "./reorder-input"
 export { type TypeInput, typeInput, typeProblems, usesOfType } from "./type-input"
 export {

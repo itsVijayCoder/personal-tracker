@@ -26,11 +26,22 @@ function onAccount(state: AccountState, entry: Entry, sign: 1 | -1, today: DateK
   return counts ? { ...state, balance: balance + sign * change } : state
 }
 
+/** The accounts as they stand once an entry is added, changed or deleted. */
+export function accountsAfter(
+  accounts: readonly AccountState[],
+  { before, after }: Pick<EntryChange, "before" | "after">,
+  today: DateKey,
+): readonly AccountState[] {
+  return accounts.map((state) => {
+    const without = before === undefined ? state : onAccount(state, before, -1, today)
+    return after === undefined ? without : onAccount(without, after, 1, today)
+  })
+}
+
 function apply(snapshot: MoneySnapshot, entry: Entry, sign: 1 | -1): MoneySnapshot {
-  const { today, accounts, bills, everydayToday } = snapshot
+  const { today, bills, everydayToday } = snapshot
   return {
     ...snapshot,
-    accounts: accounts.map((state) => onAccount(state, entry, sign, today)),
     bills: bills.map((bill) => withEntryOnBill(bill, entry, sign, today)),
     everydayToday: withSpending(everydayToday, entry, sign, today),
   }
@@ -93,7 +104,8 @@ export interface EntryChange {
 export function withEntry(snapshot: MoneySnapshot, change: EntryChange): MoneySnapshot {
   const { before, after } = change
   const without = before === undefined ? snapshot : apply(snapshot, before, -1)
-  const now = after === undefined ? without : apply(without, after, 1)
+  const spent = after === undefined ? without : apply(without, after, 1)
+  const now = { ...spent, accounts: accountsAfter(snapshot.accounts, change, snapshot.today) }
   const items = itemsAfter(snapshot, change)
   if (items === snapshot.items) return now
   return { ...now, items, mainIncome: mainIncomeOf(items, snapshot.today) }

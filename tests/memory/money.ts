@@ -16,8 +16,8 @@ const byPosition = (a: { position: number; id: string }, b: { position: number; 
 
 const addsInterest = (id: BehaviourId | null) => id !== null && behaviourOf(id).addsInterest
 
-export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => ({
-  lists: (today) => {
+export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
+  const lists: MoneyReader["lists"] = (today) => {
     const [settings] = store.rows("settings")
     invariant(settings !== undefined, "a store without the row of settings")
     const accounts = store.rows("accounts").sort(byPosition)
@@ -70,14 +70,21 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => ({
         .sort((a, b) => b.startsOn.localeCompare(a.startsOn) || a.id.localeCompare(b.id)),
       settings,
     })
-  },
-  entriesIn: (categoryIds) =>
-    Promise.resolve(
-      store
-        .rows("transactions")
-        .flatMap(({ id, categoryId }) =>
-          categoryId !== null && categoryIds.includes(categoryId) ? [{ id, categoryId }] : [],
-        ),
-    ),
-  hasLists: () => Promise.resolve(store.rows("categories").length > 0),
-})
+  }
+  return {
+    lists,
+    listsAndEntry: async (today, entryId) => ({
+      stored: await lists(today),
+      entry: store.rows("transactions").find(({ id }) => id === entryId) ?? null,
+    }),
+    entriesIn: (categoryIds) =>
+      Promise.resolve(
+        store
+          .rows("transactions")
+          .flatMap(({ id, categoryId }) =>
+            categoryId !== null && categoryIds.includes(categoryId) ? [{ id, categoryId }] : [],
+          ),
+      ),
+    hasLists: () => Promise.resolve(store.rows("categories").length > 0),
+  }
+}

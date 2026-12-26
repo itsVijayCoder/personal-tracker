@@ -76,29 +76,37 @@ describe("after ten years of entries", () => {
     }),
   })
   const reader = makeMoneyReader(watched)
-  const reads = { lists: () => reader.lists(today) }
+  const reads = {
+    lists: () => reader.lists(today),
+    listsAndEntry: () => reader.listsAndEntry(today, "entry 5"),
+  }
+  /** All of them move, and only when their category goes. */
+  const readsAll = { entriesIn: () => reader.entriesIn([idOf("Lunch")]) }
 
   let app: MoneyApp
   beforeAll(async () => {
     app = await openTenYears()
   })
 
-  it.each(Object.entries(reads))("%s looks at entries by an index", async (_, read) => {
-    sent.length = 0
-    await read()
-    const onEntries = sent.filter(({ sql }) => sql.includes('"transactions"'))
-    expect(onEntries.length).toBeGreaterThan(0)
-    for (const { sql, values } of onEntries) {
-      const { results } = await env.DB.prepare(`EXPLAIN QUERY PLAN ${sql}`)
-        .bind(...values)
-        .all<{ detail: string }>()
-      const scans = results.map(({ detail }) => detail).filter((one) => /^SCAN/.test(one))
-      // These are short, whatever their owner does. Everything else is searched.
-      const short = /^SCAN (accounts|categories|\(subquery-\d+\))/
-      expect(scans.filter((one) => !short.test(one))).toEqual([])
-      expect(results.some(({ detail }) => /SEARCH.*transactions_/.test(detail))).toBe(true)
-    }
-  })
+  it.each(Object.entries({ ...reads, ...readsAll }))(
+    "%s looks at entries by an index",
+    async (_, read) => {
+      sent.length = 0
+      await read()
+      const onEntries = sent.filter(({ sql }) => sql.includes('"transactions"'))
+      expect(onEntries.length).toBeGreaterThan(0)
+      for (const { sql, values } of onEntries) {
+        const { results } = await env.DB.prepare(`EXPLAIN QUERY PLAN ${sql}`)
+          .bind(...values)
+          .all<{ detail: string }>()
+        const scans = results.map(({ detail }) => detail).filter((one) => /^SCAN/.test(one))
+        // These are short, whatever their owner does. Everything else is searched.
+        const short = /^SCAN (accounts|categories|\(subquery-\d+\))/
+        expect(scans.filter((one) => !short.test(one))).toEqual([])
+        expect(results.some(({ detail }) => /SEARCH.*transactions_/.test(detail))).toBe(true)
+      }
+    },
+  )
 
   it.each(Object.entries(reads))("%s reads at most 3,000 rows", async (_, read) => {
     expect(tenYears).toBeGreaterThan(30_000)
