@@ -11,23 +11,24 @@ import {
 } from "../domain"
 import { toLists } from "./listed"
 import type { MoneyPorts, MoneyRows, StoredLists } from "./ports"
-import { named, newRow, refuseProblems, rowToSave, seen } from "./rows"
+import { lastOf, named, newRow, refuseProblems, rowToSave, seen } from "./rows"
 
 type Changes = Change<MoneyRows>[]
 
-/** The new one in front of "Other", and those behind it one further. */
+/** The new one takes the place of "Other", and what is from there on moves one further. */
 function addMain(stored: StoredLists, row: Omit<Category, "position">): Changes {
   const main = stored.categories.filter(
     ({ kind, parentId }) => kind === row.kind && parentId === null,
   )
   const other = main.findIndex(alwaysStays)
-  const position = other === -1 ? main.length : other
+  const behind = other === -1 ? [] : main.slice(other)
+  const position = behind[0]?.position ?? lastOf(main)
   return [
-    ...main.slice(position).map((before, index) => ({
+    ...behind.map((before) => ({
       op: "update" as const,
       table: "categories" as const,
       before,
-      after: { ...before, position: position + 1 + index },
+      after: { ...before, position: before.position + 1 },
     })),
     { op: "insert", table: "categories", row: { ...row, position } },
   ]

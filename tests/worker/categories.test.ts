@@ -84,6 +84,16 @@ describe.each(moneyWorlds)("categories in %s", (_, open) => {
       expect((await main()).slice(-2)).toEqual(["Health", "Other"])
     })
 
+    it("keeps the order when some were deleted before", async () => {
+      for (const name of ["Groceries", "Bills", "Shopping"]) {
+        const { id, version } = await find(name)
+        await app.removeCategory({ id, version })
+      }
+      const there = await main()
+      await app.saveCategory(newCategory("Pets"))
+      expect(await main()).toEqual([...there.slice(0, -1), "Pets", "Other"])
+    })
+
     it("for income stands before Other income", async () => {
       await app.saveCategory(newCategory("Rent received", { kind: "in", icon: "home" }))
       expect((await main("in")).slice(-2)).toEqual(["Rent received", "Other income"])
