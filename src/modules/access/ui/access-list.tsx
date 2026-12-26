@@ -4,6 +4,7 @@ import type { Answer } from "@/client/use-answer"
 import { now } from "@/client/clock"
 import { Box } from "@/components/patterns/box"
 import { ListRow } from "@/components/patterns/list-row"
+import { TryAgain } from "@/components/patterns/try-again"
 import { Button } from "@/components/ui/button"
 import { lastUsed } from "./last-used"
 
@@ -23,16 +24,7 @@ interface AccessListProps<T extends Item> {
 /** Devices or passkeys, with their last use. */
 export function AccessList<T extends Item>({ items, action }: AccessListProps<T>) {
   if (items.is === "loading") return <p role="status">Reading the list…</p>
-  if (items.is === "failed") {
-    return (
-      <div>
-        <p role="alert">{items.why}</p>
-        <Button className="mt-3" onClick={items.retry}>
-          Try again
-        </Button>
-      </div>
-    )
-  }
+  if (items.is === "failed") return <TryAgain why={items.why} onRetry={items.retry} />
   return (
     <Box>
       {items.data.map((item) => (

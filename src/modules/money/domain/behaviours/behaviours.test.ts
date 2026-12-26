@@ -18,7 +18,7 @@ describe("a behaviour", () => {
       ["counts"],
       [],
       ["statementDay", "dueDay", "paidFromId", "billed", "limit"],
-      ["rateBps", "payment", "paymentDay", "paidFromId"],
+      ["payment", "rateBps", "paymentDay", "paidFromId"],
     ])
   })
 

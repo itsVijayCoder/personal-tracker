@@ -1,0 +1,115 @@
+import {
+  type AccountInput,
+  behaviourOf,
+  inOrder,
+  type ListedAccount,
+  type ListedCategory,
+  type MoneyLists,
+  type ReorderInput,
+  signedOpening,
+  type TypeInput,
+} from "../domain"
+
+/* The lists as they will be, shown until the server has answered. */
+
+interface Seen {
+  id: string
+  version: number
+}
+
+/** The row in its place, or at the end if it is new. */
+const withRow = <Row extends { id: string }>(rows: readonly Row[], row: Row): readonly Row[] =>
+  rows.some(({ id }) => id === row.id)
+    ? rows.map((one) => (one.id === row.id ? row : one))
+    : [...rows, row]
+
+const without = <Row extends { id: string }>(rows: readonly Row[], gone: string): readonly Row[] =>
+  rows.filter(({ id }) => id !== gone)
+
+export function withAccount(lists: MoneyLists, input: AccountInput): MoneyLists {
+  const { id, version, name, typeId, colour, opening, details } = input
+  const type = lists.types.find((one) => one.id === typeId)
+  if (type === undefined) return lists
+  const before = lists.accounts.find((one) => one.id === id)
+  const { statementDay, dueDay, paidFromId, limit, rateBps, payment, paymentDay } = details
+  const account: ListedAccount = {
+    ...(before ?? {
+      balance: signedOpening(behaviourOf(type.behaviour), opening ?? 0),
+      closed: false,
+      used: false,
+      stops: [],
+    }),
+    id,
+    version: version + 1,
+    holder: "me",
+    name,
+    typeId,
+    colour,
+    behaviour: type.behaviour,
+    cash: type.cash,
+    counts: details.counts ?? before?.counts ?? true,
+    limit: limit ?? null,
+    card:
+      statementDay === undefined || dueDay === undefined || paidFromId === undefined
+        ? null
+        : { statementDay, dueDay, paidFromId },
+    loan: paymentDay === undefined ? null : { rateBps: rateBps ?? null, paymentDay },
+    payment:
+      payment === undefined || paidFromId === undefined ? null : { amount: payment, paidFromId },
+  }
+  return { ...lists, accounts: withRow(lists.accounts, account) }
+}
+
+export function withoutAccount(
+  lists: MoneyLists,
+  { id, insteadId }: Seen & { insteadId: string | null },
+): MoneyLists {
+  const { accounts, payAccountId, incomeAccountId } = lists
+  const account = accounts.find((one) => one.id === id)
+  if (account === undefined) return lists
+  const closed = { ...account, version: account.version + 1, closed: true, stops: [] }
+  return {
+    ...lists,
+    accounts: account.used ? withRow(accounts, closed) : without(accounts, id),
+    payAccountId: payAccountId === id ? insteadId : payAccountId,
+    incomeAccountId: incomeAccountId === id ? insteadId : incomeAccountId,
+  }
+}
+
+export const withAccountAgain = (lists: MoneyLists, { id }: Seen): MoneyLists => ({
+  ...lists,
+  accounts: lists.accounts.map((one) =>
+    one.id === id ? { ...one, version: one.version + 1, closed: false } : one,
+  ),
+})
+
+export function withType(lists: MoneyLists, input: TypeInput): MoneyLists {
+  const before = lists.types.find(({ id }) => id === input.id)
+  const type = { ...input, version: input.version + 1, cash: before?.cash ?? false }
+  return { ...lists, types: withRow(lists.types, type) }
+}
+
+export const withoutType = (lists: MoneyLists, { id }: Seen): MoneyLists => ({
+  ...lists,
+  types: without(lists.types, id),
+})
+
+/** The rows in their new order. One that has moved has another version, as the server stores it. */
+const placed = <Row extends Seen>(before: readonly Row[], after: readonly Row[]): readonly Row[] =>
+  after.map((row, place) =>
+    before[place]?.id === row.id ? row : { ...row, version: row.version + 1 },
+  )
+
+export function inNewOrder(lists: MoneyLists, { list, ids }: ReorderInput): MoneyLists {
+  const { accounts, types, categories } = lists
+  if (list === "accounts") return { ...lists, accounts: placed(accounts, inOrder(accounts, ids)) }
+  if (list === "types") return { ...lists, types: placed(types, inOrder(types, ids)) }
+  const [main, others] = apart(categories, list)
+  return { ...lists, categories: [...placed(main, inOrder(main, ids)), ...others] }
+}
+
+/** The main categories of a kind, which have an order of their own, and all the others. */
+function apart(categories: readonly ListedCategory[], kind: ListedCategory["kind"]) {
+  const isMain = (one: ListedCategory) => one.kind === kind && one.parentId === null
+  return [categories.filter(isMain), categories.filter((one) => !isMain(one))] as const
+}

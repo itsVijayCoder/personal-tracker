@@ -1,6 +1,6 @@
 import * as z from "zod"
 import { id } from "@/shared/id"
-import type { Paise } from "@/shared/money"
+import { formatAmount, type Paise } from "@/shared/money"
 import { type AccountField, type Behaviour, behaviourOf } from "./behaviours"
 import { isToSpend, lastSpendable } from "./closing"
 import { accountColours } from "./colours"
@@ -11,12 +11,17 @@ import { nameInput, nameKey } from "./name"
 const { least, most } = amountLimits
 const everyMonth = "Use days from 1 to 28, so every month has them."
 const day = z.int(everyMonth).min(1, everyMonth).max(28, everyMonth)
+const inWords = (limit: Paise) => formatAmount(limit, { sign: "₹", grouping: "indian" })
+const tooMuch = `Use ${inWords(most)} or less.`
 const amount = (missing: string) =>
-  z.int(missing).min(least, "Use ₹1 or more.").max(most, "Use ₹1,00,00,000 or less.")
+  z
+    .int(missing)
+    .min(least, `Use ${inWords(least)} or more.`)
+    .max(most, tooMuch)
 const zeroOrMore = z
   .int("Enter an amount, or 0.")
   .min(0, "Enter an amount, or 0.")
-  .max(most, "Use ₹1,00,00,000 or less.")
+  .max(most, tooMuch)
 const payer = "Choose the account that pays it."
 const rate = "Use a rate from 0 to 100."
 

@@ -5,6 +5,7 @@ export const spend: Behaviour = {
   id: "spend",
   title: "Money I can spend",
   result: "Counts in safe to spend",
+  example: "Joint account",
   owes: false,
   mayCount: true,
   fields: ["counts"],

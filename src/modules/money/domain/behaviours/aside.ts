@@ -5,6 +5,7 @@ export const aside: Behaviour = {
   id: "aside",
   title: "Money set aside",
   result: "Yours, but never counted as safe to spend",
+  example: "Fixed deposit",
   owes: false,
   mayCount: false,
   fields: [],

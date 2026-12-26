@@ -4,7 +4,8 @@ import { newId } from "../../src/shared/id"
 import { accountRow, cardRow, checkRow, idOf, itemRow, startTypes, typeOf } from "../fixtures/lists"
 import { tables } from "../../src/platform/database/tables"
 import { settingsRow } from "../fixtures/settings"
-import { type MoneyApp, moneyWorlds, refusal } from "./money-worlds"
+import type { MoneyApp } from "../memory/money-app"
+import { moneyWorlds, refusal } from "./money-worlds"
 import { database } from "./worlds"
 
 /** What the form sends for a new account of a type that the app starts with. */

@@ -1,0 +1,38 @@
+import type { Page } from "@playwright/test"
+import { expectNoAxeFindings } from "./axe"
+import { expect } from "./story"
+
+/**
+ * Looks at what is open by day and by night, for everybody. With `PICTURES=<folder>` it also leaves
+ * pictures there, to hold against the prototype.
+ */
+export async function look(page: Page, name: string): Promise<void> {
+  const width = page.viewportSize()?.width ?? 0
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" })
+    await expectNoAxeFindings(page)
+    const folder = process.env.PICTURES
+    if (folder === undefined) continue
+    const file = `${width}-${name.replace(/\W+/g, "-")}-${colorScheme === "light" ? "day" : "night"}.png`
+    await page.screenshot({ path: `${folder}/${file}` })
+  }
+}
+
+/** Nothing scrolls sideways, on the narrowest screens and with text twice as large. */
+export async function expectNothingSideways(page: Page, isMobile: boolean): Promise<void> {
+  const before = page.viewportSize()
+  for (const width of isMobile ? [320, 360, 390] : [900, 1100]) {
+    for (const text of ["100%", "200%"]) {
+      await page.setViewportSize({ width, height: 700 })
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = size
+      }, text)
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth)
+      expect(wide, `at ${width} with text at ${text}`).toBeLessThanOrEqual(width)
+    }
+  }
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = ""
+  })
+  if (before !== null) await page.setViewportSize(before)
+}

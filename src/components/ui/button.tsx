@@ -20,6 +20,7 @@ export const buttonVariants = cva(
         sm: "relative min-h-9 gap-1 rounded-xl pr-3 pl-2 text-sm after:absolute after:inset-x-0 after:-inset-y-1.25 [&_svg]:size-4",
         // The one thing to press on the lock.
         round: "size-25 rounded-full [&_svg]:size-13",
+        pill: "min-h-11 gap-2 rounded-md px-3.75 py-2 text-left [&_svg]:size-4.5",
         icon: "size-11 rounded-full [&_svg]:size-5",
       },
     },

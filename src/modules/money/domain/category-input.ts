@@ -3,6 +3,7 @@ import { id } from "@/shared/id"
 import { listIcons } from "./icons"
 import type { ListedCategory } from "./lists"
 import { nameInput, nameKey } from "./name"
+import type { StarterKey } from "./stored"
 
 /**
  * A main category with the smaller ones inside it, in their order. One that is left out is removed.
@@ -21,7 +22,16 @@ export type CategoryInput = z.infer<typeof categoryInput>
 export const isInside =
   "A smaller category is changed inside its main one, and has none of its own."
 
+/** Where an entry goes that fits nowhere else, so these are never hidden, whatever they are called. */
+const always: readonly (StarterKey | null)[] = ["other", "other-income"]
+export const alwaysStays = ({ starter }: Pick<ListedCategory, "starter">): boolean =>
+  always.includes(starter)
+
 type Categories = readonly ListedCategory[]
+
+/** The main ones that can be chosen, of both kinds. */
+export const shownCategories = (categories: Categories): Categories =>
+  categories.filter(({ parentId, hidden }) => parentId === null && !hidden)
 
 export const smallerOf = (categories: Categories, mainId: string): Categories =>
   categories.filter(({ parentId }) => parentId === mainId)

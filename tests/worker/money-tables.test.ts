@@ -12,7 +12,8 @@ import {
   startTypes,
 } from "../fixtures/lists"
 import { contextOf } from "../helpers/context"
-import { openD1, type World } from "./worlds"
+import type { World } from "../memory/world"
+import { openD1 } from "./worlds"
 
 /* What the database itself refuses, whatever a use case has overlooked. */
 

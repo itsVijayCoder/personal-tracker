@@ -1,0 +1,76 @@
+import {
+  makeCloseAccount,
+  makeGetLists,
+  makeRemoveCategory,
+  makeRemoveType,
+  makeReopenAccount,
+  makeReorder,
+  makeSaveAccount,
+  makeSaveCategory,
+  makeSaveType,
+  makeShowCategory,
+  type MoneyReader,
+} from "../../src/modules/money/application"
+import type { ListedAccount } from "../../src/modules/money/domain"
+import { type ChangeReader, makeUndoChange } from "../../src/modules/settings/application"
+import type { AnyRows, Committer } from "../../src/shared/commit"
+import type { UseCase } from "../../src/shared/use-case"
+import { contextOf } from "../helpers/context"
+import { memoryMoneyReader } from "./money"
+import { memoryChangeReader } from "./settings"
+import { openMemory, type Start, type World } from "./world"
+
+/* The use cases of money on any tables, and on those in memory. */
+
+interface Ports extends World {
+  money: MoneyReader
+  changes: ChangeReader
+  undoCommit: Committer<AnyRows>
+}
+
+/** Everything that a screen can do. Each call reads the revision anew, as a request does. */
+export function appOn(ports: Ports) {
+  /** The day on which it happens. A test turns it on. */
+  const clock = { today: contextOf().today }
+  const asked =
+    <I, O>(useCase: UseCase<I, O>) =>
+    async (input: I) =>
+      useCase(input, contextOf({ ...clock, revision: await ports.revision() }))
+  const lists = () => asked(makeGetLists(ports))({})
+  return {
+    ...ports,
+    clock,
+    lists,
+    account: async (name: string): Promise<ListedAccount> => {
+      const found = (await lists()).accounts.find((one) => one.name === name)
+      if (found === undefined) throw new Error(`no account ${name}`)
+      return found
+    },
+    saveAccount: asked(makeSaveAccount(ports)),
+    closeAccount: asked(makeCloseAccount(ports)),
+    reopenAccount: asked(makeReopenAccount(ports)),
+    reorder: asked(makeReorder(ports)),
+    saveType: asked(makeSaveType(ports)),
+    removeType: asked(makeRemoveType(ports)),
+    saveCategory: asked(makeSaveCategory(ports)),
+    removeCategory: asked(makeRemoveCategory(ports)),
+    showCategory: asked(makeShowCategory(ports)),
+    undo: async ({ changeId }: { changeId: string | null }) =>
+      asked(makeUndoChange({ changes: ports.changes, commit: ports.undoCommit }))({
+        changeId: changeId ?? "",
+      }),
+  }
+}
+export type MoneyApp = ReturnType<typeof appOn>
+
+export const openMoney = (start: Start): Promise<MoneyApp> => {
+  const world = openMemory(start)
+  return Promise.resolve(
+    appOn({
+      ...world,
+      money: memoryMoneyReader(world.memory),
+      changes: memoryChangeReader(world.memory),
+      undoCommit: world.memory,
+    }),
+  )
+}

@@ -1,0 +1,31 @@
+import { moneyContracts } from "../../src/modules/money/domain"
+import { settingsContracts } from "../../src/modules/settings/domain"
+import { AppError } from "../../src/shared/errors"
+import type { MoneyApp } from "../memory/money-app"
+import { fakeServer, refuse } from "./fake-server"
+
+/** The network of a page with the real use cases of money behind it. */
+export function moneyServer(app: MoneyApp) {
+  const server = fakeServer()
+  /** What the app throws goes out as the server would send it. */
+  const answer =
+    <I, O>(useCase: (input: I) => Promise<O>) =>
+    (input: I): Promise<O | Response> =>
+      useCase(input).catch((error: unknown) => {
+        if (error instanceof AppError) return refuse(error.code, error.message)
+        throw error
+      })
+
+  server.on(moneyContracts.lists, answer(app.lists))
+  server.on(moneyContracts.saveAccount, answer(app.saveAccount))
+  server.on(moneyContracts.closeAccount, answer(app.closeAccount))
+  server.on(moneyContracts.reopenAccount, answer(app.reopenAccount))
+  server.on(moneyContracts.reorder, answer(app.reorder))
+  server.on(moneyContracts.saveType, answer(app.saveType))
+  server.on(moneyContracts.removeType, answer(app.removeType))
+  server.on(moneyContracts.saveCategory, answer(app.saveCategory))
+  server.on(moneyContracts.removeCategory, answer(app.removeCategory))
+  server.on(moneyContracts.showCategory, answer(app.showCategory))
+  server.on(settingsContracts.undo, answer(app.undo))
+  return server
+}

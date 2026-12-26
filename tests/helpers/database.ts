@@ -21,13 +21,17 @@ function change(state: string, run: (database: DatabaseSync) => void): void {
   }
 }
 
-/** Adds one row to each table that is named. */
-export function insertRows(
-  state: string,
-  rows: Record<string, Record<string, string | number>>,
-): void {
+type Row = Record<string, string | number | null>
+
+/** Adds rows to each table that is named. One row can stand for a list of one. */
+export function insertRows(state: string, rows: Record<string, Row | readonly Row[]>): void {
   change(state, (database) => {
-    for (const [table, row] of Object.entries(rows)) {
+    const all = Object.entries(rows).flatMap(([table, given]) =>
+      (Array.isArray(given) ? (given as readonly Row[]) : [given as Row]).map(
+        (row) => [table, row] as const,
+      ),
+    )
+    for (const [table, row] of all) {
       const [names, values] = [Object.keys(row), Object.values(row)]
       const places = values.map(() => "?").join(", ")
       database

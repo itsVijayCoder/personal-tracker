@@ -1,0 +1,191 @@
+"use client"
+
+import { useState } from "react"
+import { AmountInput } from "@/components/patterns/amount-input"
+import { ChoicePills } from "@/components/patterns/choice-pills"
+import { ColourRow } from "@/components/patterns/colour-row"
+import { FormField } from "@/components/patterns/form-field"
+import { Icon } from "@/components/patterns/icon"
+import { ResponsiveSheet } from "@/components/patterns/responsive-sheet"
+import { SheetForm } from "@/components/patterns/sheet-form"
+import { type Sheet, useSheet } from "@/components/patterns/use-sheet"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import {
+  behaviourOf,
+  type ListedAccount,
+  type ListedType,
+  type MoneyLists,
+  namesakeIn,
+} from "../domain"
+import { type AccountDraft, checkDraft, startDraft } from "./account-draft"
+import { AccountFields } from "./account-fields"
+import { PutBack } from "./put-back"
+import { TakeAwayAccount } from "./take-away-account"
+import { TypeSheet } from "./type-sheet"
+import { useReopenAccount, useSaveAccount } from "./use-list-changes"
+import { useListsOfForm } from "./use-lists"
+
+/** Adds an account, a card or a loan when it is about nothing yet, and changes one otherwise. */
+export function AccountSheet({ sheet }: { sheet: Sheet<ListedAccount | null> }) {
+  const { about: account, times, open, onOpenChange } = sheet
+  const lists = useListsOfForm()
+  return (
+    <ResponsiveSheet
+      open={open && lists !== undefined}
+      onOpenChange={onOpenChange}
+      title={account == null ? "New account or card" : "Edit account"}
+    >
+      {account !== undefined && lists !== undefined && (
+        <AccountForm key={times} account={account} lists={lists} sheet={sheet} />
+      )}
+    </ResponsiveSheet>
+  )
+}
+
+interface AccountFormProps {
+  /** As it was when the form opened. */
+  account: ListedAccount | null
+  lists: MoneyLists
+  sheet: Sheet<ListedAccount | null>
+}
+
+function AccountForm({ account, lists, sheet }: AccountFormProps) {
+  const [draft, setDraft] = useState(() => startDraft(account, lists))
+  const [tried, setTried] = useState(false)
+  const types = useSheet<ListedType | null>()
+  const save = useSaveAccount()
+  const reopen = useReopenAccount()
+
+  const { behaviour, problems: all, input } = checkDraft(draft, account, lists)
+  const problems = tried ? all : {}
+  const type = lists.types.find(({ id }) => id === draft.typeId)
+  const change = (part: Partial<AccountDraft>) => {
+    setDraft((now) => ({ ...now, ...part }))
+  }
+  const done = () => {
+    sheet.onOpenChange(false)
+  }
+
+  const before = account && behaviourOf(account.behaviour)
+  const now = lists.accounts.find(({ id }) => id === account?.id)
+  const closed = lists.accounts.filter((one) => one.closed)
+  const namesake = account === null ? namesakeIn(closed, draft.name) : null
+  return (
+    <SheetForm
+      save={account === null ? `Add ${inSentence(type?.name ?? "account")}` : "Save changes"}
+      onSave={() => {
+        setTried(true)
+        if (input === null) return
+        save(input)
+        done()
+      }}
+      below={
+        <>
+          {now !== undefined && (
+            <TakeAwayAccount
+              account={now}
+              accounts={lists.accounts}
+              onDone={done}
+              onOpen={sheet.show}
+            />
+          )}
+          <TypeSheet
+            sheet={types}
+            onSaved={(typeId) => {
+              change({ typeId })
+            }}
+          />
+        </>
+      }
+    >
+      <FormField
+        label="Type"
+        {...(behaviour && { note: `${behaviour.title}. ${behaviour.result}.` })}
+        {...(problems.typeId !== undefined && { error: problems.typeId })}
+      >
+        <ChoicePills
+          label="Type"
+          value={draft.typeId}
+          onChange={(typeId) => {
+            change({ typeId })
+          }}
+          options={lists.types
+            .filter((one) => before === null || before.canBecome(one.behaviour))
+            .map(({ id, name, icon }) => ({ value: id, label: name, icon }))}
+        >
+          <Button
+            variant="secondary"
+            size="pill"
+            onClick={() => {
+              types.show(null)
+            }}
+          >
+            <Icon name="plus" />
+            New type
+          </Button>
+        </ChoicePills>
+      </FormField>
+      {before !== null && behaviour !== null && before.id !== behaviour.id && (
+        <p role="status" className="text-sm">
+          Past charts will be worked out again.
+        </p>
+      )}
+      <FormField label="Name" {...(problems.name !== undefined && { error: problems.name })}>
+        <Input
+          autoComplete="off"
+          placeholder={behaviour?.example}
+          value={draft.name}
+          onValueChange={(name) => {
+            change({ name })
+          }}
+        />
+      </FormField>
+      {namesake !== null && (
+        <PutBack
+          what={`You closed ${namesake.name}.`}
+          onShow={() => {
+            reopen({ id: namesake.id, version: namesake.version })
+            done()
+          }}
+        />
+      )}
+      {account === null && (
+        <FormField
+          label={behaviour?.opening === "owe" ? "Owed now" : "In it now"}
+          {...(problems.opening !== undefined && { error: problems.opening })}
+        >
+          <AmountInput
+            typed={draft.opening}
+            onType={(opening) => {
+              change({ opening })
+            }}
+          />
+        </FormField>
+      )}
+      {behaviour !== null && (
+        <AccountFields
+          behaviour={behaviour}
+          account={account}
+          draft={draft}
+          problems={problems}
+          accounts={lists.accounts}
+          onChange={change}
+        />
+      )}
+      <FormField label="Colour">
+        <ColourRow
+          label="Colour"
+          value={draft.colour}
+          onChange={(colour) => {
+            change({ colour })
+          }}
+        />
+      </FormField>
+    </SheetForm>
+  )
+}
+
+/** "Credit card" inside a sentence, but "EMI card" as it is. */
+const inSentence = (name: string) =>
+  /^\p{Lu}\p{Lu}/u.test(name) ? name : name.charAt(0).toLowerCase() + name.slice(1)

@@ -11,7 +11,8 @@ import {
   startCategories,
   startTypes,
 } from "../fixtures/lists"
-import { type MoneyApp, moneyWorlds, refusal } from "./money-worlds"
+import type { MoneyApp } from "../memory/money-app"
+import { moneyWorlds, refusal } from "./money-worlds"
 
 const food = categoryOf("Food")
 const lunch = categoryRow("Lunch", { parentId: food.id })

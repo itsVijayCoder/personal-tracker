@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test"
-import { expectNoAxeFindings } from "../helpers/axe"
+import { expectNothingSideways, look } from "../helpers/look"
 import { expect, test } from "../helpers/story"
 
 const heading = (page: Page) => page.getByRole("heading", { level: 1 })
@@ -17,40 +17,20 @@ test("everybody can use Settings, by day and by night, with large text", async (
   page,
   isMobile,
 }) => {
-  const look = async (name: string) => {
-    for (const colorScheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" })
-      await expectNoAxeFindings(page)
-      const folder = process.env.PICTURES
-      if (folder !== undefined) {
-        const file = `${isMobile ? 390 : 1100}-${name.replace(/\W+/g, "-")}-${colorScheme}.png`
-        await page.screenshot({ path: `${folder}/${file}` })
-      }
-    }
-  }
   await page.goto("/settings")
   await expect(page.getByText("Locks after 1 minute")).toBeVisible()
-  await look("settings")
+  await look(page, "settings")
   await openPrivacy(page)
-  await look("privacy")
+  await look(page, "privacy")
   for (const name of sheets) {
     await page.getByRole("button", { name: new RegExp(`^${name}`) }).click()
     await expect(page.getByRole("dialog", { name })).toBeVisible()
     await expect(page.getByRole("dialog").getByText("Ravi's phone")).toBeVisible()
-    await look(name)
+    await look(page, name)
     await page.keyboard.press("Escape")
     await expect(page.getByRole("dialog")).toHaveCount(0)
   }
-  for (const width of isMobile ? [320, 360, 390] : [900, 1100]) {
-    for (const text of ["100%", "200%"]) {
-      await page.setViewportSize({ width, height: 700 })
-      await page.evaluate((size) => {
-        document.documentElement.style.fontSize = size
-      }, text)
-      const wide = await page.evaluate(() => document.documentElement.scrollWidth)
-      expect(wide, `at ${width} with text at ${text}`).toBeLessThanOrEqual(width)
-    }
-  }
+  await expectNothingSideways(page, isMobile)
 })
 
 test("a choice about the lock is kept, and Back leads the way it came", async ({

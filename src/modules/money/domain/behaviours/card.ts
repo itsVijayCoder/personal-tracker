@@ -5,6 +5,7 @@ export const card: Behaviour = {
   id: "card",
   title: "Owed, cleared every month",
   result: "Comes off safe to spend straight away",
+  example: "Shopping card",
   owes: true,
   mayCount: false,
   fields: ["statementDay", "dueDay", "paidFromId", "billed", "limit"],

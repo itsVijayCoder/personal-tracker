@@ -12,4 +12,4 @@ const byId: { readonly [K in BehaviourId]: Behaviour } = { spend, aside, card, l
 export const behaviourOf = (id: BehaviourId): Behaviour => byId[id]
 
 /** All of them, in the order in which they are offered. */
-export const behaviours: readonly Behaviour[] = Object.values(byId)
+export const behaviours: readonly [Behaviour, ...Behaviour[]] = [spend, aside, card, loan]

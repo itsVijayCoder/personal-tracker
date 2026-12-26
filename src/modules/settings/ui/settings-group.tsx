@@ -4,7 +4,7 @@ import type { ReactNode } from "react"
 import { Box } from "@/components/patterns/box"
 import { ChoiceRow } from "@/components/patterns/choice-row"
 import { SettingRow } from "@/components/patterns/setting-row"
-import { Button } from "@/components/ui/button"
+import { TryAgain } from "@/components/patterns/try-again"
 import { Switch } from "@/components/ui/switch"
 import {
   type Choice,
@@ -63,12 +63,7 @@ export function SettingsGroup({ group, children }: SettingsGroupProps) {
   if (settings.is === "failed") {
     return (
       <Box>
-        <div className="py-4">
-          <p role="alert">{settings.why}</p>
-          <Button className="mt-3" onClick={settings.retry}>
-            Try again
-          </Button>
-        </div>
+        <TryAgain why={settings.why} onRetry={settings.retry} />
         {children}
       </Box>
     )

@@ -1,6 +1,6 @@
 import * as fc from "fast-check"
 import { describe, expect, it } from "vitest"
-import { type AmountStyle, formatAmount, paise, rupees } from "./money"
+import { type AmountStyle, formatAmount, paise, readAmount, rupees } from "./money"
 
 const indian: AmountStyle = { sign: "₹", grouping: "indian" }
 const western: AmountStyle = { sign: "₹", grouping: "western" }
@@ -65,5 +65,46 @@ describe("formatAmount", () => {
 
   it("refuses a part of a paisa", () => {
     expect(() => formatAmount(1.5, indian)).toThrow()
+  })
+})
+
+describe("readAmount", () => {
+  it.each([
+    ["1500", 150_000],
+    ["1,500", 150_000],
+    ["1,00,000", 10_000_000],
+    ["100,000", 10_000_000],
+    [" ₹ 570.5 ", 57_050],
+    ["Rs570.05", 57_005],
+    [".5", 50],
+    ["7.", 700],
+    ["0", 0],
+  ])("reads %s", (text, expected) => {
+    expect(readAmount(text)).toBe(expected)
+  })
+
+  // Some write a comma before the paise. Read as 15, that would be wrong without anybody noticing.
+  it.each([
+    "",
+    "abc",
+    "1,5",
+    "1,50",
+    "1.234,50",
+    "1.234",
+    "-5",
+    "1 500",
+    "1..5",
+    ".",
+    "9".repeat(14),
+  ])("does not guess what %j means", (text) => {
+    expect(readAmount(text)).toBeNull()
+  })
+
+  it("reads back whatever is written", async () => {
+    await fc.assert(
+      fc.property(fc.nat(1_000_000_000_00), fc.constantFrom(indian, western), (amount, style) => {
+        expect(readAmount(formatAmount(amount, style))).toBe(amount)
+      }),
+    )
   })
 })

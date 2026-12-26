@@ -32,3 +32,14 @@ export function formatAmount(amount: Paise, style: AmountStyle): string {
   const point = part === 0 ? "" : `.${String(part).padStart(2, "0")}`
   return `${amount < 0 ? "−" : ""}${style.sign}${whole}${point}`
 }
+
+const plain = /^\d{0,13}(\.\d{0,2})?$/
+const withCommas = /^\d{1,3}(,\d{2,3})*,\d{3}(\.\d{0,2})?$/
+
+/** What somebody typed as an amount, or null when it is not clearly one. */
+export function readAmount(text: string): Paise | null {
+  const typed = text.replace(/^\s*(₹|Rs|\$|€)?\s*|\s+$/g, "")
+  if (!/\d/.test(typed) || !(plain.test(typed) || withCommas.test(typed))) return null
+  const [whole = "", part = ""] = typed.replaceAll(",", "").split(".")
+  return whole.length > 13 ? null : Number(whole) * 100 + Number(part.padEnd(2, "0"))
+}

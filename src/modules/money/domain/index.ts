@@ -59,10 +59,12 @@ export {
   whatStopsClosing,
 } from "./closing"
 export {
+  alwaysStays,
   type CategoryInput,
   categoryProblems,
   isInside,
   isUsedCategory,
+  shownCategories,
   smallerOf,
 } from "./category-input"
 export { nextOn } from "./month-day"

@@ -1,0 +1,127 @@
+import { beforeEach, expect, it } from "vitest"
+import {
+  accountRow,
+  categoryOf,
+  categoryRow,
+  itemRow,
+  startCategories,
+  cardRow,
+  checkRow,
+  idOf,
+  startTypes,
+  typeOf,
+} from "../../../../tests/fixtures/lists"
+import { settingsRow } from "../../../../tests/fixtures/settings"
+import { type MoneyApp, openMoney } from "../../../../tests/memory/money-app"
+import type { AccountInput, MoneyLists, ReorderInput } from "../domain"
+import {
+  inNewOrder,
+  withAccount,
+  withAccountAgain,
+  withoutAccount,
+  withoutType,
+  withType,
+} from "./previews"
+
+/* What a screen shows at once is what the server then answers. */
+
+let app: MoneyApp
+let before: MoneyLists
+
+beforeEach(async () => {
+  app = await openMoney({
+    accountTypes: startTypes,
+    accounts: [
+      accountRow("Main bank"),
+      accountRow("Second bank", { position: 1 }),
+      cardRow("Everyday card", { position: 2 }),
+      accountRow("Old wallet", { position: 3, closedAt: 1 }),
+    ],
+    balanceChecks: ["Main bank", "Second bank", "Everyday card", "Old wallet"].map((name) =>
+      checkRow(name, 0),
+    ),
+    categories: [
+      ...startCategories,
+      categoryRow("Lunch", { parentId: categoryOf("Food").id }),
+      categoryRow("Coffee", { parentId: categoryOf("Food").id, position: 1 }),
+    ],
+    items: [itemRow("Canteen", { categoryId: idOf("Lunch"), status: "ended" })],
+    settings: [
+      settingsRow({ payAccountId: idOf("Second bank"), incomeAccountId: idOf("Second bank") }),
+    ],
+  })
+  before = await app.lists()
+})
+
+/** Without what a change to one account can do to the others, which only the server works out. */
+const shown = ({ accounts, ...lists }: MoneyLists) => ({
+  ...lists,
+  accounts: accounts.map((account) => ({ ...account, stops: [], used: false })),
+})
+const check = async (preview: MoneyLists) => {
+  expect(shown(preview)).toEqual(shown(await app.lists()))
+}
+const seen = (name: string) => {
+  const found = [...before.accounts, ...before.types].find((one) => one.name === name)
+  return { id: found?.id ?? "", version: found?.version ?? 0 }
+}
+
+const newOne = { id: idOf("New one"), version: 0, colour: "teal", opening: 500_00 } as const
+const bank = { paidFromId: idOf("Main bank") }
+it.each<[string, AccountInput["details"]]>([
+  ["Bank account", { counts: false }],
+  ["Savings", {}],
+  ["Credit card", { ...bank, statementDay: 20, dueDay: 8, billed: 100_00, limit: 900_00 }],
+  ["Loan", { ...bank, payment: 100_00, paymentDay: 5, rateBps: null }],
+])("a new account: %s", async (type, details) => {
+  const input: AccountInput = { ...newOne, name: "New one", typeId: typeOf(type).id, details }
+  await app.saveAccount(input)
+  await check(withAccount(before, input))
+})
+
+it("an account that changes", async () => {
+  const input: AccountInput = {
+    ...seen("Second bank"),
+    name: "Deposits",
+    typeId: typeOf("Savings").id,
+    colour: "clay",
+    opening: null,
+    details: {},
+  }
+  await app.saveAccount(input)
+  await check(withAccount(before, input))
+})
+
+it("an account that is closed or deleted, and what it was chosen for", async () => {
+  const input = { ...seen("Second bank"), insteadId: idOf("Main bank") }
+  await app.closeAccount(input)
+  await check(withoutAccount(before, input))
+
+  await app.reopenAccount(seen("Old wallet"))
+  await check(withAccountAgain(withoutAccount(before, input), seen("Old wallet")))
+})
+
+it("types", async () => {
+  const { id, version } = newOne
+  const type = { id, version, name: "Meal card", icon: "food", behaviour: "spend" } as const
+  await app.saveType(type)
+  await check(withType(before, type))
+  await app.removeType(seen("Loan"))
+  await check(withoutType(withType(before, type), seen("Loan")))
+})
+
+it("an order", async () => {
+  const [first, second, third, last] = before.accounts.map(({ id }) => id)
+  const ids = [third, first, second, last].map(String)
+  const accounts: ReorderInput = { list: "accounts", ids }
+  await app.reorder(accounts)
+  await check(inNewOrder(before, accounts))
+
+  const kind: ReorderInput = { list: "in", ids: [categoryOf("Gift").id] }
+  await app.reorder(kind)
+  expect(inside(inNewOrder(before, kind))).toEqual(inside(await app.lists()))
+})
+
+/** A list of each kind, and of each main one, as a page reads them. */
+const inside = ({ categories }: MoneyLists) =>
+  Map.groupBy(categories, ({ kind, parentId }) => parentId ?? kind)

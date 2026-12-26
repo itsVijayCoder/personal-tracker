@@ -19,6 +19,8 @@ export interface Behaviour {
   title: string
   /** What it means for safe to spend, in a few words. */
   result: string
+  /** A name for one, where a new one is asked for its name. */
+  example: string
   /** Shown as "owed", without a minus. */
   owes: boolean
   /** May be part of safe to spend. */

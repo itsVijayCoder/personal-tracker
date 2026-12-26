@@ -2,9 +2,20 @@ import { QueryClientProvider } from "@tanstack/react-query"
 import { afterEach, expect, it, vi } from "vitest"
 import { page } from "vitest/browser"
 import { makeQueryClient } from "@/client/query-client"
+import {
+  accountRow,
+  categoryOf,
+  categoryRow,
+  checkRow,
+  personRow,
+  startCategories,
+  startTypes,
+} from "../../../../tests/fixtures/lists"
 import { settingsRow } from "../../../../tests/fixtures/settings"
 import { fakeServer, refuse } from "../../../../tests/helpers/fake-server"
+import { moneyServer } from "../../../../tests/helpers/money-server"
 import { show } from "../../../../tests/helpers/show"
+import { openMoney } from "../../../../tests/memory/money-app"
 import { readSettings, settingsContracts } from "../domain"
 import { SettingsList } from "."
 
@@ -27,6 +38,28 @@ it.each([
   open()
   await expect.element(row).toHaveTextContent(words)
   await expect.element(row).toHaveAttribute("href", "/settings/privacy")
+})
+
+it("says how many accounts and categories there are", async () => {
+  const app = await openMoney({
+    accountTypes: startTypes,
+    accounts: [
+      accountRow("Main bank"),
+      accountRow("Old wallet", { position: 1, closedAt: 1 }),
+      personRow("Meena"),
+    ],
+    balanceChecks: ["Main bank", "Old wallet", "Meena"].map((name) => checkRow(name, 0)),
+    categories: [
+      ...startCategories,
+      categoryRow("Pets", { hidden: true }),
+      categoryRow("Lunch", { parentId: categoryOf("Food").id }),
+    ],
+  })
+  moneyServer(app).on(settingsContracts.get, () => readSettings(settingsRow()))
+  open()
+  const money = page.getByRole("link", { name: /^Money/ })
+  await expect.element(money).toHaveTextContent("Money 1 account, 17 categories")
+  await expect.element(money).toHaveAttribute("href", "/settings/money")
 })
 
 it("leads there also when nobody knows what is chosen, and claims nothing", async () => {

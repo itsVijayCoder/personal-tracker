@@ -27,7 +27,10 @@ If a screen needs a look that no pattern has, extend a pattern. If two modules d
 | `UndoToast` | What changed, with Undo, or why it was not saved, with Try again | M2 |
 | `SkyScreen`, `SkyCover`, `FirstRun` | A whole screen under the clear sky: the lock, sign-in and each step of set-up. `SkyCover` hides the page while the app is put away. | M4 |
 | `CodeList`, `CheckRow` | Recovery codes, and "I have saved these" | M4 |
-| `ListEditor`, `IconGrid`, `ColourRow` | Lists the owner defines | M6 |
+| `ListEditor`, `IconGrid`, `ColourRow` | Lists the owner defines: add, open and put in order, in one box or in groups | M6 |
+| `ChoicePills`, `ChoiceList` | One of the owner's own things, and one of a few that need a sentence | M6 |
+| `SheetForm`, `AmountInput` | The frame of every form in a sheet, and an amount in it. A stored amount stays hidden while amounts are. | M6 |
+| `RowsLoading`, `TryAgain` | A list on its way, and what could not be read | M6 |
 | `AmountDisplay`, `CategoryGrid`, `AccountPicker` | The money screen | M7 |
 | `Horizon`, `SwipeCard`, `DecisionStack`, `GlanceTile` | Home | M9 |
 | `Skyline`, `PairedBars`, `TrendLine`, `WalletStack` | Money charts | M10 |

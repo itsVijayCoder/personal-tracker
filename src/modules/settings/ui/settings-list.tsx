@@ -4,33 +4,44 @@ import { Box } from "@/components/patterns/box"
 import type { IconName } from "@/components/patterns/icon"
 import { RowIcon } from "@/components/patterns/list-row"
 import { SettingRow } from "@/components/patterns/setting-row"
+import { useListsInWords } from "@/modules/money/ui"
 import type { Settings } from "../domain"
 import { useSettings } from "./use-settings"
 
-/** The pages of Settings that are built. `says` answers the usual question without opening one. */
-const pages: { title: string; href: string; icon: IconName; says: (now: Settings) => string }[] = [
-  {
-    title: "Privacy and lock",
-    href: "/settings/privacy",
-    icon: "lock",
-    says: ({ lockAfter }) =>
-      lockAfter === 0
-        ? "Locks at once"
-        : `Locks after ${lockAfter} ${lockAfter === 1 ? "minute" : "minutes"}`,
-  },
-]
+const inWords = ({ lockAfter }: Settings) =>
+  lockAfter === 0
+    ? "Locks at once"
+    : `Locks after ${lockAfter} ${lockAfter === 1 ? "minute" : "minutes"}`
 
+interface SettingsPage {
+  title: string
+  href: string
+  icon: IconName
+  /** Answers the usual question without opening the page. Undefined while it is not known. */
+  note: string | undefined
+}
+
+/** The pages of Settings that are built. */
 export function SettingsList() {
   const settings = useSettings()
+  const pages: SettingsPage[] = [
+    { title: "Money", href: "/settings/money", icon: "money", note: useListsInWords() },
+    {
+      title: "Privacy and lock",
+      href: "/settings/privacy",
+      icon: "lock",
+      note: settings.is === "there" ? inWords(settings.data) : undefined,
+    },
+  ]
   return (
     <Box>
-      {pages.map(({ title, href, icon, says }) => (
+      {pages.map(({ title, href, icon, note }) => (
         <SettingRow
           key={href}
           lead={<RowIcon name={icon} />}
           title={title}
           href={href}
-          {...(settings.is === "there" && { note: says(settings.data) })}
+          {...(note !== undefined && { note })}
         />
       ))}
     </Box>

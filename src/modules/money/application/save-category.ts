@@ -2,12 +2,12 @@ import type { Change } from "@/shared/commit"
 import { AppError } from "@/shared/errors"
 import type { UseCase } from "@/shared/use-case"
 import {
+  alwaysStays,
   type Category,
   type CategoryInput,
   categoryProblems,
   isInside,
   isUsedCategory,
-  type StarterKey,
 } from "../domain"
 import { toLists } from "./listed"
 import type { MoneyPorts, MoneyRows, StoredLists } from "./ports"
@@ -15,15 +15,12 @@ import { named, newRow, refuseProblems, rowToSave, seen } from "./rows"
 
 type Changes = Change<MoneyRows>[]
 
-/** Where an entry goes that fits nowhere else, so they always stay, whatever they are called. */
-const alwaysThere: readonly (StarterKey | null)[] = ["other", "other-income"]
-
 /** The new one in front of "Other", and those behind it one further. */
 function addMain(stored: StoredLists, row: Omit<Category, "position">): Changes {
   const main = stored.categories.filter(
     ({ kind, parentId }) => kind === row.kind && parentId === null,
   )
-  const other = main.findIndex(({ starter }) => alwaysThere.includes(starter))
+  const other = main.findIndex(alwaysStays)
   const position = other === -1 ? main.length : other
   return [
     ...main.slice(position).map((before, index) => ({
@@ -123,7 +120,7 @@ export const makeRemoveCategory =
     const stored = await money.lists()
     const before = seen(stored.categories, given)
     if (before.parentId !== null) throw new AppError("rule", isInside)
-    if (alwaysThere.includes(before.starter)) {
+    if (alwaysStays(before)) {
       throw new AppError("rule", `${before.name} always stays.`)
     }
     const deleted = !isUsedCategory(toLists(stored, context.today).categories, before.id)
