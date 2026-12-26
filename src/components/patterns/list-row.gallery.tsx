@@ -3,7 +3,7 @@ import { rupees } from "@/shared/money"
 import { Amount } from "./amount"
 import { AreaDot } from "./area-dot"
 import { Box } from "./box"
-import { ListRow, RowDay, RowIcon } from "./list-row"
+import { ListRow, RowDay, RowIcon, RowMark } from "./list-row"
 
 export const listRow: GalleryEntry = {
   name: "list-row",
@@ -24,6 +24,13 @@ export const listRow: GalleryEntry = {
           href="/gallery"
         />
         <ListRow title="Passport" note="12 August 2027" value="230 days" />
+      </Box>
+    ),
+    "An account, a type": () => (
+      <Box>
+        <ListRow lead={<RowMark name="card" colour="violet" />} title="Everyday card" />
+        <ListRow lead={<RowMark name="bank" colour="ink" />} title="Main bank" />
+        <ListRow lead={<RowMark name="wallet" />} title="Wallet" note="Not used" />
       </Box>
     ),
     Off: () => (

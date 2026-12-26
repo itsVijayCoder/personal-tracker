@@ -11,6 +11,7 @@ interface OpensMore {
   value?: ReactNode
   onPress?: () => void
   href?: string
+  tone?: "plain" | "off"
   control?: never
 }
 interface HasControl {

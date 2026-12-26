@@ -1,8 +1,6 @@
 "use client"
 
-import { Radio } from "@base-ui/react/radio"
-import { RadioGroup } from "@base-ui/react/radio-group"
-import { useId } from "react"
+import { Choices } from "@/components/ui/choices"
 import { Icon, type IconName } from "./icon"
 
 interface ChoiceRowProps<Value extends string> {
@@ -13,32 +11,19 @@ interface ChoiceRowProps<Value extends string> {
 }
 
 /** Two to four short choices, all in sight. With large text they take a second line. */
-export function ChoiceRow<Value extends string>({
-  value,
-  onChange,
-  options,
-  label,
-}: ChoiceRowProps<Value>) {
-  const id = useId()
+export function ChoiceRow<Value extends string>(props: ChoiceRowProps<Value>) {
   return (
-    <RadioGroup
-      aria-label={label}
-      value={value}
-      onValueChange={onChange}
+    <Choices
+      {...props}
       className="edge flex flex-wrap rounded-md bg-secondary p-1"
+      optionClassName="flex min-h-11 min-w-fit flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-sm px-3.25 text-sm font-semibold whitespace-nowrap data-checked:bg-raised data-checked:shadow-raised data-checked:edge"
     >
-      {options.map((option, index) => (
-        <Radio.Root
-          key={option.value}
-          value={option.value}
-          // In a row or a field, each choice would otherwise be read out as the name of the question.
-          aria-labelledby={`${id}-${index}`}
-          className="flex min-h-11 min-w-fit flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-sm px-3.25 text-sm font-semibold whitespace-nowrap data-checked:bg-raised data-checked:shadow-raised data-checked:edge"
-        >
-          {option.icon && <Icon name={option.icon} className="size-4.5" />}
-          <span id={`${id}-${index}`}>{option.label}</span>
-        </Radio.Root>
-      ))}
-    </RadioGroup>
+      {({ icon, label }, id) => (
+        <>
+          {icon && <Icon name={icon} className="size-4.5" />}
+          <span id={id}>{label}</span>
+        </>
+      )}
+    </Choices>
   )
 }

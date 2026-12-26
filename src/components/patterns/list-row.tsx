@@ -2,6 +2,7 @@ import { cn } from "cn"
 import Link from "next/link"
 import type { ReactNode } from "react"
 import type { DateKey } from "@/shared/date"
+import { type Colour, colours } from "./colours"
 import { Icon, type IconName } from "./icon"
 
 interface ListRowProps {
@@ -79,6 +80,20 @@ export function RowIcon({ name }: { name: IconName }) {
   return (
     <span className="edge grid size-10.5 shrink-0 place-items-center rounded-full bg-secondary">
       <Icon name={name} className="size-5" />
+    </span>
+  )
+}
+
+/** The square icon of something the owner named: an account in its colour, a type or a category. */
+export function RowMark({ name, colour }: { name: IconName; colour?: Colour }) {
+  return (
+    <span
+      className={cn(
+        "edge grid size-9.5 shrink-0 place-items-center rounded-sm",
+        colour === undefined ? "bg-secondary" : `text-on-account ${colours[colour]}`,
+      )}
+    >
+      <Icon name={name} className="size-4.75" />
     </span>
   )
 }
