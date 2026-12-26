@@ -3,7 +3,7 @@
 import { useRef } from "react"
 import { flushSync } from "react-dom"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { AddName } from "./add-name"
 import { Icon } from "./icon"
 
 interface NameChipsProps {
@@ -19,10 +19,6 @@ interface NameChipsProps {
 /** A few names that belong to something: each can be taken away, and one more can be typed. */
 export function NameChips({ names, onRemove, typed, onType, onAdd, placeholder }: NameChipsProps) {
   const field = useRef<HTMLInputElement>(null)
-  const add = () => {
-    if (typed.trim() !== "") onAdd()
-    field.current?.focus()
-  }
   return (
     <div className="flex flex-wrap gap-2">
       {names.length > 0 && (
@@ -48,25 +44,7 @@ export function NameChips({ names, onRemove, typed, onType, onAdd, placeholder }
           ))}
         </ul>
       )}
-      <span className="edge flex min-w-0 items-center rounded-md bg-secondary">
-        <Input
-          ref={field}
-          autoComplete="off"
-          placeholder={placeholder}
-          value={typed}
-          onValueChange={onType}
-          onKeyDown={(event) => {
-            // Enter adds this name, and saves the form only when nothing is typed here.
-            if (event.key !== "Enter" || typed.trim() === "") return
-            event.preventDefault()
-            add()
-          }}
-          className="min-h-11 w-32 rounded-md bg-transparent py-0 pr-0 pl-3.75 text-lg"
-        />
-        <Button variant="ghost" size="pill" onClick={add}>
-          Add
-        </Button>
-      </span>
+      <AddName ref={field} typed={typed} onType={onType} onAdd={onAdd} placeholder={placeholder} />
     </div>
   )
 }

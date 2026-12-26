@@ -7,7 +7,7 @@ import { formatAmount, type Paise } from "@/shared/money"
 
 export interface AmountProps {
   value: Paise
-  size?: "figure" | "title" | "row" | "note"
+  size?: "figure" | "title" | "row" | "small" | "note"
   /** What the money does. `moved` stays the owner's, `muted` matters less than what is beside it. */
   tone?: "plain" | "in" | "out" | "moved" | "muted"
   /** `auto` writes a minus below zero and a plus for what comes in, `always` a plus or a minus. */
@@ -20,6 +20,7 @@ const amount = cva("whitespace-nowrap", {
       figure: "font-display text-4xl",
       title: "font-display text-3xl",
       row: "text-base tabular-nums",
+      small: "text-sm tabular-nums",
       note: "text-xs tabular-nums",
     },
     tone: {

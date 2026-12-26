@@ -6,6 +6,7 @@ const sizes = {
   figure: { size: "var(--text-4xl)", font: display },
   title: { size: "var(--text-3xl)", font: display },
   row: { size: "var(--text-base)", font: device },
+  small: { size: "var(--text-sm)", font: device },
   note: { size: "var(--text-xs)", font: device },
 }
 

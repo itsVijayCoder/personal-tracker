@@ -12,6 +12,7 @@ export const amount: GalleryEntry = {
         <Amount value={rupees(7433)} size="figure" />
         <Amount value={rupees(7433)} size="title" />
         <Amount value={rupees(7433)} />
+        <Amount value={rupees(7433)} size="small" />
         <Amount value={rupees(7433)} size="note" />
       </div>
     ),

@@ -1,6 +1,26 @@
 @import "tailwindcss";
 @import "./tokens.css";
 
+/*
+ * A form that fills its sheet lays itself out by the room it has there, not by the screen: `pair` has
+ * room for two columns, `short` is a small phone, or any phone with its keyboard open.
+ */
+@custom-variant pair {
+  @container form (min-width: 38rem) {
+    @slot;
+  }
+}
+@custom-variant max-pair {
+  @container form (max-width: 37.99rem) {
+    @slot;
+  }
+}
+@custom-variant short {
+  @container form (max-height: 715px) {
+    @slot;
+  }
+}
+
 /* Gives every token a class. Tailwind's own colours are gone, so that `bg-blue-500` draws nothing. */
 @theme inline {
   --color-*: initial;

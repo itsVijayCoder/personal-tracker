@@ -27,7 +27,8 @@ interface KeyGridProps<Key extends string> {
 const grid = cva("grid", {
   variants: {
     look: {
-      keypad: "auto-rows-[minmax(46.5px,auto)] grid-cols-4 gap-1.5",
+      keypad:
+        "auto-rows-[minmax(46.5px,auto)] grid-cols-4 gap-1.5 short:auto-rows-[minmax(44px,auto)] short:gap-1.25",
       sky: "auto-rows-[minmax(62px,auto)] grid-cols-3 gap-x-3.5 gap-y-2.5",
     },
   },
