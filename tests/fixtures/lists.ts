@@ -39,11 +39,18 @@ const row = (name: string) => ({
   position: 0,
 })
 
+const behaviourIn = (typeId: string | null) =>
+  startTypes.find(({ id }) => id === typeId)?.behaviour ?? null
+
 /** A bank account, unless told otherwise. */
-export const accountRow = (name: string, change: Partial<StoredAccount> = {}): StoredAccount => ({
+export const accountRow = (
+  name: string,
+  { typeId = typeOf("Bank account").id, ...change }: Partial<StoredAccount> = {},
+): StoredAccount => ({
   ...row(name),
   holder: "me",
-  typeId: typeOf("Bank account").id,
+  typeId,
+  behaviour: behaviourIn(typeId),
   colour: "ink",
   counts: true,
   closedAt: null,

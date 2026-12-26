@@ -29,6 +29,8 @@ export interface StoredAccount extends Named {
   holder: "me" | "person"
   /** Null for a person. */
   typeId: string | null
+  /** That of its type. The database holds the two together, so that neither changes alone. */
+  behaviour: BehaviourId | null
   colour: AccountColour
   counts: boolean
   /** Null while it is in use. */

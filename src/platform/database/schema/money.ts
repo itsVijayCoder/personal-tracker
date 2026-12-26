@@ -2,10 +2,12 @@ import { type SQL, sql } from "drizzle-orm"
 import {
   type AnySQLiteColumn,
   check,
+  foreignKey,
   index,
   integer,
   sqliteTable,
   text,
+  unique,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core"
 import type { AccountType, Category, StoredAccount } from "@/modules/money/domain"
@@ -35,6 +37,8 @@ export const accountTypes = sqliteTable(
     cash: flag("cash"),
   },
   (table) => [
+    // For the accounts, which point to a type together with what it does.
+    unique("account_types_works_as").on(table.id, table.behaviour),
     uniqueIndex("account_types_name").on(table.nameKey),
     check("account_types_behaviour", sql`${table.behaviour} IN ('spend', 'aside', 'card', 'loan')`),
   ],
@@ -46,7 +50,8 @@ export const accounts = sqliteTable(
   {
     ...listColumns,
     holder: text().$type<StoredAccount["holder"]>().notNull(),
-    typeId: text("type_id").references(() => accountTypes.id),
+    typeId: text("type_id"),
+    behaviour: text().$type<NonNullable<StoredAccount["behaviour"]>>(),
     colour: text().$type<StoredAccount["colour"]>().notNull(),
     counts: flag("counts"),
     closedAt: integer("closed_at"),
@@ -57,13 +62,22 @@ export const accounts = sqliteTable(
     rateBps: integer("rate_bps"),
   },
   (table) => [
+    // So a type that is used keeps its behaviour, for Undo as well.
+    foreignKey({
+      name: "accounts_work_as_type",
+      columns: [table.typeId, table.behaviour],
+      foreignColumns: [accountTypes.id, accountTypes.behaviour],
+    }),
     uniqueIndex("accounts_open_name")
       .on(table.holder, table.nameKey)
       .where(sql`${table.closedAt} IS NULL`),
     index("accounts_type").on(table.typeId),
     index("accounts_paid_from").on(table.paidFromId),
     check("accounts_holder", sql`${table.holder} IN ('me', 'person')`),
-    check("accounts_type", sql`(${table.holder} = 'me') = (${table.typeId} IS NOT NULL)`),
+    check(
+      "accounts_type",
+      sql`(${table.holder} = 'me') = (${table.typeId} IS NOT NULL) AND (${table.typeId} IS NULL) = (${table.behaviour} IS NULL)`,
+    ),
     // A card has all three or it is no card.
     check(
       "accounts_card",

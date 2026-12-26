@@ -72,6 +72,20 @@ describe("an account", () => {
     await refused(insert("accounts", { ...personRow("Meena"), typeId: bank.typeId }))
   })
 
+  it("works as its type does, which cannot change while it is there", async () => {
+    await refused(insert("accounts", again(bank, { name: "Card", behaviour: "card" })))
+    const [type] = startTypes.filter(({ id }) => id === bank.typeId)
+    if (type === undefined) throw new Error("no type")
+    const change = (part: Partial<typeof type>) =>
+      world.commit.commit(
+        [{ op: "update", table: "accountTypes", before: type, after: { ...type, ...part } }],
+        { label: "", undo: false },
+        contextOf(),
+      )
+    await refused(change({ behaviour: "aside" }))
+    await stored(change({ name: "Bank", nameKey: "bank" }))
+  })
+
   it("that is a card has both days and somebody who pays", async () => {
     await refused(insert("accounts", cardRow("Card", { paidFromId: null })))
     await refused(insert("accounts", cardRow("Card", { dueDay: null })))

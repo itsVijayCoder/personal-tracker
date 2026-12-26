@@ -12,6 +12,7 @@ CREATE TABLE `account_types` (
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `account_types_name` ON `account_types` (`name_key`);--> statement-breakpoint
+CREATE UNIQUE INDEX `account_types_works_as` ON `account_types` (`id`,`behaviour`);--> statement-breakpoint
 CREATE TABLE `accounts` (
 	`id` text PRIMARY KEY NOT NULL,
 	`version` integer DEFAULT 0 NOT NULL,
@@ -21,6 +22,7 @@ CREATE TABLE `accounts` (
 	`position` integer NOT NULL,
 	`holder` text NOT NULL,
 	`type_id` text,
+	`behaviour` text,
 	`colour` text NOT NULL,
 	`counts` integer NOT NULL,
 	`closed_at` integer,
@@ -29,10 +31,10 @@ CREATE TABLE `accounts` (
 	`credit_limit` integer,
 	`paid_from_id` text,
 	`rate_bps` integer,
-	FOREIGN KEY (`type_id`) REFERENCES `account_types`(`id`) ON UPDATE no action ON DELETE no action,
 	FOREIGN KEY (`paid_from_id`) REFERENCES `accounts`(`id`) ON UPDATE no action ON DELETE no action,
+	FOREIGN KEY (`type_id`,`behaviour`) REFERENCES `account_types`(`id`,`behaviour`) ON UPDATE no action ON DELETE no action,
 	CONSTRAINT "accounts_holder" CHECK("accounts"."holder" IN ('me', 'person')),
-	CONSTRAINT "accounts_type" CHECK(("accounts"."holder" = 'me') = ("accounts"."type_id" IS NOT NULL)),
+	CONSTRAINT "accounts_type" CHECK(("accounts"."holder" = 'me') = ("accounts"."type_id" IS NOT NULL) AND ("accounts"."type_id" IS NULL) = ("accounts"."behaviour" IS NULL)),
 	CONSTRAINT "accounts_card" CHECK(("accounts"."statement_day" IS NULL) = ("accounts"."paid_from_id" IS NULL) AND ("accounts"."due_day" IS NULL) = ("accounts"."paid_from_id" IS NULL)),
 	CONSTRAINT "accounts_days" CHECK("accounts"."statement_day" BETWEEN 1 AND 28 AND "accounts"."due_day" BETWEEN 1 AND 28),
 	CONSTRAINT "accounts_limit" CHECK("accounts"."credit_limit" > 0),

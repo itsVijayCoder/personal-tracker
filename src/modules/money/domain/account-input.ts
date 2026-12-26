@@ -7,6 +7,7 @@ import { accountColours } from "./colours"
 import { amountLimits } from "./limits"
 import type { ListedAccount, MoneyLists } from "./lists"
 import { nameInput, nameKey } from "./name"
+import { behaviourInput } from "./type-input"
 
 const { least, most } = amountLimits
 const everyMonth = "Use days from 1 to 28, so every month has them."
@@ -62,6 +63,8 @@ export const accountInput = z.strictObject({
   version: z.int().min(0),
   name: nameInput,
   typeId: id,
+  /** What the type does, as the form knew it. It says what the fields and the amounts mean. */
+  behaviour: behaviourInput,
   colour: z.enum(accountColours),
   /** What a new one holds, or what is owed on it. Always above zero, its behaviour gives the sign. */
   opening: zeroOrMore.nullable(),

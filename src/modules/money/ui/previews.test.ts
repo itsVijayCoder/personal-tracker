@@ -77,7 +77,8 @@ it.each<[string, AccountInput["details"]]>([
   ["Credit card", { ...bank, statementDay: 20, dueDay: 8, billed: 100_00, limit: 900_00 }],
   ["Loan", { ...bank, payment: 100_00, paymentDay: 5, rateBps: null }],
 ])("a new account: %s", async (type, details) => {
-  const input: AccountInput = { ...newOne, name: "New one", typeId: typeOf(type).id, details }
+  const { id: typeId, behaviour } = typeOf(type)
+  const input: AccountInput = { ...newOne, name: "New one", typeId, behaviour, details }
   await app.saveAccount(input)
   await check(withAccount(before, input))
 })
@@ -87,6 +88,7 @@ it("an account that changes", async () => {
     ...seen("Second bank"),
     name: "Deposits",
     typeId: typeOf("Savings").id,
+    behaviour: "aside",
     colour: "clay",
     opening: null,
     details: {},

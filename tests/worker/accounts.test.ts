@@ -29,6 +29,7 @@ const newAccount = (
   version: 0,
   name,
   typeId: typeOf(type).id,
+  behaviour: typeOf(type).behaviour,
   colour: "ink",
   opening,
   details,
@@ -59,16 +60,20 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
   const edit = async (name: string, change: Partial<AccountInput> = {}): Promise<AccountInput> => {
     const { id, version, typeId, colour, counts, card, limit, loan, payment } =
       await app.account(name)
+    const type = (await app.lists()).types.find((one) => one.id === (change.typeId ?? typeId))
     const details: AccountInput["details"] = {
       counts,
       ...(card && { ...card, limit }),
-      ...(loan && payment && { ...loan, ...payment, payment: payment.amount }),
+      ...(loan &&
+        payment && {
+          rateBps: loan.rateBps,
+          paymentDay: loan.paymentDay,
+          payment: payment.amount,
+          paidFromId: payment.paidFromId,
+        }),
     }
-    // The form knows the parts by the names of the fields.
-    const known = Object.fromEntries(
-      Object.entries(details).filter(([field]) => field !== "amount"),
-    )
-    return { id, version, name, typeId, colour, opening: null, details: known, ...change }
+    const behaviour = type?.behaviour ?? "spend"
+    return { id, version, name, typeId, behaviour, colour, opening: null, details, ...change }
   }
   const close = async (name: string, insteadId: string | null = null) => {
     const { id, version } = await app.account(name)
@@ -110,6 +115,13 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
       expect(await app.lists()).toMatchObject({ payAccountId: null, accounts: [{}] })
       await app.saveAccount(bank)
       expect(await app.lists()).toMatchObject({ payAccountId: bank.id, incomeAccountId: bank.id })
+    })
+
+    it("is refused when its type works in another way by now", async () => {
+      const card = newAccount("Card", "Credit card", { ...cardDetails, billed: 3_00 }, 5_00)
+      await app.saveType({ ...typeOf("Credit card"), behaviour: "spend" })
+      await expect(app.saveAccount(card)).rejects.toMatchObject({ code: "conflict" })
+      expect((await app.lists()).accounts).toHaveLength(2)
     })
 
     it("that is a card has what is owed, and of that what is billed", async () => {
@@ -664,6 +676,21 @@ it("cannot undo adding an account once something was saved in it, and says why",
     "Something that was saved since depends on this, so it cannot be undone.",
   )
   expect(await app.account("Joint account")).toMatchObject({ balance: 0 })
+})
+
+it("cannot undo a change of a type that an account uses by now", async () => {
+  const [, open] = moneyWorlds[0]
+  const app = await open({
+    accountTypes: startTypes,
+    accounts: [accountRow("Main bank")],
+    balanceChecks: [checkRow("Main bank", 0)],
+  })
+  const changed = await app.saveType({ ...typeOf("Wallet"), behaviour: "aside" })
+  await app.saveAccount({ ...newAccount("Envelope", "Wallet"), behaviour: "aside" })
+  expect(await refusal(app.undo(changed))).toBe(
+    "Something that was saved since depends on this, so it cannot be undone.",
+  )
+  expect(await app.account("Envelope")).toMatchObject({ behaviour: "aside" })
 })
 
 it("puts a hundred categories in order within the statements of one request", async () => {

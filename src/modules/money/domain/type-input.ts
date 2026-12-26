@@ -5,16 +5,18 @@ import { listIcons } from "./icons"
 import type { MoneyLists } from "./lists"
 import { nameInput, nameKey } from "./name"
 
+export const behaviourInput = z.custom<BehaviourId>(
+  (given) => behaviours.some((behaviour) => behaviour.id === given),
+  "Choose how it behaves.",
+)
+
 /** A new type has version 0, and names its own id. */
 export const typeInput = z.strictObject({
   id,
   version: z.int().min(0),
   name: nameInput,
   icon: z.enum(listIcons),
-  behaviour: z.custom<BehaviourId>(
-    (given) => behaviours.some((behaviour) => behaviour.id === given),
-    "Choose how it behaves.",
-  ),
+  behaviour: behaviourInput,
 })
 export type TypeInput = z.infer<typeof typeInput>
 

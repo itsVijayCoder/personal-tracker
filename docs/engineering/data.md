@@ -9,6 +9,7 @@ D1 is SQLite. Drizzle defines the tables in `src/platform/database/schema/`, one
 - Constraints live in the database as well as in the code: foreign keys, `CHECK` for amounts above zero and for the shape of a transfer, partial unique indexes for names in use.
 - Rows that can be edited have `version` and `updatedAt`. Every update names the version it read.
 - History is never deleted: an account is closed, a category hidden.
+- A rule that Undo could break is a constraint too, as Undo writes rows back without asking a use case. So an account points to its type together with what the type does.
 - Calculated values are not stored. The spec lists them.
 
 ## Migrations
