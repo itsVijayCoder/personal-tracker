@@ -3,6 +3,7 @@ import localFont from "next/font/local"
 import type { ReactNode } from "react"
 import { firstPaintScript } from "@/components/preferences/first-paint"
 import { ground } from "./ground"
+import { InstallOffer } from "./install-offer"
 import "./globals.css"
 
 export const metadata: Metadata = {
@@ -33,7 +34,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <head>
         <script>{firstPaintScript}</script>
       </head>
-      <body>{children}</body>
+      <body>
+        <InstallOffer />
+        {children}
+      </body>
     </html>
   )
 }

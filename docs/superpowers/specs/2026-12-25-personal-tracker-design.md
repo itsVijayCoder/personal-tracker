@@ -429,6 +429,7 @@ The app must work well without ever opening Settings. Each row shows its current
 | Health | Height. Your own measures. Weigh-in day, or do not ask. BMI ranges: standard or Asian. | From first run, none, the day of your first weight, standard |
 | Privacy and lock | Lock after: no time, 1, 2 or 5 minutes. Fingerprint first. Cover the screen when switching apps. MPIN, devices, passkeys, recovery codes. | 1 minute, on, on |
 | Your data | Bring in entries from another app (CSV). Save a spreadsheet (CSV). Save a full copy (JSON). Delete everything. | |
+| Install app | One row, not a page: puts the app with the other apps of this device. | What this browser can do |
 
 - **Sky colours change the clear sky only.** On a tight day every sky still turns warm, so the warning means the same in all four.
 - **Four of each, not a colour wheel.** Every pair was measured for contrast, by day and by night. A free choice could make text unreadable.
@@ -438,6 +439,8 @@ The app must work well without ever opening Settings. Each row shows its current
 - Money always stays on the Add screen. Health, Idea, Document and Reminder can be hidden.
 - **Lists share one design:** a row for each thing, New at the top, and Reorder, which shows up and down buttons that also work with a keyboard. Accounts, types, categories and measures all use it.
 - The currency sign changes how amounts are written, nothing else. The app keeps one currency.
+- **Install app says what is true for this device and this browser.** It has a button only where that does something: the browser's own question where the browser offered one, or a sheet with the steps on an iPhone, an iPad and in Safari on a Mac. Everywhere else it is a sentence. A page in a tab cannot know that the app is installed already, so it never claims it.
+- On Apple devices the installed app keeps its own sign-in, apart from the browser, and the sheet says so.
 - The evening nudge is sent only on days with no entries. Quiet hours never block the time you chose for it.
 
 ## 5. Money rules

@@ -115,7 +115,7 @@ Work never stops for these. What depends on them is prepared, described and left
 | 4.8 First run | M4 steps 1 to 3, M9 steps 4 to 7, M13 step 8 |
 | 4.9 Sign-in and unlock | M4 |
 | 4.10 Money, day to day | M6 lists, M7 entries, M10 Spending and Accounts, M11 Income and Plan, M12 history |
-| 4.11 Settings | M4 Privacy, M10 Look and export, M12 Home, Money and Adding, M13 Health, M15 Reminders, M16 delete |
+| 4.11 Settings | M4 Privacy, M10 Look and export, M12 Home, Money and Adding, M13 Health, M15 Reminders, M16 delete. Install app was built before M8, at the owner's request ([M12](m12-settings-and-import.md#built-ahead-install-app)) |
 | 5 Money rules | M5, used by M7 to M12 |
 | 6 Architecture | M1, M3, and each milestone for its tables and routes |
 | 6 Scheduled job | M8 daily money, M15 notices |

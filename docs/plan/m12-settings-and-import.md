@@ -47,6 +47,16 @@ export const IMPORT_ROWS_A_DAY = 5000
 #### 6. `test(settings): move in from another app`
 - **Story:** change six settings and see each at work, then bring in a year, look at the charts, remove it, and be exactly where you were.
 
+## Built ahead: Install app
+
+Asked for by the owner and built before M8 (`feat/install-app`, v0.7.2). It is here because it is a row of Settings and needs nothing of M16: no browser asks for a service worker before it installs an app.
+
+- `installState` in `modules/settings/ui/install-state.ts` is the whole decision, one state for each sentence of the row. Its test is the table of browsers.
+- `client/stores/install.ts` keeps the browser's offer, which comes once and early. `app/install-offer.tsx` listens on every page.
+- On iOS 17.2 and later, and on a Mac, the browser copies its cookies into the new app. After that the two share nothing. They start with the same session, and a fingerprint unlock in one gives it a new token, so the other has to sign in again. The sheet says it.
+- The guide of M10 and the notifications of M15 can point to this row. An iPhone allows notifications only in the installed app.
+- Names in menus were checked in December 2026: Safari of iOS 26 and 27, iPadOS and macOS, Chrome, Firefox. They are in `install-sheet.tsx` and `install-row.tsx`.
+
 ## Review focus
 
 1. A file with formulas, HTML or 5,000 characters in a note is shown as text and cannot break the page (task 4).

@@ -6,6 +6,7 @@ import { RowIcon } from "@/components/patterns/list-row"
 import { SettingRow } from "@/components/patterns/setting-row"
 import { useListsInWords } from "@/modules/money/ui"
 import type { Settings } from "../domain"
+import { InstallRow } from "./install-row"
 import { useSettings } from "./use-settings"
 
 const inWords = ({ lockAfter }: Settings) =>
@@ -21,7 +22,7 @@ interface SettingsPage {
   note: string | undefined
 }
 
-/** The pages of Settings that are built. */
+/** The pages of Settings that are built, and the app itself. */
 export function SettingsList() {
   const settings = useSettings()
   const pages: SettingsPage[] = [
@@ -44,6 +45,7 @@ export function SettingsList() {
           {...(note !== undefined && { note })}
         />
       ))}
+      <InstallRow />
     </Box>
   )
 }
