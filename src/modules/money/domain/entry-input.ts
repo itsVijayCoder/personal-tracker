@@ -12,6 +12,10 @@ const note = z
   .transform((text) => text.normalize("NFC").trim().replace(/\s+/g, " "))
   .refine((text) => Array.from(text).length <= mostLetters, `Use ${mostLetters} letters at most.`)
 
+/** What becomes of a bill whose entry is taken away: "It has not gone out yet" or "Skip this one". */
+export const billAnswer = z.enum(["reopened", "skipped"])
+export type BillAnswer = z.infer<typeof billAnswer>
+
 /** An entry as a form sends it. A new one has version 0, and names its own id. */
 export const entryInput = z
   .strictObject({
@@ -29,6 +33,8 @@ export const entryInput = z
     beforeCheck: z.boolean(),
     /** The same for `toAccountId`. */
     toBeforeCheck: z.boolean(),
+    /** Asked when an entry that paid a bill becomes one of another kind. */
+    bill: billAnswer.optional(),
   })
   .refine(({ kind, toAccountId }) => kind === "move" || toAccountId === null, {
     path: ["toAccountId"],

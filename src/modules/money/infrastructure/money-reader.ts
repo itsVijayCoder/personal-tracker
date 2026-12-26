@@ -33,7 +33,7 @@ import {
 import { settings } from "@/platform/database/schema/settings"
 import { settledDays } from "@/modules/timeline/domain"
 import { invariant } from "@/shared/invariant"
-import type { MoneyReader, StoredLists } from "../application"
+import type { KnownEntry, MoneyReader, StoredLists } from "../application"
 import {
   behaviours,
   type EntryFilter,
@@ -230,7 +230,31 @@ const loanEntriesOf = (database: Database, side: Side) =>
       ),
     )
 
-/** Every read behind the lists, for one batch. It needs a value for `today`. */
+const entryId = sql.placeholder("entryId")
+const itemId = sql.placeholder("itemId")
+const due = sql.placeholder("due")
+/** One entry and one date of an item, for what is about to be done with them. */
+const askedRows = {
+  entry: rowsOf(transactions, sql`${transactions} AS one WHERE one.id = ${entryId}`),
+  pays: rowsOf(settlements, sql`${settlements} AS one WHERE one.transaction_id = ${entryId}`),
+  bills: rowsOf(
+    cardStatements,
+    sql`${cardStatements} AS one WHERE one.transaction_id = ${entryId}`,
+  ),
+  settled: rowsOf(
+    settlements,
+    sql`${settlements} AS one WHERE one.item_id = ${itemId} AND one.date = ${due}`,
+  ),
+  paidBy: rowsOf(
+    transactions,
+    sql`${settlements} AS known CROSS JOIN ${transactions} AS one
+      WHERE known.item_id = ${itemId} AND known.date = ${due} AND one.id = known.transaction_id`,
+  ),
+}
+/** The values of a request that asks for none of them. */
+const nothingAsked = { entryId: null, itemId: null, due: null }
+
+/** Every read behind the lists, for one batch. It needs values for `today` and what is asked. */
 const listReads = (database: Database) =>
   [
     database.select().from(accountTypes).orderBy(asc(accountTypes.position), accountTypes.id),
@@ -270,7 +294,8 @@ const listReads = (database: Database) =>
           sql`+${transactions.itemId} IS NULL`,
         ),
       ),
-    database.select().from(settings),
+    // The one row of settings brings what was asked for, so that it is no statement of its own.
+    database.select({ settings, ...askedRows }).from(settings),
   ] as const
 
 function toStored([
@@ -309,8 +334,23 @@ function toStored([
     words: all
       .flatMap(({ words }) => words)
       .toSorted((one, other) => one.updatedAt - other.updatedAt || (one.id < other.id ? -1 : 1)),
-    settings: row,
+    settings: row.settings,
   }
+}
+
+type Reads = BatchResponse<ReturnType<typeof listReads>>
+function toAsked(reads: Reads) {
+  const [row] = reads[8]
+  invariant(row !== undefined, "a database without its first rows")
+  const {
+    entry: [entry],
+    pays: [settlement = null],
+    bills,
+    settled,
+    paidBy,
+  } = row
+  const known: KnownEntry | null = entry === undefined ? null : { row: entry, settlement, bills }
+  return { entry: known, settlement: settled[0] ?? null, paidBy: paidBy[0] ?? null }
 }
 
 /** More than anybody buys in a few weeks, so that a wrong entry of thousands stays cheap. */
@@ -368,20 +408,23 @@ const isAfter = ({ date, enteredAt, id }: EntryPlace) =>
   sql`(${transactions.date}, ${transactions.enteredAt}, ${transactions.id}) < (${date}, ${enteredAt}, ${id})`
 
 export function makeMoneyReader(database: Database): MoneyReader {
-  const theEntry = database
-    .select()
+  const read = prepareBatch(database, listReads(database))
+  const entry = database
+    .select({ row: transactions, due: settlements.date })
     .from(transactions)
-    .where(eq(transactions.id, sql.placeholder("entryId")))
-  const reads = listReads(database)
-  const lists = prepareBatch(database, reads)
-  const listsAndEntry = prepareBatch(database, [theEntry, ...reads])
-  const entry = theEntry.prepare()
+    .leftJoin(settlements, eq(settlements.transactionId, transactions.id))
+    .where(eq(transactions.id, entryId))
+    .prepare()
 
   return {
-    lists: async (today) => toStored(await lists({ today })),
+    lists: async (today) => toStored(await read({ ...nothingAsked, today })),
     listsAndEntry: async (today, entryId) => {
-      const [[found = null], ...rows] = await listsAndEntry({ today, entryId })
-      return { stored: toStored(rows), entry: found }
+      const rows = await read({ ...nothingAsked, today, entryId })
+      return { stored: toStored(rows), entry: toAsked(rows).entry }
+    },
+    listsAndDate: async (today, { itemId, date: due }, entryId) => {
+      const rows = await read({ today, entryId, itemId, due })
+      return { stored: toStored(rows), ...toAsked(rows) }
     },
     entry: async (entryId) => (await entry.get({ entryId })) ?? null,
     entriesIn: async (categoryIds) => {

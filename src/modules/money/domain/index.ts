@@ -61,7 +61,7 @@ export { interestAddedUpTo } from "./interest"
 export { followLoan } from "./loan-ahead"
 export { amountAdvice, amountInput, amountLimits } from "./limits"
 export { loanPayment, type LoanState, type Payoff, payoff, payoffTogether } from "./loans"
-export { type EntrySaved, moneyContracts } from "./contracts"
+export { type EntryFound, type EntrySaved, moneyContracts } from "./contracts"
 export {
   type AccountDetails,
   type AccountFormField,
@@ -74,6 +74,7 @@ export {
   signedOpening,
 } from "./account-input"
 export {
+  type BillAnswer,
   type EntryField,
   type EntryInput,
   entryFrom,

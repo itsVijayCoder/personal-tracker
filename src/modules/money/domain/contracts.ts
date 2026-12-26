@@ -7,8 +7,9 @@ import { categoryInput } from "./category-input"
 import type { SeenEntry } from "./entry"
 import { type EntriesPage, entriesInput } from "./entry-page"
 import type { MoneyLists } from "./lists"
+import type { DateKey } from "@/shared/date"
 import type { OftenBought } from "./often-bought"
-import { entryInput } from "./entry-input"
+import { billAnswer, entryInput } from "./entry-input"
 import { personInput } from "./person-input"
 import { reorderInput } from "./reorder-input"
 import { typeInput } from "./type-input"
@@ -25,6 +26,12 @@ export interface EntrySaved extends Saved {
   balances: readonly { accountId: string; balance: Paise }[]
   /** The closed accounts that are open again, by name, as they are no longer at zero. */
   reopened: readonly string[]
+}
+
+export interface EntryFound {
+  entry: SeenEntry | null
+  /** The date of its item that it paid. Null when it paid none. */
+  due: DateKey | null
 }
 
 export const moneyContracts = {
@@ -103,7 +110,7 @@ export const moneyContracts = {
     input: entriesInput,
   }),
   /** One entry as it is stored now, or null when it is not there. */
-  entry: contract<{ entry: SeenEntry | null }>()({
+  entry: contract<EntryFound>()({
     method: "GET",
     path: "/api/money/entry",
     access: "unlocked",
@@ -119,7 +126,8 @@ export const moneyContracts = {
     method: "POST",
     path: "/api/money/remove-entry",
     access: "unlocked",
-    input: seen,
+    // Asked when it paid a bill.
+    input: seen.extend({ bill: billAnswer.optional() }),
   }),
   removeType: contract<Saved>()({
     method: "POST",

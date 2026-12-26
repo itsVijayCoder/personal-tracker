@@ -30,6 +30,7 @@ import {
   makeSessionReader,
 } from "@/modules/access/infrastructure"
 import {
+  makeAssumeBills,
   makeCloseAccount,
   makeEndItem,
   makeGetEntries,
@@ -47,6 +48,7 @@ import {
   makeSaveItem,
   makeSavePerson,
   makeSaveType,
+  makeSettle,
   makeShowCategory,
 } from "@/modules/money/application"
 import { makeMoneyReader } from "@/modules/money/infrastructure"
@@ -147,6 +149,9 @@ export function makeContainer(env: Env, stores: Stores = makeStores(env)) {
       moneySnapshot: makeGetMoneySnapshot({ money }),
       saveItem: makeSaveItem({ money, commit }),
       endItem: makeEndItem({ money, commit }),
+      settle: makeSettle({ money, commit }),
+      /** For the scheduled job. No route leads to it. */
+      assumeBills: makeAssumeBills({ money, commit }),
     },
   }
 }

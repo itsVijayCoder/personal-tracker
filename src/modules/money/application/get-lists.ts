@@ -4,13 +4,13 @@ import {
   type EntriesInput,
   type EntriesPage,
   entriesAtOnce,
+  type EntryFound,
   type MoneyLists,
   type OftenBought,
   oftenDays,
   oftenIn,
   placeText,
   searchFor,
-  type SeenEntry,
 } from "../domain"
 import { seenEntryOf, toLists } from "./listed"
 import type { MoneyReader } from "./ports"
@@ -22,12 +22,12 @@ export const makeGetLists =
 
 /** One entry, for a screen that does not know what became of it. */
 export const makeGetEntry =
-  (ports: {
-    money: Pick<MoneyReader, "entry">
-  }): UseCase<{ id: string }, { entry: SeenEntry | null }> =>
+  (ports: { money: Pick<MoneyReader, "entry"> }): UseCase<{ id: string }, EntryFound> =>
   async ({ id }) => {
-    const entry = await ports.money.entry(id)
-    return { entry: entry === null ? null : seenEntryOf(entry) }
+    const found = await ports.money.entry(id)
+    return found === null
+      ? { entry: null, due: null }
+      : { entry: seenEntryOf(found.row), due: found.due }
   }
 
 /** A few entries of the list, and where to go on. */

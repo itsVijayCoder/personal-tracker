@@ -11,7 +11,7 @@
 ## Contracts
 
 ```ts
-// use cases: saveItem, endItem, settle({ itemId, date, result, entry? }), confirmStatement, payBill, reopenBill, logUse
+// use cases: saveItem, endItem, settle({ itemId, date, result, entry? }), assumeBills (for the job), confirmStatement, payBill, reopenBill, logUse
 // server/jobs/index.ts
 export interface Job { name: string; due(context: Context, state: JobState): boolean; run(use: UseCases, context: Context): Promise<void> }
 export const runJobs: (jobs: readonly Job[], use: UseCases, readContext: () => Promise<Context>) => Promise<void> // a fresh one for each job

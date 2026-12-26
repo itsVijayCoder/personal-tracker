@@ -1,7 +1,9 @@
 import * as z from "zod"
 import { contract } from "@/shared/contract"
 import { id } from "@/shared/id"
+import type { EntrySaved } from "@/modules/money/domain"
 import { itemInput } from "./item-input"
+import { settleInput } from "./settle-input"
 import type { MoneySnapshot } from "./snapshot"
 
 /** What was stored, for Undo. Null when there was nothing to do. */
@@ -27,5 +29,11 @@ export const timelineContracts = {
     path: "/api/timeline/end-item",
     access: "unlocked",
     input: z.strictObject({ id, version: z.int().min(1) }),
+  }),
+  settle: contract<EntrySaved>()({
+    method: "POST",
+    path: "/api/timeline/settle",
+    access: "unlocked",
+    input: settleInput,
   }),
 }

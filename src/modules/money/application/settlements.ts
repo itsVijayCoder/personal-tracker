@@ -1,0 +1,56 @@
+import {
+  isPastSettled,
+  type Settlement,
+  type StoredItem,
+  type StoredSettlement,
+} from "@/modules/timeline/domain"
+import type { Change } from "@/shared/commit"
+import { AppError } from "@/shared/errors"
+import { invariant } from "@/shared/invariant"
+import type { Context } from "@/shared/use-case"
+import type { BillAnswer } from "../domain"
+import { stateOf } from "./items"
+import type { KnownEntry, MoneyRows, StoredLists } from "./ports"
+import { newRow } from "./rows"
+
+type When = Pick<Context, "now" | "today">
+
+/** Says what became of one date of an item, whether or not something was known of it before. */
+export function settlementChange(
+  stored: StoredLists,
+  item: StoredItem,
+  before: StoredSettlement | null,
+  settled: Omit<Settlement, "itemId">,
+  { now, today }: When,
+): Change<MoneyRows> {
+  const pastSettled = isPastSettled(stateOf(stored, item, today), settled.date, now)
+  return before === null
+    ? {
+        op: "insert",
+        table: "settlements",
+        row: { ...newRow(), itemId: item.id, ...settled, pastSettled },
+      }
+    : { op: "update", table: "settlements", before, after: { ...before, ...settled, pastSettled } }
+}
+
+/** What becomes of the bill that an entry paid and pays no more. Nothing when it paid none. */
+export function letGo(
+  stored: StoredLists,
+  known: KnownEntry | null,
+  bill: BillAnswer | undefined,
+  when: When,
+): Change<MoneyRows>[] {
+  const settlement = known?.settlement ?? null
+  if (settlement === null) return []
+  const item = stored.items.find(({ id }) => id === settlement.itemId)
+  invariant(item !== undefined, "a settlement of an item that is not there")
+  if (bill === undefined) {
+    throw new AppError(
+      "rule",
+      `It paid ${item.name}. Say whether that has not gone out yet, or is skipped.`,
+      { bill: "Choose one." },
+    )
+  }
+  const settled = { date: settlement.date, result: bill, transactionId: null }
+  return [settlementChange(stored, item, settlement, settled, when)]
+}

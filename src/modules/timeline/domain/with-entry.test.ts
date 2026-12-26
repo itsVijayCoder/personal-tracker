@@ -23,7 +23,7 @@ import {
   snapshotOf,
   today,
 } from "../../../../tests/fixtures/timeline"
-import { project, safeToSpend, withEntry } from "."
+import { type ItemState, project, safeToSpend, withEntry } from "."
 import type { Entry } from "@/modules/money/domain"
 
 const settings = { cushion: 10_000_00, cardsPaidFrom: "now", monthStart: "payday" } as const
@@ -191,6 +191,27 @@ describe("an entry that pays a bill", () => {
     const own = withEntry(paid, { before: pays, after: { ...pays, itemId: null } })
     expect(own.items[0]?.settlements).toEqual(reopened)
     expect(raw(own)).toBe(11_000_00)
+  })
+
+  it("that is long settled stays so after an edit, and opens again with the date it paid", () => {
+    // The snapshot keeps no settlement from so long ago.
+    const monthly = item({ id: "rent", rule: { repeats: "month", every: 1, day: 25 } })
+    const rent: ItemState = { item: monthly, settlements: [], openFrom: today }
+    const states = [rent, ...open(salary())]
+    const from = snapshotOf(history({ items: states }))
+    const old = entry({ id: "old", itemId: "rent", date: "2026-09-25", amount: 12_000_00 })
+    const after = { ...old, amount: 12_500_00 }
+    expect(withEntry(from, { before: old, after }).items).toBe(from.items)
+
+    const reopened = [
+      { itemId: "rent", date: "2026-09-25", result: "reopened", transactionId: null },
+    ]
+    const due = "2026-09-25"
+    expect(withEntry(from, { before: old, due }).items[0]?.settlements).toEqual(reopened)
+    const own = { ...old, itemId: null }
+    expect(withEntry(from, { before: old, after: own, due }).items[0]?.settlements).toEqual(
+      reopened,
+    )
   })
 
   it("takes the place of the payment that the app assumed", () => {

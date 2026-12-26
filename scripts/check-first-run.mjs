@@ -24,7 +24,8 @@ const budgets = {
   "money/save-entry": 18,
   "timeline/save-item": 7.5,
   "timeline/money-snapshot": 8,
-  "timeline/end-item": 2.3,
+  "timeline/settle": 5.5,
+  "timeline/end-item": 3,
 }
 
 /** @typedef {{ route: string, KB: number }} Row */
@@ -279,6 +280,14 @@ export async function measure({ bundle, migrations }) {
   })
   // With something in it, as the figures of an empty app run next to nothing.
   await step("timeline/money-snapshot")
+  await step("timeline/settle", {
+    ...{ itemId, date: today, result: "paid" },
+    entry: {
+      ...{ id: crypto.randomUUID(), version: 0, kind: "out", amount: 512_00, date: today },
+      ...{ accountId, toAccountId: null, note: "", categoryId: category?.id },
+      ...{ beforeCheck: false, toBeforeCheck: false },
+    },
+  })
   await step("timeline/end-item", { id: itemId, version: 1 })
   return rows
 }

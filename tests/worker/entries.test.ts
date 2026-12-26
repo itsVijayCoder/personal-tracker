@@ -166,7 +166,7 @@ describe.each(moneyWorlds)("entries in %s", (_, open) => {
 
     it("can be read by its id, to see what became of it", async () => {
       const entry = newEntry()
-      expect(await app.entry({ id: entry.id })).toEqual({ entry: null })
+      expect(await app.entry({ id: entry.id })).toEqual({ entry: null, due: null })
       await app.saveEntry(entry)
       expect(await app.entry({ id: entry.id })).toMatchObject({ entry: { ...entry, version: 1 } })
     })

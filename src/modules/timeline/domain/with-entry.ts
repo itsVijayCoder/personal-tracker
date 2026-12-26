@@ -66,7 +66,9 @@ function itemsAfter(
   { items, today }: MoneySnapshot,
   { before, after, due }: EntryChange,
 ): readonly ItemState[] {
-  const paidBefore = before && paidDate(items, before)
+  const known = before && paidDate(items, before)
+  // One that is long settled is not in the snapshot, and then `due` says which it was.
+  const paidBefore = known ?? (before?.itemId && !after?.itemId ? due : undefined)
   const reopened =
     before?.itemId && paidBefore
       ? settle(items, {
@@ -79,20 +81,25 @@ function itemsAfter(
   // One with a date ahead has not paid anything yet.
   if (!after?.itemId || after.date > today) return reopened
   const { itemId, id: transactionId } = after
+  const isStillPaid = before?.itemId === itemId && known === undefined && due === undefined
+  if (isStillPaid) return items
   const state = reopened.find(({ item }) => item.id === itemId)
   if (state === undefined) return reopened
 
   const date = due ?? (before?.itemId === itemId ? paidBefore : undefined)
   invariant(date !== undefined, "an entry that pays an item without the date it pays")
-  const known = state.settlements.find((settlement) => settlement.date === date)
-  invariant(known?.result !== "paid", "a date that is paid already")
+  const settled = state.settlements.find((settlement) => settlement.date === date)
+  invariant(settled?.result !== "paid", "a date that is paid already")
   return settle(reopened, { itemId, date, result: "paid", transactionId })
 }
 
 export interface EntryChange {
   before?: Entry
   after?: Entry
-  /** The date of its item that `after` pays. It may be left out when `before` paid the same one. */
+  /**
+   * The date of its item that `after` pays, or that `before` paid when `after` pays none. It may be
+   * left out when both pay the same one, or the snapshot has it.
+   */
   due?: DateKey
 }
 

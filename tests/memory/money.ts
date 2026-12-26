@@ -1,4 +1,4 @@
-import type { MoneyReader } from "../../src/modules/money/application"
+import type { KnownEntry, MoneyReader } from "../../src/modules/money/application"
 import {
   type BehaviourId,
   behaviourOf,
@@ -101,13 +101,32 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
       settings,
     })
   }
+  const known = (id: string | null): KnownEntry | null => {
+    const row = store.rows("transactions").find((one) => one.id === id)
+    if (row === undefined) return null
+    const pays = ({ transactionId }: { transactionId: string | null }) => transactionId === id
+    return {
+      row,
+      settlement: store.rows("settlements").find(pays) ?? null,
+      bills: store.rows("cardStatements").filter(pays),
+    }
+  }
   return {
     lists,
     listsAndEntry: async (today, entryId) => ({
       stored: await lists(today),
-      entry: store.rows("transactions").find(({ id }) => id === entryId) ?? null,
+      entry: known(entryId),
     }),
-    entry: (id) => Promise.resolve(store.rows("transactions").find((one) => one.id === id) ?? null),
+    listsAndDate: async (today, { itemId, date }, entryId) => {
+      const settlement =
+        store.rows("settlements").find((one) => one.itemId === itemId && one.date === date) ?? null
+      const paidBy = known(settlement?.transactionId ?? null)?.row ?? null
+      return { stored: await lists(today), entry: known(entryId), settlement, paidBy }
+    },
+    entry: (id) => {
+      const found = known(id)
+      return Promise.resolve(found && { row: found.row, due: found.settlement?.date ?? null })
+    },
     entriesIn: (categoryIds) =>
       Promise.resolve(
         store

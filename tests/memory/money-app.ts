@@ -1,4 +1,5 @@
 import {
+  makeAssumeBills,
   makeCloseAccount,
   makeEndItem,
   makeGetEntries,
@@ -16,6 +17,7 @@ import {
   makeSaveItem,
   makeSavePerson,
   makeSaveType,
+  makeSettle,
   makeShowCategory,
   type MoneyReader,
 } from "../../src/modules/money/application"
@@ -71,6 +73,8 @@ export function appOn(ports: Ports) {
     saveEntry: asked(makeSaveEntry(ports)),
     removeEntry: asked(makeRemoveEntry(ports)),
     saveItem: asked(makeSaveItem(ports)),
+    settle: asked(makeSettle(ports)),
+    assumeBills: () => asked(makeAssumeBills(ports))({}),
     endItem: asked(makeEndItem(ports)),
     showCategory: asked(makeShowCategory(ports)),
     undo: async ({ changeId }: { changeId: string | null }) =>

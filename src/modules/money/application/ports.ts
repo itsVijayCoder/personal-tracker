@@ -67,14 +67,35 @@ interface EntriesFound {
   found: { entries: number; spent: Paise } | null
 }
 
+/** An entry with everything that says it was paid by it. */
+export interface KnownEntry {
+  row: StoredEntry
+  settlement: StoredSettlement | null
+  /** The bills of cards that it paid in full, however old. */
+  bills: StoredStatement[]
+}
+
 export interface MoneyReader {
   lists: (today: DateKey) => Promise<StoredLists>
   /** The same, with one entry from the same moment. Null when it is not there. */
   listsAndEntry: (
     today: DateKey,
     entryId: string,
-  ) => Promise<{ stored: StoredLists; entry: StoredEntry | null }>
-  entry: (id: string) => Promise<StoredEntry | null>
+  ) => Promise<{ stored: StoredLists; entry: KnownEntry | null }>
+  /** The same, with what is known of one date of an item, however long ago, and maybe an entry. */
+  listsAndDate: (
+    today: DateKey,
+    date: Pick<StoredSettlement, "itemId" | "date">,
+    entryId: string | null,
+  ) => Promise<{
+    stored: StoredLists
+    entry: KnownEntry | null
+    settlement: StoredSettlement | null
+    /** The entry that paid it. */
+    paidBy: StoredEntry | null
+  }>
+  /** One entry, with the date of its item that it paid. */
+  entry: (id: string) => Promise<{ row: StoredEntry; due: DateKey | null } | null>
   /** Which entries are in some categories. There can be thousands. */
   entriesIn: (categoryIds: readonly string[]) => Promise<{ id: string; categoryId: string }[]>
   /** Expenses that a category still offers and one of your accounts paid, the newest first. */
