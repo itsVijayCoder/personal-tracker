@@ -20,6 +20,23 @@ export interface CardStatement {
   reopened: boolean
 }
 
+/**
+ * How many bills of a card are looked at: the last one, and the one before it, whose payment may
+ * have been assumed. What is left on an older one is on these as well.
+ */
+export const lastBills = 2
+
+/** The last bills of one card, and older ones that somebody said are not paid. */
+export function knownBills<Bill extends CardStatement & { transactionId: string | null }>(
+  all: readonly Bill[],
+): readonly Bill[] {
+  const byDay = all.toSorted((a, b) => (a.statementDate < b.statementDate ? 1 : -1))
+  return byDay.filter(
+    ({ reopened, transactionId }, index) =>
+      index < lastBills || (reopened && transactionId === null),
+  )
+}
+
 /** A bill with the amount that holds today. */
 export interface CardBill extends CardStatement {
   /** The transfers that reached the card since the statement day. */

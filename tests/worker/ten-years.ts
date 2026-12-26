@@ -1,22 +1,32 @@
 import { env } from "cloudflare:workers"
 import {
   accountRow,
+  billRow,
   cardRow,
   categoryOf,
   categoryRow,
   checkRow,
   idOf,
+  itemRow,
+  settlementRow,
   startCategories,
   startTypes,
 } from "../fixtures/lists"
+import { addMonths } from "../../src/shared/date"
 import type { MoneyApp } from "../memory/money-app"
 import { inD1 } from "./money-worlds"
 
-/* A database as it is after ten years of ten entries a day, with the last check a month ago. */
+/*
+ * A database as it is after ten years of ten entries a day, with the last check a month ago. Twenty
+ * bills and subscriptions were settled all the time, and the card made a bill each month.
+ */
 
 export const tenYears = 36_500
 /** The entry that many entries before the last one. */
 export const entryBack = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`
+
+const months = Array.from({ length: 121 }, (_, month) => month)
+const repeating = Array.from({ length: 20 }, (_, index) => `Bill ${String(index)}`)
 
 export async function openTenYears(): Promise<MoneyApp> {
   const lunch = categoryRow("Lunch", { parentId: categoryOf("Food").id })
@@ -27,6 +37,19 @@ export async function openTenYears(): Promise<MoneyApp> {
       checkRow(name, 0, { date: "2026-11-25" }),
     ),
     categories: [...startCategories, lunch],
+    items: repeating.map((name) => itemRow(name, { startsOn: "2016-12-05" })),
+    settlements: repeating.flatMap((name) =>
+      months.map((month) => {
+        const date = addMonths("2016-12-05", month)
+        const known = { result: "skipped", pastSettled: month < months.length - 1 } as const
+        return settlementRow(name, date, known)
+      }),
+    ),
+    cardStatements: months.map((month) => {
+      const statementDate = addMonths("2016-12-20", month)
+      const dueDate = addMonths("2017-01-08", month)
+      return billRow("Everyday card", { statementDate, dueDate })
+    }),
   })
   await env.DB.prepare(
     `WITH RECURSIVE days(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM days WHERE n < ?1 - 1)

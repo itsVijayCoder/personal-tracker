@@ -11,7 +11,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/sqlite-core"
 import type { AccountType, Category, StoredAccount, StoredEntry } from "@/modules/money/domain"
-import type { StoredItem } from "@/modules/timeline/domain"
+import type { StoredItem, StoredSettlement } from "@/modules/timeline/domain"
 import type { DateKey } from "@/shared/date"
 import { storedColumns } from "./columns"
 
@@ -228,6 +228,55 @@ export const transactions = sqliteTable(
     check("transactions_amount", sql`${table.amount} > 0`),
     check("transactions_move", sql`(${table.kind} = 'move') = (${table.toAccountId} IS NOT NULL)`),
     check("transactions_two_accounts", sql`${table.toAccountId} <> ${table.accountId}`),
+  ],
+)
+
+/** What became of a date of an item. Without a row the date is open. */
+export const settlements = sqliteTable(
+  "settlements",
+  {
+    ...storedColumns,
+    itemId: text("item_id")
+      .notNull()
+      .references(() => items.id),
+    date: date("date").notNull(),
+    result: text().$type<StoredSettlement["result"]>().notNull(),
+    transactionId: text("transaction_id").references(() => transactions.id),
+    pastSettled: flag("past_settled"),
+  },
+  (table) => [
+    uniqueIndex("settlements_date").on(table.itemId, table.date),
+    // An entry pays one date. It cannot go while a date says that it was paid by it.
+    uniqueIndex("settlements_transaction").on(table.transactionId),
+    // Both lead to the few rows that matter among those of many years.
+    index("settlements_past")
+      .on(table.itemId, table.date)
+      .where(sql`${table.pastSettled} = 1`),
+    index("settlements_reopened")
+      .on(table.itemId, table.date)
+      .where(sql`${table.result} = 'reopened'`),
+    check("settlements_result", sql`${table.result} IN ('paid', 'skipped', 'reopened')`),
+    check(
+      "settlements_paid",
+      sql`(${table.result} = 'paid') = (${table.transactionId} IS NOT NULL)`,
+    ),
+  ],
+)
+
+/** How often a subscription was used in a week, by its Monday. */
+export const usage = sqliteTable(
+  "usage",
+  {
+    ...storedColumns,
+    itemId: text("item_id")
+      .notNull()
+      .references(() => items.id),
+    weekOf: date("week_of").notNull(),
+    count: integer().notNull(),
+  },
+  (table) => [
+    uniqueIndex("usage_week").on(table.itemId, table.weekOf),
+    check("usage_count", sql`${table.count} >= 0`),
   ],
 )
 

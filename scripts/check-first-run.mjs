@@ -22,6 +22,7 @@ const budgets = {
   "money/lists": 6,
   "money/save-account": 13,
   "money/save-entry": 18,
+  "timeline/money-snapshot": 4,
 }
 
 /** @typedef {{ route: string, KB: number }} Row */
@@ -267,6 +268,8 @@ export async function measure({ bundle, migrations }) {
     ...{ accountId, toAccountId: null, beforeCheck: false, toBeforeCheck: false },
     categoryId: category?.id,
   })
+  // With something in it, as the figures of an empty account run next to nothing.
+  await step("timeline/money-snapshot")
   return rows
 }
 

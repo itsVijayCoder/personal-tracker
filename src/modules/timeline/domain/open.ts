@@ -3,7 +3,7 @@ import type { Dated, Item, ItemState, Settlement } from "./item"
 import { firstDate, longestGap, occurrencesBut } from "./occurrences"
 
 /** An item with what became of its dates. */
-type DatedState = Pick<ItemState, "settlements"> & { item: Dated }
+type DatedState = Omit<ItemState, "item"> & { item: Dated }
 
 export interface OpenOccurrence {
   due: DateKey
@@ -15,7 +15,7 @@ export interface OpenOccurrence {
 
 /** What is not settled yet, oldest first, with everything that is overdue. */
 export function openOccurrences(
-  { item, settlements }: DatedState,
+  { item, settlements, openFrom = item.startsOn }: DatedState,
   today: DateKey,
   to: DateKey,
 ): readonly OpenOccurrence[] {
@@ -25,7 +25,12 @@ export function openOccurrences(
     const result = results.get(day)
     return result === "paid" || result === "skipped"
   }
-  return occurrencesBut(item, item.startsOn, to, isSettled).map((due) => ({
+  const before = settlements
+    .filter(({ date, result }) => result === "reopened" && date < openFrom && date <= to)
+    .map(({ date }) => date)
+    .filter((date) => occurrencesBut(item, date, date, () => false).length > 0)
+    .sort()
+  return [...before, ...occurrencesBut(item, openFrom, to, isSettled)].map((due) => ({
     due,
     on: due < today ? today : due,
     reopened: results.get(numberOf(due)) === "reopened",
@@ -40,6 +45,10 @@ export function nextOpen(state: DatedState, today: DateKey): DateKey | null {
   const until = addDays(first > today ? first : today, longestGap(item.rule) * (settledAhead + 1))
   return openOccurrences(state, today, until).find(({ due }) => due > today)?.due ?? null
 }
+
+/** Whether it has a date to come, or one that is still waiting. */
+export const stillHappens = (state: DatedState, today: DateKey): boolean =>
+  openOccurrences(state, today, today).length > 0 || nextOpen(state, today) !== null
 
 /**
  * Whether money comes in, from outside or from an account that does not count into one that does.

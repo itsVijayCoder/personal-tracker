@@ -1,4 +1,9 @@
-import { type AccountState, isLoanPayment, type StoredItem } from "@/modules/timeline/domain"
+import {
+  type AccountState,
+  isLoanPayment,
+  stillHappens,
+  type StoredItem,
+} from "@/modules/timeline/domain"
 import { invariant } from "@/shared/invariant"
 import type { DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
@@ -20,15 +25,12 @@ import {
   whatStopsClosing,
   withSums,
 } from "../domain"
+import { stateOf } from "./items"
 import { loanIn, paymentsOf } from "./loan-payment"
 import type { StoredLists } from "./ports"
 
 /** The payment of a loan, the one that holds now or the last one there was. */
 const paymentOf = (stored: StoredLists, loanId: string) => paymentsOf(stored, loanId)[0] ?? null
-
-/** Whether an item can still happen. */
-const isOpen = ({ status, endsOn }: StoredItem, today: DateKey): boolean =>
-  status === "active" && (endsOn === null || endsOn >= today)
 
 const touches = ({ accountId, toAccountId }: StoredItem, id: string): boolean =>
   accountId === id || toAccountId === id
@@ -45,7 +47,9 @@ function usesOf(
   const { accounts, items, settings, usedIds } = stored
   const own = paymentsOf(stored, id)
   const others = items.filter((item) => touches(item, id) && !own.includes(item))
-  const open = others.filter((item) => isOpen(item, today))
+  const open = others.filter(
+    (item) => item.status === "active" && stillHappens(stateOf(stored, item, today), today),
+  )
   const paidBy = accounts.filter(({ paidFromId }) => paidFromId === id)
   const loans = new Set(open.filter(isLoanPayment).map(({ toAccountId }) => toAccountId))
   return {

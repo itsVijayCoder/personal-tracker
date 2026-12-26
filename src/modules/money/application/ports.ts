@@ -1,5 +1,5 @@
 import type { StoredSettings } from "@/modules/settings/domain"
-import type { StoredItem } from "@/modules/timeline/domain"
+import type { StoredItem, StoredSettlement, StoredUse } from "@/modules/timeline/domain"
 import type { Committer } from "@/shared/commit"
 import type { DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
@@ -26,8 +26,12 @@ export interface StoredLists {
   categories: Category[]
   /** The last one of each account. */
   checks: StoredCheck[]
-  /** The last bill of each card. */
+  /** The last bills of each card, and older ones that are said not to be paid: `knownBills`. */
   statements: StoredStatement[]
+  /** Of cards, back to before the oldest of these bills. */
+  cardChecks: StoredCheck[]
+  /** Of cards since then, up to today. */
+  cardEntries: StoredEntry[]
   /** What came after the last check of each account, up to today. Not of loans. */
   sums: EntrySum[]
   /** The entries of loans since the day of their last check, up to today, one by one. */
@@ -38,6 +42,12 @@ export interface StoredLists {
   usedIds: string[]
   /** Active and ended, the latest first. */
   items: StoredItem[]
+  /** What became of their dates, as far back as it matters: `settledState`. */
+  settlements: StoredSettlement[]
+  /** The last weeks of each item in which its use was counted. */
+  uses: StoredUse[]
+  /** The expenses of today that paid no item. */
+  spentToday: StoredEntry[]
   /** What corrections have taught, the oldest first. */
   words: StoredWords[]
   settings: StoredSettings
@@ -84,6 +94,8 @@ export interface MoneyRows {
   cardStatements: StoredStatement
   items: StoredItem
   transactions: StoredEntry
+  settlements: StoredSettlement
+  usage: StoredUse
   settings: StoredSettings
 }
 

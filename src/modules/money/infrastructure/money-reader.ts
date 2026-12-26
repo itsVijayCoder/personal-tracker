@@ -15,7 +15,7 @@ import {
   sql,
 } from "drizzle-orm"
 import type { BatchResponse } from "drizzle-orm/batch"
-import { alias, union, unionAll } from "drizzle-orm/sqlite-core"
+import { alias, type SQLiteTable, union, unionAll } from "drizzle-orm/sqlite-core"
 import type { Database } from "@/platform/database/open"
 import { prepareBatch } from "@/platform/database/prepare-batch"
 import {
@@ -26,19 +26,25 @@ import {
   categories,
   categoryWords,
   items,
+  settlements,
   transactions,
+  usage,
 } from "@/platform/database/schema/money"
 import { settings } from "@/platform/database/schema/settings"
+import { settledDays } from "@/modules/timeline/domain"
 import { invariant } from "@/shared/invariant"
 import type { MoneyReader, StoredLists } from "../application"
 import {
   behaviours,
   type EntryFilter,
   type EntryPlace,
+  lastBills,
   manyUses,
   type SearchWord,
-  type StoredWords,
 } from "../domain"
+
+/** The day of a request. The statements are written before there is one. */
+const today = sql.placeholder("today")
 
 /** The id of the check that counts for an account: about the latest day, entered last. */
 const lastCheck = sql`(
@@ -46,10 +52,24 @@ const lastCheck = sql`(
   ORDER BY seen.date DESC, seen.checked_at DESC LIMIT 1
 )`
 
-const lastStatement = sql`(
-  SELECT id FROM ${cardStatements} AS bill WHERE bill.account_id = ${accounts.id}
-  ORDER BY bill.statement_date DESC LIMIT 1
-)`
+/**
+ * Rows of another table that belong to a row, in one value, as a request has only so many
+ * statements. `from` calls them `one`, and can use what is worked out in `first`.
+ */
+function rowsOf<Table extends SQLiteTable>(table: Table, from: SQL, first?: SQL) {
+  const columns = Object.entries(getTableColumns(table))
+  const values = columns.map(([, { name }]) => sql`one.${sql.identifier(name)}`)
+  return sql`(${first === undefined ? sql`` : sql`WITH ${first} `}SELECT json_group_array(
+    json_array(${sql.join(values, sql`, `)})) FROM ${from})`.mapWith((json: string) =>
+    (JSON.parse(json) as unknown[][]).map((row) => {
+      const fields = columns.map(([field, column], index) => {
+        const value = row[index] ?? null
+        return [field, value === null ? null : column.mapFromDriverValue(value)]
+      })
+      return Object.fromEntries(fields) as Table["$inferSelect"]
+    }),
+  )
+}
 
 /** Whether an account has a second row in a table, where one came with the account itself. */
 const hasMore = (table: typeof balanceChecks | typeof cardStatements) => sql`EXISTS (
@@ -74,15 +94,79 @@ const entriesOfCategory = sql<number>`(
   )
 )`
 
-/** The words of a category come with it, as a request has only so many statements. */
-const wordsOfCategory = sql`(
-  SELECT json_group_array(json_object(${sql.join(
-    Object.entries(getTableColumns(categoryWords)).map(
-      ([field, column]) => sql`${sql.raw(`'${field}'`)}, word.${sql.identifier(column.name)}`,
-    ),
-    sql`, `,
-  )})) FROM ${categoryWords} AS word WHERE word.category_id = ${ownCategory}
-)`.mapWith((json: string) => JSON.parse(json) as StoredWords[])
+const wordsOfCategory = rowsOf(
+  categoryWords,
+  sql`${categoryWords} AS one WHERE one.category_id = ${ownCategory}`,
+)
+
+const ownItem = sql`${items}.${sql.identifier(items.id.name)}`
+const settledFrom = sql`min(
+  coalesce((SELECT max(past.date) FROM ${settlements} AS past
+    WHERE past.item_id = ${ownItem} AND past.past_settled = 1), ''),
+  date(${today}, ${`-${String(settledDays)} days`}))`
+/** What `settledState` of the rules keeps. A test holds the two together. */
+const settlementsOfItem = rowsOf(
+  settlements,
+  sql`(
+    SELECT * FROM ${settlements} AS late
+    WHERE late.item_id = ${ownItem} AND late.date >= ${settledFrom}
+    UNION ALL
+    SELECT * FROM ${settlements} AS back
+    WHERE back.item_id = ${ownItem} AND back.result = 'reopened' AND back.date < ${settledFrom}
+  ) AS one`,
+)
+/** This week, the four before it, and one more. */
+const weeksOfUse = 6
+const usesOfItem = rowsOf(
+  usage,
+  sql`(
+    SELECT * FROM ${usage} AS used WHERE used.item_id = ${ownItem}
+    ORDER BY used.week_of DESC LIMIT ${weeksOfUse}
+  ) AS one`,
+)
+
+/** The bills of a card that `knownBills` of the rules keeps. A test holds the two together. */
+const billsOfCard = sql`(
+  SELECT * FROM (
+    SELECT * FROM ${cardStatements} AS latest WHERE latest.account_id = ${accounts.id}
+    ORDER BY latest.statement_date DESC LIMIT ${lastBills}
+  )
+  UNION
+  SELECT * FROM ${cardStatements} AS unpaid WHERE unpaid.account_id = ${accounts.id}
+    AND unpaid.reopened AND unpaid.transaction_id IS NULL
+)`
+/** From when on the bills of a card need its checks, and with them its entries. */
+const sinceBills = sql`
+  oldest(day) AS MATERIALIZED (
+    SELECT min(date(${today}, '-32 days'), coalesce(
+      (SELECT min(bill.statement_date) FROM ${billsOfCard} AS bill), ${today}))
+  ),
+  start(day) AS MATERIALIZED (
+    SELECT coalesce((
+      SELECT max(known.date) FROM ${balanceChecks} AS known
+      WHERE known.account_id = ${accounts.id} AND known.date <= oldest.day
+    ), oldest.day) FROM oldest WHERE ${accounts.statementDay} IS NOT NULL
+  )`
+
+const checksOfCard = rowsOf(
+  balanceChecks,
+  sql`start CROSS JOIN ${balanceChecks} AS one
+      WHERE one.account_id = ${accounts.id} AND one.date >= start.day`,
+  sinceBills,
+)
+/** What was moved to the next bill counts after a check that is up to a month later. */
+const entriesOfCard = rowsOf(
+  transactions,
+  sql`(
+      SELECT gone.* FROM start CROSS JOIN ${transactions} AS gone
+      WHERE gone.account_id = ${accounts.id} AND gone.date <= ${today}
+        AND gone.date >= date(start.day, '-32 days') AND (gone.date >= start.day OR gone.next_bill)
+      UNION ALL
+      SELECT come.* FROM start CROSS JOIN ${transactions} AS come
+      WHERE come.to_account_id = ${accounts.id} AND come.date >= start.day AND come.date <= ${today}
+    ) AS one`,
+  sinceBills,
+)
 
 const loans = behaviours.filter(({ addsInterest }) => addsInterest).map(({ id }) => id)
 const isLoan = inArray(accounts.behaviour, loans)
@@ -125,7 +209,7 @@ const sumsOf = (database: Database, side: Side) =>
       and(
         eq(transactions[side], accounts.id),
         isNoLoan,
-        lte(transactions.date, sql.placeholder("today")),
+        lte(transactions.date, today),
         countsAfterCheck(side),
       ),
     )
@@ -142,7 +226,7 @@ const loanEntriesOf = (database: Database, side: Side) =>
         eq(transactions[side], accounts.id),
         isLoan,
         sql`${transactions.date} >= ${balanceChecks.date}`,
-        lte(transactions.date, sql.placeholder("today")),
+        lte(transactions.date, today),
       ),
     )
 
@@ -151,7 +235,13 @@ const listReads = (database: Database) =>
   [
     database.select().from(accountTypes).orderBy(asc(accountTypes.position), accountTypes.id),
     database
-      .select({ account: accounts, isUsed })
+      .select({
+        account: accounts,
+        isUsed,
+        statements: rowsOf(cardStatements, sql`${billsOfCard} AS one`),
+        checks: checksOfCard,
+        entries: entriesOfCard,
+      })
       .from(accounts)
       .orderBy(asc(accounts.position), accounts.id),
     database
@@ -166,10 +256,20 @@ const listReads = (database: Database) =>
     // One between two loans is found from both sides, and is one entry.
     union(loanEntriesOf(database, "accountId"), loanEntriesOf(database, "toAccountId")),
     database
-      .select(getTableColumns(cardStatements))
-      .from(accounts)
-      .innerJoin(cardStatements, eq(cardStatements.id, lastStatement)),
-    database.select().from(items).orderBy(desc(items.startsOn), items.id),
+      .select({ item: items, settlements: settlementsOfItem, uses: usesOfItem })
+      .from(items)
+      .orderBy(desc(items.startsOn), items.id),
+    database
+      .select()
+      .from(transactions)
+      .where(
+        and(
+          eq(transactions.date, today),
+          eq(transactions.kind, "out"),
+          // The plus keeps SQLite from the index of items, where nearly every entry has none.
+          sql`+${transactions.itemId} IS NULL`,
+        ),
+      ),
     database.select().from(settings),
   ] as const
 
@@ -180,8 +280,8 @@ function toStored([
   checks,
   sums,
   loanEntries,
-  statements,
   planned,
+  spentToday,
   [row],
 ]: BatchResponse<ReturnType<typeof listReads>>): StoredLists {
   invariant(row !== undefined, "a database without its first rows")
@@ -195,9 +295,17 @@ function toStored([
     entryUses: all
       .filter(({ entries }) => entries > 0)
       .map(({ category, entries }) => ({ categoryId: category.id, entries })),
-    statements,
+    statements: own.flatMap(({ statements }) => statements),
+    cardChecks: own.flatMap(({ checks: some }) => some),
+    // One between two cards is found from both sides, and is one entry.
+    cardEntries: [
+      ...new Map(own.flatMap(({ entries }) => entries).map((one) => [one.id, one])).values(),
+    ],
     usedIds: own.filter((one) => one.isUsed).map(({ account }) => account.id),
-    items: planned,
+    items: planned.map(({ item }) => item),
+    settlements: planned.flatMap(({ settlements: some }) => some),
+    uses: planned.flatMap(({ uses }) => uses),
+    spentToday,
     words: all
       .flatMap(({ words }) => words)
       .toSorted((one, other) => one.updatedAt - other.updatedAt || (one.id < other.id ? -1 : 1)),

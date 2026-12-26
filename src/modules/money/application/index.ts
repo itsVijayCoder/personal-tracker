@@ -1,6 +1,6 @@
 export { makeCloseAccount, makeReopenAccount } from "./close-account"
 export { makeGetEntries, makeGetEntry, makeGetLists, makeGetOftenBought } from "./get-lists"
-export { accountStates } from "./listed"
+export { factsOf } from "./facts"
 export type { MoneyReader, StoredLists } from "./ports"
 export { makeRemoveEntry, makeSaveEntry } from "./save-entry"
 export { makeReorder } from "./reorder"

@@ -18,6 +18,7 @@ import {
   entryRow,
   idOf,
   itemRow,
+  settlementRow,
   startTypes,
   typeOf,
 } from "../fixtures/lists"
@@ -566,7 +567,8 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
           accountTypes: startTypes,
           accounts: [accountRow("Main bank"), accountRow("Second bank")],
           balanceChecks: [checkRow("Main bank", 0), checkRow("Second bank", 0)],
-          items: [itemRow("Rent", change)],
+          items: [itemRow("Rent", { startsOn: "2026-12-05", ...change })],
+          settlements: [settlementRow("Rent", "2026-12-05", { result: "skipped" })],
         })
       app = await start({})
       expect((await app.account("Main bank")).stops).toEqual([{ kind: "open-item", name: "Rent" }])

@@ -38,7 +38,7 @@ export type Dated = Pick<Item, "rule" | "startsOn" | "endsOn" | "trialEnds">
 
 /** An item as it is stored. Goals come later, and so does the column that points to them. */
 export interface StoredItem extends Omit<Item, "goalId">, Stored {
-  /** An ended one has no open dates left, and stays for the entries that it made. */
+  /** An ended one was a payment of a loan that was closed, and no date of it is open any more. */
   status: "active" | "ended"
   /** Whether to ask if a subscription is used. */
   tracksUse: boolean
@@ -63,7 +63,26 @@ export interface Settlement {
   transactionId: string | null
 }
 
+/** A settlement as it is stored, once for each item and date. */
+export interface StoredSettlement extends Settlement, Stored {
+  /** Every date before it was settled for good when this was stored, so nobody has to look there. */
+  pastSettled: boolean
+}
+
+/** How often a subscription was used in one week. A week without a row is not known. */
+export interface StoredUse extends Stored {
+  itemId: string
+  /** Its Monday. */
+  weekOf: DateKey
+  count: number
+}
+
 export interface ItemState {
   item: Item
   settlements: readonly Settlement[]
+  /**
+   * A date before this one is settled, unless a settlement says that it was opened again. Left out
+   * when the settlements are all there are.
+   */
+  openFrom?: DateKey
 }

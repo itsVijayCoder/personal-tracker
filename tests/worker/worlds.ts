@@ -26,6 +26,8 @@ const inOrder = [
   "balanceChecks",
   "items",
   "transactions",
+  "settlements",
+  "usage",
   "cardStatements",
 ] as const satisfies (keyof Rows)[]
 

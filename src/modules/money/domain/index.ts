@@ -31,6 +31,8 @@ export {
   type CardRecord,
   type CardStatement,
   chargedLate,
+  knownBills,
+  lastBills,
   nextBill,
   type NextBill,
   type OpenBill,

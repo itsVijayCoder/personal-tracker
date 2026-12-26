@@ -8,6 +8,8 @@ export {
   type Rule,
   type Settlement,
   type StoredItem,
+  type StoredSettlement,
+  type StoredUse,
 } from "./item"
 export { billsToCome, moneyMonthOf, salariesDue } from "./money-month"
 export { changeAhead, longestGap, occurrences } from "./occurrences"
@@ -16,12 +18,14 @@ export {
   nextOpen,
   type OpenOccurrence,
   openOccurrences,
+  stillHappens,
   takenAsPaid,
 } from "./open"
 export type { CardBillMove, Movement, PlannedMove } from "./movements"
 export { type DayProjection, project } from "./project"
 export { type SafeToSpend, safeToSpend, type SumLine } from "./safe-to-spend"
 export type { CardSetAside } from "./set-aside"
+export { isPastSettled, settledDays, type SettledState, settledState } from "./settled"
 export { type Shortfall, shortfallText } from "./shortfall"
 export {
   type AccountState,

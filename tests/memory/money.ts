@@ -7,10 +7,12 @@ import {
   type EntrySum,
   isFound,
   isShown,
+  knownBills,
   latestCheck,
   manyUses,
   spentIn,
 } from "../../src/modules/money/domain"
+import { settledState } from "../../src/modules/timeline/domain"
 import type { Rows } from "../../src/platform/database/tables"
 import { invariant } from "../../src/shared/invariant"
 import type { MemoryStore } from "./store"
@@ -36,6 +38,8 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
     const past = entries.filter(({ date }) => date <= today)
     const touches = (entry: (typeof entries)[number], id: string) =>
       entry.accountId === id || entry.toAccountId === id
+    const cards = new Set(accounts.flatMap((one) => (one.statementDay === null ? [] : [one.id])))
+    const settlements = store.rows("settlements")
     const loans = accounts.filter(({ behaviour }) => addsInterest(behaviour))
     const inCategory = Map.groupBy(entries, ({ categoryId }) => categoryId)
     inCategory.delete(null)
@@ -60,10 +64,12 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
         entries: Math.min(rows.length, manyUses),
       })),
       statements: accounts.flatMap(({ id }) =>
-        statements
-          .filter(({ accountId }) => accountId === id)
-          .sort((a, b) => b.statementDate.localeCompare(a.statementDate))
-          .slice(0, 1),
+        knownBills(statements.filter(({ accountId }) => accountId === id)),
+      ),
+      // All there are, which is more than the database reads and must come to the same.
+      cardChecks: checks.filter(({ accountId }) => cards.has(accountId)),
+      cardEntries: past.filter(
+        ({ accountId, toAccountId }) => cards.has(accountId) || cards.has(toAccountId ?? ""),
       ),
       usedIds: accounts
         .map(({ id }) => id)
@@ -76,6 +82,19 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
       items: store
         .rows("items")
         .sort((a, b) => b.startsOn.localeCompare(a.startsOn) || a.id.localeCompare(b.id)),
+      settlements: store.rows("items").flatMap((item) => {
+        const own = settlements.filter(({ itemId }) => itemId === item.id)
+        return settledState({ ...item, goalId: null }, own, today).settlements
+      }),
+      uses: store
+        .rows("usage")
+        .sort((a, b) => b.weekOf.localeCompare(a.weekOf))
+        .filter(({ itemId }, index, all) => {
+          return all.slice(0, index).filter((one) => one.itemId === itemId).length < 6
+        }),
+      spentToday: entries.filter(
+        ({ kind, itemId, date }) => kind === "out" && itemId === null && date === today,
+      ),
       words: store
         .rows("categoryWords")
         .sort((a, b) => a.updatedAt - b.updatedAt || a.id.localeCompare(b.id)),

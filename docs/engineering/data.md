@@ -30,6 +30,8 @@ D1 is SQLite. Drizzle defines the tables in `src/platform/database/schema/`, one
 - SQLite chooses the order of a join. Where a few accounts are to lead to their entries, `crossJoin` holds it to the order that is written.
 - Rows of one table that a commit changes share statements, and only the columns that changed are sent. A new order of a hundred categories is three of them, and nineteen for the whole request.
 - One screen is one request. A request is at most three batches: session and revision, the reads, the commit. Only removing a category that has entries needs one more, for their ids.
+- What belongs to a row and is short comes with it as one JSON value (`rowsOf`): the words of a category, the settlements of an item, the bills, checks and entries of a card.
+- The settled past of an item is not read. A settlement that was stored with every date before it settled for good says so (`pastSettled`), and a read starts at the last of these. What was opened again is found by an index of its own.
 - Rows that must belong together come from one batch. Two batches can see two different states.
 
 ## Limits to stay inside

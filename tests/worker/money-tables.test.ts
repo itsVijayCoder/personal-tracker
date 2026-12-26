@@ -10,7 +10,9 @@ import {
   idOf,
   itemRow,
   personRow,
+  settlementRow,
   startTypes,
+  useRow,
 } from "../fixtures/lists"
 import { contextOf } from "../helpers/context"
 import type { World } from "../memory/world"
@@ -154,6 +156,48 @@ describe("an entry", () => {
     const row = entryRow("Tea", { clientId: "made-offline" })
     return refused(next("transactions", row, { ...row, id: idOf("Tea again") }))
   })
+})
+
+describe("what became of a date of an item", () => {
+  const [rent, paid] = [itemRow("Rent"), entryRow("December rent", { itemId: idOf("Rent") })]
+  const settled = settlementRow("Rent", "2026-12-05", { transactionId: paid.id })
+  beforeEach(async () => {
+    await insert("items", rent)
+    await next("transactions", paid)
+  })
+  const then = insertAt(2)
+
+  it("is stored once for each date", async () => {
+    await stored(then("settlements", settled))
+    const twice = settlementRow("Rent", "2026-12-05", { id: idOf("twice"), result: "skipped" })
+    await refused(insertAt(3)("settlements", twice))
+  })
+  it("names the entry when it was paid, and only then", async () => {
+    await refused(then("settlements", { ...settled, transactionId: null }))
+    await refused(then("settlements", { ...settled, result: "skipped" }))
+    await refused(then("settlements", { ...settled, result: "reopened" }))
+  })
+  it("has an entry of its own", () => {
+    const other = settlementRow("Rent", "2026-11-05", { transactionId: paid.id })
+    return refused(then("settlements", settled, other))
+  })
+  it("does not let go of its entry", async () => {
+    await then("settlements", settled)
+    const change = { op: "delete", table: "transactions", before: { ...paid, version: 2 } } as const
+    await refused(
+      world.commit.commit([change], { label: "", undo: false }, contextOf({ revision: 3 })),
+    )
+  })
+  it("belongs to an item that is there", () =>
+    refused(then("settlements", { ...settled, itemId: idOf("Nowhere") })))
+})
+
+it("counts the use of a subscription once a week, and never below zero", async () => {
+  await insert("items", itemRow("Music"))
+  const week = useRow("Music", "2026-12-21", 3)
+  await refused(next("usage", { ...week, count: -1 }))
+  await refused(next("usage", week, { ...week, id: idOf("again") }))
+  await stored(next("usage", { ...week, count: 0 }))
 })
 
 it("keeps one bill of a card for each statement day", async () => {

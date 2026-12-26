@@ -2,6 +2,8 @@ import { env } from "cloudflare:workers"
 import { beforeAll, describe, expect, it, vi } from "vitest"
 import { makeGetLists } from "../../src/modules/money/application"
 import { makeMoneyReader } from "../../src/modules/money/infrastructure"
+import { makeGetMoneySnapshot } from "../../src/modules/timeline/application"
+import { project } from "../../src/modules/timeline/domain"
 import { openDatabase } from "../../src/platform/database/open"
 import { categoryOf, idOf, startTypes } from "../fixtures/lists"
 import { contextOf } from "../helpers/context"
@@ -86,7 +88,7 @@ describe("after ten years of entries", () => {
           .all<{ detail: string }>()
         const scans = results.map(({ detail }) => detail).filter((one) => /^SCAN/.test(one))
         // These are short, whatever their owner does. Everything else is searched.
-        const short = /^SCAN (accounts|categories|\(subquery-\d+\))/
+        const short = /^SCAN (accounts|categories|\(subquery-\d+\)|CONSTANT ROW|oldest|start|one$)/
         expect(scans.filter((one) => !short.test(one))).toEqual([])
         expect(results.some(({ detail }) => /SEARCH.*transactions_/.test(detail))).toBe(true)
       }
@@ -100,6 +102,23 @@ describe("after ten years of entries", () => {
     const rows = await rowsRead()
     expect(rows).toBeGreaterThan(300)
     expect(rows).toBeLessThanOrEqual(3_000)
+  })
+
+  it("the facts of thirty days come in one batch and at most 3,000 rows", async () => {
+    sent.length = 0
+    const batch = vi.spyOn(env.DB, "batch")
+    const snapshot = await makeGetMoneySnapshot({ money: reader })({}, context)
+    expect(batch).toHaveBeenCalledTimes(1)
+    batch.mockRestore()
+    // The access check has read two statements before, in a batch of its own.
+    expect(sent.length).toBeLessThanOrEqual(10)
+    expect(await rowsRead()).toBeLessThanOrEqual(3_000)
+
+    expect(snapshot.items).toHaveLength(20)
+    expect(snapshot.bills).toHaveLength(2)
+    // Ten years of dates, and only those of the last weeks are looked at.
+    expect(snapshot.items.flatMap(({ settlements }) => settlements).length).toBeLessThan(80)
+    expect(project(snapshot).at(-1)?.movements).toBeDefined()
   })
 
   it("a smaller category goes in a few statements, and comes back with every entry", async () => {

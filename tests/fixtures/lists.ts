@@ -6,8 +6,10 @@ import {
   type StoredAccount,
   type StoredCheck,
   type StoredEntry,
+  type StoredStatement,
 } from "../../src/modules/money/domain"
-import type { StoredItem } from "../../src/modules/timeline/domain"
+import type { StoredItem, StoredSettlement, StoredUse } from "../../src/modules/timeline/domain"
+import type { DateKey } from "../../src/shared/date"
 
 /* Rows of the lists that a person owns, as the database holds them. */
 
@@ -127,6 +129,47 @@ export const itemRow = (name: string, change: Partial<StoredItem> = {}): StoredI
   rateBps: null,
   status: "active",
   clientId: null,
+  ...change,
+})
+
+/** A date of an item that was paid, unless told otherwise, by the entry that is named after both. */
+export const settlementRow = (
+  name: string,
+  date: DateKey,
+  { result = "paid", ...change }: Partial<StoredSettlement> = {},
+): StoredSettlement => ({
+  id: idOf(`${name} of ${date}`),
+  version: 1,
+  updatedAt: 0,
+  itemId: idOf(name),
+  date,
+  result,
+  transactionId: result === "paid" ? idOf(`${name} paid ${date}`) : null,
+  pastSettled: false,
+  ...change,
+})
+
+export const useRow = (name: string, weekOf: DateKey, count: number): StoredUse => ({
+  id: idOf(`${name} used ${weekOf}`),
+  version: 1,
+  updatedAt: 0,
+  itemId: idOf(name),
+  weekOf,
+  count,
+})
+
+/** ₹3,000 on a card, billed on 20 December and due on 8 January, unless told otherwise. */
+export const billRow = (name: string, change: Partial<StoredStatement> = {}): StoredStatement => ({
+  id: idOf(`${name} billed ${change.statementDate ?? ""}`),
+  version: 1,
+  updatedAt: 0,
+  accountId: idOf(name),
+  statementDate: "2026-12-20",
+  dueDate: "2027-01-08",
+  amount: 3_000_00,
+  confirmed: true,
+  reopened: false,
+  transactionId: null,
   ...change,
 })
 
