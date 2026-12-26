@@ -31,6 +31,8 @@ const withRow = <Row extends { id: string }>(rows: readonly Row[], row: Row): re
 const without = <Row extends { id: string }>(rows: readonly Row[], gone: string): readonly Row[] =>
   rows.filter(({ id }) => id !== gone)
 
+const unknown = { since: null, earlier: [] }
+
 export function withAccount(lists: MoneyLists, input: AccountInput): MoneyLists {
   const { id, version, name, typeId, colour, opening, details } = input
   const type = lists.types.find((one) => one.id === typeId)
@@ -58,11 +60,11 @@ export function withAccount(lists: MoneyLists, input: AccountInput): MoneyLists 
       statementDay === undefined || dueDay === undefined || paidFromId === undefined
         ? null
         : { statementDay, dueDay, paidFromId },
-    // The earlier terms are the server's to work out. No screen shows them.
+    // Since when the terms hold is the server's to work out. No screen shows it.
     loan:
       paymentDay === undefined
         ? null
-        : { rateBps: rateBps ?? null, paymentDay, earlier: before?.loan?.earlier ?? [] },
+        : { ...(before?.loan ?? unknown), rateBps: rateBps ?? null, paymentDay },
     payment:
       payment === undefined || paidFromId === undefined ? null : { amount: payment, paidFromId },
   }

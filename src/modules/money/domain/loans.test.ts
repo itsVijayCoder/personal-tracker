@@ -82,7 +82,7 @@ describe("what a loan stands at", () => {
   })
 
   it("no rate is no interest", () => {
-    const friendly = { ...loan, loan: { rateBps: null, paymentDay: 5, earlier: [] } }
+    const friendly = { ...loan, loan: { rateBps: null, paymentDay: 5, since: null, earlier: [] } }
     expect(balanceOf(friendly, start, [paid("2027-01-05", 5_000_00)], "2027-02-05")).toBe(
       -95_000_00,
     )
@@ -94,7 +94,8 @@ describe("a loan whose terms have changed", () => {
   const terms: Loan = {
     rateBps: 2400,
     paymentDay: 20,
-    earlier: [{ rateBps: 1200, paymentDay: 5, until: "2027-02-04" }],
+    since: "2027-02-20",
+    earlier: [{ rateBps: 1200, paymentDay: 5, since: null, until: "2027-02-04" }],
   }
   const changed = { ...loan, loan: terms }
 
@@ -111,13 +112,17 @@ describe("a loan whose terms have changed", () => {
   })
 
   it("follows each of several changes in its time", () => {
-    const twice = {
+    const between = { paymentDay: 1, since: "2027-03-01", until: "2027-03-15" } as const
+    const twice: Loan = {
       ...terms,
-      earlier: [...terms.earlier, { rateBps: 2400, paymentDay: 1, until: "2027-03-15" as const }],
+      since: "2027-05-20",
+      earlier: [...terms.earlier, { rateBps: 2400, ...between }],
     }
-    const days: DateKey[] = ["2027-01-05", "2027-03-01", "2027-03-20"]
+    const days: DateKey[] = ["2027-01-05", "2027-03-01", "2027-05-20"]
     for (const day of days) expect(interestAddedUpTo(twice, "2026-12-05", day)).toBe(day)
     expect(interestAddedUpTo(twice, "2026-12-05", "2027-02-28")).toBe("2027-01-05")
+    // No day comes round between two of them, however long that takes.
+    expect(interestAddedUpTo(twice, "2026-12-05", "2027-05-19")).toBe("2027-03-01")
   })
 
   it("is followed ahead in the same way", () => {
@@ -138,7 +143,7 @@ describe("a payment", () => {
 })
 
 describe("the day up to which interest was added", () => {
-  const terms = { rateBps: 1200, paymentDay: 5, earlier: [] }
+  const terms = { rateBps: 1200, paymentDay: 5, since: null, earlier: [] }
   it.each<[DateKey, DateKey, DateKey]>([
     ["2026-12-26", "2027-01-04", "2026-12-26"],
     ["2026-12-26", "2027-01-05", "2027-01-05"],

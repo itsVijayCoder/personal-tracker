@@ -45,7 +45,11 @@ const neverHeld = ({ startsOn, endsOn }: StoredItem) => endsOn !== null && endsO
 export function loanIn(payments: readonly StoredItem[]): Loan | null {
   const [now, ...before] = payments
   if (now === undefined) return null
-  const costs = (item: StoredItem) => ({ rateBps: item.rateBps, paymentDay: dayOf(item) })
+  const costs = (item: StoredItem) => ({
+    rateBps: item.rateBps,
+    paymentDay: dayOf(item),
+    since: item.startsOn,
+  })
   const earlier = before
     .toReversed()
     .flatMap((item) => (item.endsOn === null ? [] : [{ ...costs(item), until: item.endsOn }]))

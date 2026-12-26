@@ -56,10 +56,15 @@ beforeEach(async () => {
   before = await app.lists()
 })
 
-/** Without what a change to one account can do to the others, which only the server works out. */
+/** Without what only the server works out: what stops others, and since when a loan costs what. */
 const shown = ({ accounts, ...lists }: MoneyLists) => ({
   ...lists,
-  accounts: accounts.map((account) => ({ ...account, stops: [], used: false })),
+  accounts: accounts.map(({ loan, ...account }) => ({
+    ...account,
+    loan: loan && { ...loan, since: null },
+    stops: [],
+    used: false,
+  })),
 })
 const check = async (preview: MoneyLists) => {
   expect(shown(preview)).toEqual(shown(await app.lists()))

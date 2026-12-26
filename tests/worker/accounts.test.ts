@@ -1,6 +1,14 @@
 import { env } from "cloudflare:workers"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { type AccountInput, nextBill, openBills, cardBills } from "../../src/modules/money/domain"
+import {
+  type AccountInput,
+  cardBills,
+  interestAddedUpTo,
+  nextBill,
+  openBills,
+} from "../../src/modules/money/domain"
+import { occurrences } from "../../src/modules/timeline/domain"
+import { addDays } from "../../src/shared/date"
 import { newId } from "../../src/shared/id"
 import {
   accountRow,
@@ -435,6 +443,18 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
       expect(await owed()).toBe(-61_678_96)
     })
 
+    it("adds nothing for a day that has passed when the next payment moves behind it", async () => {
+      app.clock.today = "2027-02-10"
+      await change({ paymentDay: 20 })
+      app.clock.today = "2027-03-10"
+      await change({ paymentDay: 7 })
+      expect(await payments()).toEqual(["2000 2027-01-05 2027-03-04", "2000 2027-04-07 null"])
+      expect(await app.account("Bike loan")).toMatchObject({ balance: -60_819_16 })
+      // 60,819.16 × 0.12 × 61 / 365 = 1,219.72, from 5 February to 7 April
+      app.clock.today = "2027-04-07"
+      expect(await app.account("Bike loan")).toMatchObject({ balance: -62_038_88 })
+    })
+
     it("has a new rate from its next day on", async () => {
       app.clock.today = "2027-02-10"
       await change({ rateBps: 2400 })
@@ -793,6 +813,41 @@ it("cannot undo adding an account once something was saved in it, and says why",
     "Something that was saved since depends on this, so it cannot be undone.",
   )
   expect(await app.account("Joint account")).toMatchObject({ balance: 0 })
+})
+
+it("never moves what a loan was charged, however often its terms change", async () => {
+  const [, open] = moneyWorlds[1]
+  let seed = 7
+  const random = (below: number) => (seed = (seed * 16_807) % 2_147_483_647) % below
+  for (let round = 0; round < 60; round++) {
+    const app = await open({
+      accountTypes: startTypes,
+      accounts: [accountRow("Main bank")],
+      balanceChecks: [checkRow("Main bank", 0)],
+    })
+    await app.saveAccount(newAccount("Bike loan", "Loan", loanDetails, 60_000_00))
+    for (let step = 0; step < 12; step++) {
+      app.clock.today = addDays(app.clock.today, random(25))
+      const before = await app.account("Bike loan")
+      const { id, version, typeId, behaviour, colour } = before
+      const details = { ...loanDetails, paymentDay: 1 + random(28), rateBps: 100 * random(30) }
+      const name = "Bike loan"
+      await app.saveAccount({
+        ...{ id, version, name, typeId, behaviour, colour, opening: null },
+        details,
+      })
+      const { balance, loan } = await app.account("Bike loan")
+      expect(balance).toBe(before.balance)
+
+      const { today } = app.clock
+      const paid = (await app.rows("items")).flatMap((item) =>
+        occurrences(item, "2026-12-25", today),
+      )
+      expect(new Set(paid.map((day) => day.slice(0, 7))).size).toBe(paid.length)
+      if (loan === null) throw new Error("no loan")
+      expect(interestAddedUpTo(loan, "2026-12-25", today)).toBe(paid.sort().at(-1) ?? "2026-12-25")
+    }
+  }
 })
 
 it("cannot undo a change of a type that an account uses by now", async () => {

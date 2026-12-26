@@ -24,13 +24,13 @@ export function interestBetween(from: DateKey, to: DateKey, owed: Paise, terms: 
 
 /** The next day after `from` on which interest is added, and the terms that hold then. */
 export function nextInterest(loan: Loan, from: DateKey): { day: DateKey; terms: LoanTerms } {
-  let after = from
+  const dayIn = ({ paymentDay, since }: Loan | Loan["earlier"][number]) =>
+    since !== null && since > from ? since : nextOn(paymentDay, from)
   for (const terms of loan.earlier) {
-    const day = nextOn(terms.paymentDay, after)
+    const day = dayIn(terms)
     if (day <= terms.until) return { day, terms }
-    if (terms.until > after) after = terms.until
   }
-  return { day: nextOn(loan.paymentDay, after), terms: loan }
+  return { day: dayIn(loan), terms: loan }
 }
 
 /** The last day on which interest was added, or the day of the check when none was since. */

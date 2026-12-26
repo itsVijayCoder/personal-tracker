@@ -19,10 +19,14 @@ export interface LoanTerms {
   rateBps: number | null
   paymentDay: number
 }
+interface TermsInTime extends LoanTerms {
+  /** The first day on which interest is added by these terms. Null for as long as is known. */
+  since: DateKey | null
+}
 /** What a loan costs now, and what it did before. Interest that was added stays as it was. */
-export interface Loan extends LoanTerms {
+export interface Loan extends TermsInTime {
   /** One after the other, each up to its last day. */
-  earlier: readonly (LoanTerms & { until: DateKey })[]
+  earlier: readonly (TermsInTime & { until: DateKey })[]
 }
 
 export interface OwnAccount extends Named {
