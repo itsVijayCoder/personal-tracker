@@ -56,7 +56,7 @@ Three things look at this, and none replaces another:
 | What | Says | Does not say |
 |---|---|---|
 | `check-first-run`, in `pnpm build` | How much code a request runs for the first time, against a budget for each route. A count, so it is the same on a busy computer. Fails also when the start needs a binding or a random value | Anything in milliseconds |
-| `pnpm check:limits` | How long sign-in and unlocking take in a warm copy, on this computer | Anything about a new copy, or about Cloudflare |
+| `pnpm check:limits` | How long sign-in and unlocking take in a warm copy, on this computer. By the clock, so only when it has nothing else to do | Anything about a new copy, or about Cloudflare |
 | `pnpm proof:times`, with the test Worker | The processor time on Cloudflare, for new copies apart | Anything before a deployment |
 
 ## Ports and their twins
