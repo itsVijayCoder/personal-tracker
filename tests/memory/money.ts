@@ -41,5 +41,5 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => ({
       settings,
     })
   },
-  hasLists: () => Promise.resolve(store.rows("accountTypes").length > 0),
+  hasLists: () => Promise.resolve(store.rows("categories").length > 0),
 })

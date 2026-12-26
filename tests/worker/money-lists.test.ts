@@ -192,5 +192,12 @@ describe("a new owner", () => {
     const newPhone = await Phone.new()
     await newPhone.setUp()
     expect(await listsOf(newPhone)).toEqual(lists)
+
+    // Neither do types come back that were removed, one after the other.
+    await openD1({ categories: startCategories })
+    await forgetEverybody()
+    const lastPhone = await Phone.new()
+    await lastPhone.setUp()
+    expect(await listsOf(lastPhone)).toMatchObject({ types: [], categories: { length: 17 } })
   })
 })

@@ -61,6 +61,7 @@ export const makeMoneyReader = (database: Database): MoneyReader => ({
       settings: row,
     }
   },
+  // Not the types, which can all be removed. "Other" always stays.
   hasLists: async () =>
-    (await database.select({ id: accountTypes.id }).from(accountTypes).limit(1)).length > 0,
+    (await database.select({ id: categories.id }).from(categories).limit(1)).length > 0,
 })
