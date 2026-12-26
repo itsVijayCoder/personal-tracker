@@ -86,6 +86,23 @@ test("everybody can use the lists, by day and by night, with large text", async 
   await button(page, /^Bank account/).click()
   await expect(page.getByRole("dialog", { name: "Edit account type" })).toBeVisible()
   await look(page, "edit-type")
+
+  await page.goto("/settings/categories")
+  await expect(button(page, /^House/)).toBeVisible()
+  await look(page, "categories")
+  await expectNothingSideways(page, isMobile)
+  await button(page, /^Food/).click()
+  await expect(page.getByRole("dialog", { name: "Edit category" })).toBeVisible()
+  await field(page, "Smaller categories inside it").fill("Lunch")
+  await button(page, "Add").click()
+  await look(page, "edit-category")
+  await expectNothingSideways(page, isMobile)
+  await closeSheet(page)
+  await choose(page, "Income")
+  await look(page, "income")
+  await button(page, "New category").click()
+  await expect(page.getByRole("dialog", { name: "New income category" })).toBeVisible()
+  await look(page, "new-income")
 })
 
 const field = (page: Page, name: string) => page.getByRole("textbox", { name, exact: true })
@@ -100,7 +117,7 @@ async function fillAccount(page: Page, type: string, given: Record<string, strin
 }
 const ofCard = { "Owed now": "0", "Bill closes on day": "20", "Paid on day": "8" }
 
-test("the lists become your own, and what was taken away comes back", async ({ page }) => {
+test("the lists become your own, and what was closed or hidden comes back", async ({ page }) => {
   insertStartLists(state)
   await page.goto("/settings/accounts")
   await said(page, "No accounts yet.")
@@ -154,6 +171,29 @@ test("the lists become your own, and what was taken away comes back", async ({ p
   await expect(button(page, /^Online card/)).toHaveCount(0)
   await button(page, "Undo").click()
   await expect(button(page, /^Online card/)).toBeVisible()
+
+  await page.goto("/settings/categories")
+  await button(page, "New category").click()
+  await field(page, "Name").fill("Pets")
+  const smaller = field(page, "Smaller categories inside it")
+  await smaller.fill("Vet")
+  await smaller.press("Enter")
+  await smaller.fill("Pet food")
+  await button(page, "Add category").click()
+  await said(page, "Pets added")
+  await expect(button(page, "Pets Vet, Pet food")).toBeVisible()
+  const { accounts, categories } = await readLists(page)
+  insertPastBill(state, {
+    accountId: accounts.find(({ name }) => name === "Main bank")?.id ?? "",
+    categoryId: categories.find(({ name }) => name === "Pets")?.id ?? null,
+  })
+  await page.reload()
+  await button(page, /^Pets/).click()
+  await button(page, "Hide this category").click()
+  await said(page, "Category hidden. Its entries are kept")
+  await button(page, "Pets Hidden").click()
+  await button(page, "Show it again").click()
+  await expect(button(page, "Pets Vet, Pet food")).toBeVisible()
 })
 
 test("every type can be added, used and closed", async ({ page }) => {

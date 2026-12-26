@@ -11,3 +11,7 @@ export const AccountSheet = dynamic(
 export const TypeSheet = dynamic(() => import("./type-sheet").then((file) => file.TypeSheet), {
   ssr: false,
 })
+export const CategorySheet = dynamic(
+  () => import("./category-sheet").then((file) => file.CategorySheet),
+  { ssr: false },
+)

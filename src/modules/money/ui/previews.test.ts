@@ -13,12 +13,15 @@ import {
 } from "../../../../tests/fixtures/lists"
 import { settingsRow } from "../../../../tests/fixtures/settings"
 import { type MoneyApp, openMoney } from "../../../../tests/memory/money-app"
-import type { AccountInput, MoneyLists, ReorderInput } from "../domain"
+import type { AccountInput, CategoryInput, MoneyLists, ReorderInput } from "../domain"
 import {
   inNewOrder,
   withAccount,
   withAccountAgain,
+  withCategory,
+  withCategoryAgain,
   withoutAccount,
+  withoutCategory,
   withoutType,
   withType,
 } from "./previews"
@@ -125,3 +128,44 @@ it("an order", async () => {
 /** A list of each kind, and of each main one, as a page reads them. */
 const inside = ({ categories }: MoneyLists) =>
   Map.groupBy(categories, ({ kind, parentId }) => parentId ?? kind)
+
+it("categories", async () => {
+  const seenOne = (name: string) => {
+    const { id, version } = categoryOf(name)
+    return { id, version }
+  }
+  const garden: CategoryInput = {
+    id: idOf("Garden"),
+    version: 0,
+    kind: "out",
+    name: "Garden",
+    icon: "flag",
+    smaller: [{ id: idOf("Plants"), name: "Plants" }],
+  }
+  await app.saveCategory(garden)
+  let now = withCategory(before, garden)
+  expect(inside(now)).toEqual(inside(await app.lists()))
+
+  const food: CategoryInput = {
+    ...seenOne("Food"),
+    kind: "out",
+    name: "Eating",
+    icon: "coffee",
+    smaller: [
+      { id: idOf("Coffee"), name: "Coffee and tea" },
+      { id: idOf("Snacks"), name: "Snacks" },
+    ],
+  }
+  await app.saveCategory(food)
+  now = withCategory(now, food)
+  expect(inside(now)).toEqual(inside(await app.lists()))
+
+  const eating = { id: food.id, version: food.version + 1 }
+  await app.removeCategory(eating)
+  await app.removeCategory(seenOne("Fun"))
+  now = withoutCategory(withoutCategory(now, eating), seenOne("Fun"))
+  expect(inside(now)).toEqual(inside(await app.lists()))
+
+  await app.showCategory({ ...eating, version: eating.version + 1 })
+  expect(inside(withCategoryAgain(now, eating))).toEqual(inside(await app.lists()))
+})

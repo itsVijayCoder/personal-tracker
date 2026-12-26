@@ -8,7 +8,10 @@ import {
   inNewOrder,
   withAccount,
   withAccountAgain,
+  withCategory,
+  withCategoryAgain,
   withoutAccount,
+  withoutCategory,
   withoutType,
   withType,
 } from "./previews"
@@ -48,3 +51,14 @@ export const useSaveType = () =>
   useListChange(moneyContracts.saveType, withType, (_, input) => added(input, "Type saved"))
 export const useRemoveType = () =>
   useListChange(moneyContracts.removeType, withoutType, () => "Type deleted")
+
+export const useSaveCategory = () =>
+  useListChange(moneyContracts.saveCategory, withCategory, (_, input) =>
+    added(input, "Category saved"),
+  )
+export const useRemoveCategory = () =>
+  useListChange(moneyContracts.removeCategory, withoutCategory, ({ deleted }) =>
+    deleted ? "Category deleted" : "Category hidden. Its entries are kept",
+  )
+export const useShowCategory = () =>
+  useListChange(moneyContracts.showCategory, withCategoryAgain, () => "Category shown again")

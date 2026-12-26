@@ -1,12 +1,16 @@
 import {
   type AccountInput,
+  alwaysStays,
   behaviourOf,
+  type CategoryInput,
   inOrder,
+  isUsedCategory,
   type ListedAccount,
   type ListedCategory,
   type MoneyLists,
   type ReorderInput,
   signedOpening,
+  smallerOf,
   type TypeInput,
 } from "../domain"
 
@@ -113,3 +117,58 @@ function apart(categories: readonly ListedCategory[], kind: ListedCategory["kind
   const isMain = (one: ListedCategory) => one.kind === kind && one.parentId === null
   return [categories.filter(isMain), categories.filter((one) => !isMain(one))] as const
 }
+
+/** A new one stands in front of "Other". */
+export function withCategory(lists: MoneyLists, input: CategoryInput): MoneyLists {
+  const { id, version, kind, name, icon, smaller } = input
+  const all = lists.categories
+  const before = all.find((one) => one.id === id)
+  const inside = smallerOf(all, id)
+  const gone = inside.filter((one) => !smaller.some((kept) => kept.id === one.id))
+  const main: ListedCategory = {
+    ...(before ?? { parentId: null, hidden: false, starter: null, uses: 0 }),
+    id,
+    version: version + 1,
+    kind,
+    name,
+    icon,
+    uses: gone.reduce((sum, { uses }) => sum + uses, before?.uses ?? 0),
+  }
+  const [mains, others] = apart(
+    all.filter((one) => one.parentId !== id),
+    kind,
+  )
+  const last = mains.findIndex(alwaysStays)
+  // Its place gives it its first version, as it does to those that make room.
+  const added = mains.toSpliced(last === -1 ? mains.length : last, 0, { ...main, version })
+  return {
+    ...lists,
+    categories: [
+      ...(before === undefined ? placed(mains, added) : withRow(mains, main)),
+      ...others,
+      ...smaller.map((one) => {
+        const known = inside.find((other) => other.id === one.id)
+        const fixed = { kind, parentId: id, icon: null, hidden: false, starter: null }
+        return { uses: 0, ...known, ...fixed, ...one, version: (known?.version ?? 0) + 1 }
+      }),
+    ],
+  }
+}
+
+export function withoutCategory(lists: MoneyLists, { id }: Seen): MoneyLists {
+  const { categories } = lists
+  return {
+    ...lists,
+    categories: isUsedCategory(categories, id)
+      ? withHidden(categories, id, true)
+      : categories.filter((one) => one.id !== id && one.parentId !== id),
+  }
+}
+
+export const withCategoryAgain = (lists: MoneyLists, { id }: Seen): MoneyLists => ({
+  ...lists,
+  categories: withHidden(lists.categories, id, false),
+})
+
+const withHidden = (categories: readonly ListedCategory[], id: string, hidden: boolean) =>
+  categories.map((one) => (one.id === id ? { ...one, version: one.version + 1, hidden } : one))

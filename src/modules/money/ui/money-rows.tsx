@@ -2,7 +2,7 @@
 
 import { Box } from "@/components/patterns/box"
 import { SettingRow } from "@/components/patterns/setting-row"
-import type { MoneyLists } from "../domain"
+import { type MoneyLists, shownCategories } from "../domain"
 import { useLists } from "./use-lists"
 
 const pages: { title: string; href: string; count: (lists: MoneyLists) => number }[] = [
@@ -12,6 +12,11 @@ const pages: { title: string; href: string; count: (lists: MoneyLists) => number
     count: ({ accounts }) => accounts.filter(({ closed }) => !closed).length,
   },
   { title: "Account types", href: "/settings/types", count: ({ types }) => types.length },
+  {
+    title: "Categories",
+    href: "/settings/categories",
+    count: ({ categories }) => shownCategories(categories).length,
+  },
 ]
 
 /** What Settings has about money. Without an answer the rows lead on, and say no number. */

@@ -61,6 +61,7 @@ export {
 export {
   alwaysStays,
   type CategoryInput,
+  categoryInput,
   categoryProblems,
   isInside,
   isUsedCategory,

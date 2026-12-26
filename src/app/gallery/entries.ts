@@ -22,6 +22,7 @@ import { listEditor } from "@/components/patterns/list-editor.gallery"
 import { listRow } from "@/components/patterns/list-row.gallery"
 import { meter } from "@/components/patterns/meter.gallery"
 import { moreMenu } from "@/components/patterns/more-menu.gallery"
+import { nameChips } from "@/components/patterns/name-chips.gallery"
 import { pageHeader } from "@/components/patterns/page-header.gallery"
 import { pinPad } from "@/components/patterns/pin-pad.gallery"
 import { rangeBar } from "@/components/patterns/range-bar.gallery"
@@ -64,6 +65,7 @@ export const entries: readonly GalleryEntry[] = [
   listRow,
   meter,
   moreMenu,
+  nameChips,
   pageHeader,
   pinPad,
   rangeBar,
