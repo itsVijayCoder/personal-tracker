@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "b19a447c-3583-4470-8fa0-5322f3c7b02a",
+  "id": "9a9a918f-e2df-46c0-83eb-28f1d95361ad",
   "prevId": "d1a6cac4-6ba9-41f8-a867-37e8f48d4e35",
   "tables": {
     "settings": {
@@ -935,13 +935,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "rate_bps": {
-          "name": "rate_bps",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {
@@ -1021,10 +1014,6 @@
         "accounts_limit": {
           "name": "accounts_limit",
           "value": "\"accounts\".\"credit_limit\" > 0"
-        },
-        "accounts_rate": {
-          "name": "accounts_rate",
-          "value": "\"accounts\".\"rate_bps\" >= 0"
         },
         "accounts_payer": {
           "name": "accounts_payer",
@@ -1509,6 +1498,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "rate_bps": {
+          "name": "rate_bps",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "status": {
           "name": "status",
           "type": "text",
@@ -1620,6 +1616,10 @@
         "items_amount": {
           "name": "items_amount",
           "value": "\"items\".\"amount\" > 0"
+        },
+        "items_rate": {
+          "name": "items_rate",
+          "value": "\"items\".\"rate_bps\" IS NULL OR (\"items\".\"rate_bps\" >= 0 AND \"items\".\"label\" = 'loan')"
         },
         "items_move": {
           "name": "items_move",

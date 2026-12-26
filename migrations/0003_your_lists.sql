@@ -30,7 +30,6 @@ CREATE TABLE `accounts` (
 	`due_day` integer,
 	`credit_limit` integer,
 	`paid_from_id` text,
-	`rate_bps` integer,
 	FOREIGN KEY (`paid_from_id`) REFERENCES `accounts`(`id`) ON UPDATE no action ON DELETE no action,
 	FOREIGN KEY (`type_id`,`behaviour`) REFERENCES `account_types`(`id`,`behaviour`) ON UPDATE no action ON DELETE no action,
 	CONSTRAINT "accounts_holder" CHECK("accounts"."holder" IN ('me', 'person')),
@@ -38,7 +37,6 @@ CREATE TABLE `accounts` (
 	CONSTRAINT "accounts_card" CHECK(("accounts"."statement_day" IS NULL) = ("accounts"."paid_from_id" IS NULL) AND ("accounts"."due_day" IS NULL) = ("accounts"."paid_from_id" IS NULL)),
 	CONSTRAINT "accounts_days" CHECK("accounts"."statement_day" BETWEEN 1 AND 28 AND "accounts"."due_day" BETWEEN 1 AND 28),
 	CONSTRAINT "accounts_limit" CHECK("accounts"."credit_limit" > 0),
-	CONSTRAINT "accounts_rate" CHECK("accounts"."rate_bps" >= 0),
 	CONSTRAINT "accounts_payer" CHECK("accounts"."paid_from_id" <> "accounts"."id")
 );
 --> statement-breakpoint
@@ -114,6 +112,7 @@ CREATE TABLE `items` (
 	`trial_ends` text,
 	`tracks_use` integer NOT NULL,
 	`cancel_url` text,
+	`rate_bps` integer,
 	`status` text NOT NULL,
 	`client_id` text,
 	FOREIGN KEY (`account_id`) REFERENCES `accounts`(`id`) ON UPDATE no action ON DELETE no action,
@@ -123,6 +122,7 @@ CREATE TABLE `items` (
 	CONSTRAINT "items_label" CHECK("items"."label" IN ('bill', 'subscription', 'income', 'loan', 'move')),
 	CONSTRAINT "items_status" CHECK("items"."status" IN ('active', 'ended')),
 	CONSTRAINT "items_amount" CHECK("items"."amount" > 0),
+	CONSTRAINT "items_rate" CHECK("items"."rate_bps" IS NULL OR ("items"."rate_bps" >= 0 AND "items"."label" = 'loan')),
 	CONSTRAINT "items_move" CHECK(("items"."entry_kind" = 'move') = ("items"."to_account_id" IS NOT NULL)),
 	CONSTRAINT "items_two_accounts" CHECK("items"."to_account_id" <> "items"."account_id"),
 	CONSTRAINT "items_rule" CHECK(json_type("items"."rule") = 'object')

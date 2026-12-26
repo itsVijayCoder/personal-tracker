@@ -59,7 +59,6 @@ export const accounts = sqliteTable(
     dueDay: integer("due_day"),
     limit: integer("credit_limit"),
     paidFromId: text("paid_from_id").references((): AnySQLiteColumn => accounts.id),
-    rateBps: integer("rate_bps"),
   },
   (table) => [
     // So a type that is used keeps its behaviour, for Undo as well.
@@ -85,7 +84,6 @@ export const accounts = sqliteTable(
     ),
     check("accounts_days", sql`${isDay(table.statementDay)} AND ${isDay(table.dueDay)}`),
     check("accounts_limit", sql`${table.limit} > 0`),
-    check("accounts_rate", sql`${table.rateBps} >= 0`),
     check("accounts_payer", sql`${table.paidFromId} <> ${table.id}`),
   ],
 )
@@ -153,6 +151,7 @@ export const items = sqliteTable(
     trialEnds: date("trial_ends"),
     tracksUse: flag("tracks_use"),
     cancelUrl: text("cancel_url"),
+    rateBps: integer("rate_bps"),
     status: text().$type<StoredItem["status"]>().notNull(),
     clientId: text("client_id").unique(),
   },
@@ -165,6 +164,10 @@ export const items = sqliteTable(
     check("items_label", sql`${table.label} IN ('bill', 'subscription', 'income', 'loan', 'move')`),
     check("items_status", sql`${table.status} IN ('active', 'ended')`),
     check("items_amount", sql`${table.amount} > 0`),
+    check(
+      "items_rate",
+      sql`${table.rateBps} IS NULL OR (${table.rateBps} >= 0 AND ${table.label} = 'loan')`,
+    ),
     check("items_move", sql`(${table.entryKind} = 'move') = (${table.toAccountId} IS NOT NULL)`),
     check("items_two_accounts", sql`${table.toAccountId} <> ${table.accountId}`),
     check("items_rule", sql`json_type(${table.rule}) = 'object'`),

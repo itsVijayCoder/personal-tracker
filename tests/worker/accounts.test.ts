@@ -394,6 +394,57 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
       expect(await payments()).toEqual(["2000 2027-01-05 2027-02-04", "2000 2027-03-01 null"])
     })
 
+    it("keeps to its next date when it changes again before that", async () => {
+      app.clock.today = "2027-02-10"
+      await change({ paymentDay: 20 })
+      await change({ payment: 3_000_00 })
+      expect(await payments()).toEqual(["2000 2027-01-05 2027-03-04", "3000 2027-03-20 null"])
+      await change({ paymentDay: 12 })
+      expect(await payments()).toEqual(["2000 2027-01-05 2027-03-04", "3000 2027-03-12 null"])
+      // Now it is before the day on which the old one would have come.
+      await change({ paymentDay: 1 })
+      expect(await payments()).toEqual(["2000 2027-01-05 2027-02-28", "3000 2027-03-01 null"])
+    })
+
+    it("ends before the new one when that comes earlier in the month", async () => {
+      app.clock.today = "2027-02-10"
+      await change({ paymentDay: 1 })
+      expect(await payments()).toEqual(["2000 2027-01-05 2027-02-28", "2000 2027-03-01 null"])
+    })
+
+    it("has its old day again when a change is taken back by hand", async () => {
+      app.clock.today = "2027-02-03"
+      await change({ paymentDay: 1 })
+      await change({ paymentDay: 5 })
+      expect(await payments()).toEqual(["2000 2027-01-05 2027-02-04", "2000 2027-02-05 null"])
+    })
+
+    it("changes nothing about the interest that was added already", async () => {
+      app.clock.today = "2027-02-10"
+      const owed = async () => (await app.account("Bike loan")).balance
+      // 60,000 × 0.12 × 11 / 365 = 216.99, then 60,216.99 × 0.01 = 602.17
+      expect(await owed()).toBe(-60_819_16)
+      await change({ paymentDay: 20 })
+      expect(await owed()).toBe(-60_819_16)
+      app.clock.today = "2027-03-19"
+      expect(await owed()).toBe(-60_819_16)
+      // 60,819.16 × 0.12 × 43 / 365 = 859.80, from 5 February to 20 March
+      app.clock.today = "2027-03-20"
+      expect(await owed()).toBe(-61_678_96)
+    })
+
+    it("has a new rate from its next day on", async () => {
+      app.clock.today = "2027-02-10"
+      await change({ rateBps: 2400 })
+      expect(await app.account("Bike loan")).toMatchObject({
+        balance: -60_819_16,
+        loan: { rateBps: 2400, paymentDay: 5 },
+      })
+      // 60,819.16 × 0.02 = 1,216.38
+      app.clock.today = "2027-03-05"
+      expect(await app.account("Bike loan")).toMatchObject({ balance: -62_035_54 })
+    })
+
     it("is only corrected while it has never happened", async () => {
       await change({ payment: 2_500_00, paymentDay: 28 })
       expect(await payments()).toEqual(["2500 2026-12-28 null"])
@@ -557,6 +608,54 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
         { startsOn: "2027-01-05", endsOn: null, amount: 500_00, seriesId: idOf("Bike loan") },
       ])
       expect(await stopsOf("Main bank")).toContain("pays")
+    })
+  })
+
+  describe("a loan that was closed", () => {
+    const loan = accountRow("Bike loan", { typeId: typeOf("Loan").id })
+    const payment = { entryKind: "move", label: "loan", toAccountId: loan.id } as const
+    const items = async () =>
+      (await app.rows("items"))
+        .sort((a, b) => a.startsOn.localeCompare(b.startsOn))
+        .map(({ amount, startsOn, endsOn, status }) => [amount, startsOn, endsOn, status])
+
+    const start = async (startsOn: "2026-10-05" | "2027-01-05") => {
+      app = await open({
+        accountTypes: startTypes,
+        accounts: [accountRow("Main bank"), loan],
+        balanceChecks: [
+          checkRow("Main bank", 0),
+          checkRow("Bike loan", -9_00, { date: "2026-11-01" }),
+          checkRow("Bike loan", 0),
+        ],
+        items: [itemRow("Bike loan", { ...payment, startsOn })],
+      })
+      await close("Bike loan")
+    }
+
+    it("keeps what it was paid with when its terms change, and comes back with new ones", async () => {
+      await start("2026-10-05")
+      const form = await edit("Bike loan")
+      await app.saveAccount({ ...form, details: { ...form.details, payment: 700_00 } })
+      await app.saveAccount(
+        await edit("Bike loan", {
+          details: { ...form.details, payment: 800_00, paymentDay: 9 },
+        }),
+      )
+      expect(await app.account("Bike loan")).toMatchObject({
+        payment: { amount: 800_00 },
+        loan: { paymentDay: 9 },
+      })
+      const past = [500_00, "2026-10-05", "2026-12-25", "ended"]
+      expect(await items()).toEqual([past, [800_00, "2027-01-09", "2026-12-25", "ended"]])
+      await app.reopenAccount(await app.account("Bike loan"))
+      expect(await items()).toEqual([past, [800_00, "2027-01-09", null, "active"]])
+    })
+
+    it("has one payment when it comes back before the first", async () => {
+      await start("2027-01-05")
+      await app.reopenAccount(await app.account("Bike loan"))
+      expect(await items()).toEqual([[500_00, "2027-01-05", null, "active"]])
     })
   })
 

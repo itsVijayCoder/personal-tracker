@@ -58,7 +58,11 @@ export function withAccount(lists: MoneyLists, input: AccountInput): MoneyLists 
       statementDay === undefined || dueDay === undefined || paidFromId === undefined
         ? null
         : { statementDay, dueDay, paidFromId },
-    loan: paymentDay === undefined ? null : { rateBps: rateBps ?? null, paymentDay },
+    // The earlier terms are the server's to work out. No screen shows them.
+    loan:
+      paymentDay === undefined
+        ? null
+        : { rateBps: rateBps ?? null, paymentDay, earlier: before?.loan?.earlier ?? [] },
     payment:
       payment === undefined || paidFromId === undefined ? null : { amount: payment, paidFromId },
   }

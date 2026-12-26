@@ -30,6 +30,7 @@ export {
   openBills,
   withEntryOnBill,
 } from "./card-bills"
+export type { Loan } from "./account"
 export { changeOf, type Effect, effect } from "./effect"
 export type { Entry, EntryKind } from "./entry"
 export { interestAddedUpTo } from "./interest"

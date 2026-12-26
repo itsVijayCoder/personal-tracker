@@ -57,7 +57,7 @@ describe.each(moneyWorlds)("the lists in %s", (_, open) => {
   })
 
   it("give an account what the rules of money ask for", async () => {
-    const loan = accountRow("Bike loan", { typeId: typeOf("Loan").id, rateBps: 1200 })
+    const loan = accountRow("Bike loan", { typeId: typeOf("Loan").id })
     const lists = await read({
       accountTypes: startTypes,
       ...known(
@@ -81,6 +81,7 @@ describe.each(moneyWorlds)("the lists in %s", (_, open) => {
           toAccountId: loan.id,
           startsOn: "2026-12-05",
           amount: 2_000_00,
+          rateBps: 1200,
         }),
       ],
     })
@@ -127,7 +128,7 @@ describe.each(moneyWorlds)("the lists in %s", (_, open) => {
   })
 
   it("add the interest of a loan since its check", async () => {
-    const loan = accountRow("Bike loan", { typeId: typeOf("Loan").id, rateBps: 1200 })
+    const loan = accountRow("Bike loan", { typeId: typeOf("Loan").id })
     const lists = await makeGetLists(
       await open({
         accountTypes: startTypes,
@@ -136,7 +137,14 @@ describe.each(moneyWorlds)("the lists in %s", (_, open) => {
           checkRow("Main bank", 5_00),
           checkRow("Bike loan", -1_00_000_00, { date: "2026-12-05" }),
         ],
-        items: [itemRow("Bike loan", { entryKind: "move", label: "loan", toAccountId: loan.id })],
+        items: [
+          itemRow("Bike loan", {
+            entryKind: "move",
+            label: "loan",
+            toAccountId: loan.id,
+            rateBps: 1200,
+          }),
+        ],
       }),
     )({}, contextOf({ today: "2027-01-05" }))
     // One percent of a lakh for one month.

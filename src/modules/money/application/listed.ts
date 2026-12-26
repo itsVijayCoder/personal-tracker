@@ -16,7 +16,7 @@ import {
   type StoredAccount,
   whatStopsClosing,
 } from "../domain"
-import { paymentsOf } from "./loan-payment"
+import { loanIn, paymentsOf } from "./loan-payment"
 import type { StoredLists } from "./ports"
 
 /** The payment of a loan, the one that holds now or the last one there was. */
@@ -60,8 +60,7 @@ function usesOf(
 
 /** An account as the rules of money know it, put together from its row, its type and its payment. */
 function ownAccount(stored: StoredLists, row: StoredAccount, type: AccountType): OwnAccount {
-  const { id, name, counts, statementDay, dueDay, paidFromId, rateBps } = row
-  const rule = paymentOf(stored, id)?.rule
+  const { id, name, counts, statementDay, dueDay, paidFromId } = row
   return {
     id,
     name,
@@ -73,7 +72,7 @@ function ownAccount(stored: StoredLists, row: StoredAccount, type: AccountType):
       statementDay === null || dueDay === null || paidFromId === null
         ? null
         : { statementDay, dueDay, paidFromId },
-    loan: rule !== undefined && "day" in rule ? { rateBps, paymentDay: rule.day } : null,
+    loan: loanIn(paymentsOf(stored, id)),
   }
 }
 

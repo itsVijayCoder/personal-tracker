@@ -1,7 +1,7 @@
 import { addMonths, type DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 import type { LoanTerms } from "./account"
-import { interestSince, monthInterest, rateOf } from "./interest"
+import { interestBetween, monthInterest, rateOf } from "./interest"
 import { nextOn } from "./month-day"
 
 /** What a payment really takes: never more than is owed. `balance` is signed. */
@@ -44,7 +44,8 @@ type LoanInMonths = ReturnType<typeof inMonths>
 
 function interestIn(month: number, { owed, terms, addedUpTo, interestFrom }: LoanInMonths): Paise {
   if (month < interestFrom) return 0
-  return month === interestFrom ? interestSince(addedUpTo, owed, terms) : monthInterest(owed, terms)
+  if (month > interestFrom) return monthInterest(owed, terms)
+  return interestBetween(addedUpTo, nextOn(terms.paymentDay, addedUpTo), owed, terms)
 }
 
 const allRatesKnown = (loans: readonly LoanState[]) =>

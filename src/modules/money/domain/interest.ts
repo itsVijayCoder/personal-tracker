@@ -1,6 +1,6 @@
 import { addMonths, type DateKey, daysBetween } from "@/shared/date"
 import type { Paise } from "@/shared/money"
-import type { LoanTerms } from "./account"
+import type { Loan, LoanTerms } from "./account"
 import { nextOn } from "./month-day"
 
 /** Rates are in hundredths of a percent. */
@@ -14,17 +14,30 @@ export const monthInterest = (owed: Paise, terms: LoanTerms): Paise =>
   Math.round((owed * rateOf(terms)) / (wholeRate * 12))
 
 /**
- * What is added on the next payment day after `from`, on what is owed just before that day's
- * payment. A part month is charged by the day. Half a paisa is rounded up.
+ * What is added for the time from one day to another, on what is owed just before the payment of
+ * the second. All but a whole month is charged by the day. Half a paisa is rounded up.
  */
-export function interestSince(from: DateKey, owed: Paise, terms: LoanTerms): Paise {
-  if (addMonths(from, 0, terms.paymentDay) === from) return monthInterest(owed, terms)
-  const days = daysBetween(from, nextOn(terms.paymentDay, from))
-  return Math.round((owed * rateOf(terms) * days) / (wholeRate * 365))
+export function interestBetween(from: DateKey, to: DateKey, owed: Paise, terms: LoanTerms): Paise {
+  if (addMonths(from, 1) === to) return monthInterest(owed, terms)
+  return Math.round((owed * rateOf(terms) * daysBetween(from, to)) / (wholeRate * 365))
+}
+
+/** The next day after `from` on which interest is added, and the terms that hold then. */
+export function nextInterest(loan: Loan, from: DateKey): { day: DateKey; terms: LoanTerms } {
+  let after = from
+  for (const terms of loan.earlier) {
+    const day = nextOn(terms.paymentDay, after)
+    if (day <= terms.until) return { day, terms }
+    if (terms.until > after) after = terms.until
+  }
+  return { day: nextOn(loan.paymentDay, after), terms: loan }
 }
 
 /** The last day on which interest was added, or the day of the check when none was since. */
-export function interestAddedUpTo(terms: LoanTerms, checked: DateKey, today: DateKey): DateKey {
-  const last = addMonths(nextOn(terms.paymentDay, today), -1)
-  return last > checked ? last : checked
+export function interestAddedUpTo(loan: Loan, checked: DateKey, today: DateKey): DateKey {
+  let last = checked
+  for (let { day } = nextInterest(loan, last); day <= today; { day } = nextInterest(loan, last)) {
+    last = day
+  }
+  return last
 }

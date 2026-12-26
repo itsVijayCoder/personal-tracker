@@ -43,6 +43,8 @@ export interface StoredItem extends Omit<Item, "goalId">, Stored {
   /** Whether to ask if a subscription is used. */
   tracksUse: boolean
   cancelUrl: string | null
+  /** The yearly rate of a loan, on its payment only, in hundredths of a percent. Null if unknown. */
+  rateBps: number | null
   /** Made on a device without a connection, so that it cannot be stored twice. */
   clientId: string | null
 }

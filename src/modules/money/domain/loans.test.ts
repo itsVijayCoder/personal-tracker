@@ -4,7 +4,9 @@ import { at, check, entry, loan } from "../../../../tests/fixtures/money"
 import {
   balanceOf,
   type Entry,
+  followLoan,
   interestAddedUpTo,
+  type Loan,
   type LoanState,
   loanPayment,
   payoff,
@@ -80,10 +82,49 @@ describe("what a loan stands at", () => {
   })
 
   it("no rate is no interest", () => {
-    const friendly = { ...loan, loan: { rateBps: null, paymentDay: 5 } }
+    const friendly = { ...loan, loan: { rateBps: null, paymentDay: 5, earlier: [] } }
     expect(balanceOf(friendly, start, [paid("2027-01-05", 5_000_00)], "2027-02-05")).toBe(
       -95_000_00,
     )
+  })
+})
+
+describe("a loan whose terms have changed", () => {
+  /** On the 5th at 12% until 4 February, then on the 20th at 24%. */
+  const terms: Loan = {
+    rateBps: 2400,
+    paymentDay: 20,
+    earlier: [{ rateBps: 1200, paymentDay: 5, until: "2027-02-04" }],
+  }
+  const changed = { ...loan, loan: terms }
+
+  it("was charged by the old ones up to their last day", () => {
+    expect(balanceOf(changed, start, [], "2027-01-05")).toBe(-1_01_000_00)
+    // The 20th of January does not count, as the 5th was still the day.
+    expect(balanceOf(changed, start, [], "2027-02-19")).toBe(-1_01_000_00)
+  })
+
+  it("is charged by the new ones for all that was not added yet, by the day", () => {
+    // 1,01,000 × 0.24 × 46 / 365 = 3,054.90, then 1,04,054.90 × 0.02 = 2,081.10
+    expect(balanceOf(changed, start, [], "2027-02-20")).toBe(-1_04_054_90)
+    expect(balanceOf(changed, start, [], "2027-03-20")).toBe(-1_06_136_00)
+  })
+
+  it("follows each of several changes in its time", () => {
+    const twice = {
+      ...terms,
+      earlier: [...terms.earlier, { rateBps: 2400, paymentDay: 1, until: "2027-03-15" as const }],
+    }
+    const days: DateKey[] = ["2027-01-05", "2027-03-01", "2027-03-20"]
+    for (const day of days) expect(interestAddedUpTo(twice, "2026-12-05", day)).toBe(day)
+    expect(interestAddedUpTo(twice, "2026-12-05", "2027-02-28")).toBe("2027-01-05")
+  })
+
+  it("is followed ahead in the same way", () => {
+    const pay = followLoan(terms, -1_01_000_00, "2027-01-05")
+    expect(pay("2027-02-10", 50_00)).toBe(50_00)
+    // (1,01,000 − 50) × 0.24 × 46 / 365 = 3,053.39
+    expect(pay("2027-02-20", 9_99_999_00)).toBe(1_04_003_39)
   })
 })
 
@@ -97,7 +138,7 @@ describe("a payment", () => {
 })
 
 describe("the day up to which interest was added", () => {
-  const terms = { rateBps: 1200, paymentDay: 5 }
+  const terms = { rateBps: 1200, paymentDay: 5, earlier: [] }
   it.each<[DateKey, DateKey, DateKey]>([
     ["2026-12-26", "2027-01-04", "2026-12-26"],
     ["2026-12-26", "2027-01-05", "2027-01-05"],

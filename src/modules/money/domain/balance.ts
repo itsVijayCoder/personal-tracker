@@ -4,8 +4,7 @@ import type { Paise } from "@/shared/money"
 import type { Account } from "./account"
 import { changeOf } from "./effect"
 import type { Entry } from "./entry"
-import { interestSince } from "./interest"
-import { nextOn } from "./month-day"
+import { interestBetween, nextInterest } from "./interest"
 import { movedPast } from "./next-bill"
 
 /** The real figure of an account, as somebody read it. */
@@ -49,17 +48,18 @@ export function balanceOf(
   const counted = entries.filter((entry) => entry.date <= today && countsAfter(check, entry))
   const sum = (some: readonly Entry[]) =>
     some.reduce((balance, entry) => balance + changeOf(entry, account.id), check.amount)
-  const terms = account.holder === "me" ? account.loan : null
-  if (terms === null) return sum(counted)
+  const loan = account.holder === "me" ? account.loan : null
+  if (loan === null) return sum(counted)
 
   let interest = 0
   let from = check.date
-  let day = nextOn(terms.paymentDay, from)
-  while (day <= today) {
+  let next = nextInterest(loan, from)
+  while (next.day <= today) {
+    const { day, terms } = next
     const before = sum(counted.filter(({ date }) => date < day)) - interest
-    interest += interestSince(from, Math.max(0, -before), terms)
+    interest += interestBetween(from, day, Math.max(0, -before), terms)
     from = day
-    day = nextOn(terms.paymentDay, from)
+    next = nextInterest(loan, from)
   }
   return sum(counted) - interest
 }

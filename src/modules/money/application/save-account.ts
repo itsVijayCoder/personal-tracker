@@ -23,11 +23,11 @@ import { lastOf, named, newRow, refuseProblems, rowToSave } from "./rows"
 const detailsFor = ({ fields }: Behaviour, details: AccountDetails): AccountDetails =>
   Object.fromEntries(Object.entries(details).filter(([name]) => fields.some((f) => f === name)))
 
-/** What a loan is paid with, or null for an account that has no payment. */
+/** What a loan costs, or null for an account that has no payment. */
 function termsIn(name: string, details: AccountDetails): Terms | null {
-  const { payment, paymentDay, paidFromId } = details
+  const { payment, paymentDay, paidFromId, rateBps = null } = details
   if (payment === undefined || paymentDay === undefined || paidFromId === undefined) return null
-  return { name, amount: payment, day: paymentDay, paidFromId }
+  return { name, amount: payment, day: paymentDay, paidFromId, rateBps }
 }
 
 /** The bill that a new card has already, if anything is owed on it. */
@@ -93,7 +93,6 @@ export const makeSaveAccount =
       dueDay: details.dueDay ?? null,
       limit: details.limit ?? null,
       paidFromId: terms === null ? (details.paidFromId ?? null) : null,
-      rateBps: details.rateBps ?? null,
     }
 
     const changes: Change<MoneyRows>[] = []
@@ -118,12 +117,12 @@ export const makeSaveAccount =
       )
     } else {
       changes.push({ op: "update", table: "accounts", before, after: row })
-      const [payment] = paymentsOf(stored, id)
+      const [payment, ...earlier] = paymentsOf(stored, id)
       if (terms !== null) {
         changes.push(
           ...(payment === undefined
             ? [startPayment(id, terms, today)]
-            : changePayment(payment, terms, today)),
+            : changePayment([payment, ...earlier], terms, today)),
         )
       }
     }

@@ -3,7 +3,7 @@ import { AppError } from "@/shared/errors"
 import type { UseCase } from "@/shared/use-case"
 import { isAboutChoice, isToSpend, nameKey, obstacleText, type StoredAccount } from "../domain"
 import { toLists } from "./listed"
-import { paymentsOf, startPayment } from "./loan-payment"
+import { paymentsOf, resumePayment } from "./loan-payment"
 import type { MoneyPorts, MoneyRows, StoredLists } from "./ports"
 import { seen } from "./rows"
 
@@ -121,10 +121,6 @@ export const makeReopenAccount =
     const changes: Change<MoneyRows>[] = [
       { op: "update", table: "accounts", before, after: { ...before, closedAt: null } },
     ]
-    if (payment !== undefined && "day" in payment.rule) {
-      const { name, amount, accountId: paidFromId, rule, seriesId } = payment
-      const terms = { name, amount, day: rule.day, paidFromId }
-      changes.push(startPayment(before.id, terms, context.today, seriesId))
-    }
+    if (payment !== undefined) changes.push(resumePayment(payment, context.today))
     return commit.commit(changes, { label: before.name, undo: true }, context)
   }

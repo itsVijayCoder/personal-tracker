@@ -30,11 +30,11 @@ export const secondCard: CardAccount = {
 /** At 12% a year, which is 1% a month, paid on the 5th. */
 export const loan = own("loan", "Personal loan", {
   behaviour: "loan",
-  loan: { rateBps: 1200, paymentDay: 5 },
+  loan: { rateBps: 1200, paymentDay: 5, earlier: [] },
 })
 export const secondLoan = own("second-loan", "Old card balance", {
   behaviour: "loan",
-  loan: { rateBps: 2400, paymentDay: 5 },
+  loan: { rateBps: 2400, paymentDay: 5, earlier: [] },
 })
 export const ravi: Account = { id: "ravi", name: "Ravi", holder: "person" }
 export const meena: Account = { id: "meena", name: "Meena", holder: "person" }

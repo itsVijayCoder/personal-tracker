@@ -58,7 +58,6 @@ export const accountRow = (
   dueDay: null,
   limit: null,
   paidFromId: null,
-  rateBps: null,
   ...change,
 })
 
@@ -124,6 +123,7 @@ export const itemRow = (name: string, change: Partial<StoredItem> = {}): StoredI
   trialEnds: null,
   tracksUse: false,
   cancelUrl: null,
+  rateBps: null,
   status: "active",
   clientId: null,
   ...change,

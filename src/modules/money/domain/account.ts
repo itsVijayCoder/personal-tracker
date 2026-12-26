@@ -1,3 +1,4 @@
+import type { DateKey } from "@/shared/date"
 import { type BehaviourId, behaviourOf } from "./behaviours"
 
 interface Named {
@@ -18,6 +19,11 @@ export interface LoanTerms {
   rateBps: number | null
   paymentDay: number
 }
+/** What a loan costs now, and what it did before. Interest that was added stays as it was. */
+export interface Loan extends LoanTerms {
+  /** One after the other, each up to its last day. */
+  earlier: readonly (LoanTerms & { until: DateKey })[]
+}
 
 export interface OwnAccount extends Named {
   holder: "me"
@@ -29,7 +35,7 @@ export interface OwnAccount extends Named {
   /** Null for all but a card. */
   card: CardTerms | null
   /** Null for all but a loan. */
-  loan: LoanTerms | null
+  loan: Loan | null
 }
 export type CardAccount = OwnAccount & { card: CardTerms }
 

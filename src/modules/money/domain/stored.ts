@@ -24,7 +24,7 @@ export interface AccountType extends Named {
   cash: boolean
 }
 
-/** An account of your own, or a person. What a loan is paid with, and when, is in its item. */
+/** An account of your own, or a person. What a loan costs and is paid with is in its item. */
 export interface StoredAccount extends Named {
   holder: "me" | "person"
   /** Null for a person. */
@@ -40,7 +40,6 @@ export interface StoredAccount extends Named {
   limit: Paise | null
   /** The account that usually pays a card. */
   paidFromId: string | null
-  rateBps: number | null
 }
 
 /** The categories that the code knows by name. A person may call them something else. */
