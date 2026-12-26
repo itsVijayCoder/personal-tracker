@@ -382,6 +382,47 @@ describe("saving", () => {
     await expect.element(button("Savings not known now")).toBeVisible()
     await expect.element(button(/^Ravi/)).toHaveAccessibleName("Ravi not known now")
   })
+
+  it("is not saved for another day than the one that is typed", async () => {
+    await start()
+    await type("570")
+    await pick("Food")
+    await press(/^When/)
+    const day = page.getByLabelText("Another day")
+    for (const wrong of ["2026-12-26", ""]) {
+      await userEvent.fill(day, wrong)
+      await expect.element(button("Choose a day")).toBeDisabled()
+      await expect.element(button("Save and next")).toBeDisabled()
+    }
+    await userEvent.fill(day, "2026-12-20")
+    await press("Save ₹570")
+    await gone()
+    expect(saved()).toMatchObject([{ date: "2026-12-20" }])
+  })
+
+  it("stays on the day it was started when midnight passes, and says which that is", async () => {
+    await start()
+    await type("570")
+    await pick("Food")
+    await expect.element(button("When Today")).toBeVisible()
+    behind.app.clock.today = "2026-12-26"
+    await behind.client.invalidateQueries()
+    await expect.element(button("When Yesterday")).toBeVisible()
+    await press("Save ₹570")
+    await gone()
+    expect(saved()).toMatchObject([{ date: "2026-12-25" }])
+  })
+
+  it("can be saved on the day it says when the typing of another one was left", async () => {
+    await start()
+    await type("570")
+    await pick("Food")
+    await press(/^When/)
+    await userEvent.fill(page.getByLabelText("Another day"), "2026-12-26")
+    await press(/^When/)
+    await expect.element(button("When Today")).toBeVisible()
+    await expect.element(button("Save ₹570")).toBeEnabled()
+  })
 })
 
 describe("closing", () => {

@@ -10,6 +10,7 @@ import { PanelChips } from "./panel-chips"
 function Panels({ start }: { start: "when" | null }) {
   const [open, setOpen] = useState<"account" | "when" | null>(start)
   const [date, setDate] = useState<DateKey>("2026-12-25")
+  const [typed, onType] = useState<string>()
   return (
     <PanelChips
       open={open}
@@ -29,7 +30,13 @@ function Panels({ start }: { start: "when" | null }) {
           value: date === "2026-12-25" ? "Today" : date,
           width: 0.85,
           content: (close) => (
-            <DayPicker value={date} today="2026-12-25" onPick={setDate} onDone={close} />
+            <DayPicker
+              {...{ typed, onType }}
+              value={date}
+              today="2026-12-25"
+              onPick={setDate}
+              onDone={close}
+            />
           ),
         },
       ]}

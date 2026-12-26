@@ -7,7 +7,16 @@ import { DayPicker } from "./day-picker"
 
 function Days({ start }: { start: DateKey }) {
   const [value, setValue] = useState(start)
-  return <DayPicker value={value} today="2026-12-25" onPick={setValue} onDone={() => undefined} />
+  const [typed, onType] = useState<string>()
+  return (
+    <DayPicker
+      {...{ typed, onType }}
+      value={value}
+      today="2026-12-25"
+      onPick={setValue}
+      onDone={() => undefined}
+    />
+  )
 }
 
 export const dayPicker: GalleryEntry = {

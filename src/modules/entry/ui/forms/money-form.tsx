@@ -77,7 +77,11 @@ function Money({ lists, isOld, snapshot, isUnknown }: MoneyProps) {
   const [id] = useState(newId)
   const draft = written ?? newDraft({ id, mode, today }, lists)
   const [open, setOpen] = useState<PanelState["open"]>(null)
-  const panel: PanelState = { open, setOpen, space: useId() }
+  const [typedDay, setTypedDay] = useState<string>()
+  const panel: PanelState = {
+    ...{ open, setOpen, space: useId() },
+    day: { typed: typedDay, onType: setTypedDay },
+  }
   const { hidden } = usePreferences()
   const write = useWriteAmount()
   const { save, remove } = useSendEntry()
@@ -100,7 +104,9 @@ function Money({ lists, isOld, snapshot, isUnknown }: MoneyProps) {
     }
   }, [])
 
-  const need = missing(draft, lists)
+  // A day that is half-typed would be saved as the one before it.
+  const isDayOpen = open?.id === "when" && typedDay !== undefined
+  const need = missing(draft, lists) ?? (isDayOpen ? "Choose a day" : null)
   const isReady = need === null && !saving
   const send = (then: "close" | "next") => {
     // Two taps can come before the next drawing.

@@ -3,6 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query"
 import { usePathname, useRouter } from "next/navigation"
 import { type ReactNode, useEffect, useRef } from "react"
+import { followDays } from "@/client/day-turn"
 import { useLock } from "@/client/stores/lock"
 import { useAnswer } from "@/client/use-answer"
 import { SkyCover, SkyScreen } from "@/components/patterns/sky-screen"
@@ -81,7 +82,7 @@ export function AccessGate({ children }: { children: ReactNode }) {
   )
 }
 
-/** Reports to the server while somebody is there. Draws nothing. */
+/** Reports to the server while somebody is there, and follows the days. Draws nothing. */
 function StayOpen() {
   const client = useQueryClient()
   const settings = useAnswer(settingsContracts.get, {})
@@ -93,5 +94,6 @@ function StayOpen() {
     })
   }, [settings])
   useEffect(() => stayOpen(client, () => rules.current()), [client])
+  useEffect(() => followDays(client), [client])
   return null
 }

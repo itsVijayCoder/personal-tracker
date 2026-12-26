@@ -1,6 +1,5 @@
 "use client"
 
-import { useState } from "react"
 import { weekdayOf } from "@/components/text/day"
 import { Input } from "@/components/ui/input"
 import { addDays, type DateKey, dateKey } from "@/shared/date"
@@ -9,15 +8,16 @@ import { FormField } from "./form-field"
 interface DayPickerProps {
   value: DateKey
   today: DateKey
+  /** What stands in the field while it is not a day that can be picked. */
+  typed: string | undefined
+  onType: (typed: string | undefined) => void
   onPick: (date: DateKey) => void
   /** A button was pressed. The field may not be finished when its day is a real one. */
   onDone: () => void
 }
 
 /** Today and the six days before it as buttons, and a field for any other day that has been. */
-export function DayPicker({ value, today, onPick, onDone }: DayPickerProps) {
-  /** What stands in the field while it is not a day that can be picked. */
-  const [typed, setTyped] = useState<string>()
+export function DayPicker({ value, today, typed, onType, onPick, onDone }: DayPickerProps) {
   const isAhead = typed !== undefined && typed > today
   return (
     <>
@@ -34,6 +34,7 @@ export function DayPicker({ value, today, onPick, onDone }: DayPickerProps) {
               type="button"
               aria-pressed={date === value}
               onClick={() => {
+                onType(undefined)
                 onPick(date)
                 onDone()
               }}
@@ -61,7 +62,7 @@ export function DayPicker({ value, today, onPick, onDone }: DayPickerProps) {
             onValueChange={(text) => {
               const { data } = dateKey.safeParse(text)
               const isPast = data !== undefined && data <= today
-              setTyped(isPast ? undefined : text)
+              onType(isPast ? undefined : text)
               if (isPast) onPick(data)
             }}
             className="min-h-12 px-3.5 py-2 text-lg"

@@ -467,3 +467,19 @@ it("forgets codes that were not saved when the app locks", async () => {
   await expect.element(heading("Hello again")).toBeVisible()
   expect(JSON.stringify(useGate.getState())).not.toContain("TEST AAAA")
 })
+
+it("reads the figures again when midnight passes while somebody is there", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    vi.setSystemTime(new Date(2026, 11, 25, 23, 59, 30))
+    start()
+    await expect.element(page.getByText("57000 left")).toBeVisible()
+    const before = server.asked(settingsContracts.get).length
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(server.asked(settingsContracts.get)).toHaveLength(before)
+    await vi.advanceTimersByTimeAsync(12_000)
+    expect(server.asked(settingsContracts.get).length).toBeGreaterThan(before)
+  } finally {
+    vi.useRealTimers()
+  }
+})

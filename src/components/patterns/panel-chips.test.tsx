@@ -22,6 +22,7 @@ function Screen() {
   const [open, setOpen] = useState<"account" | "when" | null>(null)
   const [account, setAccount] = useState("0")
   const [date, setDate] = useState<`${number}-${number}-${number}`>("2026-12-25")
+  const [typed, onType] = useState<string>()
   return (
     <>
       <p>Above</p>
@@ -61,7 +62,13 @@ function Screen() {
             value: date,
             width: 0.85,
             content: (close) => (
-              <DayPicker value={date} today="2026-12-25" onPick={setDate} onDone={close} />
+              <DayPicker
+                {...{ typed, onType }}
+                value={date}
+                today="2026-12-25"
+                onPick={setDate}
+                onDone={close}
+              />
             ),
           },
         ]}

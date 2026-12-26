@@ -1,5 +1,6 @@
 "use client"
 
+import type { ComponentProps } from "react"
 import { usePreferences } from "@/components/preferences/preferences"
 import { AccountPicker } from "@/components/patterns/account-picker"
 import { AddInPlace } from "@/components/patterns/add-name"
@@ -32,6 +33,8 @@ export interface PanelState {
   setOpen: (open: OpenPanel | null) => void
   /** The id of the space in which they open. */
   space: string
+  /** What stands in the field for the day while it is none that can be picked. */
+  day: Pick<ComponentProps<typeof DayPicker>, "typed" | "onType">
 }
 
 /** What is chosen in the space of the keypad. */
@@ -41,7 +44,7 @@ export function Panels({
   today,
   isOld,
   change,
-  panel: { open, setOpen, space },
+  panel: { open, setOpen, space, day },
 }: PartProps & { today: DateKey; isOld: boolean; panel: PanelState }) {
   const sheet = useSheet<ListedAccount | null>()
   const { hidden } = usePreferences()
@@ -107,6 +110,7 @@ export function Panels({
               <DayPicker
                 value={date}
                 today={today}
+                {...day}
                 onPick={(date) => {
                   change({ do: "date", date })
                 }}

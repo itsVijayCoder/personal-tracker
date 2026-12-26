@@ -9,8 +9,10 @@ const onPick = vi.fn<(date: DateKey) => void>()
 const onDone = vi.fn()
 function Days() {
   const [date, setDate] = useState<DateKey>("2026-12-25")
+  const [typed, onType] = useState<string>()
   return (
     <DayPicker
+      {...{ typed, onType }}
       value={date}
       today="2026-12-25"
       onPick={(day) => {
