@@ -26,10 +26,15 @@ export function makeFront(appPort: number) {
       agent: false,
     })
     sent.on("response", (got) => {
+      // When nobody listens any more, the app still has to finish.
+      const readToTheEnd = () => got.resume()
+      if (answer.destroyed) {
+        readToTheEnd()
+        return
+      }
       answer.writeHead(got.statusCode ?? 502, got.rawHeaders)
       got.pipe(answer)
-      // Nobody listens any more, but the app still has to finish.
-      answer.on("close", () => got.resume())
+      answer.on("close", readToTheEnd)
     })
     sent.on("error", () => {
       if (!answer.headersSent) answer.writeHead(502)
@@ -61,7 +66,8 @@ export function makeFront(appPort: number) {
       done(answer)()
     } else if (isHeld) {
       waiting.push(() => {
-        pass(asked, answer)
+        // A page that has gone since never reached the app.
+        if (!answer.destroyed) pass(asked, answer)
       })
     } else pass(asked, answer)
   })
