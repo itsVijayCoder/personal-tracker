@@ -101,8 +101,8 @@ for (const [how, handsOn] of [
 ] as const) {
   test(`a day of money with ${how}`, async ({ page }) => {
     test.slow()
-    await addAccounts(page, insertStartLists(state))
-    ageChecks(state)
+    await addAccounts(page, await insertStartLists(state))
+    await ageChecks(state)
     await page.goto("/money")
     const hands = handsOn(page)
     let books: Books = opening

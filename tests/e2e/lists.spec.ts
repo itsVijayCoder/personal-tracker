@@ -17,7 +17,7 @@ test("everybody can use the lists, by day and by night, with large text", async 
   isMobile,
 }) => {
   test.slow()
-  await addAccounts(page, insertStartLists(state))
+  await addAccounts(page, await insertStartLists(state))
   await page.goto("/settings")
   await page.getByRole("link", { name: "Money 8 accounts, 17 categories" }).click()
   await expect(heading(page)).toHaveText("Money")
@@ -92,7 +92,7 @@ async function fillAccount(page: Page, type: string, given: Record<string, strin
 const ofCard = { "Owed now": "0", "Bill closes on day": "20", "Paid on day": "8" }
 
 test("the lists become your own, and what was closed or hidden comes back", async ({ page }) => {
-  insertStartLists(state)
+  await insertStartLists(state)
   await page.goto("/settings/accounts")
   await said(page, "No accounts yet.")
   await fillAccount(page, "Bank account", { Name: "Main bank", "In it now": "31,221" })
@@ -157,7 +157,7 @@ test("the lists become your own, and what was closed or hidden comes back", asyn
   await said(page, "Pets added")
   await expect(button(page, "Pets Vet, Pet food")).toBeVisible()
   const { accounts, categories } = await readLists(page)
-  insertPastBill(state, {
+  await insertPastBill(state, {
     accountId: accounts.find(({ name }) => name === "Main bank")?.id ?? "",
     categoryId: categories.find(({ name }) => name === "Pets")?.id ?? null,
   })
@@ -171,7 +171,7 @@ test("the lists become your own, and what was closed or hidden comes back", asyn
 })
 
 test("every type can be added, used and closed", async ({ page }) => {
-  const { types } = insertStartLists(state)
+  const { types } = await insertStartLists(state)
   await page.goto("/settings/types")
   await button(page, "New type").click()
   await field(page, "Name").fill("Gold")
@@ -195,7 +195,7 @@ test("every type can be added, used and closed", async ({ page }) => {
     await said(page, `My ${type} added`)
   }
   for (const { id: accountId, name } of (await readLists(page)).accounts) {
-    if (name.startsWith("My ")) insertPastBill(state, { accountId })
+    if (name.startsWith("My ")) await insertPastBill(state, { accountId })
   }
 
   await page.reload()

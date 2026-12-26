@@ -24,8 +24,8 @@ const idsIn = ({ accounts, categories }: MoneyLists) => {
 }
 
 test.beforeEach(async ({ page }) => {
-  await addAccounts(page, insertStartLists(state))
-  ageChecks(state)
+  await addAccounts(page, await insertStartLists(state))
+  await ageChecks(state)
   await page.goto("/money")
   const of = idsIn(await readLists(page))
   const bought = (note: string, amount: number, change: Partial<StoredEntry> = {}) =>
@@ -34,7 +34,7 @@ test.beforeEach(async ({ page }) => {
       ...{ accountId: of("Everyday card"), categoryId: of("Food") },
       ...change,
     })
-  insertEntries(state, [
+  await insertEntries(state, [
     bought("Lunch", 220, { enteredAt: 9 }),
     bought("Auto 50% off", 60, { enteredAt: 8, categoryId: of("Travel") }),
     bought("Shirt", 570, { enteredAt: 7, kind: "back", categoryId: of("Shopping") }),
@@ -151,7 +151,7 @@ test("ten thousand entries scroll like ten, and Back finds the place again", asy
       enteredAt: 10_000 - n,
     }),
   )
-  insertEntries(state, many)
+  await insertEntries(state, many)
   await openAll(page)
   for (let shown = 80; shown <= 800; shown += 40) {
     await button(page, "Show older entries").click()

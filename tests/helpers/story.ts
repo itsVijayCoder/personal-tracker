@@ -26,7 +26,7 @@ export const test = base.extend<Story>({
   freshStart: [
     async ({ page, problems, stage }, run) => {
       const state = process.env.E2E_STATE ?? ""
-      emptyDatabase(state)
+      await emptyDatabase(state)
       await goTo(stage, page.context(), state)
       await page.clock.setFixedTime(fixedNow)
       problems.length = 0

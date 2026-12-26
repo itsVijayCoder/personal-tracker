@@ -22,10 +22,12 @@ const inColumns = (row: object) =>
     ]),
   )
 
+type StartLists = ReturnType<typeof startLists>
+
 /** Gives Ravi what set-up gives every owner, as he comes to these tests without a set-up. */
-export function insertStartLists(state: string) {
+export async function insertStartLists(state: string) {
   const lists = startLists()
-  insertRows(state, {
+  await insertRows(state, {
     account_types: lists.types.map(inColumns),
     categories: lists.categories.map(inColumns),
   })
@@ -40,17 +42,17 @@ export const readLists = (page: Page): Promise<MoneyLists> =>
   )
 
 /** Entries as they would be after a while, too many to type. */
-export function insertEntries(state: string, entries: readonly StoredEntry[]): void {
-  insertRows(state, { transactions: entries.map(inColumns) })
+export async function insertEntries(state: string, entries: readonly StoredEntry[]): Promise<void> {
+  await insertRows(state, { transactions: entries.map(inColumns) })
 }
 
 /** A bill of the past, so that its account and its category count as used. */
-export function insertPastBill(
+export async function insertPastBill(
   state: string,
   { accountId, categoryId = null }: { accountId: string; categoryId?: string | null },
-): void {
+): Promise<void> {
   const id = newId()
-  insertRows(state, {
+  await insertRows(state, {
     items: {
       id,
       version: 1,
@@ -89,7 +91,7 @@ const send = <I extends z.ZodType>(
 /** Adds an account the short way. */
 export async function addAccount(
   page: Page,
-  lists: ReturnType<typeof insertStartLists>,
+  lists: StartLists,
   about: { name: string; type: string; colour: AccountInput["colour"]; opening: number },
   details: AccountDetails = {},
 ): Promise<string> {
@@ -110,7 +112,7 @@ export async function addAccount(
 }
 
 /** Accounts of every sort, as in the prototype. */
-export async function addAccounts(page: Page, lists: ReturnType<typeof insertStartLists>) {
+export async function addAccounts(page: Page, lists: StartLists) {
   await page.goto("/settings")
   const add = (
     name: string,

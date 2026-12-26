@@ -9,13 +9,13 @@ import { expect, test } from "../helpers/story"
 const state = process.env.E2E_STATE ?? ""
 
 test.beforeEach(async ({ page }) => {
-  await addAccounts(page, insertStartLists(state))
+  await addAccounts(page, await insertStartLists(state))
   await page.goto("/money")
 })
 
 test("money moves between accounts and people", async ({ page, isMobile }) => {
   test.slow()
-  ageChecks(state)
+  await ageChecks(state)
   await page.reload()
   await openAdd(page)
   await choice(page, "Transfer").click()
@@ -51,7 +51,7 @@ test("money moves between accounts and people", async ({ page, isMobile }) => {
 
 test("a refund goes back, and what is bought often is one tap away", async ({ page, isMobile }) => {
   test.slow()
-  ageChecks(state)
+  await ageChecks(state)
   await page.reload()
   for (const [amount, note, category] of [
     ["220", "Lunch", "Food"],
@@ -83,7 +83,7 @@ test("a refund goes back, and what is bought often is one tap away", async ({ pa
 
 test("an account that was checked today is asked about", async ({ page, isMobile }) => {
   test.slow()
-  ageChecks(state, "hour")
+  await ageChecks(state, "hour")
   await page.reload()
   await openAdd(page)
   await type(page, "100")

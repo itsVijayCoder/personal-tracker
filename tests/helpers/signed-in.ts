@@ -21,7 +21,7 @@ export async function goTo(stage: Stage, context: BrowserContext, state: string)
   const hash = createHmac("sha256", Buffer.from(madeUpSecrets.HMAC_KEY, "hex"))
     .update(`pin\0${salt} ${pin}`)
     .digest("base64url")
-  insertRows(state, {
+  await insertRows(state, {
     owner: {
       ...everyRow,
       id: "owner",

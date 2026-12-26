@@ -16,6 +16,8 @@ A test exists because a realistic mistake would break it. One that repeats the c
 - **Made-up data only,** from `tests/fixtures`. The people are Ravi and Meena, the bank is "Main bank".
 - **No sleeping.** Wait for something to be true.
 - **Each browser test starts from its own database state,** so any one can run alone and in any order.
+- **A story writes to the database only through `tests/helpers/database.ts`.** That is a second process beside the app, and SQLite refuses a second writer at once, which the app answers with 500. So the stories reach the app through `tests/helpers/front.ts`: a write waits until the app has finished what it was asked, and what a page asks meanwhile waits too.
+- **An answer of 500 or more is in the output of the stories,** as the line of the server's log.
 - **A failing test is never skipped, weakened or given a longer limit** to make it pass. If it passes alone twice, it goes on the hardening list with both results. If it also fails alone, it is a bug.
 - A fix starts with the test that shows the bug.
 

@@ -6,8 +6,8 @@ import { expect, test } from "../helpers/story"
 
 const state = process.env.E2E_STATE ?? ""
 test.beforeEach(async ({ page }) => {
-  await addAccounts(page, insertStartLists(state))
-  ageChecks(state)
+  await addAccounts(page, await insertStartLists(state))
+  await ageChecks(state)
   await page.goto("/money")
 })
 

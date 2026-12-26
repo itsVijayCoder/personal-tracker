@@ -19,10 +19,13 @@ const freePort = () =>
 
 // Each worker process reads this file again and must find what the first one chose.
 const port = (process.env.E2E_PORT ??= await freePort())
+const appPort = (process.env.E2E_APP_PORT ??= await freePort())
 const galleryPort = (process.env.E2E_GALLERY_PORT ??= await freePort())
 const state = (process.env.E2E_STATE ??= mkdtempSync(join(tmpdir(), "tracker-e2e-")))
 // By this name, because a browser makes no passkey for an address of numbers.
 const baseURL = `http://localhost:${port}`
+
+process.env.E2E_FRONT = `http://127.0.0.1:${port}`
 
 const chrome = devices["Desktop Chrome"]
 const ofTheGallery = "gallery.spec.ts"
@@ -55,13 +58,21 @@ export default defineConfig({
   webServer: [
     {
       command: [
-        `wrangler d1 migrations apply DB --local --persist-to ${state} &&`,
-        `${serve} --port ${port} --persist-to ${state}`,
+        `wrangler d1 migrations apply DB --local --persist-to ${state} >/dev/null &&`,
+        `${serve} --port ${appPort} --persist-to ${state}`,
         `--var ENVIRONMENT:test --var FIXED_NOW:${fixedNow} --var APP_ORIGIN:${baseURL}`,
+        // One line for each request (src/server/log.ts). Those that went wrong are shown.
+        `| grep --line-buffered '"status":5'`,
       ].join(" "),
-      url: `${baseURL}/api/health`,
+      url: `http://127.0.0.1:${appPort}/api/health`,
+      stdout: "pipe",
       // Wrangler takes the secrets of the config from here, whatever this computer has in .dev.vars.
       env: madeUpSecrets,
+    },
+    {
+      // The stories come in here, so that a test knows when the app works on nothing.
+      command: `node tests/helpers/front.ts ${port} ${appPort}`,
+      url: `${baseURL}/api/health`,
     },
     {
       // Any page will do: the gallery is only files.
