@@ -2,7 +2,7 @@
 
 import { type ReactNode, useEffect, useId, useRef, useState } from "react"
 import { useEntryScreen } from "@/client/stores/entry"
-import { useAnswer, useKept } from "@/client/use-answer"
+import { useAnswer, useKept, useMayChange } from "@/client/use-answer"
 import { AmountDisplay } from "@/components/patterns/amount-display"
 import { ChoiceRow } from "@/components/patterns/choice-row"
 import { LineInput } from "@/components/patterns/line-input"
@@ -11,18 +11,20 @@ import { TryAgain } from "@/components/patterns/try-again"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
 import { usePreferences } from "@/components/preferences/preferences"
 import { Button } from "@/components/ui/button"
-import type { MoneyLists } from "@/modules/money/domain"
+import { moneyContracts, type MoneyLists } from "@/modules/money/domain"
 import { useLists } from "@/modules/money/ui"
 import { type MoneySnapshot, timelineContracts } from "@/modules/timeline/domain"
 import { newId } from "@/shared/id"
 import { formatAmount } from "@/shared/money"
 import {
   amountOf,
+  type Draft,
   type DraftAction,
   effectText,
   missing,
   newDraft,
   reduceDraft,
+  withDebt,
 } from "../../domain"
 import { kinds } from "../kinds"
 import { useSendEntry } from "../use-send-entry"
@@ -38,6 +40,7 @@ export function MoneyForm() {
     useAnswer(timelineContracts.moneySnapshot, {}),
   ] as const
   const lists = useKept(listsNow)
+  const mayChange = useMayChange(moneyContracts.lists, {})
   // Which day it is stays known when the figures cannot be read again, and what was checked today.
   const kept = useKept(snapshotNow)
   if (lists === undefined || kept === undefined) {
@@ -52,6 +55,7 @@ export function MoneyForm() {
     <Money
       lists={lists}
       isOld={listsNow.is === "failed"}
+      mayChange={mayChange}
       snapshot={kept}
       isUnknown={snapshotNow.is === "failed"}
     />
@@ -62,12 +66,14 @@ interface MoneyProps {
   lists: MoneyLists
   /** They could not be read again, so no balance in them is shown. */
   isOld: boolean
+  /** They are being read again, so no balance in them is put into an entry. */
+  mayChange: boolean
   snapshot: MoneySnapshot
   /** The figures could not be read again, so what an entry does to them cannot be said. */
   isUnknown: boolean
 }
 
-function Money({ lists, isOld, snapshot, isUnknown }: MoneyProps) {
+function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
   const { today } = snapshot
   const { open: isOpen, draft: now, mode, saving, unanswered, said } = useEntryScreen()
   // While the sheet goes away, it still shows what was on it.
@@ -75,7 +81,8 @@ function Money({ lists, isOld, snapshot, isUnknown }: MoneyProps) {
   if (isOpen && now !== last) setLast(now)
   const written = isOpen ? now : last
   const [id] = useState(newId)
-  const draft = written ?? newDraft({ id, mode, today }, lists)
+  const withDebtNow = (draft: Draft) => withDebt(draft, isOld || mayChange ? null : lists)
+  const draft = withDebtNow(written ?? newDraft({ id, mode, today }, lists))
   const [open, setOpen] = useState<PanelState["open"]>(null)
   const [typedDay, setTypedDay] = useState<string>()
   const panel: PanelState = {
@@ -90,7 +97,9 @@ function Money({ lists, isOld, snapshot, isUnknown }: MoneyProps) {
   const change = (action: DraftAction) => {
     // Two keys can come before the next drawing, so each starts from what is stored.
     useEntryScreen.setState((now) =>
-      now.saving ? now : { draft: reduceDraft(now.draft ?? draft, action, lists), said: null },
+      now.saving
+        ? now
+        : { draft: reduceDraft(withDebtNow(now.draft ?? draft), action, lists), said: null },
     )
   }
   const focusAmount = () => {

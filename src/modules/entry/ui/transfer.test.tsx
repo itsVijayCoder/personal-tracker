@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { page, userEvent } from "vitest/browser"
 import { setPreferences } from "@/components/preferences/preferences"
+import { moneyContracts as routes, type MoneyLists } from "@/modules/money/domain"
 import { categoryOf, idOf } from "../../../../tests/fixtures/lists"
 import {
   amount,
@@ -19,6 +20,7 @@ import {
   start,
   type,
 } from "../../../../tests/helpers/entry-screen"
+import { refuse } from "../../../../tests/helpers/fake-server"
 
 screenForEach()
 
@@ -120,6 +122,113 @@ describe("a shortcut", () => {
     await userEvent.keyboard("{Enter}")
     await expect.element(button(/^To Ravi/)).toBeVisible()
     expect((await behind.app.lists()).people).toHaveLength(1)
+  })
+})
+
+describe("the amount of a payment", () => {
+  /** The next time the lists are read, the answer waits until it is given here. */
+  const holdTheLists = () => {
+    let answer: (lists: Response | Promise<MoneyLists>) => void = () => undefined
+    const held = new Promise<Response | MoneyLists>((resolve) => (answer = resolve))
+    behind.server.on(routes.lists, () => held)
+    return {
+      refuseIt: () => {
+        answer(refuse("rule", "Not now."))
+      },
+      giveIt: () => {
+        answer(behind.app.lists())
+      },
+    }
+  }
+  /** Pays something on the card from another device. */
+  const payElsewhere = (rupees: number) =>
+    behind.app.saveEntry({
+      ...{ id: idOf("elsewhere"), version: 0, kind: "move", amount: rupees * 100 },
+      ...{ accountId: idOf("Main bank"), toAccountId: idOf("Everyday card"), categoryId: null },
+      ...{ date: "2026-12-25", note: "", beforeCheck: false, toBeforeCheck: false },
+    })
+
+  it.each(["refused", "answered"])(
+    "is not what was owed before the last one, until the lists are %s",
+    async (how) => {
+      await start("move")
+      await press("Pay Everyday card")
+      await amountIs("₹1,801")
+      const { refuseIt, giveIt } = holdTheLists()
+      await press("Save and next")
+      await expect.element(effect()).toHaveTextContent("₹1,801 moved. Everyday card bill paid.")
+      await press("Pay Everyday card")
+      await expect.element(button(/^To Everyday card/)).toBeVisible()
+      await amountIs("₹0")
+      await expect.element(button("Enter an amount")).toBeDisabled()
+      if (how === "refused") {
+        refuseIt()
+        await expect.element(button("To Everyday card not known now")).toBeVisible()
+      } else {
+        giveIt()
+        await expect.element(button("Pay Everyday card")).not.toBeInTheDocument()
+      }
+      await amountIs("₹0")
+      await expect.element(button("Enter an amount")).toBeDisabled()
+      expect(await balance("Everyday card")).toBe(0)
+    },
+  )
+
+  it("follows what is owed until somebody types another", async () => {
+    await start("move")
+    await press("Pay Everyday card")
+    await amountIs("₹1,801")
+    await payElsewhere(1_000)
+    await behind.client.invalidateQueries()
+    await amountIs("₹801")
+    await press("Delete last")
+    await amountIs("₹80")
+    await behind.client.invalidateQueries()
+    await amountIs("₹80")
+    await press("Save ₹80")
+    await gone()
+    expect(await balance("Everyday card")).toBe(-721_00)
+  })
+
+  it("is empty while nobody knows what is owed, and comes back with the balance", async () => {
+    await start("move")
+    await press("Pay Everyday card")
+    await amountIs("₹1,801")
+    behind.server.on(routes.lists, () => refuse("rule", "Not now."))
+    await behind.client.invalidateQueries()
+    await amountIs("₹0")
+    await expect.element(button("Enter an amount")).toBeDisabled()
+    behind.server.on(routes.lists, () => behind.app.lists())
+    await behind.client.invalidateQueries()
+    await expect.element(button("Save ₹1,801")).toBeEnabled()
+  })
+
+  it("stays as it was sent when no answer came, so that it is paid once", async () => {
+    await start("move")
+    await press("Pay Everyday card")
+    behind.server.on(routes.saveEntry, async (input) => {
+      await behind.app.saveEntry(input)
+      return refuse("unavailable", "The app cannot be reached.")
+    })
+    await press("Save ₹1,801")
+    await expect.element(button("Pay Everyday card")).not.toBeInTheDocument()
+    await amountIs("₹1,801")
+    behind.server.on(routes.saveEntry, (input) => behind.app.saveEntry(input))
+    await press("Save ₹1,801")
+    await gone()
+    expect(await balance("Everyday card")).toBe(0)
+  })
+
+  it("follows what is owed again after it was refused", async () => {
+    await start("move")
+    await press("Pay Everyday card")
+    behind.server.on(routes.saveEntry, async () => {
+      await payElsewhere(1_000)
+      return refuse("rule", "This account is closed.")
+    })
+    await press("Save ₹1,801")
+    await amountIs("₹801")
+    await expect.element(button("Save ₹801")).toBeEnabled()
   })
 })
 

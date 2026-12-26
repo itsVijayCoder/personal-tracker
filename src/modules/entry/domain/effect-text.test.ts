@@ -15,6 +15,7 @@ const draft = (amount: number, change: Partial<Draft> = {}): Draft => ({
   mode: "out",
   keypad: rupees(amount),
   filled: false,
+  paysOff: null,
   note: "",
   noteChoseCategory: false,
   categoryId: "food",

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest"
-import type { MoneyLists } from "@/modules/money/domain"
+import type { MoneyLists, OftenBought } from "@/modules/money/domain"
 import {
   accountRow,
   cardRow,
@@ -27,6 +27,7 @@ import {
   type Shortcut,
   shortcutsIn,
   toEntry,
+  withDebt,
 } from "."
 
 const today = "2026-12-25"
@@ -328,14 +329,14 @@ describe("the shortcuts of a transfer", () => {
     accounts: lists.accounts.map((one) => (one.id === card ? { ...one, balance: owing } : one)),
     ...change,
   })
-  const labels = (all: MoneyLists) => shortcutsIn(all, { isOld: false }).map(({ label }) => label)
+  const labels = (all: MoneyLists) => shortcutsIn(all).map(({ label }) => label)
   const take = (label: string, all = owe()): Shortcut => {
-    const found = shortcutsIn(all, { isOld: false }).find((one) => one.label === label)
+    const found = shortcutsIn(all).find((one) => one.label === label)
     if (found === undefined) throw new Error(`no shortcut ${label}`)
     return found
   }
   const press = (draft: Draft, label: string) =>
-    after(draft, { do: "shortcut", shortcut: take(label) })
+    withDebt(after(draft, { do: "shortcut", shortcut: take(label) }), owe())
 
   it("are the cards with a balance, cash, savings and lending", () => {
     expect(labels(lists)).toEqual(["Save", "Lend"])
@@ -377,7 +378,7 @@ describe("the shortcuts of a transfer", () => {
       incomeAccountId: null,
       accounts: owe().accounts.map((one) => (one.id === bank ? { ...one, closed: true } : one)),
     })
-    const from = shortcutsIn(only, { isOld: false }).map(({ fromId, toId }) => [fromId, toId])
+    const from = shortcutsIn(only).map(({ fromId, toId }) => [fromId, toId])
     expect(from).toEqual([
       [null, card],
       [null, savings],
@@ -387,11 +388,40 @@ describe("the shortcuts of a transfer", () => {
 })
 
 describe("an amount that was filled in", () => {
-  const filled = () =>
+  const owing = (balance: MoneyLists["accounts"][number]["balance"]) => ({
+    accounts: lists.accounts.map((one) => (one.id === card ? { ...one, balance } : one)),
+  })
+  const chosen = () =>
     after(start("move"), {
       do: "shortcut",
-      shortcut: { id: "pay", kind: "pay", label: "", fromId: bank, toId: card, amount: 1_801_00 },
+      shortcut: { id: "pay", kind: "pay", label: "", fromId: bank, toId: card },
     })
+  const filled = () => withDebt(chosen(), owing(-1_801_00))
+
+  it("is what is owed now, and nothing when that is not known or nothing is owed", () => {
+    expect(toEntry(filled()).amount).toBe(1_801_00)
+    expect(toEntry(withDebt(filled(), owing(-801_00))).amount).toBe(801_00)
+    for (const nothing of [null, owing(0), owing(20_00), { accounts: [] }]) {
+      const draft = withDebt(filled(), nothing)
+      expect(draft).toMatchObject({ keypad: { written: "" }, filled: false })
+      expect(missing(draft, lists)).toBe("Enter an amount")
+      expect(withDebt(draft, owing(-801_00)).keypad.written).toBe("801")
+    }
+  })
+
+  it("does not follow the balance any more once something else is there", () => {
+    const again = {
+      ...{ note: "Lunch", amount: 180_00, categoryId: lunch.id, accountId: card },
+    } as unknown as OftenBought
+    for (const action of [
+      { do: "key", key: "5" },
+      { do: "again", entry: again },
+      { do: "next", id: idOf("next") },
+    ] satisfies DraftAction[]) {
+      const draft = after(filled(), action)
+      expect(withDebt(draft, owing(-801_00))).toEqual(draft)
+    }
+  })
 
   it("goes on with the next key, and is then what somebody typed", () => {
     const draft = after(filled(), { do: "key", key: "5" })

@@ -26,6 +26,9 @@ import {
 
 const { getState, setState } = useEntryScreen
 
+/** While nobody knows whether it is stored, the amount stays as it was sent. */
+const asSent = (draft: Draft): Draft => ({ ...draft, paysOff: null })
+
 /** What a change did to closed accounts, which nobody asked for and so has to be told. */
 const aboutAccounts = ({ reopened }: EntrySaved) =>
   reopened.map((name) => `. ${name} is open again`).join("")
@@ -51,7 +54,7 @@ export function useSendEntry() {
     { sent, words, stayFor }: { sent: EntryInput; words: string; stayFor?: () => Draft },
   ): Asker => {
     const isStillHere = () => getState().draft?.id === draft.id
-    setState({ draft, unanswered: sent })
+    setState({ draft: asSent(draft), unanswered: sent })
     return {
       stored: (notice) => {
         const said = `${words}${notice.message}`
@@ -74,7 +77,7 @@ export function useSendEntry() {
             open: true,
             saving: false,
             next: null,
-            unanswered: mayBeStored ? sent : null,
+            ...(mayBeStored ? { unanswered: sent } : { unanswered: null, draft }),
             said: { words: why, wrong: true },
           })
         else useNotice.setState({ notice: { kind: "refused", message: why, onRetry: null } })
@@ -86,7 +89,7 @@ export function useSendEntry() {
   const settle = (draft: Draft, go: (draft: Draft, isGone: boolean) => void) => {
     const { unanswered } = getState()
     // Also something that was only looked at so far stays on the screen until the answer.
-    setState({ draft, saving: true, said: null })
+    setState({ draft: asSent(draft), saving: true, said: null })
     if (unanswered?.id !== draft.id) {
       go(draft, false)
       return
@@ -97,9 +100,9 @@ export function useSendEntry() {
         if (getState().saving) go(afterNoAnswer(draft, unanswered, entry), entry === null)
       },
       (error: unknown) => {
-        if (lockIfTold(client, error)) return
+        if (lockIfTold(client, error) || !getState().saving) return
         const words = error instanceof ApiError ? error.message : "Something went wrong."
-        setState({ open: true, saving: false, next: null, said: { words, wrong: true } })
+        setState({ open: true, draft, saving: false, next: null, said: { words, wrong: true } })
       },
     )
   }

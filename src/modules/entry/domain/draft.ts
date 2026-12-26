@@ -33,6 +33,8 @@ export interface Draft {
   keypad: KeypadState
   /** The amount came from what is stored, and not from the keys. */
   filled: boolean
+  /** The card whose debt the amount is. It follows the balance until somebody types another. */
+  paysOff: string | null
   note: string
   /** The category came from a word in the note, and changes with it until a person picks one. */
   noteChoseCategory: boolean
@@ -169,7 +171,7 @@ function withSide(draft: Draft, side: "from" | "to", id: string | null): Draft {
   return { ...draft, accountId: id, accountChosen: true, ...(isOther && { toAccountId: from }) }
 }
 
-function withShortcut(draft: Draft, { fromId, toId, amount }: Shortcut): Draft {
+function withShortcut(draft: Draft, { kind, fromId, toId }: Shortcut): Draft {
   const { keypad, filled, accountId } = draft
   const isFree = filled || keypad.written === ""
   return {
@@ -177,9 +179,23 @@ function withShortcut(draft: Draft, { fromId, toId, amount }: Shortcut): Draft {
     accountId: fromId ?? (accountId === toId ? null : accountId),
     accountChosen: false,
     toAccountId: toId,
-    keypad: !isFree ? keypad : amount === null ? emptyKeypad : keypadOf(amount),
-    filled: isFree && amount !== null,
+    ...(isFree && {
+      ...{ keypad: emptyKeypad, filled: false },
+      paysOff: kind === "pay" ? toId : null,
+    }),
   }
+}
+
+/**
+ * Fills in what is owed now, where the amount stands for that. Gets no lists while the balances may
+ * have changed since they were read, and then there is no amount.
+ */
+export function withDebt(draft: Draft, lists: Pick<MoneyLists, "accounts"> | null): Draft {
+  const { paysOff } = draft
+  if (paysOff === null) return draft
+  const balance = lists?.accounts.find(({ id }) => id === paysOff)?.balance ?? 0
+  const isOwed = balance < 0
+  return { ...draft, keypad: isOwed ? keypadOf(-balance) : emptyKeypad, filled: isOwed }
 }
 
 export function newDraft(
@@ -191,6 +207,7 @@ export function newDraft(
     mode,
     keypad: emptyKeypad,
     filled: false,
+    paysOff: null,
     note: "",
     noteChoseCategory: false,
     categoryId: null,
@@ -217,6 +234,7 @@ export function draftOf(entry: SeenEntry): Draft {
     mode: isOwed ? "out" : kind,
     keypad: keypadOf(amount),
     filled: true,
+    paysOff: null,
     note,
     noteChoseCategory: false,
     categoryId,
@@ -261,6 +279,7 @@ function withAgain(draft: Draft, again: OftenBought, lists: MoneyLists): Draft {
     ...draft,
     keypad: keypadOf(again.amount),
     filled: true,
+    paysOff: null,
     note: again.note,
     categoryId: again.categoryId,
     noteChoseCategory: false,
@@ -278,7 +297,7 @@ function reduce(draft: Draft, action: DraftAction, lists: MoneyLists): Draft {
       return withMode(draft, action.mode, lists)
     case "key": {
       const keypad = action.afresh === true ? emptyKeypad : draft.keypad
-      return { ...draft, keypad: pressKey(keypad, action.key), filled: false }
+      return { ...draft, keypad: pressKey(keypad, action.key), filled: false, paysOff: null }
     }
     case "note":
       return withNote(draft, action.note, lists)

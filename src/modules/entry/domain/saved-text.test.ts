@@ -23,6 +23,7 @@ const draft = {
   mode: "out",
   keypad: emptyKeypad,
   filled: false,
+  paysOff: null,
   note: "",
   noteChoseCategory: false,
   categoryId: "lunch",

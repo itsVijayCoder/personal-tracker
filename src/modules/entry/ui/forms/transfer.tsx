@@ -41,7 +41,7 @@ export function Transfer({
   isOld,
   panel: { open, setOpen, space },
 }: PartProps & { today: DateKey; isOld: boolean; panel: PanelState }) {
-  const shortcuts = shortcutsIn(lists, { isOld })
+  const shortcuts = shortcutsIn(lists)
   return (
     <div className="contents pair:col-start-1 pair:row-span-5 pair:row-start-1 pair:flex pair:flex-col pair:gap-2.5 pair:pb-6">
       <div className="min-h-32 flex-[1_1_128px] pair:min-h-62.5">

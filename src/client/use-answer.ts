@@ -1,10 +1,11 @@
 "use client"
 
-import { useQuery } from "@tanstack/react-query"
-import { useState } from "react"
+import { notifyManager, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useState, useSyncExternalStore } from "react"
 import type * as z from "zod"
 import type { Contract } from "@/shared/contract"
 import { call } from "./api"
+import { isWaiting } from "./changes"
 import { queryKeys } from "./query-keys"
 
 export type Answer<O> =
@@ -24,6 +25,24 @@ export function useAnswer<I extends z.ZodType, O>(
   })
   if (error !== null) return { is: "failed", why: error.message, retry: () => void refetch() }
   return data === undefined ? { is: "loading" } : { is: "there", data }
+}
+
+/**
+ * Whether an answer may be out of date, as a change is on its way or it is being read again. Such a
+ * figure can be looked at for that moment, and is not put into something that is stored.
+ */
+export function useMayChange<I extends z.ZodType, O>(
+  contract: Contract<I, O>,
+  input: z.input<I>,
+): boolean {
+  const client = useQueryClient()
+  return useSyncExternalStore(
+    (tell) => client.getQueryCache().subscribe(notifyManager.batchCalls(tell)),
+    () =>
+      isWaiting(client) ||
+      client.getQueryState(queryKeys.answer(contract, input))?.fetchStatus === "fetching",
+    () => false,
+  )
 }
 
 /**

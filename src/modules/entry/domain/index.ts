@@ -19,6 +19,7 @@ export {
   mayPay,
   reduceDraft,
   toEntry,
+  withDebt,
 } from "./draft"
 export { effectText } from "./effect-text"
 export { savedText } from "./saved-text"
