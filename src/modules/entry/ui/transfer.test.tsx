@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { page, userEvent } from "vitest/browser"
 import { closeApp } from "@/client/changes"
-import { closeEntry, openEntry, useEntryScreen } from "@/client/stores/entry"
+import { closeEntry, openEntry, openEntryToChange, useEntryScreen } from "@/client/stores/entry"
 import { useLock } from "@/client/stores/lock"
 import { setPreferences } from "@/components/preferences/preferences"
 import { moneyContracts as routes, type MoneyLists } from "@/modules/money/domain"
@@ -268,7 +268,7 @@ describe("the amount of a payment", () => {
     await amountIs("₹1,801")
   })
 
-  it.each(["fails", "arrives"])(
+  it.each(["fails", "arrives", "says signed out"])(
     "does not come back after a sign-out when the question about it %s late",
     async (how) => {
       await loseIt()
@@ -287,9 +287,11 @@ describe("the amount of a payment", () => {
       behind.server.on(routes.saveEntry, () => new Promise<Response>(() => undefined))
       await press("Save ₹180")
       answer(
-        how === "fails"
-          ? refuse("unavailable", "The app cannot be reached.")
-          : Response.json({ entry: null }),
+        how === "arrives"
+          ? Response.json({ entry: null })
+          : how === "fails"
+            ? refuse("unavailable", "The app cannot be reached.")
+            : refuse("signed_out", "Sign in again."),
       )
       // Long enough for the answer to be read.
       await new Promise((resolve) => setTimeout(resolve, 100))
@@ -298,6 +300,27 @@ describe("the amount of a payment", () => {
       expect(saved()).toHaveLength(before + 1)
     },
   )
+
+  it("is not filled in to an entry that is changed, as the balance holds that one already", async () => {
+    await start()
+    await type("570")
+    await pick("Food")
+    await press("Save ₹570")
+    await gone()
+    const [first] = saved()
+    if (first === undefined) throw new Error("nothing was sent")
+    const { entry } = await behind.app.entry({ id: first.id })
+    if (entry === null) throw new Error("nothing is stored")
+    openEntryToChange(entry)
+    await userEvent.click(page.getByRole("radio", { name: "Transfer" }))
+    await press("Pay Everyday card")
+    await expect.element(button(/^To Everyday card/)).toBeVisible()
+    await expect.element(button(/^From Main bank/)).toBeVisible()
+    await amountIs("₹570")
+    await press("Save changes")
+    await gone("Change entry")
+    expect(await balance("Everyday card")).toBe(-(1_801_00 - 570_00))
+  })
 
   it("is still there while the screen goes away", async () => {
     await device({ "prefers-reduced-motion": "no-preference" })

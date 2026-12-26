@@ -172,19 +172,20 @@ function withSide(draft: Draft, side: "from" | "to", id: string | null): Draft {
 }
 
 function withShortcut(draft: Draft, { kind, fromId, toId }: Shortcut): Draft {
-  const { keypad, filled, accountId } = draft
+  const { keypad, filled, accountId, editing } = draft
   const paysOff = kind === "pay" ? toId : null
-  // The same one again leaves the amount that it stands for.
+  // An entry that is changed keeps its amount: the balance holds it already, so what would be owed
+  // without it is not known. The same shortcut again leaves the amount that it stands for.
   const isFree =
-    (filled || keypad.written === "") && (paysOff === null || paysOff !== draft.paysOff)
+    editing === null &&
+    (filled || keypad.written === "") &&
+    (paysOff === null || paysOff !== draft.paysOff)
   return {
     ...draft,
     accountId: fromId ?? (accountId === toId ? null : accountId),
     accountChosen: false,
     toAccountId: toId,
-    ...(isFree && {
-      ...{ keypad: emptyKeypad, filled: false, paysOff },
-    }),
+    ...(isFree && { keypad: emptyKeypad, filled: false, paysOff }),
   }
 }
 

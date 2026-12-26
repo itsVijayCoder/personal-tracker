@@ -109,7 +109,7 @@ export function useSendEntry() {
         go(afterNoAnswer(draft, unanswered, entry), entry === null)
       },
       (error: unknown) => {
-        if (lockIfTold(client, error) || !isStillAsked()) return
+        if (!isStillAsked() || lockIfTold(client, error)) return
         const words = error instanceof ApiError ? error.message : "Something went wrong."
         setState({ ...notSent, said: { words, wrong: true } })
       },

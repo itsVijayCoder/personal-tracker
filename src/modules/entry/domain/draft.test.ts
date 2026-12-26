@@ -391,12 +391,11 @@ describe("an amount that was filled in", () => {
   const owing = (balance: MoneyLists["accounts"][number]["balance"]) => ({
     accounts: lists.accounts.map((one) => (one.id === card ? { ...one, balance } : one)),
   })
-  const chosen = () =>
-    after(start("move"), {
-      do: "shortcut",
-      shortcut: { id: "pay", kind: "pay", label: "", fromId: bank, toId: card },
-    })
-  const filled = () => withDebt(chosen(), owing(-1_801_00))
+  const paying: DraftAction = {
+    do: "shortcut",
+    shortcut: { id: "pay", kind: "pay", label: "", fromId: bank, toId: card },
+  }
+  const filled = () => withDebt(after(start("move"), paying), owing(-1_801_00))
 
   it("is what is owed now, and nothing when that is not known or nothing is owed", () => {
     expect(toEntry(filled()).amount).toBe(1_801_00)
@@ -407,6 +406,13 @@ describe("an amount that was filled in", () => {
       expect(missing(draft, lists)).toBe("Enter an amount")
       expect(withDebt(draft, owing(-801_00)).keypad.written).toBe("801")
     }
+  })
+
+  it("stays in an entry that is changed, whose own amount is in the balance already", () => {
+    const old = { ...entry({ amount: 570_00, accountId: card }), id: idOf("old"), version: 3 }
+    const draft = after(draftOf(old), kind("move"), paying)
+    expect(draft).toMatchObject({ accountId: bank, toAccountId: card, paysOff: null })
+    expect(withDebt(draft, owing(-801_00)).keypad.written).toBe("570")
   })
 
   it("does not follow the balance any more once something else is there", () => {
