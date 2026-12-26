@@ -1,6 +1,7 @@
 "use client"
 
 import { useQuery } from "@tanstack/react-query"
+import { useState } from "react"
 import type * as z from "zod"
 import type { Contract } from "@/shared/contract"
 import { call } from "./api"
@@ -23,4 +24,16 @@ export function useAnswer<I extends z.ZodType, O>(
   })
   if (error !== null) return { is: "failed", why: error.message, retry: () => void refetch() }
   return data === undefined ? { is: "loading" } : { is: "there", data }
+}
+
+/**
+ * An answer for a form that is open. When it cannot be read again, this keeps the last one, so that
+ * nothing that was typed is lost. The server checks what is sent in any case.
+ */
+export function useKept<T extends object>(answer: Answer<T>): T | undefined {
+  const [last, setLast] = useState<T>()
+  // Locking the app empties the answer, and then it is not kept here either.
+  const now = answer.is === "there" ? answer.data : answer.is === "failed" ? last : undefined
+  if (now !== last) setLast(now)
+  return now
 }

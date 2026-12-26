@@ -42,7 +42,7 @@ export { changeOf, type Effect, effect } from "./effect"
 export type { Entry, EntryKind } from "./entry"
 export { interestAddedUpTo } from "./interest"
 export { followLoan } from "./loan-ahead"
-export { amountLimits } from "./limits"
+export { amountAdvice, amountLimits } from "./limits"
 export { loanPayment, type LoanState, type Payoff, payoff, payoffTogether } from "./loans"
 export { type EntrySaved, moneyContracts } from "./contracts"
 export {

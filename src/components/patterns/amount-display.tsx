@@ -12,6 +12,8 @@ interface AmountDisplayProps {
   onEnter: () => void
   /** What the amount will do. */
   children?: ReactNode
+  /** Why it could not be saved. Stands in the place of what it will do. */
+  wrong?: string | undefined
 }
 
 const signs: Record<string, string> = { "+": "+", "-": "−", "×": "×", "÷": "÷" }
@@ -28,7 +30,7 @@ const widthOf = (digits: string, sign: string) =>
   Array.from(digits).reduce((sum, one) => sum + (/\d/.test(one) ? 0.6 : 0.3), 0) + sign.length * 0.5
 
 /** The amount that is being typed, with the sum it comes from and what it will do beside it. */
-export function AmountDisplay({ written, amount, onEnter, children }: AmountDisplayProps) {
+export function AmountDisplay({ written, amount, onEnter, children, wrong }: AmountDisplayProps) {
   const { sign, grouping } = usePreferences()
   const isSum = /[-+×÷]/.test(written)
   const digits = !isSum
@@ -64,7 +66,10 @@ export function AmountDisplay({ written, amount, onEnter, children }: AmountDisp
       <div className="min-w-0 text-right text-balance">
         {isSum && <p className="text-sm leading-tight font-semibold">{sum.trim()}</p>}
         <p role="status" className="text-xs leading-tight font-medium text-muted-foreground">
-          {children}
+          {wrong === undefined && children}
+        </p>
+        <p role="alert" className="text-xs leading-tight font-semibold text-destructive">
+          {wrong}
         </p>
       </div>
     </div>

@@ -27,8 +27,14 @@ import { useListsOfForm } from "./use-lists"
 
 type Kind = ListedCategory["kind"]
 
+interface CategorySheetProps {
+  sheet: Sheet<ListedCategory | Kind>
+  /** For a screen that goes on with it. The sheet then says nothing itself. */
+  onSaved?: (id: string) => void
+}
+
 /** Adds a category of a kind, or changes one with the smaller ones inside it. */
-export function CategorySheet({ sheet }: { sheet: Sheet<ListedCategory | Kind> }) {
+export function CategorySheet({ sheet, onSaved }: CategorySheetProps) {
   const { about = "out", times, open, onOpenChange } = sheet
   const lists = useListsOfForm()
   const [category, kind] = typeof about === "string" ? [null, about] : [about, about.kind]
@@ -48,13 +54,14 @@ export function CategorySheet({ sheet }: { sheet: Sheet<ListedCategory | Kind> }
           onDone={() => {
             onOpenChange(false)
           }}
+          {...(onSaved && { onSaved })}
         />
       )}
     </ResponsiveSheet>
   )
 }
 
-interface CategoryFormProps {
+interface CategoryFormProps extends Pick<CategorySheetProps, "onSaved"> {
   /** As it was when the form opened. Null for a new one. */
   category: ListedCategory | null
   kind: Kind
@@ -62,7 +69,7 @@ interface CategoryFormProps {
   onDone: () => void
 }
 
-function CategoryForm({ category, kind, categories, onDone }: CategoryFormProps) {
+function CategoryForm({ category, kind, categories, onDone, onSaved }: CategoryFormProps) {
   const [draft, setDraft] = useState<CategoryInput>(() => ({
     id: category?.id ?? newId(),
     version: category?.version ?? 0,
@@ -79,6 +86,7 @@ function CategoryForm({ category, kind, categories, onDone }: CategoryFormProps)
   const [tried, setTried] = useState(false)
   const save = useSaveCategory()
   const show = useShowCategory()
+  const asker = onSaved && { stored: () => undefined }
 
   const change = (part: Partial<CategoryInput>) => {
     setDraft((now) => ({ ...now, ...part }))
@@ -113,7 +121,8 @@ function CategoryForm({ category, kind, categories, onDone }: CategoryFormProps)
         setTyped("")
         const { name, smaller } = problemsOf(input)
         if (name !== undefined || smaller !== undefined) return
-        save(categoryInput.parse(input))
+        save(categoryInput.parse(input), asker)
+        onSaved?.(input.id)
         onDone()
       }}
       below={
@@ -132,7 +141,8 @@ function CategoryForm({ category, kind, categories, onDone }: CategoryFormProps)
           <PutBack
             what={`You hid ${namesake.name}.`}
             onShow={() => {
-              show({ id: namesake.id, version: namesake.version })
+              show({ id: namesake.id, version: namesake.version }, asker)
+              onSaved?.(namesake.id)
               onDone()
             }}
           />

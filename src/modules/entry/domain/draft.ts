@@ -1,6 +1,7 @@
 import type { DateKey } from "@/shared/date"
 import { invariant } from "@/shared/invariant"
 import {
+  amountAdvice,
   behaviourOf,
   type Entry,
   type EntryInput,
@@ -61,7 +62,10 @@ export type DraftAction =
   | { do: "next"; id: string }
 
 /** Whether an account can stand under "Paid with", or "Into" for income. */
-function fits(mode: EntryKind, { behaviour, closed }: ListedAccount): boolean {
+export function mayPay(
+  mode: EntryKind,
+  { behaviour, closed }: Pick<ListedAccount, "behaviour" | "closed">,
+): boolean {
   const { addsInterest, owes } = behaviourOf(behaviour)
   if (closed) return false
   return mode === "out" || mode === "back" ? !addsInterest : !owes
@@ -72,12 +76,12 @@ export const payingAccounts = (
   { accounts }: Pick<MoneyLists, "accounts">,
   { mode, editing }: Pick<Draft, "mode" | "editing">,
 ): readonly ListedAccount[] =>
-  accounts.filter((account) => fits(mode, account) || account.id === editing?.accountId)
+  accounts.filter((account) => mayPay(mode, account) || account.id === editing?.accountId)
 
 /** The usual account for this kind, or the first that fits when nobody chose one. */
 function usualFor(mode: EntryKind, { accounts, payAccountId, incomeAccountId }: MoneyLists) {
   const usual = mode === "out" || mode === "back" ? payAccountId : incomeAccountId
-  const all = accounts.filter((account) => fits(mode, account))
+  const all = accounts.filter((account) => mayPay(mode, account))
   return (all.find(({ id }) => id === usual) ?? all[0])?.id ?? null
 }
 
@@ -105,7 +109,7 @@ function withMode(draft: Draft, mode: EntryKind, lists: MoneyLists): Draft {
   if (mode === draft.mode) return draft
   const { accountId, accountChosen, categoryId, noteChoseCategory, payer } = draft
   const account = lists.accounts.find(({ id }) => id === accountId)
-  const stays = accountChosen && account !== undefined && fits(mode, account)
+  const stays = accountChosen && account !== undefined && mayPay(mode, account)
   const kind = lists.categories.find(({ id }) => id === categoryId)?.kind
   const isRight = mode !== "move" && kind === (mode === "in" ? "in" : "out")
   const next: Draft = {
@@ -190,22 +194,19 @@ export function reduceDraft(draft: Draft, action: DraftAction, lists: MoneyLists
   }
 }
 
-const aboutAmount = {
+const aboutAmount: Record<NonNullable<SumResult["problem"]>, string> = {
+  ...amountAdvice,
   "nothing-typed": "Enter an amount",
-  "too-little": "Use ₹1 or more",
-  "too-much": "Use ₹1,00,00,000 or less",
   "divided-by-zero": "It cannot divide by zero",
   "below-zero": "This is less than zero",
-} as const satisfies Record<NonNullable<SumResult["problem"]>, string>
+}
 
-export type Missing =
-  | (typeof aboutAmount)[keyof typeof aboutAmount]
-  | "Pick a category"
-  | "Choose an account"
-  | "Choose where it goes"
+/** Whether there is something that nobody wants to type again. */
+export const isWritten = ({ keypad, note }: Draft): boolean =>
+  keypad.written !== "" || note.trim() !== ""
 
 /** What still has to be done before it can be saved, the first thing first. Null when it can be. */
-export function missing(draft: Draft, lists: MoneyLists): Missing | null {
+export function missing(draft: Draft, lists: MoneyLists): string | null {
   const { mode, keypad, categoryId, toAccountId, editing } = draft
   const { amount, problem } = amountOf(keypad)
   if (amount === 0) return "Enter an amount"

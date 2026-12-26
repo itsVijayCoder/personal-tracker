@@ -34,6 +34,7 @@ If a screen needs a look that no pattern has, extend a pattern. If two modules d
 | `AmountDisplay`, `CategoryGrid`, `AccountPicker`, `DayPicker` | The money screen: the amount that is typed with what it will do, and what is chosen | M7 |
 | `PanelChips` | Chips that open in one space, which the keypad fills at rest. Opening one moves nothing. | M7 |
 | `ChipRow`, `AddName` | Small things to pick in one line, and a field that makes one more | M7 |
+| `LineInput`, `QuickActions` | A field that may stay empty, and what is done most often on a page | M7 |
 | `Horizon`, `SwipeCard`, `DecisionStack`, `GlanceTile` | Home | M9 |
 | `Skyline`, `PairedBars`, `TrendLine`, `WalletStack` | Money charts | M10 |
 

@@ -46,6 +46,19 @@ function Notes() {
       >
         Louder
       </button>
+      <button
+        onClick={() => {
+          mutate(
+            { id, version, done, title: `${title}?` },
+            {
+              stored: ({ message }) => heard.push(message),
+              refused: (why) => heard.push(why),
+            },
+          )
+        }}
+      >
+        Ask
+      </button>
       <input
         type="checkbox"
         aria-label="Done"
@@ -60,6 +73,8 @@ function Notes() {
 
 let client: ReturnType<typeof makeQueryClient>
 let server: ReturnType<typeof fakeServer>
+/** What a form was told that waits for the answer. */
+let heard: string[]
 /** What the server holds. */
 let stored: Note
 
@@ -93,6 +108,7 @@ const aMoment = (ms = 50) => new Promise((resolve) => setTimeout(resolve, ms))
 
 beforeEach(async () => {
   stored = tea
+  heard = []
   server = fakeServer()
   server.on(noteContracts.list, () => [stored])
   server.on(noteContracts.save, save)
@@ -162,6 +178,36 @@ describe("a change", () => {
     server.on(noteContracts.list, () => [stored])
     saving.release()
     await expect.poll(notice).toMatchObject({ kind: "stored" })
+  })
+})
+
+describe("a form that waits for the answer", () => {
+  const ask = page.getByRole("button", { name: "Ask" })
+
+  it("hears what was stored, and says it itself", async () => {
+    await userEvent.click(ask)
+    await expect.poll(() => heard).toEqual(["Saved Tea?"])
+    expect(notice()).toBeNull()
+  })
+
+  it("hears why it was refused, with nothing said beside it", async () => {
+    server.on(noteContracts.save, () => refuse("rule", "Tea is never asked."))
+    await userEvent.click(ask)
+    await expect.poll(() => heard).toEqual(["Tea is never asked."])
+    await titleIs("Tea")
+    expect(notice()).toBeNull()
+  })
+
+  it("hears that what waited behind another change is not saved either", async () => {
+    const first = hold(() => refuse("conflict", "Changed somewhere else."))
+    server.on(noteContracts.save, first.answer)
+    await userEvent.click(louder)
+    await userEvent.click(ask)
+    first.release()
+    await expect
+      .poll(() => heard)
+      .toEqual(["Changed somewhere else. What you changed after it was not saved either."])
+    expect(saves()).toHaveLength(1)
   })
 })
 

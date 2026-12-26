@@ -64,7 +64,7 @@ export const responsiveSheet: GalleryEntry = {
       </Opens>
     ),
     "As high as the screen": () => (
-      <Opens title="Add" size="full" description="What would you like to add?">
+      <Opens title="Add" size="full">
         <p>The rest of the screen.</p>
       </Opens>
     ),

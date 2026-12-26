@@ -9,41 +9,27 @@ import { SideNav } from "./side-nav"
 import { TabBar } from "./tab-bar"
 
 /*
- * The sheets are a third of the scripts, and a page works without them. So they arrive right after
- * it. Pressed before that, a sheet opens when it is there.
+ * Sheets are a third of the scripts, and a page works without them. So they arrive right after it.
+ * Pressed before that, a sheet opens when it is there.
  */
 const MoreMenu = dynamic(() => import("./more-menu").then((file) => file.MoreMenu), { ssr: false })
-const ResponsiveSheet = dynamic(
-  () => import("./responsive-sheet").then((file) => file.ResponsiveSheet),
-  { ssr: false },
-)
 
 interface AppShellProps {
   places: Places
-  /** What the sheet of Add holds. */
-  add: ReactNode
+  onAdd: () => void
   onLock: () => void
   children: ReactNode
 }
 
-/** Around every place: the navigation, and the sheets that open from anywhere. */
-export function AppShell({ places, add, onLock, children }: AppShellProps) {
+/** Around every place: the navigation, and what opens from anywhere. */
+export function AppShell({ places, onAdd, onLock, children }: AppShellProps) {
   const path = usePathname()
-  const [opened, setOpened] = useState<"add" | "more">()
-  const opens = (what: "add" | "more") => ({
-    open: opened === what,
-    onOpenChange: (open: boolean) => {
-      setOpened(open ? what : undefined)
-    },
-  })
-  const openAdd = () => {
-    setOpened("add")
-  }
+  const [isMoreOpen, setMoreOpen] = useState(false)
 
   return (
     <OpenMore
       value={() => {
-        setOpened("more")
+        setMoreOpen(true)
       }}
     >
       <div className="wide:flex">
@@ -58,7 +44,7 @@ export function AppShell({ places, add, onLock, children }: AppShellProps) {
           // In rem, so that its names have room when text is large.
           className="sticky top-0 h-dvh w-[calc(11rem+var(--safe-left))] shrink-0 overflow-y-auto border-r border-border pt-[calc(16px+var(--safe-top))] pr-3 pb-[calc(2px+var(--safe-bottom))] pl-[calc(12px+var(--safe-left))] max-wide:hidden"
         >
-          <SideNav places={places} path={path} onAdd={openAdd} onLock={onLock} />
+          <SideNav places={places} path={path} onAdd={onAdd} onLock={onLock} />
         </nav>
         <div
           id="content"
@@ -71,13 +57,10 @@ export function AppShell({ places, add, onLock, children }: AppShellProps) {
           aria-label="Main"
           className="fixed right-[calc(12px+var(--safe-right))] bottom-[calc(var(--safe-bottom)-4px)] left-[calc(12px+var(--safe-left))] z-10 wide:hidden"
         >
-          <TabBar places={places.bar} path={path} onAdd={openAdd} />
+          <TabBar places={places.bar} path={path} onAdd={onAdd} />
         </nav>
       </div>
-      <ResponsiveSheet {...opens("add")} title="Add" size="full">
-        {add}
-      </ResponsiveSheet>
-      <MoreMenu {...opens("more")} places={places.more} onLock={onLock} />
+      <MoreMenu open={isMoreOpen} onOpenChange={setMoreOpen} places={places.more} onLock={onLock} />
     </OpenMore>
   )
 }

@@ -49,11 +49,15 @@ function tooLittleIn(entry: Entry, { accounts }: MoneySnapshot, write: Write): s
 
 /**
  * What an entry will do, in a sentence or two, before it is saved: what it means, and what is safe
- * to spend then. Of an entry that is changed, only the change. Empty while something is missing.
+ * to spend then. Of an entry that is changed, only the change. Empty while something is missing,
+ * or not known.
  */
 export function effectText(snapshot: MoneySnapshot, draft: Draft, write: Write): string {
   const entry = entryOf(draft)
   if (entry === null) return ""
+  // One that was just made is not in the facts before it is stored.
+  const known = new Set(snapshot.accounts.map(({ account }) => account.id))
+  if ([entry.accountId, entry.toAccountId].some((id) => id !== null && !known.has(id))) return ""
   const { editing } = draft
   const after = withEntry(snapshot, { ...(editing && { before: editing }), after: entry })
   const [before, now] = [safeToSpend(snapshot), safeToSpend(after)]

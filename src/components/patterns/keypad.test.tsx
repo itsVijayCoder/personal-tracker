@@ -111,3 +111,21 @@ describe("beside the keys of the MPIN", () => {
     expect(onComplete).not.toHaveBeenCalled()
   })
 })
+
+it("leaves the focus where it is when a key is clicked, but not in a field", async () => {
+  show(
+    <>
+      <button>Save</button>
+      <input aria-label="Note" />
+      <Keypad onKey={onKey} />
+    </>,
+  )
+  const save = button("Save").element() as HTMLElement
+  save.focus()
+  await userEvent.click(button("5"))
+  expect(document.activeElement).toBe(save)
+  await userEvent.click(page.getByRole("textbox"))
+  await userEvent.click(button("5"))
+  expect(document.activeElement).toBe(document.body)
+  expect(pressed()).toBe("5 5")
+})

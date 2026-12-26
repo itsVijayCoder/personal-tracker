@@ -51,6 +51,10 @@ describe("the effect of a new entry", () => {
     expect(says(draft(570, { accountId: null }))).toBe("")
   })
 
+  it("is nothing for an account that the facts do not know yet", () => {
+    expect(says(draft(570, { accountId: "just made" }))).toBe("")
+  })
+
   it("is what is safe to spend afterwards", () => {
     // 20,500 less 3,000 on the card and the cushion of 10,000.
     expect(says(draft(637))).toBe("Safe to spend: ₹6,863.")

@@ -6,7 +6,7 @@ import { settingsContracts } from "@/modules/settings/domain"
 import type { Contract } from "@/shared/contract"
 import { call } from "./api"
 import { type Cached, type Change, make } from "./changes"
-import { useNotice } from "./stores/notice"
+import { type Notice, useNotice } from "./stores/notice"
 
 /** Takes a change back. What was there before is not known here, so it is read again. */
 const undoOf = (changeId: string): Change => ({
@@ -16,6 +16,12 @@ const undoOf = (changeId: string): Change => ({
     return () => undefined
   },
 })
+
+/** What a form does that waits for the answer. What it leaves out is said as always. */
+export interface Asker {
+  stored?: (notice: Extract<Notice, { kind: "stored" }>) => void
+  refused?: (why: string) => void
+}
 
 /**
  * Changes something: `update` shows it at once, `message` says it when it is stored, with Undo. A
@@ -32,8 +38,9 @@ export function useChange<I extends z.ZodType, O extends { changeId: string | nu
   },
 ) {
   const client = useQueryClient()
-  const mutate = (input: z.input<I>) => {
+  const mutate = (input: z.input<I>, { stored, refused }: Asker = {}) => {
     make(client, {
+      ...(refused && { refused }),
       preview: (cached) => {
         update(cached, input)
       },
@@ -47,9 +54,9 @@ export function useChange<I extends z.ZodType, O extends { changeId: string | nu
                 make(client, undoOf(changeId))
               }
         return () => {
-          useNotice.setState({
-            notice: { kind: "stored", message: message(result, input), onUndo },
-          })
+          const notice = { kind: "stored", message: message(result, input), onUndo } as const
+          if (stored === undefined) useNotice.setState({ notice })
+          else stored(notice)
         }
       },
     })

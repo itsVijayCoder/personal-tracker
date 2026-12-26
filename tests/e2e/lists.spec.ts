@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test"
-import { addAccount, insertPastBill, insertStartLists, readLists } from "../helpers/lists"
+import { addAccounts, insertPastBill, insertStartLists, readLists } from "../helpers/lists"
 import { expectNothingSideways, look } from "../helpers/look"
 import { expect, test } from "../helpers/story"
 
@@ -12,38 +12,12 @@ const closeSheet = async (page: Page) => {
   await expect(page.getByRole("dialog")).toHaveCount(0)
 }
 
-/** Accounts of every sort, as in the prototype. */
-async function addSome(page: Page, lists: ReturnType<typeof insertStartLists>) {
-  await page.goto("/settings")
-  const add = (
-    name: string,
-    type: string,
-    colour: Parameters<typeof addAccount>[2]["colour"],
-    rupees: number,
-    details: Parameters<typeof addAccount>[3] = {},
-  ) => addAccount(page, lists, { name, type, colour, opening: rupees * 100 }, details)
-  const paidFromId = await add("Main bank", "Bank account", "blue", 31_221, { counts: true })
-  await add("Second bank", "Bank account", "teal", 8_500, { counts: false })
-  const card = { statementDay: 26, dueDay: 15, paidFromId }
-  await add("Everyday card", "Credit card", "ink", 1_801, { ...card, limit: 1_00_000_00 })
-  await add("Online card", "Credit card", "violet", 1_160, { ...card, limit: null })
-  await add("Cash", "Cash", "steel", 1_340, { counts: true })
-  await add("Travel wallet", "Wallet", "clay", 300, { counts: true })
-  await add("Savings", "Savings", "indigo", 44_500)
-  await add("Personal loan", "Loan", "plum", 2_10_000, {
-    paidFromId,
-    payment: 9_800_00,
-    paymentDay: 5,
-    rateBps: 1250,
-  })
-}
-
 test("everybody can use the lists, by day and by night, with large text", async ({
   page,
   isMobile,
 }) => {
   test.slow()
-  await addSome(page, insertStartLists(state))
+  await addAccounts(page, insertStartLists(state))
   await page.goto("/settings")
   await page.getByRole("link", { name: "Money 8 accounts, 17 categories" }).click()
   await expect(heading(page)).toHaveText("Money")

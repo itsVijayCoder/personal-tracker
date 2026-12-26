@@ -24,6 +24,7 @@ import { iconGrid } from "@/components/patterns/icon-grid.gallery"
 import { icon } from "@/components/patterns/icon.gallery"
 import { keyGrid } from "@/components/patterns/key-grid.gallery"
 import { keypad } from "@/components/patterns/keypad.gallery"
+import { lineInput } from "@/components/patterns/line-input.gallery"
 import { listEditor } from "@/components/patterns/list-editor.gallery"
 import { listRow } from "@/components/patterns/list-row.gallery"
 import { meter } from "@/components/patterns/meter.gallery"
@@ -32,6 +33,7 @@ import { nameChips } from "@/components/patterns/name-chips.gallery"
 import { pageHeader } from "@/components/patterns/page-header.gallery"
 import { panelChips } from "@/components/patterns/panel-chips.gallery"
 import { pinPad } from "@/components/patterns/pin-pad.gallery"
+import { quickActions } from "@/components/patterns/quick-actions.gallery"
 import { rangeBar } from "@/components/patterns/range-bar.gallery"
 import { responsiveSheet } from "@/components/patterns/responsive-sheet.gallery"
 import { rowsLoading } from "@/components/patterns/rows-loading.gallery"
@@ -74,6 +76,7 @@ export const entries: readonly GalleryEntry[] = [
   iconGrid,
   keyGrid,
   keypad,
+  lineInput,
   listEditor,
   listRow,
   meter,
@@ -82,6 +85,7 @@ export const entries: readonly GalleryEntry[] = [
   pageHeader,
   panelChips,
   pinPad,
+  quickActions,
   rangeBar,
   responsiveSheet,
   rowsLoading,

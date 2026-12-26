@@ -112,6 +112,13 @@ export function KeyGrid<Key extends string>({
             disabled={disabled && entry.always !== true}
             aria-label={entry.label}
             className={button({ look, quiet: entry.quiet ?? false })}
+            onMouseDown={(event) => {
+              // The focus stays where it is, so that Enter does not press this key again. It only
+              // leaves a field, whose keyboard would cover the keys.
+              event.preventDefault()
+              const { activeElement } = document
+              if (activeElement instanceof HTMLInputElement) activeElement.blur()
+            }}
             onPointerDown={(event) => {
               if (event.button !== 0) return
               byFinger.current = true

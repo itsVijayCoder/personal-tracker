@@ -67,9 +67,13 @@ export function DrawerBody({ className, ...props }: DrawerPrimitive.Content.Prop
   )
 }
 
-export function DrawerTitle(props: DrawerPrimitive.Title.Props) {
+export function DrawerTitle({ className, ...props }: DrawerPrimitive.Title.Props) {
   return (
-    <DrawerPrimitive.Title data-slot="drawer-title" className="font-display text-2xl" {...props} />
+    <DrawerPrimitive.Title
+      data-slot="drawer-title"
+      className={cn("font-display text-2xl", className)}
+      {...props}
+    />
   )
 }
 

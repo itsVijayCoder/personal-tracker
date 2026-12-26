@@ -54,3 +54,13 @@ export function emptyDatabase(state: string): void {
     }
   })
 }
+
+/**
+ * Makes every balance an hour older. The clock of these tests stands still, and an entry only counts
+ * when it was entered after its account was checked.
+ */
+export function ageChecks(state: string): void {
+  change(state, (database) => {
+    database.exec("UPDATE balance_checks SET checked_at = checked_at - 3600000")
+  })
+}

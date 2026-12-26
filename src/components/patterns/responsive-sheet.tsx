@@ -17,7 +17,11 @@ interface ResponsiveSheetProps {
   onOpenChange: (open: boolean) => void
   title: string
   description?: ReactNode
-  /** As high as what is in it, or nearly as high as the screen. */
+  /**
+   * As high as what is in it. Or `full`: nearly as high as the screen, with room for two columns on a
+   * desktop. What is in it then lays itself out (see `pair` in globals.css), and the title is only
+   * read out.
+   */
   size?: "content" | "full"
   children: ReactNode
 }
@@ -48,14 +52,21 @@ export function ResponsiveSheet({
       <DrawerContent
         className={cn(
           size === "full" &&
-            "max-wide:h-[calc(100%-var(--drawer-keyboard-inset,0px)-var(--safe-top)-8px)] max-wide:max-h-none wide:min-h-[min(500px,92%)]",
+            "max-wide:h-[calc(100%-var(--drawer-keyboard-inset,0px)-var(--safe-top)-8px)] max-wide:max-h-none wide:w-[42.5rem] wide:max-w-[calc(100%-32px)] min-[1101px]:w-[50rem]",
         )}
       >
-        <DrawerBody>
-          <DrawerTitle>{title}</DrawerTitle>
-          {description !== undefined && <DrawerDescription>{description}</DrawerDescription>}
-          <div className="mt-4.5">{children}</div>
-        </DrawerBody>
+        {size === "full" ? (
+          <DrawerBody className="flex flex-col pt-0 pr-[calc(16px+var(--safe-right))] pb-0 pl-[calc(16px+var(--safe-left))] [container-name:form] max-wide:[container-type:size] wide:[container-type:inline-size] wide:pb-0">
+            <DrawerTitle className="sr-only">{title}</DrawerTitle>
+            {children}
+          </DrawerBody>
+        ) : (
+          <DrawerBody>
+            <DrawerTitle>{title}</DrawerTitle>
+            {description !== undefined && <DrawerDescription>{description}</DrawerDescription>}
+            <div className="mt-4.5">{children}</div>
+          </DrawerBody>
+        )}
         <DrawerClose className="absolute top-3 right-[calc(12px+var(--safe-right))] wide:right-3 min-h-11 rounded-md bg-secondary px-4 font-semibold not-focus-visible:sr-only">
           Close
         </DrawerClose>

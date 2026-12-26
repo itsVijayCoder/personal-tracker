@@ -26,8 +26,14 @@ import { TypeSheet } from "./type-sheet"
 import { useReopenAccount, useSaveAccount } from "./use-list-changes"
 import { useListsOfForm } from "./use-lists"
 
+interface AccountSheetProps {
+  sheet: Sheet<ListedAccount | null>
+  /** For a screen that goes on with it. The sheet then says nothing itself. */
+  onSaved?: (account: Pick<ListedAccount, "id" | "behaviour">) => void
+}
+
 /** Adds an account, a card or a loan when it is about nothing yet, and changes one otherwise. */
-export function AccountSheet({ sheet }: { sheet: Sheet<ListedAccount | null> }) {
+export function AccountSheet({ sheet, onSaved }: AccountSheetProps) {
   const { about: account, times, open, onOpenChange } = sheet
   const lists = useListsOfForm()
   return (
@@ -37,20 +43,25 @@ export function AccountSheet({ sheet }: { sheet: Sheet<ListedAccount | null> }) 
       title={account == null ? "New account or card" : "Edit account"}
     >
       {account !== undefined && lists !== undefined && (
-        <AccountForm key={times} account={account} lists={lists} sheet={sheet} />
+        <AccountForm
+          key={times}
+          account={account}
+          lists={lists}
+          sheet={sheet}
+          {...(onSaved && { onSaved })}
+        />
       )}
     </ResponsiveSheet>
   )
 }
 
-interface AccountFormProps {
+interface AccountFormProps extends AccountSheetProps {
   /** As it was when the form opened. */
   account: ListedAccount | null
   lists: MoneyLists
-  sheet: Sheet<ListedAccount | null>
 }
 
-function AccountForm({ account, lists, sheet }: AccountFormProps) {
+function AccountForm({ account, lists, sheet, onSaved }: AccountFormProps) {
   const [draft, setDraft] = useState(() => startDraft(account, lists))
   const [tried, setTried] = useState(false)
   const types = useSheet<ListedType | null>()
@@ -66,6 +77,7 @@ function AccountForm({ account, lists, sheet }: AccountFormProps) {
   const change = (part: Partial<AccountDraft>) => {
     setDraft((now) => ({ ...now, ...part }))
   }
+  const asker = onSaved && { stored: () => undefined }
   const done = () => {
     sheet.onOpenChange(false)
   }
@@ -80,7 +92,8 @@ function AccountForm({ account, lists, sheet }: AccountFormProps) {
       onSave={() => {
         setTried(true)
         if (input === null) return
-        save(input)
+        save(input, asker)
+        onSaved?.(input)
         done()
       }}
       below={
@@ -149,7 +162,8 @@ function AccountForm({ account, lists, sheet }: AccountFormProps) {
         <PutBack
           what={`You closed ${namesake.name}.`}
           onShow={() => {
-            reopen({ id: namesake.id, version: namesake.version })
+            reopen({ id: namesake.id, version: namesake.version }, asker)
+            onSaved?.(namesake)
             done()
           }}
         />

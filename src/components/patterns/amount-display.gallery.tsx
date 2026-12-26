@@ -22,6 +22,14 @@ export const amountDisplay: GalleryEntry = {
         Safe to spend: ₹0.
       </AmountDisplay>
     ),
+    "Not saved": () => (
+      <AmountDisplay
+        written="570"
+        amount={570_00}
+        onEnter={nothing}
+        wrong="This category is hidden. Choose another one."
+      />
+    ),
     "A sum without a result": () => (
       <AmountDisplay written="100÷0" amount={null} onEnter={nothing} />
     ),

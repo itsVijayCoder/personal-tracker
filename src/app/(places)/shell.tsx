@@ -2,26 +2,29 @@
 
 import { useQueryClient } from "@tanstack/react-query"
 import type { ReactNode } from "react"
+import { openEntry } from "@/client/stores/entry"
 import { AppShell } from "@/components/patterns/app-shell"
 import { lockNow } from "@/modules/access/ui"
+import { EntryScreen } from "@/modules/entry/ui"
 import { places } from "../places"
 
-/** The navigation around every place. */
+/** The navigation around every place, and what opens from it. */
 export function Shell({ children }: { children: ReactNode }) {
   const client = useQueryClient()
   return (
-    <AppShell
-      places={places}
-      add={
-        <p className="text-muted-foreground">
-          Expenses, income, transfers, weight, ideas and documents will be added here.
-        </p>
-      }
-      onLock={() => {
-        lockNow(client)
-      }}
-    >
-      {children}
-    </AppShell>
+    <>
+      <AppShell
+        places={places}
+        onAdd={() => {
+          openEntry()
+        }}
+        onLock={() => {
+          lockNow(client)
+        }}
+      >
+        {children}
+      </AppShell>
+      <EntryScreen />
+    </>
   )
 }

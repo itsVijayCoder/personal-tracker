@@ -3,6 +3,7 @@ import type * as z from "zod"
 import type { Contract } from "@/shared/contract"
 import { ApiError, mayWorkLater } from "./api"
 import { queryKeys } from "./query-keys"
+import { closeEntry, lockEntry } from "./stores/entry"
 import { useLock } from "./stores/lock"
 import { useNotice } from "./stores/notice"
 
@@ -21,6 +22,8 @@ export interface Change {
   preview: (cached: Cached) => void
   /** Sends it, then says what it came to. It is stopped when the answer matters to nobody. */
   send: (stopped: AbortSignal) => Promise<() => void>
+  /** Says itself why it was not stored. Without it, a notice does. */
+  refused?: (why: string) => void
 }
 
 /** Changes that wait for their answer, the first one sent, and what the server said before them. */
@@ -84,6 +87,9 @@ function takeBack(client: QueryClient, { changes, confirmed }: Line, error: unkn
   const why = error instanceof ApiError ? error.message : "Something went wrong."
   const message =
     changes.length > 1 ? `${why} What you changed after it was not saved either.` : why
+  const tell = changes.flatMap(({ refused }) => refused ?? [])
+  for (const refused of tell) refused(message)
+  if (tell.length > 0) return
   const onRetry = mayWorkLater(error)
     ? () => {
         for (const change of changes) make(client, change)
@@ -160,5 +166,7 @@ export function closeApp(client: QueryClient, state: "locked" | "signed_out"): v
     query.reset()
   }
   useNotice.setState({ notice: null })
+  if (state === "locked") lockEntry()
+  else closeEntry()
   useLock.setState({ state })
 }

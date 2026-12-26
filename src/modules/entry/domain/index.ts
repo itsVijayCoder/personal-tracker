@@ -3,17 +3,21 @@ export {
   type Draft,
   type DraftAction,
   draftOf,
+  isWritten,
   missing,
   newDraft,
+  mayPay,
   payingAccounts,
   reduceDraft,
   type SeenEntry,
   toEntry,
 } from "./draft"
 export { effectText } from "./effect-text"
+export { savedText } from "./saved-text"
 export {
   amountOf,
   emptyKeypad,
+  keypadOf,
   type KeypadState,
   pressKey,
   type SumKey,
