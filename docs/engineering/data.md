@@ -41,7 +41,23 @@ D1 is SQLite. Drizzle defines the tables in `src/platform/database/schema/`, one
 | Rows read for Home, with ten years of entries | none for one request | 3,000 |
 | Bound values in one statement | 100 | 90 |
 
-`pnpm check:limits` measures the time of sign-in and unlocking. The routes that read entries join it with their milestones, on a filled database.
+### Processor time
+
+Cloudflare starts a new copy of the Worker as it likes, often for a single request. In a new copy, JavaScript compiles each function when it first runs, and Drizzle and Zod build what they need. In version 0.7.0 that was most of the time of a request: `access/state` took 22 to 33 ms in a new copy and 5 to 6 ms in a warm one. The start of the Worker is counted apart, and has a limit of its own of one second. So what does not depend on a request belongs there:
+
+- `makeStores` writes every read as a prepared statement with placeholders, once. `prepareBatch` sends several of them together. A read that has a different shape each time, such as a page of entries, is still written in the request.
+- `runAhead` runs once what is slow the first time and rests on nothing: the check of each input, a commit that reaches no database, and the passkey library with an answer that nobody can have signed.
+- `makeContainer` is made for each request. Whatever comes from a secret, from the address or from the clock belongs there and never into the start, as Cloudflare can change a secret while a copy goes on running.
+
+Cloudflare checks a new version without its bindings, and allows no random values and no requests while a Worker starts. A version that needs one of them is refused. Loading a large package only when it is needed makes it worse, as that moves its start into the request.
+
+Three things look at this, and none replaces another:
+
+| What | Says | Does not say |
+|---|---|---|
+| `check-first-run`, in `pnpm build` | How much code a request runs for the first time, against a budget for each route. A count, so it is the same on a busy computer. Fails also when the start needs a binding or a random value | Anything in milliseconds |
+| `pnpm check:limits` | How long sign-in and unlocking take in a warm copy, on this computer | Anything about a new copy, or about Cloudflare |
+| `pnpm proof:times`, with the test Worker | The processor time on Cloudflare, for new copies apart | Anything before a deployment |
 
 ## Ports and their twins
 

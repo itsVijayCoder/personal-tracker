@@ -42,7 +42,7 @@ src/
     patterns/       Our shared components, built from ui/ and tokens.
   client/           API caller, query client and keys, Zustand stores, offline queue, service worker.
   platform/         Database client, tables, commit, clock, crypto. The only place that knows D1 details.
-  server/           Hono app, defineRoute, container, scheduled job.
+  server/           Hono app, defineRoute, container, scheduled job, and what runs ahead of a request.
   shared/           Money and date types, errors, contracts, commit types. No rules of any one area.
 worker/index.ts     Hands /api to server/ and starts the scheduled job.
 migrations/         SQL written by drizzle-kit, reviewed like code.
@@ -135,7 +135,7 @@ export const makeSaveEntry = (ports: {
 }): UseCase<SaveEntryInput, SaveEntryResult> => async (input, context) => { ... }
 ```
 
-Always the same five steps: read what is needed, check that it is allowed, decide with `domain`, build the list of changes, commit once. `server/container.ts` is the only place that joins use cases to real ports. No dependency injection library, no classes with state.
+Always the same five steps: read what is needed, check that it is allowed, decide with `domain`, build the list of changes, commit once. `server/container.ts` is the only place that joins use cases to real ports. Its `makeStores` makes what rests on the database alone, once, when the Worker starts. Its `makeContainer` does the rest for each request ([why](data.md#processor-time)). No dependency injection library, no classes with state.
 
 ### One way to change data
 

@@ -4,8 +4,13 @@ import { choosePin, forgetEverybody, Phone } from "./phone"
 
 /*
  * `pnpm check:limits`. Cloudflare stops a request at 10 ms of processor time on the free plan. This
- * measures how long a request takes from start to end, so with its waiting for the database, and
- * that is never less than the processor time. The real number comes from the test Worker.
+ * measures how long sign-in and unlocking take from start to end, so with their waiting for the
+ * database, and that is never less than the processor time on this computer.
+ *
+ * It says nothing about the first request of a new copy of the Worker, which is several times
+ * slower: two rounds warm up, and only then it measures. That is what `check-first-run` in
+ * `pnpm build` is for. And Cloudflare's machines are slower than this one. The real numbers come
+ * from the test Worker.
  */
 
 const { startSignIn, finishSignIn, startUnlock, finishUnlock, lock, unlockWithPin } =
@@ -78,8 +83,11 @@ const requests = {
     ),
 }
 
-it.each(Object.entries(requests))(`takes less than ${target} ms to %s`, async (name, run) => {
-  const time = await run()
-  console.info(`${time.toFixed(2)} ms to ${name}`)
-  expect(time).toBeLessThan(target)
-})
+it.each(Object.entries(requests))(
+  `takes less than ${target} ms on a warm Worker to %s`,
+  async (name, run) => {
+    const time = await run()
+    console.info(`${time.toFixed(2)} ms to ${name}, on a warm Worker of this computer`)
+    expect(time).toBeLessThan(target)
+  },
+)

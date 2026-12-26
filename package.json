@@ -17,7 +17,7 @@
   "scripts": {
     "prepare": "git config core.hooksPath .githooks; next typegen && pnpm types:worker",
     "dev": "next dev",
-    "build": "next build && node scripts/build-headers.mjs && pnpm build:worker && node scripts/check-build.mjs",
+    "build": "next build && node scripts/build-headers.mjs && pnpm build:worker && node scripts/check-build.mjs && node scripts/check-first-run.mjs",
     "build:worker": "wrangler deploy --env= --dry-run --outdir .wrangler/bundle",
     "build:gallery": "GALLERY=1 next build && node scripts/build-headers.mjs out-gallery",
     "check": "pnpm format:check && pnpm types && pnpm lint && pnpm test && pnpm dup && pnpm unused && pnpm cycles",

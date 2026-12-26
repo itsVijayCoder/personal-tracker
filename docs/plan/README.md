@@ -81,7 +81,7 @@ The milestones it depends on are in `main`, and nothing it needs is waiting for 
 | Bar | Value | Checked by |
 |---|---|---|
 | First load of any page | under 300 KB of compressed script | `pnpm build` |
-| Processor time of one request | under 5 ms, on 10 years of entries | `pnpm check:limits` |
+| Processor time of one request | under 5 ms, on 10 years of entries | The test Worker, `pnpm check:limits` and `check-first-run` in `pnpm build` ([what each says](../engineering/data.md#processor-time)) |
 | Accessibility | WCAG 2.2 AA, no axe findings | browser tests |
 | Text contrast | 4.5 for text, 3 for marks | token test |
 | Copied code | under 1.5% of `src` | `pnpm dup` |
