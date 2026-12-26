@@ -23,17 +23,14 @@ let working: (() => void)[]
 /** What the app found in the table each time when it was about to answer. */
 let seen: unknown[]
 let answers: string
+/** How many requests have reached the front, and how many of them are over or were left. */
+let heard: number
+let over: number
 
 const listen = (server: Server) =>
   new Promise<number>((resolve) => {
     server.listen(0, "127.0.0.1", () => {
       resolve((server.address() as AddressInfo).port)
-    })
-  })
-const connections = () =>
-  new Promise<number>((resolve) => {
-    front.getConnections((_, open) => {
-      resolve(open)
     })
   })
 const rows = () => database.prepare("SELECT count(*) AS n FROM accounts").get()?.n
@@ -50,6 +47,8 @@ beforeEach(async () => {
   working = []
   seen = []
   answers = "done"
+  heard = 0
+  over = 0
   app = createServer((_, answer) => {
     working.push(() => {
       seen.push(rows())
@@ -57,6 +56,10 @@ beforeEach(async () => {
     })
   })
   front = makeFront(await listen(app))
+  front.on("request", (_, answer) => {
+    heard += 1
+    answer.on("close", () => (over += 1))
+  })
   address = `http://127.0.0.1:${String(await listen(front))}`
   vi.stubEnv("E2E_FRONT", address)
 })
@@ -96,8 +99,7 @@ it("keeps what a page asks meanwhile until the rows are there", async () => {
   const first = fetch(address)
   await expect.poll(() => working).toHaveLength(1)
   const written = addAccount()
-  // The front has heard that it is to hold, as it answers one after the other on this computer.
-  await expect.poll(connections).toBe(2)
+  await expect.poll(() => heard).toBe(2)
   const second = fetch(address)
   working[0]?.()
   await first
@@ -115,7 +117,7 @@ it("does not wait for ever for a long answer that nobody reads any more", async 
   await expect.poll(() => working).toHaveLength(1)
   leave.abort()
   await expect(asked).rejects.toThrow()
-  await expect.poll(connections).toBe(0)
+  await expect.poll(() => over).toBe(1)
   working[0]?.()
   await addAccount()
   expect(rows()).toBe(1)
@@ -126,12 +128,12 @@ it("forgets what a page asked and left while it had to wait", async () => {
   const first = fetch(address)
   await expect.poll(() => working).toHaveLength(1)
   const written = addAccount()
-  await expect.poll(connections).toBe(2)
+  await expect.poll(() => heard).toBe(2)
   const second = fetch(address, { signal: leave.signal })
-  await expect.poll(connections).toBe(3)
+  await expect.poll(() => heard).toBe(3)
   leave.abort()
   await expect(second).rejects.toThrow()
-  await expect.poll(connections).toBe(2)
+  await expect.poll(() => over).toBe(1)
   working[0]?.()
   await first
   await written
