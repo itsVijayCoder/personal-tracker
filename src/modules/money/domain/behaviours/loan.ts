@@ -15,5 +15,6 @@ export const loan: Behaviour = {
   paymentName: (account) => `${account} payment`,
   whenReached: (left) => `${left} left to pay.`,
   namedAsSource: true,
+  shortcut: null,
   monthFlow: "toLoans",
 }

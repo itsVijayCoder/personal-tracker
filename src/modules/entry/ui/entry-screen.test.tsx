@@ -1,100 +1,33 @@
-import { QueryClientProvider } from "@tanstack/react-query"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { describe, expect, it } from "vitest"
 import { page, userEvent } from "vitest/browser"
 import { closeApp } from "@/client/changes"
-import { makeQueryClient } from "@/client/query-client"
-import { closeEntry, openEntry, useEntryScreen } from "@/client/stores/entry"
-import { useNotice } from "@/client/stores/notice"
-import { setPreferences } from "@/components/preferences/preferences"
+import { openEntry, useEntryScreen } from "@/client/stores/entry"
 import { moneyContracts as routes } from "@/modules/money/domain"
 import { timelineContracts } from "@/modules/timeline/domain"
 import {
-  accountRow,
-  cardRow,
-  categoryOf,
-  categoryRow,
-  checkRow,
-  idOf,
-  startCategories,
-  startTypes,
-  typeOf,
-} from "../../../../tests/fixtures/lists"
-import { settingsRow } from "../../../../tests/fixtures/settings"
+  amount,
+  amountIs,
+  balance,
+  behind,
+  button,
+  category,
+  effect,
+  field,
+  gone,
+  message,
+  pick,
+  press,
+  saved,
+  screenForEach,
+  sheet,
+  start,
+  type,
+} from "../../../../tests/helpers/entry-screen"
 import { refuse } from "../../../../tests/helpers/fake-server"
 import { moneyServer } from "../../../../tests/helpers/money-server"
-import { device, show } from "../../../../tests/helpers/show"
-import { type MoneyApp, openMoney } from "../../../../tests/memory/money-app"
-import { EntryButtons, EntryScreen } from "."
+import { idOf } from "../../../../tests/fixtures/lists"
 
-/* The screen with the real use cases behind it, on tables in memory. */
-
-const inside = {
-  accountTypes: startTypes,
-  accounts: [
-    accountRow("Main bank", { colour: "blue" }),
-    cardRow("Everyday card", { position: 1 }),
-    accountRow("Cash", { position: 2, typeId: typeOf("Cash").id }),
-    accountRow("Bike loan", { position: 3, typeId: typeOf("Loan").id }),
-  ],
-  balanceChecks: [
-    checkRow("Main bank", 31_221_00),
-    checkRow("Everyday card", -1_801_00),
-    checkRow("Cash", 500_00),
-    checkRow("Bike loan", 0),
-  ],
-  categories: [...startCategories, categoryRow("Lunch", { parentId: categoryOf("Food").id })],
-  settings: [
-    settingsRow({ payAccountId: idOf("Everyday card"), incomeAccountId: idOf("Main bank") }),
-  ],
-}
-
-let app: MoneyApp
-let server: ReturnType<typeof moneyServer>
-let client: ReturnType<typeof makeQueryClient>
-
-const button = (name: string | RegExp) =>
-  page.getByRole("button", typeof name === "string" ? { name, exact: true } : { name })
-const press = (name: string | RegExp) => userEvent.click(button(name))
-const category = (name: string) => page.getByRole("radio", { name, exact: true })
-const pick = (name: string) => userEvent.click(category(name))
-const field = (name: string) => page.getByRole("textbox", { name, exact: true })
-const amount = field("Amount")
-const amountIs = (text: string) => expect.poll(() => amount.query()?.textContent).toBe(text)
-const sheet = (name: string) => page.getByRole("dialog", { name, exact: true })
-const effect = () => page.getByRole("status").first()
-const message = () => useNotice.getState().notice?.message
-const saved = () => server.asked(routes.saveEntry) as { id: string; amount: number }[]
-const balance = async (name: string) => (await app.account(name)).balance
-const type = async (keys: string) => {
-  for (const key of keys) await press(key)
-}
-const gone = (name = "Add") => expect.element(sheet(name)).not.toBeInTheDocument()
-
-const start = async (mode?: "out" | "in") => {
-  client = makeQueryClient()
-  show(
-    <QueryClientProvider client={client}>
-      <EntryButtons />
-      <EntryScreen />
-    </QueryClientProvider>,
-  )
-  openEntry(mode)
-  await expect.element(amount).toBeVisible()
-}
-
-beforeEach(async () => {
-  useNotice.setState({ notice: null })
-  closeEntry()
-  setPreferences({ hidden: false })
-  // A sheet is then where it belongs at once.
-  await device({ "prefers-reduced-motion": "reduce" })
-  app = await openMoney(inside)
-  server = moneyServer(app)
-})
-afterEach(() => {
-  closeEntry()
-  vi.unstubAllGlobals()
-})
+screenForEach()
 
 describe("an expense", () => {
   it("takes the amount, a category and Save, and is paid with the usual card", async () => {
@@ -152,8 +85,8 @@ describe("an expense", () => {
 
   it("says so when safe to spend cannot be worked out", async () => {
     await start()
-    server.on(timelineContracts.moneySnapshot, () => refuse("rule", "Not now."))
-    await client.invalidateQueries()
+    behind.server.on(timelineContracts.moneySnapshot, () => refuse("rule", "Not now."))
+    await behind.client.invalidateQueries()
     await type("570")
     await pick("Food")
     await expect
@@ -280,9 +213,9 @@ describe("saving", () => {
     await type("570")
     await pick("Food")
     await userEvent.fill(field("Note"), "With Meena")
-    const food = (await app.lists()).categories.find(({ name }) => name === "Food")
+    const food = (await behind.app.lists()).categories.find(({ name }) => name === "Food")
     if (food === undefined) throw new Error("no Food")
-    await app.removeCategory({ id: food.id, version: food.version })
+    await behind.app.removeCategory({ id: food.id, version: food.version })
     await press("Save ₹570")
     await expect.element(page.getByRole("alert").first()).toBeVisible()
     await amountIs("₹570")
@@ -301,15 +234,15 @@ describe("saving", () => {
     await type("570")
     await pick("Food")
     // It arrives, but the answer does not.
-    server.on(routes.saveEntry, async (input) => {
-      await app.saveEntry(input)
+    behind.server.on(routes.saveEntry, async (input) => {
+      await behind.app.saveEntry(input)
       return refuse("unavailable", "The app cannot be reached.")
     })
     await press("Save ₹570")
     await expect
       .element(page.getByRole("alert").first())
       .toHaveTextContent("The app cannot be reached.")
-    server = moneyServer(app)
+    behind.server = moneyServer(behind.app)
     await press("Save ₹570")
     await gone()
     expect(await balance("Everyday card")).toBe(-(1_801_00 + 570_00))
@@ -320,7 +253,7 @@ describe("saving", () => {
     await type("570")
     await pick("Food")
     let answer: (response: Response) => void = () => undefined
-    server.on(routes.saveEntry, () => new Promise<Response>((resolve) => (answer = resolve)))
+    behind.server.on(routes.saveEntry, () => new Promise<Response>((resolve) => (answer = resolve)))
     await press("Save ₹570")
     await userEvent.keyboard("{Escape}")
     await gone()
@@ -364,10 +297,10 @@ describe("a lock", () => {
   it("keeps what is half-written, and a sign-out does not", async () => {
     await start()
     await type("570")
-    closeApp(client, "locked")
+    closeApp(behind.client, "locked")
     expect(useEntryScreen.getState()).toMatchObject({ open: true })
     expect(useEntryScreen.getState().draft?.keypad.written).toBe("570")
-    closeApp(client, "signed_out")
+    closeApp(behind.client, "signed_out")
     expect(useEntryScreen.getState()).toMatchObject({ open: false, draft: null })
   })
 })
@@ -402,7 +335,7 @@ describe("something new halfway", () => {
     await expect.element(button("Tea")).toHaveAttribute("aria-pressed", "true")
     await press("Save ₹20")
     await gone()
-    const tea = (await app.lists()).categories.find(({ name }) => name === "Tea")
+    const tea = (await behind.app.lists()).categories.find(({ name }) => name === "Tea")
     expect(saved()).toMatchObject([{ categoryId: tea?.id }])
   })
 

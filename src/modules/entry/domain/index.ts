@@ -1,5 +1,7 @@
 export { categoryFor, type FoundCategory, learnedAs, type StarterCategory } from "./categories"
 export {
+  type Choices,
+  choicesFor,
   type Draft,
   type DraftAction,
   draftOf,
@@ -7,13 +9,13 @@ export {
   missing,
   newDraft,
   mayPay,
-  payingAccounts,
   reduceDraft,
   type SeenEntry,
   toEntry,
 } from "./draft"
 export { effectText } from "./effect-text"
 export { savedText } from "./saved-text"
+export { type Shortcut, shortcutsIn } from "./shortcuts"
 export {
   amountOf,
   emptyKeypad,

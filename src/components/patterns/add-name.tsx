@@ -1,6 +1,7 @@
 "use client"
 
-import { type Ref, useRef } from "react"
+import { type ReactNode, type Ref, useEffect, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 
@@ -44,5 +45,47 @@ export function AddName({ ref, typed, onType, onAdd, label, placeholder }: AddNa
         Add
       </Button>
     </span>
+  )
+}
+
+interface AddInPlaceProps {
+  /** What the field asks for. */
+  field: string
+  /** Whether it was taken. If not, the field stays with what was typed. */
+  onAdd: (name: string) => boolean
+  /** The button that the field takes the place of. */
+  children: (start: () => void) => ReactNode
+}
+
+/** A button that turns into a field for one more name, and back once it is added. */
+export function AddInPlace({ field, onAdd, children }: AddInPlaceProps) {
+  const [typed, setTyped] = useState<string>()
+  const place = useRef<HTMLDivElement>(null)
+  const isTyping = typed !== undefined
+  useEffect(() => {
+    if (isTyping) place.current?.querySelector("input")?.focus()
+  }, [isTyping])
+  return (
+    <div ref={place} className="contents">
+      {typed === undefined ? (
+        children(() => {
+          setTyped("")
+        })
+      ) : (
+        <AddName
+          label={field}
+          placeholder={field}
+          typed={typed}
+          onType={setTyped}
+          onAdd={() => {
+            if (!onAdd(typed)) return
+            flushSync(() => {
+              setTyped(undefined)
+            })
+            place.current?.querySelector("button")?.focus()
+          }}
+        />
+      )}
+    </div>
   )
 }

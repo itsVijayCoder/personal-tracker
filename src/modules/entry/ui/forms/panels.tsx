@@ -1,0 +1,247 @@
+"use client"
+
+import { usePreferences } from "@/components/preferences/preferences"
+import { AccountPicker } from "@/components/patterns/account-picker"
+import { AddInPlace } from "@/components/patterns/add-name"
+import { ChipRow } from "@/components/patterns/chip-row"
+import { DayPicker } from "@/components/patterns/day-picker"
+import { Icon } from "@/components/patterns/icon"
+import { Keypad } from "@/components/patterns/keypad"
+import { PanelChips } from "@/components/patterns/panel-chips"
+import { SettingRow } from "@/components/patterns/setting-row"
+import { useSheet } from "@/components/patterns/use-sheet"
+import { dayText } from "@/components/text/day"
+import { Button } from "@/components/ui/button"
+import { Switch } from "@/components/ui/switch"
+import type { EntryKind, ListedAccount } from "@/modules/money/domain"
+import { AccountSheet, Balance, OpenWith } from "@/modules/money/ui"
+import type { DateKey } from "@/shared/date"
+import { choicesFor, mayPay } from "../../domain"
+import type { PartProps } from "./part"
+import { useAddPerson } from "./use-add-person"
+
+type PanelId = "account" | "from" | "to" | "when" | "payback"
+interface OpenPanel {
+  id: PanelId
+  /** The list of accounts opens at the people below it. */
+  atPeople?: boolean
+}
+export interface PanelState {
+  open: OpenPanel | null
+  setOpen: (open: OpenPanel | null) => void
+  /** The id of the space in which they open. */
+  space: string
+}
+
+/** What is chosen in the space of the keypad. */
+export function Panels({
+  draft,
+  lists,
+  today,
+  change,
+  panel: { open, setOpen, space },
+}: PartProps & { today: DateKey; panel: PanelState }) {
+  const sheet = useSheet<ListedAccount | null>()
+  const { hidden } = usePreferences()
+  const { mode, date, payer, filled } = draft
+  const isMove = mode === "move"
+
+  const accountPanel = (id: "account" | "from" | "to", label: string, width: number) => {
+    const side = id === "to" ? "to" : "from"
+    const value = side === "to" ? draft.toAccountId : draft.accountId
+    const { accounts, people } = choicesFor(side, draft, lists)
+    return {
+      id,
+      label,
+      value: [...accounts, ...people].find((one) => one.id === value)?.name ?? "Choose",
+      width,
+      ...(isMove && { opensElsewhere: "everywhere" as const }),
+      content: (close: () => void) => (
+        <Sides
+          label={label}
+          {...{ accounts, people, value, lists }}
+          hasPeople={isMove}
+          atPeople={open?.atPeople === true}
+          onPick={(picked) => {
+            change({ do: side === "to" ? "to" : "account", accountId: picked })
+            close()
+          }}
+          onNew={() => {
+            sheet.show(null)
+          }}
+        />
+      ),
+    }
+  }
+  const payingBack = lists.people.find(({ id }) => id === payer?.personId)
+
+  return (
+    <>
+      <PanelChips
+        id={space}
+        open={open?.id ?? null}
+        onOpen={(id) => {
+          setOpen(id === null ? null : { id })
+        }}
+        rest={
+          <Keypad
+            onKey={(key) => {
+              setOpen(null)
+              change({ do: "key", key, afresh: hidden && filled })
+            }}
+          />
+        }
+        panels={[
+          ...(isMove
+            ? [accountPanel("from", "From", 1), accountPanel("to", "To", 1)]
+            : [accountPanel("account", labelOfAccount[mode], 1.25)]),
+          {
+            id: "when",
+            label: "When",
+            value: dayText(date, today),
+            width: 0.85,
+            ...(isMove && { opensElsewhere: "phone" as const }),
+            content: (close: () => void) => (
+              <DayPicker
+                value={date}
+                today={today}
+                onPick={(day) => {
+                  change({ do: "date", date: day })
+                }}
+                onDone={close}
+              />
+            ),
+          },
+          ...(mode === "out"
+            ? [
+                {
+                  id: "payback" as const,
+                  label: "Payback",
+                  value: payingBack
+                    ? `${payingBack.name} pays back`
+                    : payer === null
+                      ? "No"
+                      : "Choose who",
+                  width: 1,
+                  content: () => <Payback {...{ draft, lists, change }} />,
+                },
+              ]
+            : []),
+        ]}
+      />
+      <AccountSheet
+        sheet={sheet}
+        onSaved={({ id, behaviour }) => {
+          if (isMove) change({ do: open?.id === "to" ? "to" : "account", accountId: id })
+          else if (mayPay(mode, { behaviour, closed: false })) {
+            change({ do: "account", accountId: id })
+          }
+          setOpen(null)
+        }}
+      />
+    </>
+  )
+}
+
+const labelOfAccount: Record<Exclude<EntryKind, "move">, string> = {
+  out: "Paid with",
+  in: "Into",
+  back: "Into",
+}
+
+interface SidesProps extends ReturnType<typeof choicesFor>, Pick<PartProps, "lists"> {
+  label: string
+  value: string | null
+  onPick: (id: string) => void
+  onNew: () => void
+  hasPeople: boolean
+  atPeople: boolean
+}
+
+/** The accounts of one side, and for a transfer the people too. */
+function Sides({
+  label,
+  accounts,
+  people,
+  value,
+  lists,
+  hasPeople,
+  atPeople,
+  onPick,
+  onNew,
+}: SidesProps) {
+  const add = useAddPerson(lists, onPick)
+  const iconOf = new Map(lists.types.map(({ id, icon }) => [id, icon]))
+  return (
+    <AccountPicker
+      label={label}
+      accounts={accounts.map((account) => ({
+        id: account.id,
+        name: account.name,
+        icon: iconOf.get(account.typeId) ?? "wallet",
+        colour: account.colour,
+        note: <Balance account={account} quiet />,
+      }))}
+      {...(hasPeople && {
+        people: {
+          all: people.map((person) => ({
+            id: person.id,
+            name: person.name,
+            note: <OpenWith person={person} />,
+          })),
+          onAdd: add,
+          isFirst: atPeople,
+        },
+      })}
+      value={value}
+      onPick={onPick}
+      onNew={onNew}
+    />
+  )
+}
+
+/** Whether somebody pays an expense back, and who. */
+function Payback({ draft: { payer }, lists, change }: PartProps) {
+  const choose = (personId: string | null) => {
+    change({ do: "payer", payer: { personId } })
+  }
+  const add = useAddPerson(lists, choose)
+  return (
+    <>
+      <SettingRow
+        title="Someone will pay me back"
+        note="Keeps it out of your spending"
+        control={
+          <Switch
+            checked={payer !== null}
+            onCheckedChange={(isOn) => {
+              change({ do: "payer", payer: isOn ? { personId: null } : null })
+            }}
+          />
+        }
+      />
+      {payer && (
+        <ChipRow
+          label="Who pays it back"
+          chips={lists.people.map(({ id, name }) => ({ id, name }))}
+          value={payer.personId}
+          onPress={choose}
+        >
+          <AddInPlace field="Their name" onAdd={add}>
+            {(start) => (
+              <Button
+                variant="secondary"
+                size="pill"
+                className="text-sm whitespace-nowrap"
+                onClick={start}
+              >
+                <Icon name="plus" />
+                New
+              </Button>
+            )}
+          </AddInPlace>
+        </ChipRow>
+      )}
+    </>
+  )
+}

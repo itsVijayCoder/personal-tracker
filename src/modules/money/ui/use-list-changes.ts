@@ -13,6 +13,7 @@ import {
   withoutAccount,
   withoutCategory,
   withoutType,
+  withPerson,
   withType,
 } from "./previews"
 
@@ -46,6 +47,9 @@ export const useCloseAccount = (name: string) =>
   )
 export const useReopenAccount = () =>
   useListChange(moneyContracts.reopenAccount, withAccountAgain, () => "Account shown again")
+
+export const useSavePerson = () =>
+  useListChange(moneyContracts.savePerson, withPerson, (_, { name }) => `${name} added`)
 
 export const useSaveType = () =>
   useListChange(moneyContracts.saveType, withType, (_, input) => added(input, "Type saved"))

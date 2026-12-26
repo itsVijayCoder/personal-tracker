@@ -12,8 +12,8 @@
 
 ```ts
 // modules/entry/domain/draft.ts, pure
-export interface Draft { id: string; mode: "out" | "in" | "back" | "move"; keypad: KeypadState; note: string; noteChoseCategory: boolean
-  categoryId; accountId; accountChosen: boolean; toAccountId; payer: { personId: string } | null; date: DateKey; repeat: null; editing: SeenEntry | null }
+export interface Draft { id: string; mode: "out" | "in" | "back" | "move"; keypad: KeypadState; filled: boolean; note: string; noteChoseCategory: boolean
+  categoryId; accountId; accountChosen: boolean; toAccountId; payer: { personId: string | null } | null; date: DateKey; repeat: null; editing: SeenEntry | null }
 export type DraftAction = …
 export const reduceDraft: (draft: Draft, action: DraftAction, lists: MoneyLists) => Draft
 export const missing: (draft: Draft, lists: MoneyLists) => "Enter an amount" | "Pick a category" | "Choose where it goes" | … | null
@@ -23,7 +23,10 @@ export const effectText: (snapshot: MoneySnapshot, draft: Draft, write: (amount:
 // modules/entry/ui/forms/index.ts: the registry the Add screen is drawn from
 export interface EntryForm { id: "money" | "health" | "idea" | "document" | "reminder"; label: string; icon: Icon; Form: ComponentType<{ onDone(): void }>; opensOn: readonly PlaceId[] }
 
-// contracts: saveEntry, removeEntry, entries (search, filters, cursor); in modules/timeline: moneySnapshot (accounts and
+// modules/entry/domain/shortcuts.ts, from what behaviours say and never from a name
+export const shortcutsIn: (lists: MoneyLists) => readonly Shortcut[]
+
+// contracts: saveEntry, removeEntry, savePerson, entries (search, filters, cursor); in modules/timeline: moneySnapshot (accounts and
 // the usual settings now, items, bills and what was spent today from M8, chosen settings from M9)
 ```
 

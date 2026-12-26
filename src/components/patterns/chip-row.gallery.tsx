@@ -23,4 +23,17 @@ function Smaller() {
   )
 }
 
-export const chipRow: GalleryEntry = { name: "chip-row", states: { "One is chosen": Smaller } }
+const shortcuts = [
+  { id: "pay", name: "Pay Everyday card", icon: "card" },
+  { id: "cash", name: "Take out cash", icon: "cash" },
+] as const
+
+export const chipRow: GalleryEntry = {
+  name: "chip-row",
+  states: {
+    "One is chosen": Smaller,
+    "Each does something": () => (
+      <ChipRow label="Shortcuts" chips={shortcuts} onPress={() => undefined} />
+    ),
+  },
+}

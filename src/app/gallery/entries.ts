@@ -47,6 +47,7 @@ import { splitBar } from "@/components/patterns/split-bar.gallery"
 import { stepper } from "@/components/patterns/stepper.gallery"
 import { tabBar } from "@/components/patterns/tab-bar.gallery"
 import { tryAgain } from "@/components/patterns/try-again.gallery"
+import { transferSides } from "@/components/patterns/transfer-sides.gallery"
 import { undoToast } from "@/components/patterns/undo-toast.gallery"
 
 /** Every pattern of docs/engineering/ui.md. A test finds the ones that are missing. */
@@ -99,5 +100,6 @@ export const entries: readonly GalleryEntry[] = [
   stepper,
   tabBar,
   tryAgain,
+  transferSides,
   undoToast,
 ]

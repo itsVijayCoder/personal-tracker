@@ -8,6 +8,7 @@ import {
   type ListedAccount,
   type ListedCategory,
   type MoneyLists,
+  type PersonInput,
   type ReorderInput,
   signedOpening,
   smallerOf,
@@ -93,6 +94,11 @@ export const withAccountAgain = (lists: MoneyLists, { id }: Seen): MoneyLists =>
   accounts: lists.accounts.map((one) =>
     one.id === id ? { ...one, version: one.version + 1, closed: false } : one,
   ),
+})
+
+export const withPerson = (lists: MoneyLists, { id, name }: PersonInput): MoneyLists => ({
+  ...lists,
+  people: withRow(lists.people, { id, version: 1, name, holder: "person", balance: 0 }),
 })
 
 export function withType(lists: MoneyLists, input: TypeInput): MoneyLists {

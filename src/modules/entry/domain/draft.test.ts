@@ -19,10 +19,13 @@ import {
   type Draft,
   type DraftAction,
   draftOf,
+  isWritten,
   missing,
   newDraft,
-  payingAccounts,
+  choicesFor,
   reduceDraft,
+  type Shortcut,
+  shortcutsIn,
   toEntry,
 } from "."
 
@@ -68,6 +71,8 @@ const note = (text: string): DraftAction => ({ do: "note", note: text })
 const pick = (name: string): DraftAction => ({ do: "category", categoryId: category(name) })
 const kind = (mode: Draft["mode"]): DraftAction => ({ do: "mode", mode })
 const pay = (accountId: string): DraftAction => ({ do: "account", accountId })
+const to = (accountId: string | null): DraftAction => ({ do: "to", accountId })
+const paidBackBy = (personId: string | null): DraftAction => ({ do: "payer", payer: { personId } })
 
 describe("a new entry", () => {
   it("is paid with the usual account, and income arrives where it usually does", () => {
@@ -116,9 +121,9 @@ describe("changing the kind", () => {
   })
 
   it("forgets who pays it back, and where a transfer went", () => {
-    const owed = after(start(), { do: "payer", personId: ravi }, kind("in"))
+    const owed = after(start(), paidBackBy(ravi), kind("in"))
     expect(owed.payer).toBeNull()
-    const moved = after(start("move"), { do: "to", accountId: savings }, kind("out"))
+    const moved = after(start("move"), to(savings), kind("out"))
     expect(moved.toAccountId).toBeNull()
   })
 
@@ -171,7 +176,7 @@ describe("what is missing", () => {
     expect(missing(ready(), lists)).toBeNull()
     const move = after(start("move"), ...type("570"))
     expect(missing(move, lists)).toBe("Choose where it goes")
-    expect(missing(after(move, { do: "to", accountId: savings }), lists)).toBeNull()
+    expect(missing(after(move, to(savings)), lists)).toBeNull()
   })
 
   it.each([
@@ -202,7 +207,11 @@ describe("what is missing", () => {
 })
 
 describe("the accounts to choose from", () => {
-  const names = (mode: Draft["mode"]) => payingAccounts(lists, start(mode)).map(({ name }) => name)
+  const namesIn = (draft: Draft, side: "from" | "to" = "from") => {
+    const { accounts, people } = choicesFor(side, draft, lists)
+    return [...accounts, ...people].map(({ name }) => name)
+  }
+  const names = (mode: Draft["mode"]) => namesIn(start(mode))
 
   it("are no loans, no closed ones, no people, and for income no cards", () => {
     expect(names("out")).toEqual(["Main bank", "Everyday card", "Savings"])
@@ -213,7 +222,26 @@ describe("the accounts to choose from", () => {
   it("hold the closed one that an old entry has already", () => {
     const old = entry({ accountId: idOf("Old bank"), categoryId: category("Food") })
     const draft = draftOf({ ...old, id: idOf("old"), version: 3 })
-    expect(payingAccounts(lists, draft).map(({ name }) => name)).toContain("Old bank")
+    expect(namesIn(draft)).toContain("Old bank")
+  })
+
+  it("hold a person only where a transfer goes or comes from", () => {
+    for (const mode of ["out", "in", "back"] as const) expect(names(mode)).not.toContain("Ravi")
+    expect(names("move")).toEqual(["Main bank", "Everyday card", "Bike loan", "Savings", "Ravi"])
+    expect(namesIn(start("move"), "to")).toEqual(["Everyday card", "Bike loan", "Savings", "Ravi"])
+  })
+
+  it("hold the person that an old expense has already, which nobody paid back", () => {
+    const old = entry({ accountId: ravi, categoryId: category("Food") })
+    const draft = draftOf({ ...old, id: idOf("old"), version: 3 })
+    expect(namesIn(draft)).toEqual(["Main bank", "Everyday card", "Savings", "Ravi"])
+    expect(missing(draft, lists)).toBeNull()
+  })
+
+  it("never hold the one on the other side of a transfer", () => {
+    const draft = after(start("move"), to(ravi))
+    expect(namesIn(draft)).not.toContain("Ravi")
+    expect(namesIn(draft, "to")).not.toContain("Main bank")
   })
 })
 
@@ -234,7 +262,7 @@ describe("what is saved", () => {
   })
 
   it("is a transfer to a person who will pay it back, with the category kept", () => {
-    const draft = after(start(), ...type("570"), pick("Food"), { do: "payer", personId: ravi })
+    const draft = after(start(), ...type("570"), pick("Food"), paidBackBy(ravi))
     expect(toEntry(draft)).toMatchObject({
       kind: "move",
       accountId: card,
@@ -244,8 +272,154 @@ describe("what is saved", () => {
   })
 
   it("has no category for a transfer", () => {
-    const draft = after(start("move"), ...type("5"), { do: "to", accountId: loan })
+    const draft = after(start("move"), ...type("5"), to(loan))
     expect(toEntry(draft)).toMatchObject({ kind: "move", toAccountId: loan, categoryId: null })
+  })
+})
+
+describe("a transfer", () => {
+  const move = (...actions: DraftAction[]) => after(start("move"), ...actions)
+  const sides = ({ accountId, toAccountId }: Draft) => [accountId, toAccountId]
+
+  it("changes its sides, once there are two", () => {
+    expect(sides(move({ do: "swap" }))).toEqual([bank, null])
+    expect(sides(move(to(card), { do: "swap" }))).toEqual([card, bank])
+  })
+
+  it("never has one account on both sides: the other one takes its place", () => {
+    expect(sides(move(to(card), pay(card)))).toEqual([card, bank])
+    expect(sides(move(to(card), to(bank)))).toEqual([card, bank])
+    expect(sides(move(to(bank)))).toEqual([null, bank])
+  })
+
+  it("can come from a person", () => {
+    const draft = move(...type("1370"), pay(ravi), to(bank))
+    expect(missing(draft, lists)).toBeNull()
+    expect(toEntry(draft)).toMatchObject({ kind: "move", accountId: ravi, toAccountId: bank })
+  })
+
+  it("waits for another side when one was closed or is gone", () => {
+    const draft = move(...type("5"), to(savings))
+    const closed = (name: string) => ({
+      ...lists,
+      accounts: lists.accounts.map((one) => (one.name === name ? { ...one, closed: true } : one)),
+    })
+    expect(missing(draft, closed("Savings"))).toBe("Choose where it goes")
+    expect(missing(draft, closed("Main bank"))).toBe("Choose where it comes from")
+    expect(missing(move(...type("5"), to(ravi)), { ...lists, people: [] })).toBe(
+      "Choose where it goes",
+    )
+  })
+
+  it("keeps a closed account that it had already, on either side", () => {
+    const old = entry({ kind: "move", accountId: bank, toAccountId: idOf("Old bank") })
+    const draft = draftOf({ ...old, id: idOf("old"), version: 3 })
+    expect(missing(draft, lists)).toBeNull()
+    expect(missing(after(draft, { do: "swap" }), lists)).toBeNull()
+  })
+})
+
+describe("the shortcuts of a transfer", () => {
+  const owing: MoneyLists["accounts"][number]["balance"] = -1_801_00
+  const owe = (change: Partial<MoneyLists> = {}): MoneyLists => ({
+    ...lists,
+    accounts: lists.accounts.map((one) => (one.id === card ? { ...one, balance: owing } : one)),
+    ...change,
+  })
+  const labels = (all: MoneyLists) => shortcutsIn(all).map(({ label }) => label)
+  const take = (label: string, all = owe()): Shortcut => {
+    const found = shortcutsIn(all).find((one) => one.label === label)
+    if (found === undefined) throw new Error(`no shortcut ${label}`)
+    return found
+  }
+  const press = (draft: Draft, label: string) =>
+    after(draft, { do: "shortcut", shortcut: take(label) })
+
+  it("are the cards with a balance, cash, savings and lending", () => {
+    expect(labels(lists)).toEqual(["Save", "Lend"])
+    expect(labels(owe())).toEqual(["Pay Everyday card", "Save", "Lend"])
+    const cash = owe().accounts.map((one) => (one.id === savings ? { ...one, cash: true } : one))
+    expect(labels(owe({ accounts: cash }))).toEqual([
+      "Pay Everyday card",
+      "Take out cash",
+      "Save",
+      "Lend",
+    ])
+  })
+
+  it("fill in what is owed on a card, from the account that pays it", () => {
+    const paid = press(start("move"), "Pay Everyday card")
+    expect(toEntry(paid)).toMatchObject({
+      kind: "move",
+      accountId: bank,
+      toAccountId: card,
+      amount: 1_801_00,
+    })
+    expect(missing(paid, owe())).toBeNull()
+  })
+
+  it("leave an amount that somebody typed, and take back one that they filled in", () => {
+    const typed = press(after(start("move"), ...type("500")), "Pay Everyday card")
+    expect(toEntry(typed).amount).toBe(500_00)
+    const saved = press(press(start("move"), "Pay Everyday card"), "Save")
+    expect(saved).toMatchObject({ toAccountId: savings, keypad: { written: "" }, filled: false })
+  })
+
+  it("lend leaves the choice of the person", () => {
+    const draft = press(after(start("move"), to(savings)), "Lend")
+    expect(draft).toMatchObject({ accountId: bank, toAccountId: null })
+  })
+
+  it("never take from the account that they go to, or from a closed one", () => {
+    const only = owe({
+      incomeAccountId: null,
+      accounts: owe().accounts.map((one) => (one.id === bank ? { ...one, closed: true } : one)),
+    })
+    const from = shortcutsIn(only).map(({ fromId, toId }) => [fromId, toId])
+    expect(from).toEqual([
+      [null, card],
+      [null, savings],
+      [null, null],
+    ])
+  })
+})
+
+describe("an amount that was filled in", () => {
+  const filled = () =>
+    after(start("move"), {
+      do: "shortcut",
+      shortcut: { id: "pay", kind: "pay", label: "", fromId: bank, toId: card, amount: 1_801_00 },
+    })
+
+  it("goes on with the next key, and is then what somebody typed", () => {
+    const draft = after(filled(), { do: "key", key: "5" })
+    expect(draft).toMatchObject({ keypad: { written: "18015" }, filled: false })
+  })
+
+  it("starts again with the next key when it cannot be seen", () => {
+    const draft = after(filled(), { do: "key", key: "5", afresh: true })
+    expect(draft).toMatchObject({ keypad: { written: "5" }, filled: false })
+  })
+
+  it("is nothing that anybody would have to type again", () => {
+    expect(isWritten(filled())).toBe(false)
+    expect(isWritten(after(filled(), { do: "key", key: "5" }))).toBe(true)
+  })
+})
+
+describe("something that will be paid back", () => {
+  const owed = (personId: string | null) =>
+    after(start(), ...type("570"), pick("Food"), paidBackBy(personId))
+
+  it("needs somebody who does", () => {
+    expect(missing(owed(null), lists)).toBe("Choose who pays you back")
+    expect(missing(owed(idOf("Nobody")), lists)).toBe("Choose who pays you back")
+    expect(missing(owed(ravi), lists)).toBeNull()
+  })
+
+  it("is an expense again once nobody does", () => {
+    const draft = after(owed(ravi), { do: "payer", payer: null })
+    expect(toEntry(draft)).toMatchObject({ kind: "out", toAccountId: null })
   })
 })
 

@@ -2,18 +2,22 @@
 
 import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
+import { Icon, type IconName } from "./icon"
 
 interface ChipRowProps {
   label: string
-  chips: readonly { id: string; name: string }[]
-  value: string | null
+  chips: readonly { id: string; name: string; icon?: IconName }[]
+  /** The one that is chosen. Left out where a chip does something and stays as it is. */
+  value?: string | null
   onPress: (id: string) => void
+  /** What stands before them. */
+  first?: ReactNode
   /** What makes one more. */
   children?: ReactNode
 }
 
 /** Things to pick in one line that scrolls by itself, to the edges of a phone. */
-export function ChipRow({ label, chips, value, onPress, children }: ChipRowProps) {
+export function ChipRow({ label, chips, value, onPress, first, children }: ChipRowProps) {
   return (
     <div
       role="group"
@@ -21,17 +25,19 @@ export function ChipRow({ label, chips, value, onPress, children }: ChipRowProps
       className="-mx-4 flex min-h-12 shrink-0 items-center gap-1.75 overflow-x-auto overscroll-x-contain px-4 py-0.5 [scrollbar-width:none] pair:mx-0 pair:flex-wrap pair:px-0"
       data-base-ui-swipe-ignore
     >
-      {chips.map(({ id, name }) => (
+      {first}
+      {chips.map(({ id, name, icon }) => (
         <Button
           key={id}
           variant="secondary"
           size="pill"
-          aria-pressed={id === value}
+          {...(value !== undefined && { "aria-pressed": id === value })}
           onClick={() => {
             onPress(id)
           }}
           className="text-sm whitespace-nowrap aria-pressed:bg-primary aria-pressed:text-primary-foreground"
         >
+          {icon && <Icon name={icon} />}
           <span className="truncate">{name}</span>
         </Button>
       ))}

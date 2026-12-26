@@ -8,6 +8,7 @@ import {
   type EntryKind,
   isHidden,
   type ListedAccount,
+  type ListedPerson,
   type MoneyLists,
 } from "@/modules/money/domain"
 import { categoryFor } from "./categories"
@@ -20,6 +21,7 @@ import {
   type SumKey,
   type SumResult,
 } from "./keypad"
+import type { Shortcut } from "./shortcuts"
 
 /** An entry in the version that somebody has on the screen. */
 export type SeenEntry = Entry & { version: number }
@@ -30,6 +32,8 @@ export interface Draft {
   id: string
   mode: EntryKind
   keypad: KeypadState
+  /** The amount came from what is stored, and not from the keys. */
+  filled: boolean
   note: string
   /** The category came from a word in the note, and changes with it until a person picks one. */
   noteChoseCategory: boolean
@@ -40,8 +44,8 @@ export interface Draft {
   /** A person chose the account, so another kind keeps it if it can. */
   accountChosen: boolean
   toAccountId: string | null
-  /** Who pays an expense back. */
-  payer: { personId: string } | null
+  /** Set when an expense will be paid back, with nobody until one is chosen. */
+  payer: { personId: string | null } | null
   /** Set when it is started. It does not move on at midnight. */
   date: DateKey
   repeat: null
@@ -51,12 +55,15 @@ export interface Draft {
 
 export type DraftAction =
   | { do: "mode"; mode: EntryKind }
-  | { do: "key"; key: SumKey }
+  /** `afresh` starts again, for an amount that was filled in and cannot be seen. */
+  | { do: "key"; key: SumKey; afresh?: boolean }
   | { do: "note"; note: string }
   | { do: "category"; categoryId: string }
   | { do: "account"; accountId: string }
-  | { do: "to"; accountId: string }
-  | { do: "payer"; personId: string | null }
+  | { do: "to"; accountId: string | null }
+  | { do: "swap" }
+  | { do: "shortcut"; shortcut: Shortcut }
+  | { do: "payer"; payer: Draft["payer"] }
   | { do: "date"; date: DateKey }
   /** After "Save and next". */
   | { do: "next"; id: string }
@@ -71,12 +78,40 @@ export function mayPay(
   return mode === "out" || mode === "back" ? !addsInterest : !owes
 }
 
-/** The accounts to choose from, with the one that a changed entry has already. */
-export const payingAccounts = (
-  { accounts }: Pick<MoneyLists, "accounts">,
-  { mode, editing }: Pick<Draft, "mode" | "editing">,
-): readonly ListedAccount[] =>
-  accounts.filter((account) => mayPay(mode, account) || account.id === editing?.accountId)
+export interface Choices {
+  accounts: readonly ListedAccount[]
+  people: readonly ListedPerson[]
+}
+
+/**
+ * What can stand on one side of an entry, with what a changed one has already. Only a transfer goes
+ * to somebody or comes from them, and never to where it came from.
+ */
+export function choicesFor(
+  side: "from" | "to",
+  { mode, editing, accountId, toAccountId }: Draft,
+  { accounts, people }: Pick<MoneyLists, "accounts" | "people">,
+): Choices {
+  const isKept = ({ id }: { id: string }) =>
+    editing !== null && (id === editing.accountId || id === editing.toAccountId)
+  if (mode !== "move") {
+    return {
+      accounts: accounts.filter((account) => mayPay(mode, account) || isKept(account)),
+      people: people.filter(({ id }) => id === editing?.accountId),
+    }
+  }
+  const other = side === "from" ? toAccountId : accountId
+  const isFree = ({ id }: { id: string }) => id !== other
+  return {
+    accounts: accounts.filter((one) => isFree(one) && (!one.closed || isKept(one))),
+    people: people.filter(isFree),
+  }
+}
+
+const canStand = (side: "from" | "to", id: string | null, draft: Draft, lists: MoneyLists) => {
+  const { accounts, people } = choicesFor(side, draft, lists)
+  return [...accounts, ...people].some((one) => one.id === id)
+}
 
 /** The usual account for this kind, or the first that fits when nobody chose one. */
 function usualFor(mode: EntryKind, { accounts, payAccountId, incomeAccountId }: MoneyLists) {
@@ -125,6 +160,29 @@ function withMode(draft: Draft, mode: EntryKind, lists: MoneyLists): Draft {
   return withNote(next, next.note, lists)
 }
 
+/** One account cannot be on both sides, so the other side takes the one that was here. */
+function withSide(draft: Draft, side: "from" | "to", id: string | null): Draft {
+  const { accountId: from, toAccountId: to } = draft
+  const isOther = id !== null && id === (side === "from" ? to : from)
+  if (side === "to") {
+    return { ...draft, toAccountId: id, ...(isOther && { accountId: to }) }
+  }
+  return { ...draft, accountId: id, accountChosen: true, ...(isOther && { toAccountId: from }) }
+}
+
+function withShortcut(draft: Draft, { fromId, toId, amount }: Shortcut): Draft {
+  const { keypad, filled, accountId } = draft
+  const isFree = filled || keypad.written === ""
+  return {
+    ...draft,
+    accountId: fromId ?? (accountId === toId ? null : accountId),
+    accountChosen: false,
+    toAccountId: toId,
+    keypad: !isFree ? keypad : amount === null ? emptyKeypad : keypadOf(amount),
+    filled: isFree && amount !== null,
+  }
+}
+
 export function newDraft(
   { id, mode, today }: { id: string; mode: EntryKind; today: DateKey },
   lists: MoneyLists,
@@ -133,6 +191,7 @@ export function newDraft(
     id,
     mode,
     keypad: emptyKeypad,
+    filled: false,
     note: "",
     noteChoseCategory: false,
     categoryId: null,
@@ -155,6 +214,7 @@ export function draftOf(entry: SeenEntry): Draft {
     id,
     mode: isOwed ? "out" : kind,
     keypad: keypadOf(amount),
+    filled: true,
     note,
     noteChoseCategory: false,
     categoryId,
@@ -173,18 +233,24 @@ export function reduceDraft(draft: Draft, action: DraftAction, lists: MoneyLists
   switch (action.do) {
     case "mode":
       return withMode(draft, action.mode, lists)
-    case "key":
-      return { ...draft, keypad: pressKey(draft.keypad, action.key) }
+    case "key": {
+      const keypad = action.afresh === true ? emptyKeypad : draft.keypad
+      return { ...draft, keypad: pressKey(keypad, action.key), filled: false }
+    }
     case "note":
       return withNote(draft, action.note, lists)
     case "category":
       return { ...draft, categoryId: action.categoryId, noteChoseCategory: false }
     case "account":
-      return { ...draft, accountId: action.accountId, accountChosen: true }
+      return withSide(draft, "from", action.accountId)
     case "to":
-      return { ...draft, toAccountId: action.accountId }
+      return withSide(draft, "to", action.accountId)
+    case "swap":
+      return draft.toAccountId === null ? draft : withSide(draft, "from", draft.toAccountId)
+    case "shortcut":
+      return withShortcut(draft, action.shortcut)
     case "payer":
-      return { ...draft, payer: action.personId === null ? null : { personId: action.personId } }
+      return { ...draft, payer: action.payer }
     case "date":
       return { ...draft, date: action.date }
     case "next": {
@@ -202,12 +268,12 @@ const aboutAmount: Record<NonNullable<SumResult["problem"]>, string> = {
 }
 
 /** Whether there is something that nobody wants to type again. */
-export const isWritten = ({ keypad, note }: Draft): boolean =>
-  keypad.written !== "" || note.trim() !== ""
+export const isWritten = ({ keypad, filled, note }: Draft): boolean =>
+  (keypad.written !== "" && !filled) || note.trim() !== ""
 
 /** What still has to be done before it can be saved, the first thing first. Null when it can be. */
 export function missing(draft: Draft, lists: MoneyLists): string | null {
-  const { mode, keypad, categoryId, toAccountId, editing } = draft
+  const { mode, keypad, categoryId, accountId, toAccountId, payer, editing } = draft
   const { amount, problem } = amountOf(keypad)
   if (amount === 0) return "Enter an amount"
   if (problem !== null) return aboutAmount[problem]
@@ -218,11 +284,12 @@ export function missing(draft: Draft, lists: MoneyLists): string | null {
     const isKept = category.id === editing?.categoryId
     if (!isKept && isHidden(category, lists.categories)) return "Pick a category"
   }
-  // A transfer can come from anybody, all others from what the picker offers.
-  const people = mode === "move" ? [...lists.accounts, ...lists.people] : []
-  const payers = [...payingAccounts(lists, draft), ...people]
-  if (!payers.some(({ id }) => id === draft.accountId)) return "Choose an account"
-  return mode === "move" && toAccountId === null ? "Choose where it goes" : null
+  if (!canStand("from", accountId, draft, lists)) {
+    return mode === "move" ? "Choose where it comes from" : "Choose an account"
+  }
+  if (mode === "move" && !canStand("to", toAccountId, draft, lists)) return "Choose where it goes"
+  const isPaidBack = payer === null || lists.people.some(({ id }) => id === payer.personId)
+  return mode === "out" && !isPaidBack ? "Choose who pays you back" : null
 }
 
 /** What is sent to be stored. Only for a draft that nothing is missing from. */

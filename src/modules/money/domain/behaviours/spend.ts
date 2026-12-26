@@ -15,5 +15,6 @@ export const spend: Behaviour = {
   paymentName: null,
   whenReached: () => "Not spending.",
   namedAsSource: false,
+  shortcut: null,
   monthFlow: null,
 }

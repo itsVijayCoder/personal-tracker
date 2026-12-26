@@ -15,5 +15,6 @@ export const aside: Behaviour = {
   paymentName: null,
   whenReached: () => "Still yours, not spent.",
   namedAsSource: true,
+  shortcut: "save",
   monthFlow: "saved",
 }

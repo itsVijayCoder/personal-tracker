@@ -6,6 +6,7 @@ import { accountInput } from "./account-input"
 import { categoryInput } from "./category-input"
 import type { MoneyLists } from "./lists"
 import { entryInput } from "./entry-input"
+import { personInput } from "./person-input"
 import { reorderInput } from "./reorder-input"
 import { typeInput } from "./type-input"
 
@@ -78,6 +79,12 @@ export const moneyContracts = {
     path: "/api/money/save-type",
     access: "unlocked",
     input: typeInput,
+  }),
+  savePerson: contract<Saved>()({
+    method: "POST",
+    path: "/api/money/save-person",
+    access: "unlocked",
+    input: personInput,
   }),
   saveEntry: contract<EntrySaved>()({
     method: "POST",

@@ -1,6 +1,6 @@
 "use client"
 
-import { type ReactNode, useId, useRef } from "react"
+import { type ReactNode, useId } from "react"
 
 interface Panel<Id extends string> {
   id: Id
@@ -8,6 +8,11 @@ interface Panel<Id extends string> {
   value: string
   /** How much of the line its chip takes, beside the others. */
   width: number
+  /**
+   * `phone` and `everywhere` say where something else opens it, so that it needs no chip there. That
+   * carries `opens`, and gets the focus back.
+   */
+  opensElsewhere?: "phone" | "everywhere"
   content: (close: () => void) => ReactNode
 }
 
@@ -17,29 +22,51 @@ interface PanelChipsProps<Id extends string> {
   onOpen: (id: Id | null) => void
   /** What is in the space below while nothing is open. It keeps hearing the keyboard. */
   rest: ReactNode
+  /** The id of the space, for what opens a panel from elsewhere. */
+  id?: string
 }
+
+/** What a button carries that opens a panel. */
+export const opens = (panel: string, { space, open }: { space: string; open: string | null }) => ({
+  "data-panel": panel,
+  "aria-expanded": panel === open,
+  "aria-controls": space,
+})
+
+const openersOf = (panel: string, space: string) =>
+  Array.from(
+    document.querySelectorAll<HTMLElement>(`[data-panel="${panel}"][aria-controls="${space}"]`),
+  )
 
 /**
  * Chips that each say one thing about an entry, and one space below them in which it is chosen. The
  * space is as high as the keypad that rests there, so opening something never moves anything.
  */
-export function PanelChips<Id extends string>({ panels, open, onOpen, rest }: PanelChipsProps<Id>) {
-  const place = useId()
-  const chips = useRef<HTMLDivElement>(null)
+export function PanelChips<Id extends string>({
+  panels,
+  open,
+  onOpen,
+  rest,
+  id: given,
+}: PanelChipsProps<Id>) {
+  const own = useId()
+  const space = given ?? own
+  const chips = panels.filter(({ opensElsewhere }) => opensElsewhere !== "everywhere")
+  const isEmptyOnPhone = chips.every(({ opensElsewhere }) => opensElsewhere === "phone")
   const chosen = panels.find(({ id }) => id === open)
   const close = () => {
     onOpen(null)
   }
   return (
     <>
-      <div ref={chips} className="mt-1.25 mb-2 flex shrink-0 flex-wrap gap-1.75">
-        {panels.map(({ id, label, value, width }) => (
+      <div
+        className={`mt-1.25 mb-2 flex shrink-0 flex-wrap gap-1.75 ${isEmptyOnPhone ? "max-pair:hidden" : ""}`}
+      >
+        {chips.map(({ id, label, value, width }) => (
           <button
             key={id}
             type="button"
-            data-panel={id}
-            aria-expanded={id === open}
-            aria-controls={place}
+            {...opens(id, { space, open })}
             onClick={() => {
               onOpen(id === open ? null : id)
             }}
@@ -53,7 +80,7 @@ export function PanelChips<Id extends string>({ panels, open, onOpen, rest }: Pa
           </button>
         ))}
       </div>
-      <div id={place} className="grid h-51 shrink-0 short:h-48">
+      <div id={space} className="grid h-51 shrink-0 short:h-48">
         {/* Out of sight it still hears the keys of a computer. */}
         <div className={`[grid-area:1/1] ${chosen ? "invisible" : ""}`}>{rest}</div>
         {chosen && (
@@ -62,8 +89,8 @@ export function PanelChips<Id extends string>({ panels, open, onOpen, rest }: Pa
             // However it closes, whoever was in it goes on at its chip.
             ref={(panel) => () => {
               if (panel?.contains(document.activeElement) !== true) return
-              chips.current
-                ?.querySelector<HTMLElement>(`[data-panel="${chosen.id}"]`)
+              openersOf(chosen.id, space)
+                .find((opener) => opener.checkVisibility())
                 ?.focus({ preventScroll: true })
             }}
             className="min-h-0 overflow-y-auto [scrollbar-width:none] [grid-area:1/1]"

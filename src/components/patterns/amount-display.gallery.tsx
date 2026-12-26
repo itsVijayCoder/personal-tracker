@@ -22,6 +22,11 @@ export const amountDisplay: GalleryEntry = {
         Safe to spend: ₹0.
       </AmountDisplay>
     ),
+    "Filled in while amounts are hidden": () => (
+      <AmountDisplay written="1801" amount={1_801_00} onEnter={nothing} isHidden>
+        Not new spending.
+      </AmountDisplay>
+    ),
     "Not saved": () => (
       <AmountDisplay
         written="570"

@@ -15,5 +15,6 @@ export const card: Behaviour = {
   paymentName: (account) => `${account} bill paid`,
   whenReached: () => "Not new spending.",
   namedAsSource: true,
+  shortcut: "pay",
   monthFlow: null,
 }

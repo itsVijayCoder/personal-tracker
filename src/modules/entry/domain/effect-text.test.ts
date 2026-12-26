@@ -14,6 +14,7 @@ const draft = (amount: number, change: Partial<Draft> = {}): Draft => ({
   id: "new",
   mode: "out",
   keypad: rupees(amount),
+  filled: false,
   note: "",
   noteChoseCategory: false,
   categoryId: "food",
@@ -70,6 +71,16 @@ describe("the effect of a new entry", () => {
   it("names an account that holds less than it is to pay", () => {
     const text = "Cash shows only ₹500. Safe to spend: ₹6,863."
     expect(says(draft(637, { accountId: cash.id }))).toBe(text)
+  })
+
+  it("does not compare it with what was there when the check came after it", () => {
+    // It was in the figure of that check, and takes nothing from it any more.
+    const early = draft(637, { accountId: cash.id, date: "2026-12-01" })
+    expect(says(early)).toBe("Safe to spend stays the same.")
+  })
+
+  it("is nothing until it is known who pays it back", () => {
+    expect(says(draft(637, { payer: { personId: null } }))).toBe("")
   })
 
   it("is the same when the money does not count, or was in a check already", () => {

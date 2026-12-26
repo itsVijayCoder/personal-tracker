@@ -39,6 +39,8 @@ export interface Behaviour {
   whenReached: (left: string) => string
   /** Money that leaves it is called after it, not after where it goes. */
   namedAsSource: boolean
+  /** The transfer to one that is made often: what is owed on it, or something put by. */
+  shortcut: "pay" | "save" | null
   /** Which total of a month its changes belong to, if any. */
   monthFlow: "saved" | "toLoans" | null
 }

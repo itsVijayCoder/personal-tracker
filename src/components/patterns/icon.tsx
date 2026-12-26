@@ -24,6 +24,7 @@ const lines = {
     "M5 9h12v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM17 10h1.5a2.5 2.5 0 0 1 0 5H17M9 3v2.5M13 3v2.5",
   groceries: "M3 9h18l-2 11H5zM8 9l3-6M16 9l-3-6M9 13v3M15 13v3",
   bills: "M13 3L5 14h6l-1 7 8-11h-6z",
+  calendar: "M4 5h16v15H4zM4 10h16M8 3v4M16 3v4",
   subscription: "M4 11a8 8 0 0 1 14-4.5L20 8M20 4v4h-4M20 13a8 8 0 0 1-14 4.5L4 16M4 20v-4h4",
   shopping: "M5 8h14l1 13H4zM9 11V7a3 3 0 0 1 6 0v4",
   travel: "M5 4h14a1 1 0 0 1 1 1v12H4V5a1 1 0 0 1 1-1zM4 11h16M7 17v3M17 17v3M8 14h.01M16 14h.01",
@@ -38,6 +39,7 @@ const lines = {
   kids: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9 10h.01M15 10h.01M8.5 14.5a4.5 4.5 0 0 0 7 0",
   people:
     "M9 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6M3 19a6 6 0 0 1 12 0M16 6a3 3 0 0 1 0 5M18 14a6 6 0 0 1 3 5",
+  person: "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M5 20a7 7 0 0 1 14 0",
   pet: "M7 12a5 5 0 0 1 10 0c0 3 2 4 2 6s-3 2-7 2-7 0-7-2 2-3 2-6zM6 5v3M10 3v3M14 3v3M18 5v3",
   festival: "M12 3v5M12 16v5M3 12h5M16 12h5M6 6l3 3M15 15l3 3M18 6l-3 3M9 15l-3 3",
   phone: "M8 3h8v18H8zM11 18h2",

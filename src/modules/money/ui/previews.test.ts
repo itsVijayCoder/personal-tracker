@@ -23,6 +23,7 @@ import {
   withoutAccount,
   withoutCategory,
   withoutType,
+  withPerson,
   withType,
 } from "./previews"
 
@@ -175,4 +176,10 @@ it("categories", async () => {
 
   await app.showCategory({ ...eating, version: eating.version + 1 })
   expect(inside(withCategoryAgain(now, eating))).toEqual(inside(await app.lists()))
+})
+
+it("somebody new", async () => {
+  const input = { id: idOf("Meena"), name: "Meena" }
+  await app.savePerson(input)
+  await check(withPerson(before, input))
 })

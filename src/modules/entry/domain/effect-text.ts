@@ -10,10 +10,11 @@ type Write = (amount: Paise) => string
 const afterEveryCheck = Number.MAX_SAFE_INTEGER
 
 function entryOf(draft: Draft): Entry | null {
-  const { mode, keypad, categoryId, accountId, toAccountId, editing } = draft
+  const { mode, keypad, categoryId, accountId, toAccountId, payer, editing } = draft
   const { amount, problem } = amountOf(keypad)
   if (amount === null || problem !== null || accountId === null) return null
   if (mode === "move" ? toAccountId === null : categoryId === null) return null
+  if (mode === "out" && payer?.personId === null) return null
   const goalId = editing?.goalId ?? null
   return { ...entryFrom(toEntry(draft), editing, afterEveryCheck), goalId }
 }
@@ -38,12 +39,19 @@ function meaningOf(entry: Entry, { accounts }: MoneySnapshot, write: Write): str
 }
 
 /** Whether a new entry takes more from an account than there is in it. */
-function tooLittleIn(entry: Entry, { accounts }: MoneySnapshot, write: Write): string | null {
-  const state = accounts.find(({ account }) => account.id === entry.accountId)
-  if (state === undefined || state.account.holder === "person") return null
+function tooLittleIn(
+  { accountId }: Entry,
+  [before, after]: readonly [MoneySnapshot, MoneySnapshot],
+  write: Write,
+): string | null {
+  const stateIn = ({ accounts }: MoneySnapshot) =>
+    accounts.find(({ account }) => account.id === accountId)
+  const [state, then] = [stateIn(before), stateIn(after)]
+  if (state === undefined || then === undefined || state.account.holder === "person") return null
   const { account, balance } = state
-  const leaves = entry.kind === "out" || entry.kind === "move"
-  if (!leaves || behaviourOf(account.behaviour).owes || balance >= entry.amount) return null
+  // One from before the last check takes nothing any more.
+  const takes = then.balance < balance
+  if (!takes || behaviourOf(account.behaviour).owes || then.balance >= 0) return null
   return `${account.name} shows only ${write(balance)}.`
 }
 
@@ -64,7 +72,7 @@ export function effectText(snapshot: MoneySnapshot, draft: Draft, write: Write):
   const meaning = meaningOf(entry, after, write)
   const same = meaning === null ? "Safe to spend stays the same." : null
   const parts = [
-    editing === null ? tooLittleIn(entry, snapshot, write) : null,
+    editing === null ? tooLittleIn(entry, [snapshot, after], write) : null,
     meaning,
     // Below zero it stays ₹0, which is not the same when more is missing.
     before.raw === now.raw ? same : `Safe to spend: ${write(now.amount)}.`,

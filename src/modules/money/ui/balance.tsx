@@ -2,7 +2,7 @@
 
 import { Amount } from "@/components/patterns/amount"
 import { usePreferences } from "@/components/preferences/preferences"
-import { behaviourOf, type ListedAccount } from "../domain"
+import { behaviourOf, type ListedAccount, type ListedPerson } from "../domain"
 
 interface BalanceProps {
   account: ListedAccount
@@ -22,5 +22,19 @@ export function Balance({ account, quiet = false }: BalanceProps) {
       <Amount value={balance} sign="never" {...(quiet && { size: "small", tone: "muted" })} />
       {isOwed && " owed"}
     </span>
+  )
+}
+
+/** What is open with somebody, and who owes it. */
+export function OpenWith({ person: { balance } }: { person: ListedPerson }) {
+  const { hidden } = usePreferences()
+  const amount = <Amount value={balance} sign="never" size="small" tone="muted" />
+  // While it is hidden, not even which way it goes.
+  if (hidden) return amount
+  if (balance === 0) return "nothing open"
+  return (
+    <>
+      {balance > 0 ? "owes you" : "you owe"} {amount}
+    </>
   )
 }

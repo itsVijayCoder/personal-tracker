@@ -14,6 +14,8 @@ interface AmountDisplayProps {
   children?: ReactNode
   /** Why it could not be saved. Stands in the place of what it will do. */
   wrong?: string | undefined
+  /** It was not typed here, and amounts are not to be seen. */
+  isHidden?: boolean
 }
 
 const signs: Record<string, string> = { "+": "+", "-": "−", "×": "×", "÷": "÷" }
@@ -30,14 +32,23 @@ const widthOf = (digits: string, sign: string) =>
   Array.from(digits).reduce((sum, one) => sum + (/\d/.test(one) ? 0.6 : 0.3), 0) + sign.length * 0.5
 
 /** The amount that is being typed, with the sum it comes from and what it will do beside it. */
-export function AmountDisplay({ written, amount, onEnter, children, wrong }: AmountDisplayProps) {
+export function AmountDisplay({
+  written,
+  amount,
+  onEnter,
+  children,
+  wrong,
+  isHidden = false,
+}: AmountDisplayProps) {
   const { sign, grouping } = usePreferences()
-  const isSum = /[-+×÷]/.test(written)
-  const digits = !isSum
-    ? numberAsTyped(written, grouping)
-    : amount === null
-      ? "–"
-      : formatAmount(amount, { sign: "", grouping })
+  const isSum = !isHidden && /[-+×÷]/.test(written)
+  const digits = isHidden
+    ? "••••"
+    : !isSum
+      ? numberAsTyped(written, grouping)
+      : amount === null
+        ? "–"
+        : formatAmount(amount, { sign: "", grouping })
   const sum = written.replaceAll(/[\d.]+|[-+×÷]/g, (part) =>
     part in signs ? ` ${signs[part]} ` : numberAsTyped(part, grouping),
   )
@@ -61,7 +72,8 @@ export function AmountDisplay({ written, amount, onEnter, children, wrong }: Amo
             {sign}
           </span>
         )}
-        {digits}
+        <span aria-hidden={isHidden}>{digits}</span>
+        {isHidden && <span className="sr-only">hidden</span>}
       </div>
       <div className="min-w-0 text-right text-balance">
         {isSum && <p className="text-sm leading-tight font-semibold">{sum.trim()}</p>}

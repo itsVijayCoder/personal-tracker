@@ -48,7 +48,26 @@ function Accounts() {
   )
 }
 
+function AccountsAndPeople() {
+  const [value, setValue] = useState("ravi")
+  return (
+    <div className="h-51">
+      <AccountPicker
+        label="To"
+        accounts={accounts.slice(0, 1)}
+        people={{
+          all: [{ id: "ravi", name: "Ravi", note: "nothing open" }],
+          onAdd: () => true,
+        }}
+        value={value}
+        onPick={setValue}
+        onNew={() => undefined}
+      />
+    </div>
+  )
+}
+
 export const accountPicker: GalleryEntry = {
   name: "account-picker",
-  states: { "One is chosen": Accounts },
+  states: { "One is chosen": Accounts, "With people": AccountsAndPeople },
 }

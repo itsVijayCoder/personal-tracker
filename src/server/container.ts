@@ -40,6 +40,7 @@ import {
   makeSaveAccount,
   makeSaveCategory,
   makeSaveEntry,
+  makeSavePerson,
   makeSaveType,
   makeShowCategory,
 } from "@/modules/money/application"
@@ -118,6 +119,7 @@ export function makeContainer(env: Env) {
       saveCategory: makeSaveCategory({ money, commit }),
       removeCategory: makeRemoveCategory({ money, commit }),
       showCategory: makeShowCategory({ money, commit }),
+      savePerson: makeSavePerson({ money, commit }),
       saveEntry: makeSaveEntry({ money, commit }),
       removeEntry: makeRemoveEntry({ money, commit }),
       saveType: makeSaveType({ money, commit }),
