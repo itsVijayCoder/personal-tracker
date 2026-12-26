@@ -1,6 +1,6 @@
 import { create } from "zustand"
-import { type Draft, draftOf, isWritten } from "@/modules/entry/domain"
-import type { EntryInput, EntryKind, SeenEntry } from "@/modules/money/domain"
+import { type Draft, draftOf, isWritten, type Sending } from "@/modules/entry/domain"
+import type { EntryKind, SeenEntry } from "@/modules/money/domain"
 
 /** The Add screen, and the entry that is half-written on it. In memory only, and never sent. */
 interface EntryScreenState {
@@ -14,7 +14,7 @@ interface EntryScreenState {
   /** It was sent and has no answer yet. */
   saving: boolean
   /** What was sent last, until an answer says what became of it. It may be stored. */
-  unanswered: EntryInput | null
+  unanswered: Sending | null
   /** What was asked for while an entry had no answer yet. It opens once that one is stored. */
   next: (() => void) | null
   /** What the last try to save came to, until something else is done. */

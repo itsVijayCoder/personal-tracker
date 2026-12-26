@@ -1,11 +1,26 @@
-import { behaviourOf, type Entry, entryFrom } from "@/modules/money/domain"
-import { type MoneySnapshot, safeToSpend, withEntry } from "@/modules/timeline/domain"
+import { behaviourOf, type Entry, entryFrom, type MoneyLists } from "@/modules/money/domain"
+import {
+  everyText,
+  type MoneySnapshot,
+  safeToSpend,
+  type SaveItemInput,
+  withEntry,
+  withItem,
+} from "@/modules/timeline/domain"
+import type { DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 import { knownFrom } from "./before-check"
-import { type Draft, toEntry } from "./draft"
+import { type Draft, mayPlan, toEntry } from "./draft"
 import { amountOf } from "./keypad"
+import { isPlanned, toItem } from "./planned"
 
 type Write = (amount: Paise) => string
+
+/** How a screen writes an amount and a day. */
+export interface Say {
+  amount: Write
+  day: (date: DateKey) => string
+}
 
 function entryOf(draft: Draft, snapshot: MoneySnapshot): Entry | null {
   const { mode, keypad, categoryId, accountId, toAccountId, payer, editing } = draft
@@ -53,27 +68,56 @@ function tooLittleIn(
   return `${account.name} shows only ${write(balance)}.`
 }
 
+/** When something that lies ahead comes, and how often. */
+function whenAhead({ rule, startsOn, trialEnds }: SaveItemInput, day: Say["day"]): string {
+  const every = everyText(rule)
+  if (every === null) return `On your horizon for ${day(startsOn)}.`
+  return trialEnds === null
+    ? `E${every.slice(1)} from ${day(startsOn)}.`
+    : `Free until ${day(startsOn)}, then ${every}.`
+}
+
+/** The snapshot with what an item will do, as if nothing else came of it. */
+const withPlan = (snapshot: MoneySnapshot, item: SaveItemInput) =>
+  withItem(snapshot, { ...item, seriesId: item.id, goalId: null, endsOn: null })
+
 /**
  * What an entry will do, in a sentence or two, before it is saved: what it means, and what is safe
  * to spend then. Of an entry that is changed, only the change. Empty while something is missing,
  * or not known.
  */
-export function effectText(snapshot: MoneySnapshot, draft: Draft, write: Write): string {
+export function effectText(
+  snapshot: MoneySnapshot,
+  draft: Draft,
+  lists: MoneyLists,
+  { amount: write, day }: Say,
+): string {
   const entry = entryOf(draft, snapshot)
   if (entry === null) return ""
   // One that was just made is not in the facts before it is stored.
   const known = new Set(snapshot.accounts.map(({ account }) => account.id))
   if ([entry.accountId, entry.toAccountId].some((id) => id !== null && !known.has(id))) return ""
-  const { editing } = draft
-  const after = withEntry(snapshot, { ...(editing && { before: editing }), after: entry })
+  const { editing, date, repeat } = draft
+  const isAhead = date > snapshot.today
+  if (isAhead && !mayPlan(draft)) return ""
+
+  const item = isPlanned(draft, snapshot.today) ? toItem(draft, lists, snapshot.today) : null
+  const paid = isAhead
+    ? snapshot
+    : withEntry(snapshot, { ...(editing && { before: editing }), after: entry })
+  const after = item === null ? paid : withPlan(paid, item)
   const [before, now] = [safeToSpend(snapshot), safeToSpend(after)]
-  const meaning = meaningOf(entry, after, write)
+  const meaning = isAhead ? null : meaningOf(entry, after, write)
   const same = meaning === null ? "Safe to spend stays the same." : null
   const parts = [
-    editing === null ? tooLittleIn(entry, [snapshot, after], write) : null,
+    editing === null && !isAhead ? tooLittleIn(entry, [snapshot, after], write) : null,
+    item !== null && isAhead ? whenAhead(item, day) : null,
     meaning,
     // Below zero it stays ₹0, which is not the same when more is missing.
     before.raw === now.raw ? same : `Safe to spend: ${write(now.amount)}.`,
+    item !== null && repeat !== null && !isAhead
+      ? `Repeats ${everyText(item.rule) ?? ""}, next on ${day(item.startsOn)}.`
+      : null,
   ]
   return parts.filter((part) => part !== null).join(" ")
 }

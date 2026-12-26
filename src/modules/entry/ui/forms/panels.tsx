@@ -11,18 +11,20 @@ import { Keypad } from "@/components/patterns/keypad"
 import { PanelChips } from "@/components/patterns/panel-chips"
 import { SettingRow } from "@/components/patterns/setting-row"
 import { useSheet } from "@/components/patterns/use-sheet"
-import { dayText } from "@/components/text/day"
+import { shortDayText } from "@/components/text/day"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import type { EntryKind, ListedAccount } from "@/modules/money/domain"
 import { AccountSheet } from "@/modules/money/ui"
+import { lastDayAhead } from "@/modules/timeline/domain"
 import type { DateKey } from "@/shared/date"
-import { choicesFor, mayPay } from "../../domain"
+import { choicesFor, mayPay, mayPlan } from "../../domain"
 import { Held } from "./held"
 import type { PartProps } from "./part"
+import { RepeatChoice, repeatName } from "./repeat"
 import { useAddPerson } from "./use-add-person"
 
-type PanelId = "account" | "from" | "to" | "when" | "payback"
+type PanelId = "account" | "from" | "to" | "when" | "more"
 interface OpenPanel {
   id: PanelId
   /** The list of accounts opens at the people below it. */
@@ -48,7 +50,8 @@ export function Panels({
 }: PartProps & { today: DateKey; isOld: boolean; panel: PanelState }) {
   const sheet = useSheet<ListedAccount | null>()
   const { hidden } = usePreferences()
-  const { mode, date, payer, filled } = draft
+  const { mode, date, payer, filled, repeat } = draft
+  const isPlannable = mayPlan(draft)
   const isMove = mode === "move"
 
   const accountPanel = (id: "account" | "from" | "to", label: string, width: number) => {
@@ -79,6 +82,10 @@ export function Panels({
     }
   }
   const payingBack = lists.people.find(({ id }) => id === payer?.personId)
+  const more = [
+    ...(repeat === null ? [] : [repeatName(repeat)]),
+    ...(payer === null ? [] : [payingBack ? `${payingBack.name} pays back` : "Choose who"]),
+  ]
 
   return (
     <>
@@ -99,11 +106,11 @@ export function Panels({
         panels={[
           ...(isMove
             ? [accountPanel("from", "From", 1), accountPanel("to", "To", 1)]
-            : [accountPanel("account", labelOfAccount[mode], 1.25)]),
+            : [accountPanel("account", labelOfAccount[mode], 1.1)]),
           {
             id: "when",
             label: "When",
-            value: dayText(date, today),
+            value: shortDayText(date, today),
             width: 0.85,
             ...(isMove && { opensElsewhere: "phone" as const }),
             content: (close: () => void) => (
@@ -111,6 +118,13 @@ export function Panels({
                 value={date}
                 today={today}
                 {...day}
+                {...(isPlannable && {
+                  ahead: {
+                    until: lastDayAhead(today),
+                    note: "A day ahead goes on your horizon instead.",
+                    error: "Choose a day within the next ten years.",
+                  },
+                })}
                 onPick={(date) => {
                   change({ do: "date", date })
                 }}
@@ -118,14 +132,25 @@ export function Panels({
               />
             ),
           },
-          ...(mode === "out"
+          ...(isPlannable || mode === "out"
             ? [
                 {
-                  id: "payback" as const,
-                  label: "Payback",
-                  value: payingBack ? payingBack.name : payer === null ? "No" : "Choose who",
-                  width: 1,
-                  content: () => <Payback {...{ draft, lists, change }} />,
+                  id: "more" as const,
+                  label: [
+                    ...(isPlannable ? ["Repeat"] : []),
+                    ...(mode === "out" ? ["payback"] : []),
+                  ]
+                    .join(", ")
+                    .replace(/^p/, "P"),
+                  value: more.join(", ") || "No",
+                  width: 1.3,
+                  ...(isMove && { opensElsewhere: "phone" as const }),
+                  content: () => (
+                    <>
+                      {isPlannable && <RepeatChoice {...{ draft, lists, change, today }} />}
+                      {mode === "out" && <Payback {...{ draft, lists, change }} />}
+                    </>
+                  ),
                 },
               ]
             : []),

@@ -8,6 +8,8 @@ import { FormField } from "./form-field"
 interface DayPickerProps {
   value: DateKey
   today: DateKey
+  /** Lets somebody pick a day to come as well, and says what that does. */
+  ahead?: { until: DateKey; note: string; error: string }
   /** What stands in the field while it is not a day that can be picked. */
   typed: string | undefined
   onType: (typed: string | undefined) => void
@@ -16,9 +18,10 @@ interface DayPickerProps {
   onDone: () => void
 }
 
-/** Today and the six days before it as buttons, and a field for any other day that has been. */
-export function DayPicker({ value, today, typed, onType, onPick, onDone }: DayPickerProps) {
-  const isAhead = typed !== undefined && typed > today
+/** Today and the six days before it as buttons, and a field for any other day. */
+export function DayPicker({ value, today, ahead, typed, onType, onPick, onDone }: DayPickerProps) {
+  const last = ahead?.until ?? today
+  const isTooLate = typed !== undefined && typed > last
   return (
     <>
       <div
@@ -53,17 +56,18 @@ export function DayPicker({ value, today, typed, onType, onPick, onDone }: DayPi
       <div className="mt-2.5">
         <FormField
           label="Another day"
-          {...(isAhead && { error: "Choose today or a day before it." })}
+          {...(ahead && { note: ahead.note })}
+          {...(isTooLate && { error: ahead?.error ?? "Choose today or a day before it." })}
         >
           <Input
             type="date"
-            max={today}
+            max={last}
             value={typed ?? value}
             onValueChange={(text) => {
               const { data } = dateKey.safeParse(text)
-              const isPast = data !== undefined && data <= today
-              onType(isPast ? undefined : text)
-              if (isPast) onPick(data)
+              const isAllowed = data !== undefined && data <= last
+              onType(isAllowed ? undefined : text)
+              if (isAllowed) onPick(data)
             }}
             className="min-h-12 px-3.5 py-2 text-lg"
           />

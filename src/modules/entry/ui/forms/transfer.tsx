@@ -8,10 +8,11 @@ import { dayText } from "@/components/text/day"
 import { Button } from "@/components/ui/button"
 import type { MoneyLists } from "@/modules/money/domain"
 import type { DateKey } from "@/shared/date"
-import { type Shortcut, shortcutsIn } from "../../domain"
+import { mayPlan, type Shortcut, shortcutsIn } from "../../domain"
 import { Held } from "./held"
 import type { PanelState } from "./panels"
 import type { PartProps } from "./part"
+import { repeatName } from "./repeat"
 
 function sideOf(id: string | null, { accounts, people, types }: MoneyLists, isOld: boolean) {
   const account = accounts.find((one) => one.id === id)
@@ -34,14 +35,30 @@ const icons: Record<Shortcut["kind"], IconName> = {
 
 /** Where a transfer goes, in the place of the categories, and those that are made often. */
 export function Transfer({
-  draft: { accountId, toAccountId, date },
+  draft,
   lists,
   change,
   today,
   isOld,
   panel: { open, setOpen, space },
 }: PartProps & { today: DateKey; isOld: boolean; panel: PanelState }) {
+  const { accountId, toAccountId, date, repeat } = draft
   const shortcuts = shortcutsIn(lists)
+  const pill = (id: "when" | "more", label: string, about: { icon: IconName; value: string }) => (
+    <Button
+      variant="secondary"
+      size="pill"
+      {...opens(id, { space, open: open?.id ?? null })}
+      aria-label={`${label} ${about.value}`}
+      onClick={() => {
+        setOpen(open?.id === id ? null : { id })
+      }}
+      className="text-sm whitespace-nowrap aria-expanded:bg-primary aria-expanded:text-primary-foreground pair:hidden"
+    >
+      <Icon name={about.icon} />
+      {id === "more" && about.value === "No" ? label : about.value}
+    </Button>
+  )
   return (
     <div className="contents pair:col-start-1 pair:row-span-5 pair:row-start-1 pair:flex pair:flex-col pair:gap-2.5 pair:pb-6">
       <div className="min-h-32 flex-[1_1_128px] pair:min-h-62.5">
@@ -68,20 +85,15 @@ export function Transfer({
           setOpen(shortcut.kind === "lend" ? { id: "to", atPeople: true } : null)
         }}
         first={
-          // A phone has no other room for the day. A computer has a chip for it.
-          <Button
-            variant="secondary"
-            size="pill"
-            {...opens("when", { space, open: open?.id ?? null })}
-            aria-label={`When ${dayText(date, today)}`}
-            onClick={() => {
-              setOpen(open?.id === "when" ? null : { id: "when" })
-            }}
-            className="text-sm whitespace-nowrap aria-expanded:bg-primary aria-expanded:text-primary-foreground pair:hidden"
-          >
-            <Icon name="calendar" />
-            {dayText(date, today)}
-          </Button>
+          // A phone has no other room for these. A computer has a chip for each.
+          <>
+            {pill("when", "When", { icon: "calendar", value: dayText(date, today) })}
+            {mayPlan(draft) &&
+              pill("more", "Repeat", {
+                icon: "subscription",
+                value: repeat === null ? "No" : repeatName(repeat),
+              })}
+          </>
         }
       />
     </div>

@@ -19,7 +19,16 @@ export {
   type StoredSettlement,
   type StoredUse,
 } from "./item"
-export { type ItemInput, itemInput, itemProblems } from "./item-input"
+export {
+  cancelLink,
+  type ItemInput,
+  itemInput,
+  itemProblems,
+  lastDayAhead,
+  longestPause,
+  type SaveItemInput,
+  saveItemInput,
+} from "./item-input"
 export { billsToCome, moneyMonthOf, salariesDue } from "./money-month"
 export { changeAhead, firstDate, longestGap, occurrences } from "./occurrences"
 export {
@@ -32,6 +41,7 @@ export {
 } from "./open"
 export type { CardBillMove, Movement, PlannedMove } from "./movements"
 export { type DayProjection, project } from "./project"
+export { everyText } from "./rule-text"
 export { type SafeToSpend, safeToSpend, type SumLine } from "./safe-to-spend"
 export type { CardSetAside } from "./set-aside"
 export { type SettleInput, settleInput } from "./settle-input"
@@ -46,4 +56,4 @@ export {
 } from "./snapshot"
 export { spentToday } from "./spent-today"
 export { mainIncomeOf, type Window, windowOf } from "./window"
-export { accountsAfter, type EntryChange, withEntry } from "./with-entry"
+export { accountsAfter, type EntryChange, withEntry, withItem } from "./with-entry"

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { type Entry, entryFrom } from "@/modules/money/domain"
+import { type Entry, entryFrom, type MoneyLists } from "@/modules/money/domain"
 import { withEntry } from "@/modules/timeline/domain"
 import { formatAmount } from "@/shared/money"
 import { bank, cash, check, entry, ravi, savings } from "../../../../tests/fixtures/money"
@@ -80,7 +80,11 @@ describe("whether it is asked if a check held an entry already", () => {
 })
 
 describe("the sentence before it is saved", () => {
-  const write = (amount: number) => formatAmount(amount, { sign: "₹", grouping: "indian" })
+  const lists = { accounts: [], people: [], categories: [] } as unknown as MoneyLists
+  const say = {
+    amount: (amount: number) => formatAmount(amount, { sign: "₹", grouping: "indian" }),
+    day: (date: string) => date,
+  }
   const balances = (one: Draft) => {
     const known = {
       now: 200,
@@ -94,9 +98,9 @@ describe("the sentence before it is saved", () => {
   it("agrees with what is stored, whatever is answered", () => {
     const old = editing({ enteredAt: 50, accountId: "savings" }, { accountId: "bank" })
     expect(balances(old)).toEqual([19_800, 20_000, 20_000, 20_000])
-    expect(effectText(facts, old, write)).toBe("Safe to spend: ₹29,800.")
+    expect(effectText(facts, old, lists, say)).toBe("Safe to spend: ₹29,800.")
     const held = { ...old, beforeCheck: true }
     expect(balances(held)).toEqual([20_000, 20_000, 20_000, 20_000])
-    expect(effectText(facts, held, write)).toBe("Safe to spend stays the same.")
+    expect(effectText(facts, held, lists, say)).toBe("Safe to spend stays the same.")
   })
 })

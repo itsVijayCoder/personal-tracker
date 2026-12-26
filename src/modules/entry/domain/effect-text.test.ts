@@ -1,12 +1,19 @@
 import { describe, expect, it } from "vitest"
-import type { Account } from "@/modules/money/domain"
+import type { Account, MoneyLists } from "@/modules/money/domain"
 import type { MoneySnapshot } from "@/modules/timeline/domain"
 import { formatAmount } from "@/shared/money"
 import { bank, card, cash, entry, loan, ravi, savings } from "../../../../tests/fixtures/money"
 import { holds, snapshot, today } from "../../../../tests/fixtures/timeline"
 import { type Draft, draftOf, effectText, emptyKeypad, pressKey, type SumKey } from "."
 
-const write = (amount: number) => formatAmount(amount, { sign: "₹", grouping: "indian" })
+const say = {
+  amount: (amount: number) => formatAmount(amount, { sign: "₹", grouping: "indian" }),
+  day: (date: string) => `the ${date.slice(8)}.${date.slice(5, 7)}`,
+}
+const lists = {
+  ...{ accounts: [], people: [], types: [], words: [] },
+  categories: [{ id: "food", name: "Food", parentId: null, icon: "food", kind: "out" }],
+} as unknown as MoneyLists
 const rupees = (amount: number) =>
   Array.from(String(amount)).reduce((keys, key) => pressKey(keys, key as SumKey), emptyKeypad)
 
@@ -27,6 +34,8 @@ const draft = (amount: number, change: Partial<Draft> = {}): Draft => ({
   toBeforeCheck: false,
   date: today,
   repeat: null,
+  isTrial: false,
+  cancelUrl: "",
   editing: null,
   ...change,
 })
@@ -46,7 +55,7 @@ const facts = (change: Partial<MoneySnapshot> = {}) =>
     ],
     ...change,
   })
-const says = (one: Draft, from = facts()) => effectText(from, one, write)
+const says = (one: Draft, from = facts()) => effectText(from, one, lists, say)
 
 describe("the effect of a new entry", () => {
   it("is nothing while something is missing", () => {
@@ -114,6 +123,49 @@ describe("the effect of a transfer", () => {
   it("is said of an expense that somebody pays back", () => {
     const one = draft(1370, { accountId: card.id, payer: { personId: ravi.id } })
     expect(says(one)).toBe("Ravi will owe you ₹1,370. Safe to spend: ₹6,130.")
+  })
+})
+
+describe("the effect of something planned", () => {
+  const monthly = { unit: "month", every: 1 } as const
+
+  it("takes from what is safe to spend, and from no balance", () => {
+    // Everything within the next thirty days counts, as there is no payday.
+    expect(says(draft(637, { date: "2027-01-03" }))).toBe(
+      "On your horizon for the 03.01. Safe to spend: ₹6,863.",
+    )
+    expect(says(draft(637, { date: "2027-06-03" }))).toBe(
+      "On your horizon for the 03.06. Safe to spend stays the same.",
+    )
+    // The cash is not touched, so nobody has to be told how little it is.
+    expect(says(draft(637, { date: "2027-01-03", accountId: cash.id }))).not.toContain("shows only")
+  })
+
+  it("says when it comes again", () => {
+    // Once now, and once more on 25 January, which is after these thirty days.
+    expect(says(draft(637, { repeat: monthly }))).toBe(
+      "Safe to spend: ₹6,863. Repeats every month, next on the 25.01.",
+    )
+    // The second week counts already.
+    expect(says(draft(100, { repeat: { unit: "week", every: 2 } }))).toBe(
+      "Safe to spend: ₹7,200. Repeats every 2 weeks, next on the 08.01.",
+    )
+    expect(says(draft(637, { repeat: monthly, date: "2027-01-03" }))).toBe(
+      "Every month from the 03.01. Safe to spend: ₹6,863.",
+    )
+  })
+
+  it("says until when a trial is free", () => {
+    const trial = { repeat: monthly, isTrial: true, date: "2027-01-03", categoryId: "tv" } as const
+    const tv = { id: "tv", name: "TV", parentId: null, icon: "subscription", kind: "out" }
+    const known = { ...lists, categories: [tv] } as unknown as MoneyLists
+    expect(effectText(facts(), draft(637, trial), known, say)).toBe(
+      "Free until the 03.01, then every month. Safe to spend: ₹6,863.",
+    )
+  })
+
+  it("is nothing for what cannot be planned", () => {
+    expect(says(draft(637, { mode: "back", date: "2027-01-03" }))).toBe("")
   })
 })
 

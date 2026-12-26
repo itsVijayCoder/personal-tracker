@@ -191,7 +191,7 @@ Each comes from a known UX law. That these make the app easier for the owner is 
 | Categories | A button for each, in your order or most used first, and New at the end. After one is picked, its smaller categories appear in a row. Before that, the row offers "Add again": what you buy most, one tap to fill in. |
 | Paid with, or Into | Your usual account, already chosen. Tap to see all of them with their amounts, or create one. |
 | When | Today, the last six days, or any date |
-| Repeat, payback | Monthly or yearly. "Someone will pay me back" and who. |
+| Repeat, payback | Weekly, monthly or yearly, every one or every few. A subscription can start with a free trial and keep the link where it is cancelled. "Someone will pay me back" and who. A refund, and an entry that is stored already, cannot repeat. |
 | Save and next, Save | Save shows the amount: "Save ₹570". Until it can save, it names what is missing: "Enter an amount", "Pick a category". |
 
 - **Transfer** shows From and To in place of categories, with a button to swap them, and shortcuts: Pay each card with a balance, Take out cash, Save, Lend. To can be an account or a person. The app names the result: "Everyday card bill paid", "Cash withdrawn", "Lent to Ravi". This is the only place that needs to know about moving money, and it covers the card bill, cash, savings, loans, lending and borrowing.

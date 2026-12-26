@@ -2,7 +2,7 @@ import * as z from "zod"
 import { contract } from "@/shared/contract"
 import { id } from "@/shared/id"
 import type { EntrySaved } from "@/modules/money/domain"
-import { itemInput } from "./item-input"
+import { saveItemInput } from "./item-input"
 import { settleInput } from "./settle-input"
 import type { MoneySnapshot } from "./snapshot"
 
@@ -18,11 +18,12 @@ export const timelineContracts = {
     access: "unlocked",
     input: z.object({}),
   }),
-  saveItem: contract<Saved>()({
+  saveItem: contract<EntrySaved>()({
     method: "POST",
     path: "/api/timeline/save-item",
     access: "unlocked",
-    input: itemInput,
+    // With the entry that it repeats, where that is of today.
+    input: saveItemInput,
   }),
   endItem: contract<Saved & { deleted: boolean }>()({
     method: "POST",

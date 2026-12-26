@@ -111,8 +111,11 @@ describe.each(moneyWorlds)("the facts of the figures in %s", (_, open) => {
       goalId: null,
       version: 1,
     }
-    const write = (amount: number) => formatAmount(amount, { sign: "₹", grouping: "indian" })
-    expect(effectText(await app.snapshot(), draftOf(seen), write)).toBe(
+    const say = {
+      amount: (amount: number) => formatAmount(amount, { sign: "₹", grouping: "indian" }),
+      day: (date: string) => date,
+    }
+    expect(effectText(await app.snapshot(), draftOf(seen), await app.lists(), say)).toBe(
       "Safe to spend stays the same.",
     )
   })

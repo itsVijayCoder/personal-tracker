@@ -40,7 +40,7 @@ test("money moves between accounts and people", async ({ page, isMobile }) => {
   await openAdd(page)
   await type(page, "900")
   await choice(page, "Food").click()
-  await button(page, /^Payback/).click()
+  await button(page, /^Repeat, payback/).click()
   await look(page, "payback-open")
   await expectNothingSideways(page, isMobile)
   await page.getByRole("switch", { name: "Someone will pay me back" }).click()

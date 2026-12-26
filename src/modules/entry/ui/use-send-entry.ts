@@ -6,21 +6,22 @@ import { lockIfTold } from "@/client/changes"
 import { finishEntry, useEntryScreen } from "@/client/stores/entry"
 import { useNotice } from "@/client/stores/notice"
 import { type Asker, useChange } from "@/client/use-change"
+import { dateText } from "@/components/text/day"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
-import {
-  type EntryInput,
-  type EntrySaved,
-  moneyContracts,
-  type MoneyLists,
-} from "@/modules/money/domain"
+import { type EntrySaved, moneyContracts, type MoneyLists } from "@/modules/money/domain"
+import { timelineContracts } from "@/modules/timeline/domain"
+import type { DateKey } from "@/shared/date"
 import { newId } from "@/shared/id"
 import {
   afterNoAnswer,
   type Draft,
   draftOf,
+  isPlanned,
   isWritten,
   reduceDraft,
   savedText,
+  type Sending,
+  sendingOf,
   toEntry,
 } from "../domain"
 
@@ -46,12 +47,13 @@ export function useSendEntry() {
   const write = useWriteAmount()
   const client = useQueryClient()
   const { mutate: saveEntry } = useChange(moneyContracts.saveEntry, quiet)
+  const { mutate: saveItem } = useChange(timelineContracts.saveItem, quiet)
   const { mutate: removeEntry } = useChange(moneyContracts.removeEntry, quiet)
 
   /** What the screen does with an answer. `words` say what was done. */
   const asking = (
     draft: Draft,
-    { sent, words, stayFor }: { sent: EntryInput; words: string; stayFor?: () => Draft },
+    { sent, words, stayFor }: { sent: Sending; words: string; stayFor?: () => Draft },
   ): Asker => {
     const isStillHere = () => getState().draft?.id === draft.id
     setState({ draft, unanswered: sent })
@@ -83,70 +85,108 @@ export function useSendEntry() {
     }
   }
 
+  /** Puts the entry back on the screen, with the reason why nothing came of it. */
+  const giveBack = (words: string, change: { unanswered?: null } = {}) => {
+    setState({ ...notSent, ...change, said: { words, wrong: true } })
+  }
+
   /** Goes on with the entry as it is stored, when nobody knows what became of the last try. */
-  const settle = (given: Draft, go: (draft: Draft, isGone: boolean) => void) => {
+  const settle = (
+    given: Draft,
+    go: (draft: Draft, isGone: boolean) => void,
+    isAgain: (sent: Sending, draft: Draft) => boolean,
+  ) => {
     const { unanswered } = getState()
     // One of its own for each try, so that a late answer can tell whether it is still about this one.
     const draft = { ...given }
     const isStillAsked = () => getState().saving && getState().draft === draft
     // Also something that was only looked at so far stays on the screen until the answer.
     setState({ draft, saving: true, said: null })
-    if (unanswered?.id !== draft.id) {
+    if (unanswered?.input.id !== draft.id) {
       go(draft, false)
       return
     }
-    call(moneyContracts.entry, { id: draft.id }).then(
-      ({ entry }) => {
-        // A lock can have come in between.
+    const failed = (error: unknown) => {
+      if (!isStillAsked() || lockIfTold(client, error)) return
+      giveBack(error instanceof ApiError ? error.message : "Something went wrong.")
+    }
+    // What is owed can be something else by now, so the amount is looked at again first.
+    const lookAgain = () => {
+      giveBack("The last try was not saved. Check the amount and save it again.", {
+        unanswered: null,
+      })
+      void client.invalidateQueries()
+    }
+    if (unanswered.as === "plan") {
+      call(timelineContracts.moneySnapshot, {}).then(({ items }) => {
         if (!isStillAsked()) return
-        if (entry === null && draft.paysOff !== null) {
-          // What is owed can be something else by now, so the amount is looked at again first.
-          const words = "The last try was not saved. Check the amount and save it again."
-          setState({ ...notSent, unanswered: null, said: { words, wrong: true } })
-          void client.invalidateQueries()
-          return
-        }
-        go(afterNoAnswer(draft, unanswered, entry), entry === null)
-      },
-      (error: unknown) => {
-        if (!isStillAsked() || lockIfTold(client, error)) return
-        const words = error instanceof ApiError ? error.message : "Something went wrong."
-        setState({ ...notSent, said: { words, wrong: true } })
-      },
-    )
+        const isThere = items.some(({ item }) => item.id === draft.id)
+        // The same once more is stored once. Anything else would stand beside what is there.
+        if (!isThere && draft.paysOff !== null) lookAgain()
+        else if (!isThere || isAgain(unanswered, draft)) go(draft, false)
+        else giveBack("The last try was saved. Change it under Bills and subscriptions.")
+      }, failed)
+      return
+    }
+    const { input } = unanswered
+    call(moneyContracts.entry, { id: draft.id }).then(({ entry }) => {
+      // A lock can have come in between.
+      if (!isStillAsked()) return
+      if (entry === null && draft.paysOff !== null) lookAgain()
+      else go(afterNoAnswer(draft, input, entry), entry === null)
+    }, failed)
   }
 
   return {
-    save: (given: Draft, lists: MoneyLists, then: "close" | "next") => {
-      settle(given, (draft) => {
-        if (draft.editing !== null && !isWritten(draft)) {
-          // It is stored just as it stands there.
-          finishEntry()
-          return
-        }
-        const sent = toEntry(draft)
-        const words = savedText(draft, lists, write)
-        const next = () => reduceDraft(draft, { do: "next", id: newId() }, lists)
-        saveEntry(sent, asking(draft, { sent, words, ...(then === "next" && { stayFor: next }) }))
-      })
+    save: (
+      given: Draft,
+      { lists, today, then }: { lists: MoneyLists; today: DateKey; then: "close" | "next" },
+    ) => {
+      settle(
+        given,
+        (draft) => {
+          if (draft.editing !== null && !isWritten(draft)) {
+            // It is stored just as it stands there.
+            finishEntry()
+            return
+          }
+          if (draft.editing !== null && isPlanned(draft, today)) {
+            // The last try stored it without anything to come.
+            giveBack("The last try was saved. You will find it under All entries.")
+            return
+          }
+          const sent = sendingOf(draft, lists, today)
+          const day = (date: DateKey) => dateText(date, today)
+          const words = savedText(draft, lists, { amount: write, day, today })
+          const next = () => reduceDraft(draft, { do: "next", id: newId(), today }, lists)
+          const asker = asking(draft, { sent, words, ...(then === "next" && { stayFor: next }) })
+          if (sent.as === "plan") saveItem(sent.input, asker)
+          else saveEntry(sent.input, asker)
+        },
+        (sent, draft) => JSON.stringify(sent) === JSON.stringify(sendingOf(draft, lists, today)),
+      )
     },
     remove: (given: Draft) => {
-      settle(given, (draft, isGone) => {
-        const { editing } = draft
-        if (editing === null) return
-        const deleted = "Entry deleted"
-        if (isGone) {
-          // The last try did it.
-          finishEntry()
-          useNotice.setState({ notice: { kind: "stored", message: deleted, onUndo: null } })
-          void client.invalidateQueries()
-          return
-        }
-        // What was typed since need not be complete, and is there again if this is refused.
-        const { id, version } = editing
-        const sent = toEntry(draftOf(editing))
-        removeEntry({ id, version }, asking(draft, { sent, words: deleted }))
-      })
+      settle(
+        given,
+        (draft, isGone) => {
+          const { editing } = draft
+          if (editing === null) return
+          const deleted = "Entry deleted"
+          if (isGone) {
+            // The last try did it.
+            finishEntry()
+            useNotice.setState({ notice: { kind: "stored", message: deleted, onUndo: null } })
+            void client.invalidateQueries()
+            return
+          }
+          // What was typed since need not be complete, and is there again if this is refused.
+          const { id, version } = editing
+          const sent = { as: "entry", input: toEntry(draftOf(editing)) } as const
+          removeEntry({ id, version }, asking(draft, { sent, words: deleted }))
+        },
+        () => false,
+      )
     },
   }
 }

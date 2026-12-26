@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { type ComponentProps, useState } from "react"
 import { beforeEach, expect, it, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
 import type { DateKey } from "@/shared/date"
@@ -7,12 +7,13 @@ import { DayPicker } from "./day-picker"
 
 const onPick = vi.fn<(date: DateKey) => void>()
 const onDone = vi.fn()
-function Days() {
+function Days({ ahead }: Pick<ComponentProps<typeof DayPicker>, "ahead">) {
   const [date, setDate] = useState<DateKey>("2026-12-25")
   const [typed, onType] = useState<string>()
   return (
     <DayPicker
       {...{ typed, onType }}
+      {...(ahead && { ahead })}
       value={date}
       today="2026-12-25"
       onPick={(day) => {
@@ -64,5 +65,21 @@ it("says so when a day is still to come, and picks nothing", async () => {
   await expect.element(page.getByText("Choose today or a day before it.")).toBeVisible()
   expect(onPick).not.toHaveBeenCalled()
   await userEvent.fill(field, "")
+  expect(onPick).not.toHaveBeenCalled()
+})
+
+it("takes a day to come where one can be planned, up to a last one", async () => {
+  const ahead = {
+    until: "2036-12-25",
+    note: "It goes on your horizon.",
+    error: "Too far.",
+  } as const
+  show(<Days ahead={ahead} />)
+  await expect.element(page.getByText("It goes on your horizon.")).toBeVisible()
+  await userEvent.fill(field, "2027-01-03")
+  expect(onPick).toHaveBeenLastCalledWith("2027-01-03")
+  onPick.mockClear()
+  await userEvent.fill(field, "2036-12-26")
+  await expect.element(page.getByRole("alert")).toHaveTextContent("Too far.")
   expect(onPick).not.toHaveBeenCalled()
 })

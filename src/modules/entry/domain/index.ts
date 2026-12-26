@@ -12,16 +12,21 @@ export {
   afterNoAnswer,
   type Draft,
   type DraftAction,
+  isForSubscription,
   draftOf,
   isWritten,
+  linkOf,
   missing,
   newDraft,
   mayPay,
+  mayPlan,
   reduceDraft,
+  type Repeat,
   toEntry,
   withDebt,
 } from "./draft"
-export { effectText } from "./effect-text"
+export { effectText, type Say } from "./effect-text"
+export { isPlanned, type Sending, sendingOf, toItem } from "./planned"
 export { savedText } from "./saved-text"
 export { type Shortcut, shortcutsIn } from "./shortcuts"
 export {

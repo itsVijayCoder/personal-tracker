@@ -13,11 +13,14 @@ const lists = {
   ],
   people: [{ id: "ravi", name: "Ravi", holder: "person" }],
   categories: [
-    { id: "food", name: "Food", parentId: null },
-    { id: "lunch", name: "Lunch", parentId: "food" },
+    { id: "food", name: "Food", parentId: null, icon: "food" },
+    { id: "lunch", name: "Lunch", parentId: "food", icon: "food" },
   ],
 } as unknown as MoneyLists
-const write = (amount: number) => formatAmount(amount, { sign: "₹", grouping: "indian" })
+const say = {
+  amount: (amount: number) => formatAmount(amount, { sign: "₹", grouping: "indian" }),
+  day: (date: string) => `the ${date.slice(8)}.${date.slice(5, 7)}`,
+}
 const draft = {
   id: "new",
   mode: "out",
@@ -35,10 +38,15 @@ const draft = {
   toBeforeCheck: false,
   date: "2026-12-25",
   repeat: null,
+  isTrial: false,
+  cancelUrl: "",
   editing: null,
 } as const
 const says = (change: object) =>
-  savedText({ ...draft, keypad: keypadOf(570_00), ...change }, lists, write)
+  savedText({ ...draft, keypad: keypadOf(570_00), ...change }, lists, {
+    ...say,
+    today: "2026-12-25",
+  })
 
 it("says what became of an entry", () => {
   expect(says({})).toBe("₹570 saved to Food")
@@ -64,4 +72,16 @@ it.each([
 
 it("says who gives it back", () => {
   expect(says({ payer: { personId: "ravi" } })).toBe("₹570 to get back from Ravi")
+})
+
+it("says when something planned is due, and how often what was saved comes again", () => {
+  const monthly = { unit: "month", every: 1 }
+  expect(says({ date: "2027-01-03" })).toBe("Lunch added for the 03.01")
+  expect(says({ date: "2027-01-03", note: "Feast", repeat: monthly })).toBe(
+    "Feast added for the 03.01, then every month",
+  )
+  expect(says({ repeat: monthly })).toBe("₹570 saved to Food. Repeats every month")
+  expect(says({ repeat: { unit: "year", every: 2 } })).toBe(
+    "₹570 saved to Food. Repeats every 2 years",
+  )
 })

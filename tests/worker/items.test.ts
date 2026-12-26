@@ -103,7 +103,7 @@ describe.each(moneyWorlds)("what repeats, in %s", (_, open) => {
     it("that is sent twice is there once", async () => {
       const input = newItem()
       await app.saveItem(input)
-      expect(await app.saveItem(input)).toEqual({ changeId: null })
+      expect(await app.saveItem(input)).toMatchObject({ changeId: null })
       expect(await rowsOf("Internet")).toHaveLength(1)
     })
 
@@ -180,14 +180,14 @@ describe.each(moneyWorlds)("what repeats, in %s", (_, open) => {
     })
 
     it("that changes nothing stores nothing", async () => {
-      expect(await app.saveItem(formOf(rent, "2027-01-05"))).toEqual({ changeId: null })
+      expect(await app.saveItem(formOf(rent, "2027-01-05"))).toMatchObject({ changeId: null })
       expect(await app.revision()).toBe(0)
     })
 
     it("that is sent twice, as its answer was lost, is made once", async () => {
       const input = { ...formOf(rent, "2027-01-05"), amount: 23_000_00 }
       await app.saveItem(input)
-      expect(await app.saveItem(input)).toEqual({ changeId: null })
+      expect(await app.saveItem(input)).toMatchObject({ changeId: null })
       expect(await rowsOf("Rent")).toHaveLength(2)
     })
 

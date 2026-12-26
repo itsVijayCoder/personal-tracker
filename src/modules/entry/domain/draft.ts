@@ -1,4 +1,4 @@
-import type { DateKey } from "@/shared/date"
+import { addMonths, type DateKey } from "@/shared/date"
 import { invariant } from "@/shared/invariant"
 import {
   amountAdvice,
@@ -13,6 +13,7 @@ import {
   type OftenBought,
   type SeenEntry,
 } from "@/modules/money/domain"
+import { cancelLink } from "@/modules/timeline/domain"
 import { categoryMeant } from "./categories"
 import {
   amountOf,
@@ -24,6 +25,12 @@ import {
   type SumResult,
 } from "./keypad"
 import type { Shortcut } from "./shortcuts"
+
+/** How often something comes again, counted from the day of the entry. */
+export interface Repeat {
+  unit: "week" | "month" | "year"
+  every: number
+}
 
 /** An entry while it is written, new or changed. */
 export interface Draft {
@@ -52,7 +59,10 @@ export interface Draft {
   toBeforeCheck: boolean
   /** Set when it is started. It does not move on at midnight. */
   date: DateKey
-  repeat: null
+  repeat: Repeat | null
+  /** Nothing is charged before `date`. Of a subscription, like the link where it is cancelled. */
+  isTrial: boolean
+  cancelUrl: string
   /** The entry as it is stored, when one is changed. */
   editing: SeenEntry | null
 }
@@ -69,10 +79,14 @@ export type DraftAction =
   | { do: "shortcut"; shortcut: Shortcut }
   | { do: "payer"; payer: Draft["payer"] }
   | { do: "date"; date: DateKey }
+  | { do: "repeat"; repeat: Repeat | null }
+  /** A trial ends a month from now, unless a day to come was chosen already. */
+  | { do: "trial"; is: boolean; today: DateKey }
+  | { do: "cancelUrl"; text: string }
   | { do: "beforeCheck"; side: "from" | "to"; is: boolean }
   | { do: "again"; entry: OftenBought }
-  /** After "Save and next". */
-  | { do: "next"; id: string }
+  /** After "Save and next". One that was planned is followed by one of today. */
+  | { do: "next"; id: string; today: DateKey }
 
 /** Whether an account can stand under "Paid with", or "Into" for income. */
 export function mayPay(
@@ -155,6 +169,7 @@ function withMode(draft: Draft, mode: EntryKind, lists: MoneyLists): Draft {
     accountChosen: stays,
     toAccountId: null,
     payer: mode === "out" ? payer : null,
+    repeat: null,
     categoryId: isRight ? categoryId : null,
     noteChoseCategory: isRight && noteChoseCategory,
   }
@@ -221,7 +236,7 @@ export function newDraft(
     beforeCheck: false,
     toBeforeCheck: false,
     date: today,
-    repeat: null,
+    ...{ repeat: null, isTrial: false, cancelUrl: "" },
     editing: null,
   }
 }
@@ -248,7 +263,7 @@ export function draftOf(entry: SeenEntry): Draft {
     beforeCheck,
     toBeforeCheck,
     date,
-    repeat: null,
+    ...{ repeat: null, isTrial: false, cancelUrl: "" },
     editing: entry,
   }
 }
@@ -318,12 +333,22 @@ function reduce(draft: Draft, action: DraftAction, lists: MoneyLists): Draft {
       return { ...draft, payer: action.payer }
     case "date":
       return { ...draft, date: action.date }
+    case "repeat":
+      return { ...draft, repeat: action.repeat }
+    case "trial": {
+      const isAhead = draft.date > action.today
+      const date = action.is && !isAhead ? addMonths(action.today, 1) : draft.date
+      return { ...draft, isTrial: action.is, date }
+    }
+    case "cancelUrl":
+      return { ...draft, cancelUrl: action.text }
     case "beforeCheck":
       return { ...draft, [action.side === "from" ? "beforeCheck" : "toBeforeCheck"]: action.is }
     case "again":
       return withAgain(draft, action.entry, lists)
     case "next": {
-      const { mode, date: today, accountId, accountChosen } = draft
+      const { mode, date, accountId, accountChosen } = draft
+      const today = date > action.today ? action.today : date
       return { ...newDraft({ id: action.id, mode, today }, lists), accountId, accountChosen }
     }
   }
@@ -356,9 +381,12 @@ export const isWritten = (draft: Draft): boolean =>
     ? (draft.keypad.written !== "" && !draft.filled) || draft.note.trim() !== ""
     : isChanged(draft, draft.editing)
 
+/** Nobody knows a refund before it is there, and an entry that is stored has happened. */
+export const mayPlan = ({ mode, editing }: Draft): boolean => mode !== "back" && editing === null
+
 /** What still has to be done before it can be saved, the first thing first. Null when it can be. */
-export function missing(draft: Draft, lists: MoneyLists): string | null {
-  const { mode, keypad, categoryId, accountId, toAccountId, payer, editing } = draft
+export function missing(draft: Draft, lists: MoneyLists, today: DateKey): string | null {
+  const { mode, keypad, categoryId, accountId, toAccountId, payer, date, editing } = draft
   const { amount, problem } = amountOf(keypad)
   if (amount === 0) return "Enter an amount"
   if (problem !== null) return aboutAmount[problem]
@@ -374,7 +402,28 @@ export function missing(draft: Draft, lists: MoneyLists): string | null {
   }
   if (mode === "move" && !canStand("to", toAccountId, draft, lists)) return "Choose where it goes"
   const isPaidBack = payer === null || lists.people.some(({ id }) => id === payer.personId)
-  return mode === "out" && !isPaidBack ? "Choose who pays" : null
+  if (mode === "out" && !isPaidBack) return "Choose who pays"
+  if (date > today && !mayPlan(draft)) return "Choose a day that has come"
+  if (!isForSubscription(draft, lists)) return null
+  if (draft.isTrial && date <= today) return "Choose when the trial ends"
+  return linkOf(draft) === undefined ? "Check the link" : null
+}
+
+/** Whether it is one of the subscriptions, which can have a trial and are cancelled somewhere. */
+export function isForSubscription(
+  { mode, repeat, categoryId, payer }: Draft,
+  { categories }: Pick<MoneyLists, "categories">,
+): boolean {
+  if (mode !== "out" || repeat === null || payer !== null) return false
+  const category = categories.find(({ id }) => id === categoryId)
+  const main = categories.find(({ id }) => id === category?.parentId) ?? category
+  return main?.icon === "subscription"
+}
+
+/** The link that was typed, null for none, and undefined for one that nobody should open. */
+export function linkOf({ cancelUrl }: Pick<Draft, "cancelUrl">): string | null | undefined {
+  const text = cancelUrl.trim()
+  return text === "" ? null : cancelLink.safeParse(text).data
 }
 
 /** What is sent to be stored. Only for a draft that nothing is missing from. */

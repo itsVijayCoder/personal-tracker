@@ -173,14 +173,14 @@ for (const [how, handsOn] of [
     await hands.type("350")
     await hands.press(choice(page, "Food"))
     await usingAccount("Paid with", "Everyday card")
-    await hands.press(button(page, /^Payback/))
+    await hands.press(button(page, /^Repeat, payback/))
     await hands.press(page.getByRole("switch", { name: "Someone will pay me back" }))
     const friends = page.getByRole("group", { name: "Who pays it back" })
     await hands.press(friends.getByRole("button", { name: "New" }))
     await expect(field(page, "Their name")).toBeFocused()
     await page.keyboard.type("Ravi")
     await page.keyboard.press("Enter")
-    await expect(button(page, /^Payback Ravi/)).toBeVisible()
+    await expect(button(page, /^Repeat, payback Ravi/)).toBeVisible()
     await save("350", post(books, 350, "Everyday card", "Ravi"))
 
     // The card is paid. 1,801 and 570 and 350, less the 400 that came back.

@@ -4,11 +4,11 @@ import {
   hasSameFigures,
   isLoanPayment,
   type ItemChange,
-  type ItemInput,
   itemProblems,
   neverHappened,
   nextOpen,
   nextToChange,
+  type SaveItemInput,
   type StoredItem,
 } from "@/modules/timeline/domain"
 import { type Change, movedVersion, type Stored } from "@/shared/commit"
@@ -16,10 +16,14 @@ import { addDays, type DateKey } from "@/shared/date"
 import { AppError } from "@/shared/errors"
 import { newId } from "@/shared/id"
 import type { UseCase } from "@/shared/use-case"
+import type { EntrySaved } from "../domain"
 import { itemOf, stateOf } from "./items"
 import { toLists } from "./listed"
-import type { MoneyPorts, MoneyRows, StoredLists } from "./ports"
+import { teach } from "./learned-words"
+import type { MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
 import { newRow, refuseProblems, rowToSave, seen } from "./rows"
+import { entryChange, entryToStore } from "./save-entry"
+import { nothingStored, storeEntries } from "./store-entries"
 
 type Changes = Change<MoneyRows>[]
 
@@ -37,8 +41,10 @@ function refuseLoan(row: StoredItem): void {
   }
 }
 
+type Columns = Omit<ItemChange, "status" | "clientId" | "rateBps">
+
 /** The columns that a form fills. Only a subscription has a trial, its use and a link to cancel. */
-function columnsOf(input: ItemInput): Omit<ItemChange, "status" | "clientId" | "rateBps"> {
+function columnsOf(input: Omit<SaveItemInput, "entry">): Columns {
   const { entryKind, label, accountId, toAccountId, name, amount, categoryId } = input
   const { rule, startsOn, isMainIncome, trialEnds, tracksUse, cancelUrl } = input
   const isSubscription = label === "subscription"
@@ -50,6 +56,15 @@ function columnsOf(input: ItemInput): Omit<ItemChange, "status" | "clientId" | "
     cancelUrl: isSubscription ? cancelUrl : null,
   }
 }
+
+/** Whether an item says what a form does, apart from its days. */
+const isSameAs = (row: StoredItem, columns: Columns): boolean =>
+  row.name === columns.name &&
+  row.categoryId === columns.categoryId &&
+  row.label === columns.label &&
+  row.tracksUse === columns.tracksUse &&
+  row.cancelUrl === columns.cancelUrl &&
+  hasSameFigures(row, columns)
 
 /** Stores a change of an item, which has to have a date to come. */
 function changesOf(
@@ -84,15 +99,36 @@ const unmarkOthers = (stored: StoredLists, seriesId: string, today: DateKey): Ch
     .filter((one) => nextToChange(stateOf(stored, one, today), today) !== null)
     .flatMap((one) => changesOf(stored, one, { isMainIncome: false }, today))
 
-/** Adds what repeats or happens on a day to come, or changes it from its next date on. */
+type Ports = Pick<MoneyPorts, "commit"> & {
+  money: Pick<MoneyReader, "lists" | "listsAndEntry">
+}
+
+/**
+ * Adds what repeats or happens on a day to come, or changes it from its next date on. A new one can
+ * come with the entry that it repeats. Both are stored together, so Undo takes back both.
+ */
 export const makeSaveItem =
-  ({ money, commit }: MoneyPorts): UseCase<ItemInput, { changeId: string | null }> =>
-  async (input, context) => {
+  ({ money, commit }: Ports): UseCase<SaveItemInput, EntrySaved> =>
+  async ({ entry, ...input }, context) => {
     const { today } = context
-    const stored = await money.lists(today)
+    const {
+      stored,
+      entry: known,
+      paidBills,
+    } = entry === undefined
+      ? { stored: await money.lists(today), entry: null, paidBills: [] }
+      : await money.listsAndEntry(today, entry.id)
+    const nothing = () => nothingStored(stored, [known?.row ?? null], today)
     const { before, isRepeated } = rowToSave(stored.items, input)
-    if (isRepeated) return { changeId: null }
     const columns = columnsOf(input)
+    if (isRepeated) {
+      const row = stored.items.find(({ id }) => id === input.id)
+      if (row?.startsOn === columns.startsOn && isSameAs(row, columns)) return nothing()
+      throw new AppError(
+        "conflict",
+        "This was saved already. Change it under Bills and subscriptions.",
+      )
+    }
     if (before !== null) {
       refuseLoan(before)
       if (before.entryKind !== input.entryKind) {
@@ -104,14 +140,9 @@ export const makeSaveItem =
           one.seriesId === before.seriesId &&
           one.endsOn === null &&
           nextToChange(stateOf(stored, one, today), today) === input.startsOn &&
-          one.name === columns.name &&
-          one.categoryId === columns.categoryId &&
-          one.label === columns.label &&
-          one.tracksUse === columns.tracksUse &&
-          one.cancelUrl === columns.cancelUrl &&
-          hasSameFigures(one, columns),
+          isSameAs(one, columns),
       )
-      if (isThere) return { changeId: null }
+      if (isThere) return nothing()
       if (stored.items.some(({ id, version }) => id === before.id && version !== before.version)) {
         throw movedVersion()
       }
@@ -131,7 +162,19 @@ export const makeSaveItem =
         ? [{ op: "insert", table: "items", row: added }]
         : changesOf(stored, before, columns, today)
     const others = input.isMainIncome ? unmarkOthers(stored, seriesId, today) : []
-    return commit.commit([...own, ...others], { label: input.name, undo: true }, context)
+    const changes = [...own, ...others]
+    const step = entry === undefined ? null : entryToStore(stored, known, entry, context)
+    if (step === null) {
+      const { changeId } = await commit.commit(changes, { label: input.name, undo: true }, context)
+      return { ...nothing(), changeId }
+    }
+    const first = [entryChange(step), ...teach(stored, step.before, step.after)]
+    return storeEntries(
+      { commit },
+      stored,
+      { steps: [step], paidBills, changes: [...changes, ...first] },
+      context,
+    )
   }
 
 /**

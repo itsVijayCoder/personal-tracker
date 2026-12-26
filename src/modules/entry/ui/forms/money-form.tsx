@@ -9,6 +9,7 @@ import { LineInput } from "@/components/patterns/line-input"
 import { RowsLoading } from "@/components/patterns/rows-loading"
 import { TryAgain } from "@/components/patterns/try-again"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
+import { dateText } from "@/components/text/day"
 import { usePreferences } from "@/components/preferences/preferences"
 import { Button } from "@/components/ui/button"
 import { moneyContracts, type MoneyLists } from "@/modules/money/domain"
@@ -118,12 +119,12 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
 
   // A day that is half-typed would be saved as the one before it.
   const isDayOpen = open?.id === "when" && typedDay !== undefined
-  const need = missing(draft, lists) ?? (isDayOpen ? "Choose a day" : null)
+  const need = missing(draft, lists, today) ?? (isDayOpen ? "Choose a day" : null)
   const isReady = need === null && !saving
   const send = (then: "close" | "next") => {
     // Two taps can come before the next drawing.
     if (!isReady || useEntryScreen.getState().saving) return
-    save(draft, lists, then)
+    save(draft, { lists, today, then })
     if (then === "next") focusAmount()
   }
 
@@ -138,7 +139,10 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
         ? need === null
           ? "What is safe to spend cannot be worked out now."
           : ""
-        : effectText(snapshot, draft, write)
+        : effectText(snapshot, draft, lists, {
+            amount: write,
+            day: (date) => dateText(date, today),
+          })
   return (
     <div
       ref={form}

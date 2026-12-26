@@ -119,7 +119,7 @@ export type {
   LoanPayment,
   MoneyLists,
 } from "./lists"
-export { nameInput, nameKey } from "./name"
+export { nameInput, nameKey, shortName } from "./name"
 export { type ListIcon, listIcons } from "./icons"
 export { type AccountColour, accountColours } from "./colours"
 export { type MoneyMonth, moneyMonth, type MonthStart } from "./money-month"

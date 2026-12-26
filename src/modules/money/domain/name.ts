@@ -11,6 +11,9 @@ const most = 40
 export const nameKey = (name: string): string =>
   name.normalize("NFKC").replace(invisible, "").trim().replace(/\s+/g, " ").toLowerCase()
 
+/** As much of a longer text as a name can hold. */
+export const shortName = (text: string): string => Array.from(text).slice(0, most).join("").trim()
+
 /** What somebody called something, without stray spaces. */
 export const nameInput = z
   .string()

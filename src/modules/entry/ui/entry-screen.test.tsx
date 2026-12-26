@@ -155,7 +155,7 @@ it("keeps the amount, the note and the day when the kind changes", async () => {
   await userEvent.click(page.getByRole("radio", { name: "Income" }))
   await amountIs("₹70")
   await expect.element(field("Note")).toHaveValue("Sold a chair")
-  await expect.element(button("When Wed, 23 Dec")).toBeVisible()
+  await expect.element(button("When 23 Dec")).toBeVisible()
 })
 
 it("opens from the buttons on Money, already set", async () => {
@@ -389,7 +389,7 @@ describe("saving", () => {
     await pick("Food")
     await press(/^When/)
     const day = page.getByLabelText("Another day")
-    for (const wrong of ["2026-12-26", ""]) {
+    for (const wrong of ["2037-12-26", ""]) {
       await userEvent.fill(day, wrong)
       await expect.element(button("Choose a day")).toBeDisabled()
       await expect.element(button("Save and next")).toBeDisabled()
@@ -418,7 +418,7 @@ describe("saving", () => {
     await type("570")
     await pick("Food")
     await press(/^When/)
-    await userEvent.fill(page.getByLabelText("Another day"), "2026-12-26")
+    await userEvent.fill(page.getByLabelText("Another day"), "2037-12-26")
     await press(/^When/)
     await expect.element(button("When Today")).toBeVisible()
     await expect.element(button("Save ₹570")).toBeEnabled()

@@ -357,11 +357,11 @@ describe("something that will be paid back", () => {
     await start()
     await type("570")
     await pick("Food")
-    await press("Payback No")
+    await press("Repeat, payback No")
     await userEvent.click(page.getByRole("switch", { name: "Someone will pay me back" }))
     await expect.element(button("Choose who pays")).toBeDisabled()
     await press("Ravi")
-    await expect.element(button("Payback Ravi")).toBeVisible()
+    await expect.element(button("Repeat, payback Ravi pays back")).toBeVisible()
     await expect
       .element(effect())
       .toHaveTextContent("Ravi will owe you ₹1,370. Safe to spend: ₹19,350.")
@@ -380,7 +380,7 @@ describe("something that will be paid back", () => {
     const payers = page.getByRole("group", { name: "Paid with", exact: true })
     await expect.element(payers).not.toHaveTextContent("Ravi")
     await userEvent.click(page.getByRole("radio", { name: "Income" }))
-    await expect.element(button(/^Payback/)).not.toBeInTheDocument()
+    await expect.element(button(/^Repeat, payback/)).not.toBeInTheDocument()
   })
 })
 

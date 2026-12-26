@@ -35,7 +35,9 @@ export function EntryScreen() {
             ? isChange
               ? "The entry stays as it was."
               : "It is not saved yet."
-            : "The last try may have worked. You will find the entry under All entries."
+            : `The last try may have worked. You will find it under ${
+                unanswered.as === "plan" ? "Bills and subscriptions" : "All entries"
+              }.`
         }
       >
         <ButtonPair>

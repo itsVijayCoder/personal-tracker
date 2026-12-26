@@ -7,7 +7,7 @@ import {
   type Entry,
   withEntryOnBill,
 } from "@/modules/money/domain"
-import type { ItemState, Settlement } from "./item"
+import type { Item, ItemState, Settlement } from "./item"
 import type { AccountState, MoneySnapshot } from "./snapshot"
 import { withSpending } from "./spent-today"
 import { mainIncomeOf } from "./window"
@@ -116,4 +116,10 @@ export function withEntry(snapshot: MoneySnapshot, change: EntryChange): MoneySn
   const items = itemsAfter(snapshot, change)
   if (items === snapshot.items) return now
   return { ...now, items, mainIncome: mainIncomeOf(items, snapshot.today) }
+}
+
+/** The snapshot as it will be once something new repeats or lies ahead. */
+export function withItem(snapshot: MoneySnapshot, item: Item): MoneySnapshot {
+  const items = [...snapshot.items, { item, settlements: [] }]
+  return { ...snapshot, items, mainIncome: mainIncomeOf(items, snapshot.today) }
 }
