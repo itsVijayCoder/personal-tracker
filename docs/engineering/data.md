@@ -46,7 +46,7 @@ D1 is SQLite. Drizzle defines the tables in `src/platform/database/schema/`, one
 Cloudflare starts a new copy of the Worker as it likes, often for a single request. In a new copy, JavaScript compiles each function when it first runs, and Drizzle and Zod build what they need. In version 0.7.0 that was most of the time of a request: `access/state` took 22 to 33 ms in a new copy and 5 to 6 ms in a warm one. The start of the Worker is counted apart, and has a limit of its own of one second. So what does not depend on a request belongs there:
 
 - `makeStores` writes every read as a prepared statement with placeholders, once. `prepareBatch` sends several of them together. A read that has a different shape each time, such as a page of entries, is still written in the request.
-- `runAhead` runs once what is slow the first time and rests on nothing: the check of each input, a commit that reaches no database, and the passkey library with an answer that nobody can have signed.
+- `runAhead` runs once what is slow the first time and rests on nothing: the check of each input, a commit that reaches no database, a container with made-up settings, and the passkey library with an answer that nobody can have signed.
 - `makeContainer` is made for each request. Whatever comes from a secret, from the address or from the clock belongs there and never into the start, as Cloudflare can change a secret while a copy goes on running.
 
 Cloudflare checks a new version without its bindings, and allows no random values and no requests while a Worker starts. A version that needs one of them is refused. Loading a large package only when it is needed makes it worse, as that moves its start into the request.

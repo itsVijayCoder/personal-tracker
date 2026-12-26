@@ -16,7 +16,7 @@ import { pathToFileURL } from "node:url"
 
 /** KB of code. A tenth to a quarter above what they were when this was written. */
 const budgets = {
-  "access/state": 60,
+  "access/state": 27,
   "access/unlock/start": 5,
   "access/unlock/finish": 8,
   "money/lists": 6,

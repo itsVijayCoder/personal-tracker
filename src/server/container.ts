@@ -148,16 +148,19 @@ export function makeContainer(env: Env, stores: Stores = makeStores(env)) {
 /** An address that belongs to nobody, by RFC 2606. */
 export const nowhere = "https://nowhere.example"
 
-/** The real passkey checker and `commit`, with nothing behind them, for `runAhead`. */
+/** The real container and `commit`, with nothing behind them, for `runAhead`. */
 export function makeNowhere() {
   const DB = {
     prepare: () => ({ bind: () => ({}) }),
     batch: () => Promise.resolve([]),
   } as unknown as D1Database
-  return {
-    passkeys: makePasskeyChecker(nowhere),
-    commit: makeUndoCommitter(openDatabase({ DB })),
-  }
+  // Every request makes all use cases, so what does that is run once before the first one.
+  const stores = makeStores({ DB })
+  makeContainer(
+    { DB, APP_ORIGIN: nowhere, HMAC_KEY: "", SET_UP_CODE: "", ENVIRONMENT: "production" },
+    stores,
+  )
+  return { passkeys: makePasskeyChecker(nowhere), commit: stores.commitUndo }
 }
 
 export type Container = ReturnType<typeof makeContainer>
