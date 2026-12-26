@@ -76,13 +76,16 @@ interface MoneyProps {
 function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
   const { today } = snapshot
   const { open: isOpen, draft: now, mode, saving, unanswered, said } = useEntryScreen()
-  // While the sheet goes away, it still shows what was on it.
-  const [last, setLast] = useState(now)
-  if (isOpen && now !== last) setLast(now)
-  const written = isOpen ? now : last
   const [id] = useState(newId)
-  const withDebtNow = (draft: Draft) => withDebt(draft, isOld || mayChange ? null : lists)
-  const draft = withDebtNow(written ?? newDraft({ id, mode, today }, lists))
+  // What was sent stays as it was until an answer says what became of it.
+  const withDebtNow = (draft: Draft) =>
+    saving || unanswered !== null ? draft : withDebt(draft, isOld || mayChange ? null : lists)
+  // While the sheet goes away, it still shows what was on it.
+  const [last, setLast] = useState({ of: now, shown: now })
+  const followed = now && withDebtNow(now)
+  const isNew = now !== last.of || followed?.keypad.written !== last.shown?.keypad.written
+  if (isOpen && isNew) setLast({ of: now, shown: followed })
+  const draft = (isOpen ? followed : last.shown) ?? newDraft({ id, mode, today }, lists)
   const [open, setOpen] = useState<PanelState["open"]>(null)
   const [typedDay, setTypedDay] = useState<string>()
   const panel: PanelState = {

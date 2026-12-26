@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { page, userEvent } from "vitest/browser"
+import { closeApp } from "@/client/changes"
+import { closeEntry, openEntry, useEntryScreen } from "@/client/stores/entry"
+import { useLock } from "@/client/stores/lock"
 import { setPreferences } from "@/components/preferences/preferences"
 import { moneyContracts as routes, type MoneyLists } from "@/modules/money/domain"
 import { categoryOf, idOf } from "../../../../tests/fixtures/lists"
@@ -21,6 +24,7 @@ import {
   type,
 } from "../../../../tests/helpers/entry-screen"
 import { refuse } from "../../../../tests/helpers/fake-server"
+import { device } from "../../../../tests/helpers/show"
 
 screenForEach()
 
@@ -217,6 +221,99 @@ describe("the amount of a payment", () => {
     await press("Save ₹1,801")
     await gone()
     expect(await balance("Everyday card")).toBe(0)
+  })
+
+  /** Sends the payment, which never arrives, and then says that the app cannot be reached. */
+  const loseIt = async () => {
+    await start("move")
+    await press("Pay Everyday card")
+    behind.server.on(routes.saveEntry, () => refuse("unavailable", "The app cannot be reached."))
+    await press("Save ₹1,801")
+    await expect
+      .element(page.getByRole("alert").first())
+      .toHaveTextContent("The app cannot be reached.")
+    behind.server.on(routes.saveEntry, (input) => behind.app.saveEntry(input))
+  }
+
+  it("is what is owed now when the last try turns out not to be stored", async () => {
+    await loseIt()
+    await payElsewhere(1_000)
+    await behind.client.invalidateQueries()
+    await expect.element(button("To Everyday card ₹801 owed")).toBeVisible()
+    await press("Pay Everyday card")
+    await amountIs("₹1,801")
+    await press("Save ₹1,801")
+    await expect
+      .element(page.getByRole("alert").first())
+      .toHaveTextContent("The last try was not saved. Check the amount and save it again.")
+    await press("Save ₹801")
+    await gone()
+    expect(await balance("Everyday card")).toBe(0)
+  })
+
+  it("stays when it is stored already and a change of it is refused", async () => {
+    await start("move")
+    await press("Pay Everyday card")
+    behind.server.on(routes.saveEntry, async (input) => {
+      await behind.app.saveEntry(input)
+      return refuse("unavailable", "The app cannot be reached.")
+    })
+    await press("Save ₹1,801")
+    await expect.element(button("Pay Everyday card")).not.toBeInTheDocument()
+    await userEvent.fill(field("Note"), "For December")
+    behind.server.on(routes.saveEntry, () => refuse("busy", "Try again."))
+    await press("Save ₹1,801")
+    await expect.element(page.getByRole("alert").first()).toHaveTextContent("Try again.")
+    await expect.element(button("Save changes")).toBeEnabled()
+    await amountIs("₹1,801")
+  })
+
+  it.each(["fails", "arrives"])(
+    "does not come back after a sign-out when the question about it %s late",
+    async (how) => {
+      await loseIt()
+      let answer: (response: Response) => void = () => undefined
+      behind.server.on(routes.entry, () => new Promise<Response>((tell) => (answer = tell)))
+      await press("Save ₹1,801")
+      await expect.poll(() => behind.server.asked(routes.entry)).toHaveLength(1)
+      closeApp(behind.client, "signed_out")
+      useLock.setState(useLock.getInitialState())
+      const before = saved().length
+
+      closeEntry()
+      openEntry("out")
+      await type("180")
+      await pick("Food")
+      behind.server.on(routes.saveEntry, () => new Promise<Response>(() => undefined))
+      await press("Save ₹180")
+      answer(
+        how === "fails"
+          ? refuse("unavailable", "The app cannot be reached.")
+          : Response.json({ entry: null }),
+      )
+      // Long enough for the answer to be read.
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      const { draft, saving, said } = useEntryScreen.getState()
+      expect([draft?.keypad.written, saving, said]).toEqual(["180", true, null])
+      expect(saved()).toHaveLength(before + 1)
+    },
+  )
+
+  it("is still there while the screen goes away", async () => {
+    await device({ "prefers-reduced-motion": "no-preference" })
+    await start("move")
+    await press("Pay Everyday card")
+    await amountIs("₹1,801")
+    const seen = new Set<string>()
+    const watcher = new MutationObserver(() => {
+      const now = amount.query()?.textContent
+      if (now !== undefined) seen.add(now)
+    })
+    watcher.observe(document.body, { subtree: true, childList: true, characterData: true })
+    await press("Save ₹1,801")
+    await gone()
+    watcher.disconnect()
+    expect([...seen]).toEqual(["₹1,801"])
   })
 
   it("follows what is owed again after it was refused", async () => {

@@ -173,15 +173,17 @@ function withSide(draft: Draft, side: "from" | "to", id: string | null): Draft {
 
 function withShortcut(draft: Draft, { kind, fromId, toId }: Shortcut): Draft {
   const { keypad, filled, accountId } = draft
-  const isFree = filled || keypad.written === ""
+  const paysOff = kind === "pay" ? toId : null
+  // The same one again leaves the amount that it stands for.
+  const isFree =
+    (filled || keypad.written === "") && (paysOff === null || paysOff !== draft.paysOff)
   return {
     ...draft,
     accountId: fromId ?? (accountId === toId ? null : accountId),
     accountChosen: false,
     toAccountId: toId,
     ...(isFree && {
-      ...{ keypad: emptyKeypad, filled: false },
-      paysOff: kind === "pay" ? toId : null,
+      ...{ keypad: emptyKeypad, filled: false, paysOff },
     }),
   }
 }
@@ -398,7 +400,8 @@ export function toEntry(draft: Draft): EntryInput {
 
 /**
  * The draft to go on with when it was sent before and no answer came. Gets what is stored now. If
- * that is what was sent, the next try is a change of it and not something new.
+ * that is what was sent, the next try is a change of it and not something new, and the amount is
+ * what was paid.
  */
 export function afterNoAnswer(draft: Draft, sent: EntryInput, stored: SeenEntry | null): Draft {
   // The server may know better what a check included.
@@ -407,5 +410,7 @@ export function afterNoAnswer(draft: Draft, sent: EntryInput, stored: SeenEntry 
     stored !== null &&
     stored.version === sent.version + 1 &&
     isStoredAs({ ...stored, beforeCheck, toBeforeCheck }, sent)
-  return isOurs && !isStoredAs(stored, toEntry(draft)) ? { ...draft, editing: stored } : draft
+  if (!isOurs) return draft
+  const editing = isStoredAs(stored, toEntry(draft)) ? draft.editing : stored
+  return { ...draft, editing, paysOff: null }
 }

@@ -26,8 +26,8 @@ import {
 
 const { getState, setState } = useEntryScreen
 
-/** While nobody knows whether it is stored, the amount stays as it was sent. */
-const asSent = (draft: Draft): Draft => ({ ...draft, paysOff: null })
+/** It is on the screen again, to be looked at and saved once more. */
+const notSent = { open: true, saving: false, next: null }
 
 /** What a change did to closed accounts, which nobody asked for and so has to be told. */
 const aboutAccounts = ({ reopened }: EntrySaved) =>
@@ -54,7 +54,7 @@ export function useSendEntry() {
     { sent, words, stayFor }: { sent: EntryInput; words: string; stayFor?: () => Draft },
   ): Asker => {
     const isStillHere = () => getState().draft?.id === draft.id
-    setState({ draft: asSent(draft), unanswered: sent })
+    setState({ draft, unanswered: sent })
     return {
       stored: (notice) => {
         const said = `${words}${notice.message}`
@@ -74,10 +74,8 @@ export function useSendEntry() {
       refused: (why, { mayBeStored }) => {
         if (isStillHere())
           setState({
-            open: true,
-            saving: false,
-            next: null,
-            ...(mayBeStored ? { unanswered: sent } : { unanswered: null, draft }),
+            ...notSent,
+            unanswered: mayBeStored ? sent : null,
             said: { words: why, wrong: true },
           })
         else useNotice.setState({ notice: { kind: "refused", message: why, onRetry: null } })
@@ -86,10 +84,13 @@ export function useSendEntry() {
   }
 
   /** Goes on with the entry as it is stored, when nobody knows what became of the last try. */
-  const settle = (draft: Draft, go: (draft: Draft, isGone: boolean) => void) => {
+  const settle = (given: Draft, go: (draft: Draft, isGone: boolean) => void) => {
     const { unanswered } = getState()
+    // One of its own for each try, so that a late answer can tell whether it is still about this one.
+    const draft = { ...given }
+    const isStillAsked = () => getState().saving && getState().draft === draft
     // Also something that was only looked at so far stays on the screen until the answer.
-    setState({ draft: asSent(draft), saving: true, said: null })
+    setState({ draft, saving: true, said: null })
     if (unanswered?.id !== draft.id) {
       go(draft, false)
       return
@@ -97,12 +98,20 @@ export function useSendEntry() {
     call(moneyContracts.entry, { id: draft.id }).then(
       ({ entry }) => {
         // A lock can have come in between.
-        if (getState().saving) go(afterNoAnswer(draft, unanswered, entry), entry === null)
+        if (!isStillAsked()) return
+        if (entry === null && draft.paysOff !== null) {
+          // What is owed can be something else by now, so the amount is looked at again first.
+          const words = "The last try was not saved. Check the amount and save it again."
+          setState({ ...notSent, unanswered: null, said: { words, wrong: true } })
+          void client.invalidateQueries()
+          return
+        }
+        go(afterNoAnswer(draft, unanswered, entry), entry === null)
       },
       (error: unknown) => {
-        if (lockIfTold(client, error) || !getState().saving) return
+        if (lockIfTold(client, error) || !isStillAsked()) return
         const words = error instanceof ApiError ? error.message : "Something went wrong."
-        setState({ open: true, draft, saving: false, next: null, said: { words, wrong: true } })
+        setState({ ...notSent, said: { words, wrong: true } })
       },
     )
   }
