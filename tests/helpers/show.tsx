@@ -11,6 +11,9 @@ const hanken = new FontFace("hanken", `url(${fontFile.href})`, { weight: "100 90
 document.fonts.add(await hanken.load())
 document.documentElement.style.setProperty("--font-hanken", "hanken")
 
+// Files share the storage of one browser. Without this, a file that hid amounts hides them in the next.
+localStorage.clear()
+
 /** What React and the browser complain about. A test with a complaint fails, as in a story. */
 const problems: string[] = []
 const { error } = console
