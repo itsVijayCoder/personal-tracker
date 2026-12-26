@@ -14,7 +14,9 @@ it("answers like the app itself, and says which request was the first of this co
   for (const first of [true, false]) {
     const response = await worker.fetch(new Request("https://app.test/api/health"), env)
     expect(await response.json()).toEqual({ ok: true })
-    expect(log).toHaveBeenLastCalledWith(JSON.stringify({ first }))
+    // Before the line of the app, so that a request that is stopped has said it too.
+    expect(log.mock.calls[0]).toEqual([JSON.stringify({ first })])
+    log.mockClear()
   }
 })
 

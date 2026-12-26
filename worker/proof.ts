@@ -18,11 +18,10 @@ let isFirst = true
  */
 export default {
   async fetch(request, env) {
-    const first = isFirst
+    // Written first, so that a request that Cloudflare stops has said it too.
+    console.log(JSON.stringify({ first: isFirst }))
     isFirst = false
-    const response = await app.fetch(request, env)
-    console.log(JSON.stringify({ first }))
-    return response
+    return app.fetch(request, env)
   },
   async scheduled({ scheduledTime }, env) {
     const { clock } = makeContainer(env, stores)
