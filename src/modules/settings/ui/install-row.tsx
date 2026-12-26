@@ -18,7 +18,7 @@ const notes: Record<InstallState, string> = {
   "home-screen": "How to put it on the Home Screen",
   dock: "How to put it in the Dock",
   "menu-of-chrome":
-    "This browser has not offered it. It may be installed already. If not, its menu has “Install”, on a computer under “Cast, save, and share”.",
+    "This browser has not offered it. It may be installed already. Otherwise look in its menu for “Install”, on a computer under “Cast, save, and share”.",
   "menu-of-firefox-on-android": "In the menu of Firefox: “Add app to Home screen”",
   "address-bar-of-firefox":
     "If Firefox shows “Add tab to taskbar” in the address bar, that does it.",
