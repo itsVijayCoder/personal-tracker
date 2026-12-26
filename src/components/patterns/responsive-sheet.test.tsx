@@ -4,6 +4,7 @@ import { page, userEvent } from "vitest/browser"
 import { device, show } from "../../../tests/helpers/show"
 import { drag } from "../../../tests/helpers/touch"
 import { ResponsiveSheet } from "./responsive-sheet"
+import { showRefusal, showUndo, UndoToast } from "./undo-toast"
 
 function Nested() {
   const [outer, setOuter] = useState(false)
@@ -51,6 +52,27 @@ async function open() {
 afterEach(async () => {
   vi.restoreAllMocks()
   await page.viewport(390, 844)
+})
+
+it("takes away the Undo of the last change when it opens, as it would cover a button", async () => {
+  show(
+    <>
+      <UndoToast />
+      <Nested />
+    </>,
+  )
+  showUndo({ message: "Old card closed", onUndo: () => undefined })
+  await expect.element(page.getByText("Old card closed").first()).toBeVisible()
+  await userEvent.click(opener)
+  await expect.element(outer).toBeVisible()
+  await expect.poll(() => page.getByText("Old card closed").elements()).toEqual([])
+
+  // Nobody would know otherwise that something is not stored.
+  showRefusal({ message: "Could not save just now.", onRetry: null })
+  await userEvent.click(page.getByRole("button", { name: "Open another" }))
+  await expect.element(inner).toBeVisible()
+  await settled()
+  expect(page.getByText("Could not save just now.").elements()).not.toEqual([])
 })
 
 describe("on a phone", () => {

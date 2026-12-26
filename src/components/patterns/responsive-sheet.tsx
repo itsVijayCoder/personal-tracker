@@ -1,6 +1,6 @@
 "use client"
 
-import type { ReactNode } from "react"
+import { type ReactNode, useEffect } from "react"
 import {
   Drawer,
   DrawerBody,
@@ -10,6 +10,7 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer"
 import { cn } from "cn"
+import { hideUndo } from "./undo-toast"
 
 interface ResponsiveSheetProps {
   open: boolean
@@ -30,6 +31,11 @@ export function ResponsiveSheet({
   size = "content",
   children,
 }: ResponsiveSheetProps) {
+  // It would lie over the lowest button of a dialog.
+  useEffect(() => {
+    if (open) hideUndo()
+  }, [open])
+
   return (
     <Drawer
       open={open}
