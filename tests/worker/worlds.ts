@@ -22,6 +22,7 @@ const inOrder = [
   "accountTypes",
   "accounts",
   "categories",
+  "categoryWords",
   "balanceChecks",
   "items",
   "transactions",

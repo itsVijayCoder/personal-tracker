@@ -27,6 +27,7 @@ import {
 } from "../../domain"
 import { kinds } from "../kinds"
 import { useSaveEntry } from "../use-save-entry"
+import { BeforeCheck } from "./before-check"
 import { Categories } from "./categories"
 import { Panels, type PanelState } from "./panels"
 import { Transfer } from "./transfer"
@@ -159,9 +160,10 @@ function Money({ lists, today, snapshot, isUnknown }: MoneyProps) {
         <Transfer {...{ draft, lists, change, today, panel }} />
       ) : (
         // A name that is half-typed belongs to one category.
-        <Categories key={draft.mode} {...{ draft, lists, change }} />
+        <Categories key={draft.mode === "out" ? "out" : "in"} {...{ draft, lists, change }} />
       )}
       <Right>
+        {snapshot && <BeforeCheck {...{ draft, snapshot, change }} />}
         <Panels {...{ draft, lists, change, today, panel }} />
       </Right>
       <Right className="sticky bottom-0 mt-auto flex flex-wrap gap-2 bg-popover pt-1.5 pb-[calc(6px+var(--safe-bottom))] pair:pb-6">

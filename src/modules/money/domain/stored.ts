@@ -74,6 +74,13 @@ export interface Category extends Named {
   starter: StarterKey | null
 }
 
+/** Words of a note that a correction has taught, and the category they stand for. */
+export interface StoredWords extends Stored {
+  kind: Category["kind"]
+  words: string
+  categoryId: string
+}
+
 export interface StoredCheck extends BalanceCheck, Stored {
   /** How far the figure was from what the app had worked out. */
   gap: Paise

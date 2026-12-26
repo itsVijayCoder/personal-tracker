@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest"
-import { entryInput } from "./entry-input"
+import { countsAfter } from "."
+import { entryFrom, entryInput } from "./entry-input"
+import { check, entry } from "../../../../tests/fixtures/money"
 
 const id = "00000000-0000-4000-8000-000000000001"
 const lunch = {
@@ -12,6 +14,8 @@ const lunch = {
   date: "2026-12-25",
   note: "",
   categoryId: id,
+  beforeCheck: false,
+  toBeforeCheck: false,
 }
 const problem = (change: object) =>
   entryInput.safeParse({ ...lunch, ...change }).error?.issues.map(({ message }) => message)
@@ -45,5 +49,63 @@ describe("what a request may say of an entry", () => {
     expect(entryInput.parse({ ...lunch, note: " Tea \n and  cake " }).note).toBe("Tea and cake")
     expect(problem({ note: "a".repeat(120) })).toBeUndefined()
     expect(problem({ note: "a".repeat(121) })).toEqual(["Use 120 letters at most."])
+  })
+})
+
+describe("an entry that was typed before a check of its day, and is changed after it", () => {
+  const today = "2026-12-25"
+  const checked = (accountId: string) =>
+    check({ accountId, amount: 5_000_00, date: today, checkedAt: 100 })
+  const known = { now: 200, checkOf: checked }
+  const { goalId, ...typed } = entry({
+    accountId: "bank",
+    kind: "move",
+    toAccountId: "cash",
+    date: today,
+    enteredAt: 50,
+  })
+  const change = (to: object, answers = {}) => {
+    const { id: own, kind, accountId, toAccountId, amount, date, note, categoryId } = typed
+    const form = {
+      id: own,
+      version: 1,
+      kind,
+      accountId,
+      toAccountId,
+      amount,
+      date,
+      note,
+      categoryId,
+    }
+    const flags = { beforeCheck: false, toBeforeCheck: false }
+    return { ...entryFrom({ ...form, ...flags, ...to, ...answers }, typed, known), goalId }
+  }
+  const counts = (one: ReturnType<typeof change>, ...accounts: string[]) =>
+    accounts.map((account) => countsAfter(checked(account), one))
+
+  it("stays in both figures while it stays where it was", () => {
+    const after = change({ amount: 1_00, note: "Less" })
+    expect(after.enteredAt).toBe(50)
+    expect(counts(after, "bank", "cash")).toEqual([false, false])
+  })
+
+  it("counts in the account that it moves to, and stays in the figure of the other", () => {
+    const after = change({ toAccountId: "savings" })
+    expect(counts(after, "bank", "savings")).toEqual([false, true])
+    expect(counts(change({ accountId: "savings" }), "savings", "cash")).toEqual([true, false])
+  })
+
+  it("does not count there when somebody says that the figure held it", () => {
+    const after = change({ toAccountId: "savings" }, { toBeforeCheck: true })
+    expect(counts(after, "bank", "savings")).toEqual([false, false])
+  })
+
+  it("counts in both when it comes from another day", () => {
+    const early = { ...typed, date: "2026-12-24" as const }
+    const { id: own, kind, accountId, toAccountId, amount, note, categoryId } = early
+    const form = { id: own, version: 1, kind, accountId, toAccountId, amount, note, categoryId }
+    const flags = { beforeCheck: false, toBeforeCheck: false }
+    const after = { ...entryFrom({ ...form, ...flags, date: today }, early, known), goalId }
+    expect(counts(after, "bank", "cash")).toEqual([true, true])
   })
 })

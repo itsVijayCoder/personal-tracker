@@ -11,6 +11,7 @@ import {
   type StoredEntry,
 } from "../domain"
 import { reopen } from "./close-account"
+import { teach } from "./learned-words"
 import { accountStates, entryOf, toLists } from "./listed"
 import type { MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
 import { gone, newRow, refuseProblems, rowToSave, seen } from "./rows"
@@ -52,7 +53,7 @@ function labelOf({ accounts, categories }: StoredLists, entry: StoredEntry): str
 async function store(
   { commit }: Pick<Ports, "commit">,
   stored: StoredLists,
-  { step, change }: { step: EntryStep; change: Change<MoneyRows> },
+  { step, changes: own }: { step: EntryStep; changes: Change<MoneyRows>[] },
   context: Context,
 ): Promise<EntrySaved> {
   const balances = balancesAfter(stored, [step.before, step.after], step, context.today)
@@ -60,7 +61,7 @@ async function store(
     closedAt !== null &&
     balances.some(({ accountId, balance }) => accountId === id && balance !== 0)
   const reopened = stored.accounts.filter(isLeftOver)
-  const changes = [change, ...reopened.flatMap((row) => reopen(stored, row, context.today))]
+  const changes = [...own, ...reopened.flatMap((row) => reopen(stored, row, context.today))]
   const entry = step.after ?? step.before
   const label = entry === null ? "Entry" : labelOf(stored, entry)
   const { changeId } = await commit.commit(changes, { label, undo: true }, context)
@@ -82,13 +83,21 @@ export const makeSaveEntry =
 
     const row: StoredEntry = {
       ...(before ?? { ...newRow(), clientId: null }),
-      ...entryFrom(input, before, now),
+      ...entryFrom(input, before, {
+        now,
+        checkOf: (id) => stored.checks.find(({ accountId }) => accountId === id),
+      }),
     }
     const change: Change<MoneyRows> =
       before === null
         ? { op: "insert", table: "transactions", row }
         : { op: "update", table: "transactions", before, after: row }
-    return store({ commit }, stored, { step: { before, after: row }, change }, context)
+    return store(
+      { commit },
+      stored,
+      { step: { before, after: row }, changes: [change, ...teach(stored, before, row)] },
+      context,
+    )
   }
 
 /** Deletes an entry. Undo brings it back. */
@@ -99,5 +108,5 @@ export const makeRemoveEntry =
     if (entry === null) throw gone()
     const before = seen([entry], given)
     const change = { op: "delete", table: "transactions", before } as const
-    return store({ commit }, stored, { step: { before, after: null }, change }, context)
+    return store({ commit }, stored, { step: { before, after: null }, changes: [change] }, context)
   }

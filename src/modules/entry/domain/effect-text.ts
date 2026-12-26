@@ -1,22 +1,20 @@
 import { behaviourOf, type Entry, entryFrom } from "@/modules/money/domain"
 import { type MoneySnapshot, safeToSpend, withEntry } from "@/modules/timeline/domain"
 import type { Paise } from "@/shared/money"
+import { knownFrom } from "./before-check"
 import { type Draft, toEntry } from "./draft"
 import { amountOf } from "./keypad"
 
 type Write = (amount: Paise) => string
 
-/** The server gives a new entry its own time, which is later than any check. */
-const afterEveryCheck = Number.MAX_SAFE_INTEGER
-
-function entryOf(draft: Draft): Entry | null {
+function entryOf(draft: Draft, snapshot: MoneySnapshot): Entry | null {
   const { mode, keypad, categoryId, accountId, toAccountId, payer, editing } = draft
   const { amount, problem } = amountOf(keypad)
   if (amount === null || problem !== null || accountId === null) return null
   if (mode === "move" ? toAccountId === null : categoryId === null) return null
   if (mode === "out" && payer?.personId === null) return null
   const goalId = editing?.goalId ?? null
-  return { ...entryFrom(toEntry(draft), editing, afterEveryCheck), goalId }
+  return { ...entryFrom(toEntry(draft), editing, knownFrom(snapshot)), goalId }
 }
 
 /** Who owes whom once it is stored. */
@@ -61,7 +59,7 @@ function tooLittleIn(
  * or not known.
  */
 export function effectText(snapshot: MoneySnapshot, draft: Draft, write: Write): string {
-  const entry = entryOf(draft)
+  const entry = entryOf(draft, snapshot)
   if (entry === null) return ""
   // One that was just made is not in the facts before it is stored.
   const known = new Set(snapshot.accounts.map(({ account }) => account.id))

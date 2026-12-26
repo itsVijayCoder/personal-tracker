@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "4939d6b4-81ce-4146-91fb-39abf7b04361",
+  "id": "fc09e160-150a-4829-bd16-43bc4dca4fcd",
   "prevId": "9a9a918f-e2df-46c0-83eb-28f1d95361ad",
   "tables": {
     "settings": {
@@ -1391,6 +1391,95 @@
         "categories_parent_other": {
           "name": "categories_parent_other",
           "value": "\"categories\".\"parent_id\" <> \"categories\".\"id\""
+        }
+      }
+    },
+    "category_words": {
+      "name": "category_words",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "words": {
+          "name": "words",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "category_words_once": {
+          "name": "category_words_once",
+          "columns": [
+            "kind",
+            "words"
+          ],
+          "isUnique": true
+        },
+        "category_words_category": {
+          "name": "category_words_category",
+          "columns": [
+            "category_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "category_words_category_id_categories_id_fk": {
+          "name": "category_words_category_id_categories_id_fk",
+          "tableFrom": "category_words",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "category_words_kind": {
+          "name": "category_words_kind",
+          "value": "\"category_words\".\"kind\" IN ('out', 'in')"
         }
       }
     },

@@ -1,4 +1,11 @@
-export { categoryFor, type FoundCategory, learnedAs, type StarterCategory } from "./categories"
+export { askedAbout } from "./before-check"
+export {
+  categoryFor,
+  categoryMeant,
+  type FoundCategory,
+  learnedAs,
+  type StarterCategory,
+} from "./categories"
 export {
   type Choices,
   choicesFor,

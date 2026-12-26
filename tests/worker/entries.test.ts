@@ -41,6 +41,8 @@ const newEntry = (change: Partial<EntryInput> = {}): EntryInput => ({
   date: "2026-12-25",
   note: "",
   categoryId: food,
+  beforeCheck: false,
+  toBeforeCheck: false,
   ...change,
 })
 
@@ -94,7 +96,12 @@ describe.each(moneyWorlds)("entries in %s", (_, open) => {
     const row = await rowOf(idOf(name))
     if (row === undefined) throw new Error(`no entry ${name}`)
     const { id, version, kind, accountId, toAccountId, amount, date, note, categoryId } = row
-    return { id, version, kind, accountId, toAccountId, amount, date, note, categoryId, ...change }
+    const { beforeCheck, toBeforeCheck } = row
+    return {
+      ...{ id, version, kind, accountId, toAccountId, amount, date, note, categoryId },
+      ...{ beforeCheck, toBeforeCheck },
+      ...change,
+    }
   }
   const balanceIn = async (id: string) => {
     const { accounts, people } = await app.lists()
@@ -290,8 +297,35 @@ describe.each(moneyWorlds)("entries in %s", (_, open) => {
       const known = { enteredAt: 7, assumed: false, nextBill: true }
       expect(await rowOf(idOf("Tea"))).toMatchObject({ ...known, beforeCheck: true })
       // Whether the figure held it already was said about the other account.
-      await app.saveEntry(await edit("Tea", { accountId: second }))
-      expect(await rowOf(idOf("Tea"))).toMatchObject({ beforeCheck: false, nextBill: false })
+      await app.saveEntry(await edit("Tea", { accountId: second, beforeCheck: false }))
+      expect(await rowOf(idOf("Tea"))).toMatchObject({
+        enteredAt: contextOf().now,
+        beforeCheck: false,
+        nextBill: false,
+      })
+    })
+
+    it("that brings an old one to an account checked today takes it off there", async () => {
+      app = await open({
+        accountTypes: startTypes,
+        accounts: [accountRow("Main bank"), accountRow("Second bank", { position: 1 })],
+        balanceChecks: [
+          checkRow("Main bank", 1_000_00, { date: "2026-12-25", checkedAt: 5 }),
+          checkRow("Second bank", 1_000_00, { date: "2026-12-25", checkedAt: 5 }),
+        ],
+        categories: startCategories,
+        transactions: [entryRow("Tea", { date: "2026-12-25", enteredAt: 3, amount: 100_00 })],
+      })
+      const moved = { accountId: second, categoryId: food }
+      const saved = await app.saveEntry(await edit("Tea", moved))
+      expect(new Map(saved.balances.map((one) => [one.accountId, one.balance]))).toEqual(
+        new Map([
+          [bank, 1_000_00],
+          [second, 900_00],
+        ]),
+      )
+      await app.saveEntry(await edit("Tea", { beforeCheck: true }))
+      expect(await balanceIn(second)).toBe(1_000_00)
     })
 
     it("keeps a hidden category, and cannot choose another hidden one", async () => {

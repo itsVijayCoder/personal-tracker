@@ -10,8 +10,9 @@ import {
   type ListedAccount,
   type ListedPerson,
   type MoneyLists,
+  type OftenBought,
 } from "@/modules/money/domain"
-import { categoryFor } from "./categories"
+import { categoryMeant } from "./categories"
 import {
   amountOf,
   emptyKeypad,
@@ -46,6 +47,9 @@ export interface Draft {
   toAccountId: string | null
   /** Set when an expense will be paid back, with nobody until one is chosen. */
   payer: { personId: string | null } | null
+  /** What was answered to "Was this before you checked?", for each side. No until somebody says so. */
+  beforeCheck: boolean
+  toBeforeCheck: boolean
   /** Set when it is started. It does not move on at midnight. */
   date: DateKey
   repeat: null
@@ -65,6 +69,8 @@ export type DraftAction =
   | { do: "shortcut"; shortcut: Shortcut }
   | { do: "payer"; payer: Draft["payer"] }
   | { do: "date"; date: DateKey }
+  | { do: "beforeCheck"; side: "from" | "to"; is: boolean }
+  | { do: "again"; entry: OftenBought }
   /** After "Save and next". */
   | { do: "next"; id: string }
 
@@ -120,17 +126,12 @@ function usualFor(mode: EntryKind, { accounts, payAccountId, incomeAccountId }: 
   return (all.find(({ id }) => id === usual) ?? all[0])?.id ?? null
 }
 
-const noWords: ReadonlyMap<string, string> = new Map()
-
 /** The category that the note stands for, if it can be picked. */
-function categoryIn(note: string, mode: EntryKind, { categories }: MoneyLists): string | null {
+function categoryIn(note: string, mode: EntryKind, lists: MoneyLists): string | null {
   if (mode === "move") return null
-  const found = categoryFor(note, mode === "in" ? "in" : "out", noWords)
-  if (found === null) return null
-  const category = categories.find((one) =>
-    found.of === "learned" ? one.id === found.categoryId : one.starter === found.key,
-  )
-  return category === undefined || isHidden(category, categories) ? null : category.id
+  const id = categoryMeant(note, mode === "in" ? "in" : "out", lists)
+  const category = lists.categories.find((one) => one.id === id)
+  return category === undefined || isHidden(category, lists.categories) ? null : category.id
 }
 
 function withNote(draft: Draft, note: string, lists: MoneyLists): Draft {
@@ -199,6 +200,8 @@ export function newDraft(
     accountChosen: false,
     toAccountId: null,
     payer: null,
+    beforeCheck: false,
+    toBeforeCheck: false,
     date: today,
     repeat: null,
     editing: null,
@@ -208,6 +211,7 @@ export function newDraft(
 /** An entry that is there already, opened to be changed. */
 export function draftOf(entry: SeenEntry): Draft {
   const { id, kind, accountId, toAccountId, amount, date, note, categoryId } = entry
+  const { beforeCheck, toBeforeCheck } = entry
   // Only what somebody pays back is a transfer with a category.
   const isOwed = kind === "move" && toAccountId !== null && categoryId !== null
   return {
@@ -222,14 +226,55 @@ export function draftOf(entry: SeenEntry): Draft {
     accountChosen: true,
     toAccountId: isOwed ? null : toAccountId,
     payer: isOwed ? { personId: toAccountId } : null,
+    beforeCheck,
+    toBeforeCheck,
     date,
     repeat: null,
     editing: entry,
   }
 }
 
+/** Where it arrives, whoever or whatever that is. */
+export const goalOf = ({ mode, toAccountId, payer }: Draft): string | null =>
+  mode === "move" ? toAccountId : mode === "out" ? (payer?.personId ?? null) : null
+
+/** An answer about a check was given for one account and one day, and is not one for another. */
+function withAnswers(before: Draft, after: Draft): Draft {
+  const { editing } = after
+  const isSameDay = before.date === after.date
+  const wasAsIs = editing?.date === after.date
+  const isFromSame = isSameDay && before.accountId === after.accountId
+  const isToSame = isSameDay && goalOf(before) === goalOf(after)
+  return {
+    ...after,
+    beforeCheck: isFromSame
+      ? after.beforeCheck
+      : wasAsIs && editing.accountId === after.accountId && editing.beforeCheck,
+    toBeforeCheck: isToSame
+      ? after.toBeforeCheck
+      : wasAsIs && editing.toAccountId === goalOf(after) && editing.toBeforeCheck,
+  }
+}
+
+/** What was bought before, bought again. Its account is only taken if it can still pay. */
+function withAgain(draft: Draft, again: OftenBought, lists: MoneyLists): Draft {
+  const account = lists.accounts.find(({ id }) => id === again.accountId)
+  return {
+    ...draft,
+    keypad: keypadOf(again.amount),
+    filled: true,
+    note: again.note,
+    categoryId: again.categoryId,
+    noteChoseCategory: false,
+    ...(account && mayPay("out", account) && { accountId: account.id, accountChosen: true }),
+  }
+}
+
 /** The entry after one thing was done on the screen. */
-export function reduceDraft(draft: Draft, action: DraftAction, lists: MoneyLists): Draft {
+export const reduceDraft = (draft: Draft, action: DraftAction, lists: MoneyLists): Draft =>
+  withAnswers(draft, reduce(draft, action, lists))
+
+function reduce(draft: Draft, action: DraftAction, lists: MoneyLists): Draft {
   switch (action.do) {
     case "mode":
       return withMode(draft, action.mode, lists)
@@ -253,6 +298,10 @@ export function reduceDraft(draft: Draft, action: DraftAction, lists: MoneyLists
       return { ...draft, payer: action.payer }
     case "date":
       return { ...draft, date: action.date }
+    case "beforeCheck":
+      return { ...draft, [action.side === "from" ? "beforeCheck" : "toBeforeCheck"]: action.is }
+    case "again":
+      return withAgain(draft, action.entry, lists)
     case "next": {
       const { mode, date: today, accountId, accountChosen } = draft
       return { ...newDraft({ id: action.id, mode, today }, lists), accountId, accountChosen }
@@ -289,12 +338,13 @@ export function missing(draft: Draft, lists: MoneyLists): string | null {
   }
   if (mode === "move" && !canStand("to", toAccountId, draft, lists)) return "Choose where it goes"
   const isPaidBack = payer === null || lists.people.some(({ id }) => id === payer.personId)
-  return mode === "out" && !isPaidBack ? "Choose who pays you back" : null
+  return mode === "out" && !isPaidBack ? "Choose who pays" : null
 }
 
 /** What is sent to be stored. Only for a draft that nothing is missing from. */
 export function toEntry(draft: Draft): EntryInput {
   const { id, mode, keypad, note, categoryId, accountId, toAccountId, payer, date, editing } = draft
+  const { beforeCheck, toBeforeCheck } = draft
   const { amount } = amountOf(keypad)
   invariant(amount !== null && accountId !== null, "an entry that is saved before it is complete")
   const isOwed = mode === "out" && payer !== null
@@ -308,5 +358,7 @@ export function toEntry(draft: Draft): EntryInput {
     date,
     note,
     categoryId: mode === "move" ? null : categoryId,
+    beforeCheck,
+    toBeforeCheck,
   }
 }

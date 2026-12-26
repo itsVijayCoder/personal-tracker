@@ -22,6 +22,8 @@ const lent = (date: `${number}-${number}-${number}`) => ({
   date,
   note: "",
   categoryId: categoryOf("Food").id,
+  beforeCheck: false,
+  toBeforeCheck: false,
 })
 
 describe.each(moneyWorlds)("people in %s", (_, open) => {

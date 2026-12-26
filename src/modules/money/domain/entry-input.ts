@@ -1,6 +1,7 @@
 import * as z from "zod"
 import { dateKey, type DateKey } from "@/shared/date"
 import { id } from "@/shared/id"
+import type { BalanceCheck } from "./balance"
 import type { Entry } from "./entry"
 import { amountInput } from "./limits"
 import type { ListedCategory, MoneyLists } from "./lists"
@@ -24,6 +25,10 @@ export const entryInput = z
     date: dateKey,
     note,
     categoryId: id.nullable(),
+    /** The figure that was checked on its day included it already, for `accountId`. */
+    beforeCheck: z.boolean(),
+    /** The same for `toAccountId`. */
+    toBeforeCheck: z.boolean(),
   })
   .refine(({ kind, toAccountId }) => kind === "move" || toAccountId === null, {
     path: ["toAccountId"],
@@ -35,14 +40,35 @@ export type EntryField = "date" | "accountId" | "toAccountId" | "categoryId"
 /** An entry before it is given a goal, which comes later. */
 type Written = Omit<Entry, "goalId">
 
+interface Known {
+  /** The moment at which it is stored. */
+  now: number
+  /** The check that an account counts from. */
+  checkOf: (accountId: string) => BalanceCheck | undefined
+}
+
 /**
- * The entry that is stored for what a form sends. What was said about a check of its account on its
- * day stays only while both do. Somebody has looked at it, so it is not assumed any more.
+ * The entry that is stored for what a form sends. Somebody has looked at it, so it is not assumed any
+ * more.
+ *
+ * One that goes to another day or account counts there from now on, as if it had just been typed:
+ * the figures there were read without it. An account that stays, and whose figure held it, goes on
+ * holding it.
  */
-export function entryFrom(input: EntryInput, before: Written | null, enteredAt: number): Written {
+export function entryFrom(
+  input: EntryInput,
+  before: Written | null,
+  { now, checkOf }: Known,
+): Written {
   const { id: own, kind, accountId, toAccountId, amount, date, note: text, categoryId } = input
   const isWhereItWas = before?.accountId === accountId && before.date === date
   const isWhereItWent = before?.toAccountId === toAccountId && before.date === date
+  const isSame = isWhereItWas && isWhereItWent
+  const wasHeld = (check: BalanceCheck | undefined) =>
+    check !== undefined &&
+    before !== null &&
+    before.date === check.date &&
+    before.enteredAt <= check.checkedAt
   return {
     id: own,
     kind,
@@ -50,13 +76,15 @@ export function entryFrom(input: EntryInput, before: Written | null, enteredAt: 
     toAccountId,
     amount,
     date,
-    enteredAt: before?.enteredAt ?? enteredAt,
+    enteredAt: isSame ? before.enteredAt : now,
     note: text,
     categoryId,
     itemId: before?.itemId ?? null,
     assumed: false,
-    beforeCheck: isWhereItWas && before.beforeCheck,
-    toBeforeCheck: isWhereItWent && before.toBeforeCheck,
+    beforeCheck: input.beforeCheck || (!isSame && isWhereItWas && wasHeld(checkOf(accountId))),
+    toBeforeCheck:
+      input.toBeforeCheck ||
+      (!isSame && isWhereItWent && toAccountId !== null && wasHeld(checkOf(toAccountId))),
     nextBill: isWhereItWas && before.nextBill,
   }
 }

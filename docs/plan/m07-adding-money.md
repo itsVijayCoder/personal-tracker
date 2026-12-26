@@ -13,9 +13,10 @@
 ```ts
 // modules/entry/domain/draft.ts, pure
 export interface Draft { id: string; mode: "out" | "in" | "back" | "move"; keypad: KeypadState; filled: boolean; note: string; noteChoseCategory: boolean
-  categoryId; accountId; accountChosen: boolean; toAccountId; payer: { personId: string | null } | null; date: DateKey; repeat: null; editing: SeenEntry | null }
+  categoryId; accountId; accountChosen: boolean; toAccountId; payer: { personId: string | null } | null; date: DateKey; beforeCheck: boolean; toBeforeCheck: boolean; repeat: null; editing: SeenEntry | null }
 export type DraftAction = …
 export const reduceDraft: (draft: Draft, action: DraftAction, lists: MoneyLists) => Draft
+export const askedAbout: (draft: Draft, snapshot: MoneySnapshot) => readonly { side: "from" | "to"; account: Account }[]   // "Was this before you checked?"
 export const missing: (draft: Draft, lists: MoneyLists) => "Enter an amount" | "Pick a category" | "Choose where it goes" | … | null
 export const toEntry: (draft: Draft) => EntryInput
 export const effectText: (snapshot: MoneySnapshot, draft: Draft, write: (amount: Paise) => string) => string     // "Safe to spend: ₹6,863."
@@ -26,7 +27,7 @@ export interface EntryForm { id: "money" | "health" | "idea" | "document" | "rem
 // modules/entry/domain/shortcuts.ts, from what behaviours say and never from a name
 export const shortcutsIn: (lists: MoneyLists) => readonly Shortcut[]
 
-// contracts: saveEntry, removeEntry, savePerson, entries (search, filters, cursor); in modules/timeline: moneySnapshot (accounts and
+// contracts: saveEntry, removeEntry, savePerson, oftenBought (for "Add again"), entries (search, filters, cursor); in modules/timeline: moneySnapshot (accounts and
 // the usual settings now, items, bills and what was spent today from M8, chosen settings from M9)
 ```
 

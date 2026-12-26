@@ -1,6 +1,7 @@
 import {
   makeCloseAccount,
   makeGetLists,
+  makeGetOftenBought,
   makeRemoveCategory,
   makeRemoveEntry,
   makeRemoveType,
@@ -51,6 +52,7 @@ export function appOn(ports: Ports) {
       if (found === undefined) throw new Error(`no account ${name}`)
       return found
     },
+    oftenBought: () => asked(makeGetOftenBought(ports))({}),
     saveAccount: asked(makeSaveAccount(ports)),
     closeAccount: asked(makeCloseAccount(ports)),
     reopenAccount: asked(makeReopenAccount(ports)),

@@ -88,7 +88,9 @@ export {
 } from "./category-input"
 export { nextOn } from "./month-day"
 export { usualIn } from "./usual"
+export { type OftenBought, oftenDays, oftenIn } from "./often-bought"
 export type {
+  LearnedWords,
   ListedAccount,
   ListedCategory,
   ListedPerson,
@@ -110,5 +112,6 @@ export type {
   StoredCheck,
   StoredEntry,
   StoredStatement,
+  StoredWords,
 } from "./stored"
 export { transferName } from "./transfer-name"

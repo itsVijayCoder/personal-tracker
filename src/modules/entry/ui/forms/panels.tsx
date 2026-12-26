@@ -117,11 +117,7 @@ export function Panels({
                 {
                   id: "payback" as const,
                   label: "Payback",
-                  value: payingBack
-                    ? `${payingBack.name} pays back`
-                    : payer === null
-                      ? "No"
-                      : "Choose who",
+                  value: payingBack ? payingBack.name : payer === null ? "No" : "Choose who",
                   width: 1,
                   content: () => <Payback {...{ draft, lists, change }} />,
                 },

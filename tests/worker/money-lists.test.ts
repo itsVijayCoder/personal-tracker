@@ -37,6 +37,7 @@ describe.each(moneyWorlds)("the lists in %s", (_, open) => {
       types: [],
       categories: [],
       people: [],
+      words: [],
       payAccountId: null,
       incomeAccountId: null,
     })

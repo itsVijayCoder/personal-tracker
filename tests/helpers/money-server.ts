@@ -18,6 +18,7 @@ export function moneyServer(app: MoneyApp) {
       })
 
   server.on(moneyContracts.lists, answer(app.lists))
+  server.on(moneyContracts.oftenBought, answer(app.oftenBought))
   server.on(moneyContracts.saveAccount, answer(app.saveAccount))
   server.on(moneyContracts.closeAccount, answer(app.closeAccount))
   server.on(moneyContracts.reopenAccount, answer(app.reopenAccount))

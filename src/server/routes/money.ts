@@ -3,6 +3,7 @@ import { defineRoute } from "../define-route"
 
 export const moneyRoutes = [
   defineRoute(moneyContracts.lists, (use) => use.money.lists),
+  defineRoute(moneyContracts.oftenBought, (use) => use.money.oftenBought),
   defineRoute(moneyContracts.saveAccount, (use) => use.money.saveAccount),
   defineRoute(moneyContracts.closeAccount, (use) => use.money.closeAccount),
   defineRoute(moneyContracts.reopenAccount, (use) => use.money.reopenAccount),

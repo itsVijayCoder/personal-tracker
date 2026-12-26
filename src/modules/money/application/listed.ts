@@ -174,6 +174,7 @@ export function toLists(stored: StoredLists, today: DateKey): MoneyLists {
           stored.items.filter((item) => item.categoryId === id).length + (entriesIn.get(id) ?? 0),
       }),
     ),
+    words: stored.words.map(({ kind, words, categoryId }) => ({ kind, words, categoryId })),
     payAccountId,
     incomeAccountId,
   }

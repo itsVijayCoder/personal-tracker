@@ -258,6 +258,8 @@ describe("what is saved", () => {
       date: today,
       note: "Lunch",
       categoryId: category("Food"),
+      beforeCheck: false,
+      toBeforeCheck: false,
     })
   })
 
@@ -412,8 +414,8 @@ describe("something that will be paid back", () => {
     after(start(), ...type("570"), pick("Food"), paidBackBy(personId))
 
   it("needs somebody who does", () => {
-    expect(missing(owed(null), lists)).toBe("Choose who pays you back")
-    expect(missing(owed(idOf("Nobody")), lists)).toBe("Choose who pays you back")
+    expect(missing(owed(null), lists)).toBe("Choose who pays")
+    expect(missing(owed(idOf("Nobody")), lists)).toBe("Choose who pays")
     expect(missing(owed(ravi), lists)).toBeNull()
   })
 
@@ -457,6 +459,8 @@ describe("an entry that is changed", () => {
       date: "2026-12-21",
       note: "Lunch",
       categoryId: lunch.id,
+      beforeCheck: false,
+      toBeforeCheck: false,
     })
   })
 
@@ -476,5 +480,75 @@ describe("an entry that is changed", () => {
     expect(seen(owed)).toMatchObject({ mode: "out", payer: { personId: ravi }, toAccountId: null })
     expect(toEntry(seen(owed))).toMatchObject(owed)
     expect(seen({ kind: "move", toAccountId: ravi })).toMatchObject({ mode: "move", payer: null })
+  })
+})
+
+describe("the answer to whether a check held it already", () => {
+  const yes = (side: "from" | "to"): DraftAction => ({ do: "beforeCheck", side, is: true })
+  const answers = ({ beforeCheck, toBeforeCheck }: Draft) => [beforeCheck, toBeforeCheck]
+  const moved = () => after(start("move"), to(savings), yes("from"), yes("to"))
+
+  it("starts at no, and is given for each side", () => {
+    expect(answers(start("move"))).toEqual([false, false])
+    expect(answers(after(start("move"), to(savings), yes("to")))).toEqual([false, true])
+  })
+
+  it("is asked again for another account or day, and not for an amount", () => {
+    expect(answers(after(moved(), ...type("5"), note("Rent")))).toEqual([true, true])
+    expect(answers(after(moved(), to(card)))).toEqual([true, false])
+    expect(answers(after(moved(), pay(card)))).toEqual([false, true])
+    expect(answers(after(moved(), { do: "swap" }))).toEqual([false, false])
+    expect(answers(after(moved(), { do: "date", date: "2026-12-24" }))).toEqual([false, false])
+    expect(answers(after(moved(), { do: "next", id: idOf("next") }))).toEqual([false, false])
+  })
+
+  it("is what was said of a changed entry, also when it comes back to where it was", () => {
+    const old = entry({ accountId: bank, categoryId: category("Food"), beforeCheck: true })
+    const draft = draftOf({ ...old, id: idOf("old"), version: 3 })
+    expect(answers(draft)).toEqual([true, false])
+    const away = after(draft, pay(card))
+    expect(answers(away)).toEqual([false, false])
+    expect(answers(after(away, pay(bank)))).toEqual([true, false])
+  })
+})
+
+describe("something that is bought again", () => {
+  const again = (change = {}): DraftAction => ({
+    do: "again",
+    entry: {
+      ...{ id: idOf("tea"), amount: 30_00, note: "Tea", accountId: bank, categoryId: lunch.id },
+      ...change,
+    },
+  })
+
+  it("is filled in with everything but the day", () => {
+    const draft = after(start(), again())
+    expect(missing(draft, lists)).toBeNull()
+    expect(toEntry(draft)).toMatchObject({
+      ...{ amount: 30_00, note: "Tea", accountId: bank, categoryId: lunch.id, date: today },
+    })
+    expect(draft.id).toBe(idOf("new"))
+  })
+
+  it("is paid with the usual account when its own is closed", () => {
+    expect(after(start(), again({ accountId: idOf("Old bank") })).accountId).toBe(card)
+  })
+})
+
+describe("a word that was learned", () => {
+  const taught = (categoryId: string): MoneyLists => ({
+    ...lists,
+    words: [{ kind: "out", words: "lunch", categoryId }],
+  })
+
+  it("wins over the list, and only for its kind", () => {
+    const typed = reduceDraft(start(), note("Lunch"), taught(category("Travel")))
+    expect(typed.categoryId).toBe(category("Travel"))
+    const earned = reduceDraft(start("in"), note("Lunch"), taught(category("Travel")))
+    expect(earned.categoryId).toBeNull()
+  })
+
+  it("picks nothing that is hidden", () => {
+    expect(reduceDraft(start(), note("Lunch"), taught(idOf("Pets"))).categoryId).toBeNull()
   })
 })

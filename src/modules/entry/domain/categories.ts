@@ -1,4 +1,4 @@
-import type { StarterKey } from "@/modules/money/domain"
+import type { Category, LearnedWords, StarterKey } from "@/modules/money/domain"
 import { wordsOf } from "./words"
 
 const spendingWords = {
@@ -53,4 +53,25 @@ export function categoryFor(
   }
   const found = lists[kind].find((list) => words.some((word) => list.words.has(word)))
   return found === undefined ? null : { of: "starter", key: found.key }
+}
+
+/** The category of the owner that a note stands for, hidden or not. Null when it says nothing. */
+export function categoryMeant(
+  note: string,
+  kind: "out" | "in",
+  {
+    categories,
+    words,
+  }: {
+    categories: readonly Pick<Category, "id" | "starter">[]
+    words: readonly LearnedWords[]
+  },
+): string | null {
+  const learned = new Map(
+    words.filter((one) => one.kind === kind).map((one) => [one.words, one.categoryId]),
+  )
+  const found = categoryFor(note, kind, learned)
+  if (found === null) return null
+  if (found.of === "learned") return found.categoryId
+  return categories.find(({ starter }) => starter === found.key)?.id ?? null
 }

@@ -1,3 +1,16 @@
+CREATE TABLE `category_words` (
+	`id` text PRIMARY KEY NOT NULL,
+	`version` integer DEFAULT 0 NOT NULL,
+	`updated_at` integer DEFAULT 0 NOT NULL,
+	`kind` text NOT NULL,
+	`words` text NOT NULL,
+	`category_id` text NOT NULL,
+	FOREIGN KEY (`category_id`) REFERENCES `categories`(`id`) ON UPDATE no action ON DELETE no action,
+	CONSTRAINT "category_words_kind" CHECK("category_words"."kind" IN ('out', 'in'))
+);
+--> statement-breakpoint
+CREATE UNIQUE INDEX `category_words_once` ON `category_words` (`kind`,`words`);--> statement-breakpoint
+CREATE INDEX `category_words_category` ON `category_words` (`category_id`);--> statement-breakpoint
 CREATE TABLE `transactions` (
 	`id` text PRIMARY KEY NOT NULL,
 	`version` integer DEFAULT 0 NOT NULL,

@@ -9,6 +9,7 @@ import {
   isInside,
   isUsedCategory,
 } from "../domain"
+import { teachInstead } from "./learned-words"
 import { toLists } from "./listed"
 import type { MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
 import { lastOf, named, newRow, refuseProblems, rowToSave, seen } from "./rows"
@@ -36,10 +37,11 @@ function addMain(stored: StoredLists, row: Omit<Category, "position">): Changes 
 
 /** Smaller ones that were added, changed or left out. What was in those goes to the main one. */
 async function changeSmaller(
-  { categories, items, entryUses }: StoredLists,
+  stored: StoredLists,
   { id: parentId, kind, smaller }: CategoryInput,
   { entriesIn }: Pick<MoneyReader, "entriesIn">,
 ) {
+  const { categories, items, entryUses } = stored
   const there = categories.filter((one) => one.parentId === parentId)
   const kept = smaller.map(({ id, name }, position): Changes[number] => {
     const before = there.find((one) => one.id === id)
@@ -77,6 +79,11 @@ async function changeSmaller(
       from,
       to: parentId,
     })),
+    ...teachInstead(
+      stored,
+      gone.map(({ id }) => id),
+      parentId,
+    ),
     // Those that go make room for a new one of the same name.
     ...gone.map((before) => ({ op: "delete" as const, table: "categories" as const, before })),
     ...kept,
@@ -145,7 +152,16 @@ export const makeRemoveCategory =
     const deleted = !isUsedCategory(toLists(stored, context.today).categories, before.id)
     const inside = stored.categories.filter(({ parentId }) => parentId === before.id)
     const changes: Changes = deleted
-      ? [...inside, before].map((row) => ({ op: "delete", table: "categories", before: row }))
+      ? [
+          ...teachInstead(
+            stored,
+            [...inside, before].map(({ id }) => id),
+            null,
+          ),
+          ...[...inside, before].map(
+            (row) => ({ op: "delete", table: "categories", before: row }) as const,
+          ),
+        ]
       : [{ op: "update", table: "categories", before, after: { ...before, hidden: true } }]
     const about = { label: before.name, undo: true }
     return { ...(await commit.commit(changes, about, context)), deleted }

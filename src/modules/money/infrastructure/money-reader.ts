@@ -4,6 +4,7 @@ import {
   desc,
   eq,
   getTableColumns,
+  gte,
   inArray,
   isNull,
   lte,
@@ -13,7 +14,7 @@ import {
   sql,
 } from "drizzle-orm"
 import type { BatchResponse } from "drizzle-orm/batch"
-import { union, unionAll } from "drizzle-orm/sqlite-core"
+import { alias, union, unionAll } from "drizzle-orm/sqlite-core"
 import type { Database } from "@/platform/database/open"
 import {
   accounts,
@@ -21,6 +22,7 @@ import {
   balanceChecks,
   cardStatements,
   categories,
+  categoryWords,
   items,
   transactions,
 } from "@/platform/database/schema/money"
@@ -28,7 +30,7 @@ import { settings } from "@/platform/database/schema/settings"
 import type { DateKey } from "@/shared/date"
 import { invariant } from "@/shared/invariant"
 import type { MoneyReader, StoredLists } from "../application"
-import { behaviours, manyUses } from "../domain"
+import { behaviours, manyUses, type StoredWords } from "../domain"
 
 /** The id of the check that counts for an account: about the latest day, entered last. */
 const lastCheck = sql`(
@@ -63,6 +65,16 @@ const entriesOfCategory = sql<number>`(
     SELECT 1 FROM ${transactions} AS used WHERE used.category_id = ${ownCategory} LIMIT ${manyUses}
   )
 )`
+
+/** The words of a category come with it, as a request has only so many statements. */
+const wordsOfCategory = sql`(
+  SELECT json_group_array(json_object(${sql.join(
+    Object.entries(getTableColumns(categoryWords)).map(
+      ([field, column]) => sql`${sql.raw(`'${field}'`)}, word.${sql.identifier(column.name)}`,
+    ),
+    sql`, `,
+  )})) FROM ${categoryWords} AS word WHERE word.category_id = ${ownCategory}
+)`.mapWith((json: string) => JSON.parse(json) as StoredWords[])
 
 const loans = behaviours.filter(({ addsInterest }) => addsInterest).map(({ id }) => id)
 const isLoan = inArray(accounts.behaviour, loans)
@@ -135,7 +147,7 @@ const listReads = (database: Database, today: DateKey) =>
       .from(accounts)
       .orderBy(asc(accounts.position), accounts.id),
     database
-      .select({ category: categories, entries: entriesOfCategory })
+      .select({ category: categories, entries: entriesOfCategory, words: wordsOfCategory })
       .from(categories)
       .orderBy(asc(categories.position), categories.id),
     database
@@ -181,9 +193,15 @@ function toStored([
     statements,
     usedIds: own.filter((one) => one.isUsed).map(({ account }) => account.id),
     items: planned,
+    words: all
+      .flatMap(({ words }) => words)
+      .toSorted((one, other) => one.updatedAt - other.updatedAt || (one.id < other.id ? -1 : 1)),
     settings: row,
   }
 }
+
+/** More than anybody buys in a few weeks, so that a wrong entry of thousands stays cheap. */
+const mostBought = 500
 
 export const makeMoneyReader = (database: Database): MoneyReader => ({
   lists: async (today) => toStored(await database.batch(listReads(database, today))),
@@ -200,6 +218,35 @@ export const makeMoneyReader = (database: Database): MoneyReader => ({
       .from(transactions)
       .where(inArray(transactions.categoryId, [...categoryIds]))
     return rows.flatMap(({ id, categoryId }) => (categoryId === null ? [] : [{ id, categoryId }]))
+  },
+  boughtSince: (from, today) => {
+    const main = alias(categories, "main")
+    const { id, accountId, categoryId, note, amount, date, enteredAt } = transactions
+    return (
+      database
+        .select({ id, accountId, categoryId, note, amount })
+        .from(transactions)
+        // From the entries of these days, and not from each account and all it ever paid.
+        .crossJoin(accounts)
+        .crossJoin(categories)
+        .leftJoin(main, eq(main.id, categories.parentId))
+        .where(
+          and(
+            gte(date, from),
+            lte(date, today),
+            eq(transactions.kind, "out"),
+            // The plus keeps SQLite from the index of items, where nearly every entry has none.
+            sql`+${transactions.itemId} IS NULL`,
+            eq(accounts.id, accountId),
+            eq(categories.id, categoryId),
+            eq(accounts.holder, "me"),
+            eq(categories.hidden, false),
+            or(isNull(main.id), eq(main.hidden, false)),
+          ),
+        )
+        .orderBy(desc(date), desc(enteredAt), desc(id))
+        .limit(mostBought)
+    )
   },
   // Not the types, which can all be removed. "Other" always stays.
   hasLists: async () =>

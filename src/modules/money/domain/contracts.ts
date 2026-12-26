@@ -5,6 +5,7 @@ import type { Paise } from "@/shared/money"
 import { accountInput } from "./account-input"
 import { categoryInput } from "./category-input"
 import type { MoneyLists } from "./lists"
+import type { OftenBought } from "./often-bought"
 import { entryInput } from "./entry-input"
 import { personInput } from "./person-input"
 import { reorderInput } from "./reorder-input"
@@ -28,6 +29,12 @@ export const moneyContracts = {
   lists: contract<MoneyLists>()({
     method: "GET",
     path: "/api/money/lists",
+    access: "unlocked",
+    input: z.object({}),
+  }),
+  oftenBought: contract<{ bought: readonly OftenBought[] }>()({
+    method: "GET",
+    path: "/api/money/often-bought",
     access: "unlocked",
     input: z.object({}),
   }),

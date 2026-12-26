@@ -113,6 +113,25 @@ export const categories = sqliteTable(
   ],
 )
 
+/** Words of a note that a correction has taught. Rows of their own, so that Undo of one entry takes
+ * back what it taught and nothing else. */
+export const categoryWords = sqliteTable(
+  "category_words",
+  {
+    ...storedColumns,
+    kind: text().$type<Category["kind"]>().notNull(),
+    words: text().notNull(),
+    categoryId: text("category_id")
+      .notNull()
+      .references(() => categories.id),
+  },
+  (table) => [
+    uniqueIndex("category_words_once").on(table.kind, table.words),
+    index("category_words_category").on(table.categoryId),
+    check("category_words_kind", sql`${table.kind} IN ('out', 'in')`),
+  ],
+)
+
 /** The real figure of an account, signed: what is owed is below zero. */
 export const balanceChecks = sqliteTable(
   "balance_checks",

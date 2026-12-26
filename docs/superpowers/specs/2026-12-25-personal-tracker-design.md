@@ -674,11 +674,12 @@ D1 is SQLite. Drizzle defines the tables and writes the migrations. Ids are UUID
 
 | Table | Fields | Index |
 |---|---|---|
-| `settings` (one row) | Used in rules: timeZone, cushion, monthlyBudget?, budgetsOn, monthStart (`payday` or 1 to 28), cardsPaidFrom (`now`, `next`), payAccountId, incomeAccountId, heightCm?, bmiScale, weighDay?, lockAfter, extraLoanPayment, trackingSince, nudgeAt?, billNoticeDays, quietHours, categoryWords, typeWords, lastNotice (date, card keys), lastNudge, lastReviewNotice. Used only to draw: `look` and `layout`, as JSON checked by Zod. | |
+| `settings` (one row) | Used in rules: timeZone, cushion, monthlyBudget?, budgetsOn, monthStart (`payday` or 1 to 28), cardsPaidFrom (`now`, `next`), payAccountId, incomeAccountId, heightCm?, bmiScale, weighDay?, lockAfter, extraLoanPayment, trackingSince, nudgeAt?, billNoticeDays, quietHours, typeWords, lastNotice (date, card keys), lastNudge, lastReviewNotice. Used only to draw: `look` and `layout`, as JSON checked by Zod. | |
 | `data_state` (one row) | generation, revision | |
 | `account_types` | name, icon, behaviour (`spend`, `aside`, `card`, `loan`), cash (money moved there was withdrawn), position | name unique |
 | `accounts` | holder (`me`, `person`), typeId? and behaviour? (both none for a person, and the behaviour always that of the type), name, colour, position, counts, closedAt?, statementDay?, dueDay?, limit? and paidFromId? (cards only) | name unique among open ones of the same holder |
 | `categories` | kind (`out`, `in`), parentId?, name, icon? (a smaller one has that of its main one), starter? (the key the code knows a starting category by), budget?, position, hidden | name unique among visible ones with the same kind and parent |
+| `category_words` | kind (`out`, `in`), words (of a note, folded like a name), categoryId. Taught by corrections, at most 500, the oldest go first. Rows of their own, so that Undo of an entry takes back only what that entry taught | kind and words unique, categoryId |
 | `balance_checks` | accountId, amount, date, checkedAt, gap, ofStatement (it came with a card's statement) | account, date, checkedAt |
 | `transactions` | kind (`out`, `in`, `back`, `move`), accountId (where it leaves, or arrives for `in` and `back`), toAccountId? (`move` only), amount (above zero), date, enteredAt, note, categoryId?, goalId?, assumed, beforeCheck, toBeforeCheck, nextBill, itemId?, importId?, maybeItemId?, maybeDate?, clientId? | date; account, date; to account, date; category, date; clientId unique |
 | `goals` | name, target, monthly, opening, status | |

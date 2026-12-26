@@ -68,6 +68,9 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
       items: store
         .rows("items")
         .sort((a, b) => b.startsOn.localeCompare(a.startsOn) || a.id.localeCompare(b.id)),
+      words: store
+        .rows("categoryWords")
+        .sort((a, b) => a.updatedAt - b.updatedAt || a.id.localeCompare(b.id)),
       settings,
     })
   }
@@ -85,6 +88,38 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
             categoryId !== null && categoryIds.includes(categoryId) ? [{ id, categoryId }] : [],
           ),
       ),
+    boughtSince: (from, today) => {
+      const all = store.rows("categories")
+      const isShown = (id: string | null): boolean => {
+        const found = all.find((one) => one.id === id)
+        return (
+          found !== undefined &&
+          !found.hidden &&
+          (found.parentId === null || isShown(found.parentId))
+        )
+      }
+      const own = store.rows("accounts").filter(({ holder }) => holder === "me")
+      return Promise.resolve(
+        store
+          .rows("transactions")
+          .filter(
+            ({ kind, itemId, date, categoryId, accountId }) =>
+              kind === "out" &&
+              itemId === null &&
+              date >= from &&
+              date <= today &&
+              isShown(categoryId) &&
+              own.some(({ id }) => id === accountId),
+          )
+          .sort(
+            (a, b) =>
+              b.date.localeCompare(a.date) || b.enteredAt - a.enteredAt || b.id.localeCompare(a.id),
+          )
+          .map(({ id, accountId, categoryId, note, amount }) => ({
+            ...{ id, accountId, categoryId, note, amount },
+          })),
+      )
+    },
     hasLists: () => Promise.resolve(store.rows("categories").length > 0),
   }
 }

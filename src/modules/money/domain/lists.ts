@@ -2,7 +2,7 @@ import type { Paise } from "@/shared/money"
 import type { OwnAccount, Person } from "./account"
 import type { Obstacle } from "./closing"
 import type { AccountColour } from "./colours"
-import type { AccountType, Category } from "./stored"
+import type { AccountType, Category, StoredWords } from "./stored"
 
 /* The lists as every screen gets them. The order is the owner's. */
 
@@ -43,11 +43,15 @@ export interface ListedPerson extends Person {
   balance: Paise
 }
 
+export type LearnedWords = Pick<StoredWords, "kind" | "words" | "categoryId">
+
 export interface MoneyLists {
   accounts: readonly ListedAccount[]
   types: readonly ListedType[]
   categories: readonly ListedCategory[]
   people: readonly ListedPerson[]
+  /** What notes stand for that were saved under another category than the app had picked. */
+  words: readonly LearnedWords[]
   /** What an expense is paid with unless told otherwise. Null until there is an account for it. */
   payAccountId: string | null
   incomeAccountId: string | null

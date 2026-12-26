@@ -7,6 +7,7 @@ import {
   balanceChecks,
   cardStatements,
   categories,
+  categoryWords,
   items,
   transactions,
 } from "./schema/money"
@@ -26,6 +27,7 @@ export const tables = {
   accountTypes,
   accounts,
   categories,
+  categoryWords,
   balanceChecks,
   cardStatements,
   items,

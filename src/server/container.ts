@@ -32,6 +32,7 @@ import {
 import {
   makeCloseAccount,
   makeGetLists,
+  makeGetOftenBought,
   makeRemoveCategory,
   makeRemoveEntry,
   makeRemoveType,
@@ -112,6 +113,7 @@ export function makeContainer(env: Env) {
     },
     money: {
       lists: makeGetLists({ money }),
+      oftenBought: makeGetOftenBought({ money }),
       saveAccount: makeSaveAccount({ money, commit }),
       closeAccount: makeCloseAccount({ money, commit }),
       reopenAccount: makeReopenAccount({ money, commit }),

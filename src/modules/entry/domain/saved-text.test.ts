@@ -30,6 +30,8 @@ const draft = {
   accountChosen: false,
   toAccountId: null,
   payer: null,
+  beforeCheck: false,
+  toBeforeCheck: false,
   date: "2026-12-25",
   repeat: null,
   editing: null,

@@ -79,6 +79,7 @@ describe("after ten years of entries", () => {
   const reads = {
     lists: () => reader.lists(today),
     listsAndEntry: () => reader.listsAndEntry(today, "entry 5"),
+    boughtSince: () => reader.boughtSince("2026-11-30", today),
   }
   /** All of them move, and only when their category goes. */
   const readsAll = { entriesIn: () => reader.entriesIn([idOf("Lunch")]) }

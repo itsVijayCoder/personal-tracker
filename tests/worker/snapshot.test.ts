@@ -35,8 +35,12 @@ const newEntry = (change: Partial<EntryInput> = {}): EntryInput => ({
   date: "2026-12-25",
   note: "",
   categoryId: categoryOf("Food").id,
+  beforeCheck: false,
+  toBeforeCheck: false,
   ...change,
 })
+
+const storedAt = (now: number) => ({ now, checkOf: () => undefined })
 
 describe.each(moneyWorlds)("the facts of the figures in %s", (_, open) => {
   let app: MoneyApp
@@ -90,7 +94,7 @@ describe.each(moneyWorlds)("the facts of the figures in %s", (_, open) => {
   ])("become after %s what the screen said before it was saved", async (_kind, change) => {
     const input = newEntry(change)
     const said = withEntry(await app.snapshot(), {
-      after: { ...entryFrom(input, null, Number.MAX_SAFE_INTEGER), goalId: null },
+      after: { ...entryFrom(input, null, storedAt(Number.MAX_SAFE_INTEGER)), goalId: null },
     })
     await app.saveEntry(input)
     const now = await app.snapshot()
@@ -102,7 +106,11 @@ describe.each(moneyWorlds)("the facts of the figures in %s", (_, open) => {
   it("know an entry that is changed, so that it is not counted twice", async () => {
     const input = newEntry()
     await app.saveEntry(input)
-    const seen = { ...entryFrom(input, null, Date.UTC(2026, 11, 25, 9)), goalId: null, version: 1 }
+    const seen = {
+      ...entryFrom(input, null, storedAt(Date.UTC(2026, 11, 25, 9))),
+      goalId: null,
+      version: 1,
+    }
     const write = (amount: number) => formatAmount(amount, { sign: "₹", grouping: "indian" })
     expect(effectText(await app.snapshot(), draftOf(seen), write)).toBe(
       "Safe to spend stays the same.",
