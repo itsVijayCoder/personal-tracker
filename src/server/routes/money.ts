@@ -7,6 +7,9 @@ export const moneyRoutes = [
   defineRoute(moneyContracts.closeAccount, (use) => use.money.closeAccount),
   defineRoute(moneyContracts.reopenAccount, (use) => use.money.reopenAccount),
   defineRoute(moneyContracts.reorder, (use) => use.money.reorder),
+  defineRoute(moneyContracts.saveCategory, (use) => use.money.saveCategory),
+  defineRoute(moneyContracts.removeCategory, (use) => use.money.removeCategory),
+  defineRoute(moneyContracts.showCategory, (use) => use.money.showCategory),
   defineRoute(moneyContracts.saveType, (use) => use.money.saveType),
   defineRoute(moneyContracts.removeType, (use) => use.money.removeType),
 ]

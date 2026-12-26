@@ -9,7 +9,10 @@ import type { AccountType, Category } from "./stored"
 type Listed<Row> = Omit<Row, "updatedAt" | "nameKey" | "position">
 
 export type ListedType = Listed<AccountType>
-export type ListedCategory = Listed<Category>
+export interface ListedCategory extends Listed<Category> {
+  /** How many entries and bills are in it, without those of its smaller ones. */
+  uses: number
+}
 
 /** What a loan is paid with each month. */
 export interface LoanPayment {

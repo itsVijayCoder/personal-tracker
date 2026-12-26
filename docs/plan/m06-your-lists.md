@@ -45,7 +45,7 @@ export const startLists: () => { types: AccountType[]; categories: Category[] } 
 
 ### 3. `feat(money): create, change, order and hide categories`
 
-- `saveCategory`, `removeCategory`, with one level of smaller categories.
+- `saveCategory` stores a main category with the smaller ones inside it, in their order, as the form does. `removeCategory` deletes or hides a main one, `showCategory` brings it back.
 - **Tests:** a smaller category cannot have its own; the parent's kind must be the same; "Other" and "Other income" cannot be removed or hidden; an unused one is deleted and a used one hidden; a removed smaller one leaves its entries in the main one and says how many.
 
 ### 4. `feat(ui): edit any list the same way`

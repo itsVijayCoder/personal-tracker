@@ -4,7 +4,7 @@ import { newId } from "../../src/shared/id"
 import { accountRow, cardRow, checkRow, idOf, itemRow, startTypes, typeOf } from "../fixtures/lists"
 import { tables } from "../../src/platform/database/tables"
 import { settingsRow } from "../fixtures/settings"
-import { type MoneyApp, moneyWorlds } from "./money-worlds"
+import { type MoneyApp, moneyWorlds, refusal } from "./money-worlds"
 import { database } from "./worlds"
 
 /** What the form sends for a new account of a type that the app starts with. */
@@ -29,12 +29,6 @@ const loanDetails = {
   paymentDay: 5,
   paidFromId: idOf("Main bank"),
 }
-
-const refusal = async (running: Promise<unknown>) =>
-  running.then(
-    () => "stored",
-    (error: unknown) => (error instanceof Error ? error.message : "something else"),
-  )
 
 describe.each(moneyWorlds)("accounts in %s", (_, open) => {
   let app: MoneyApp

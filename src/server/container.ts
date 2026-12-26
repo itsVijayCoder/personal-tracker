@@ -32,11 +32,14 @@ import {
 import {
   makeCloseAccount,
   makeGetLists,
+  makeRemoveCategory,
   makeRemoveType,
   makeReopenAccount,
   makeReorder,
   makeSaveAccount,
+  makeSaveCategory,
   makeSaveType,
+  makeShowCategory,
 } from "@/modules/money/application"
 import { makeMoneyReader } from "@/modules/money/infrastructure"
 import { makeGetSettings, makeSaveSetting, makeUndoChange } from "@/modules/settings/application"
@@ -109,6 +112,9 @@ export function makeContainer(env: Env) {
       closeAccount: makeCloseAccount({ money, commit }),
       reopenAccount: makeReopenAccount({ money, commit }),
       reorder: makeReorder({ money, commit }),
+      saveCategory: makeSaveCategory({ money, commit }),
+      removeCategory: makeRemoveCategory({ money, commit }),
+      showCategory: makeShowCategory({ money, commit }),
       saveType: makeSaveType({ money, commit }),
       removeType: makeRemoveType({ money, commit }),
     },

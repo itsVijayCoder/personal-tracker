@@ -1,11 +1,14 @@
 import {
   makeCloseAccount,
   makeGetLists,
+  makeRemoveCategory,
   makeRemoveType,
   makeReopenAccount,
   makeReorder,
   makeSaveAccount,
+  makeSaveCategory,
   makeSaveType,
+  makeShowCategory,
   type MoneyReader,
 } from "../../src/modules/money/application"
 import type { ListedAccount } from "../../src/modules/money/domain"
@@ -54,6 +57,9 @@ function appOn(ports: Ports) {
     reorder: asked(makeReorder(ports)),
     saveType: asked(makeSaveType(ports)),
     removeType: asked(makeRemoveType(ports)),
+    saveCategory: asked(makeSaveCategory(ports)),
+    removeCategory: asked(makeRemoveCategory(ports)),
+    showCategory: asked(makeShowCategory(ports)),
     undo: async ({ changeId }: { changeId: string | null }) =>
       asked(makeUndoChange({ changes: ports.changes, commit: ports.undoCommit }))({
         changeId: changeId ?? "",
@@ -81,6 +87,13 @@ const inMemory = (start: Start): Promise<MoneyApp> => {
     }),
   )
 }
+
+/** What was said instead of storing something. */
+export const refusal = (running: Promise<unknown>): Promise<string> =>
+  running.then(
+    () => "stored",
+    (error: unknown) => (error instanceof Error ? error.message : "something else"),
+  )
 
 export const moneyWorlds = [
   ["D1", inD1],

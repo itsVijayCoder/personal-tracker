@@ -58,6 +58,13 @@ export {
   obstacleText,
   whatStopsClosing,
 } from "./closing"
+export {
+  type CategoryInput,
+  categoryProblems,
+  isInside,
+  isUsedCategory,
+  smallerOf,
+} from "./category-input"
 export { nextOn } from "./month-day"
 export type {
   ListedAccount,

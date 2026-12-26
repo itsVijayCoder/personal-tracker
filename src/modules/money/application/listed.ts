@@ -152,6 +152,7 @@ export function toLists(stored: StoredLists, today: DateKey): MoneyLists {
         icon,
         hidden,
         starter,
+        uses: stored.items.filter((item) => item.categoryId === id).length,
       }),
     ),
     payAccountId,

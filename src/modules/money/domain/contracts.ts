@@ -2,6 +2,7 @@ import * as z from "zod"
 import { contract } from "@/shared/contract"
 import { id } from "@/shared/id"
 import { accountInput } from "./account-input"
+import { categoryInput } from "./category-input"
 import type { MoneyLists } from "./lists"
 import { reorderInput } from "./reorder-input"
 import { typeInput } from "./type-input"
@@ -43,6 +44,24 @@ export const moneyContracts = {
     path: "/api/money/reorder",
     access: "unlocked",
     input: reorderInput,
+  }),
+  saveCategory: contract<Saved & { moved: number }>()({
+    method: "POST",
+    path: "/api/money/save-category",
+    access: "unlocked",
+    input: categoryInput,
+  }),
+  removeCategory: contract<Saved & { deleted: boolean }>()({
+    method: "POST",
+    path: "/api/money/remove-category",
+    access: "unlocked",
+    input: seen,
+  }),
+  showCategory: contract<Saved>()({
+    method: "POST",
+    path: "/api/money/show-category",
+    access: "unlocked",
+    input: seen,
   }),
   saveType: contract<Saved>()({
     method: "POST",
