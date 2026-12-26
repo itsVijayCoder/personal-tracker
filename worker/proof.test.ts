@@ -9,9 +9,13 @@ const runAt = (time: string, bindings: object = {}) =>
     ...bindings,
   })
 
-it("answers like the app itself", async () => {
-  const response = await worker.fetch(new Request("https://app.test/api/health"), env)
-  expect(await response.json()).toEqual({ ok: true })
+it("answers like the app itself, and says which request was the first of this copy", async () => {
+  const log = vi.spyOn(console, "log").mockImplementation(() => undefined)
+  for (const first of [true, false]) {
+    const response = await worker.fetch(new Request("https://app.test/api/health"), env)
+    expect(await response.json()).toEqual({ ok: true })
+    expect(log).toHaveBeenLastCalledWith(JSON.stringify({ first }))
+  }
 })
 
 it("reads the database on schedule and writes one line without any data", async () => {

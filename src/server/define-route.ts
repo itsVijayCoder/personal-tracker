@@ -10,7 +10,7 @@ import { cookiesFor } from "./cookies"
 import { log } from "./log"
 import { readBody } from "./read-body"
 
-export interface Route extends Pick<Contract<z.ZodType, unknown>, "method" | "path"> {
+export interface Route extends Pick<Contract<z.ZodType, unknown>, "method" | "path" | "input"> {
   handle: (request: Request, use: Container) => Promise<Response>
 }
 
@@ -47,6 +47,7 @@ function routeFor<I extends z.ZodType, O>(
   return {
     method,
     path,
+    input,
     async handle(request, use) {
       const start = use.clock.now()
       const reference = newId()

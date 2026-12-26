@@ -144,4 +144,19 @@ export function makeContainer(env: Env, stores: Stores = makeStores(env)) {
   }
 }
 
+/** An address that belongs to nobody, by RFC 2606. */
+export const nowhere = "https://nowhere.example"
+
+/** The real passkey checker and `commit`, with nothing behind them, for `runAhead`. */
+export function makeNowhere() {
+  const DB = {
+    prepare: () => ({ bind: () => ({}) }),
+    batch: () => Promise.resolve([]),
+  } as unknown as D1Database
+  return {
+    passkeys: makePasskeyChecker(nowhere),
+    commit: makeUndoCommitter(openDatabase({ DB })),
+  }
+}
+
 export type Container = ReturnType<typeof makeContainer>
