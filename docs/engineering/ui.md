@@ -36,6 +36,7 @@ If a screen needs a look that no pattern has, extend a pattern. If two modules d
 | `ChipRow`, `AddName`, `AddInPlace` | Small things to pick in one line, a field that makes one more, and a button that turns into it | M7 |
 | `TransferSides` | Where money leaves and where it arrives, with a button that swaps them | M7 |
 | `LineInput`, `QuickActions` | A field that may stay empty, and what is done most often on a page | M7 |
+| `SearchField` | Finds something in the list below it | M7 |
 | `Horizon`, `SwipeCard`, `DecisionStack`, `GlanceTile` | Home | M9 |
 | `Skyline`, `PairedBars`, `TrendLine`, `WalletStack` | Money charts | M10 |
 

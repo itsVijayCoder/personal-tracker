@@ -4,6 +4,7 @@ import {
   type AccountDetails,
   type AccountInput,
   type MoneyLists,
+  type StoredEntry,
   moneyContracts,
   startLists,
 } from "../../src/modules/money/domain"
@@ -37,6 +38,11 @@ export const readLists = (page: Page): Promise<MoneyLists> =>
     async (address) => (await (await fetch(address)).json()) as MoneyLists,
     moneyContracts.lists.path,
   )
+
+/** Entries as they would be after a while, too many to type. */
+export function insertEntries(state: string, entries: readonly StoredEntry[]): void {
+  insertRows(state, { transactions: entries.map(inColumns) })
+}
 
 /** A bill of the past, so that its account and its category count as used. */
 export function insertPastBill(

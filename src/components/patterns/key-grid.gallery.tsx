@@ -14,7 +14,7 @@ export const keyGrid: GalleryEntry = {
           { key: "1" },
           null,
           { key: "00" },
-          { key: "back", face: <Icon name="backspace" />, label: "Delete", quiet: true },
+          { key: "back", face: <Icon name="backspace" />, label: "Delete last", quiet: true },
         ]}
         onKey={nothing}
         fromKeyboard={nothing}

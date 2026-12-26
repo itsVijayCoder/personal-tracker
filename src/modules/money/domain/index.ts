@@ -40,6 +40,21 @@ export {
 export type { Loan } from "./account"
 export { changeOf, type Effect, effect } from "./effect"
 export type { Entry, EntryKind, SeenEntry } from "./entry"
+export { type EntryLine, lineOf } from "./entry-line"
+export {
+  daysOf,
+  type EntriesInput,
+  type EntriesPage,
+  type EntryDay,
+  type EntryFilter,
+  type EntryPlace,
+  entriesAtOnce,
+  isShown,
+  kindFilters,
+  placeText,
+  spentIn,
+} from "./entry-page"
+export { digitsOf, isFound, searchFor, type SearchWord } from "./entry-search"
 export { interestAddedUpTo } from "./interest"
 export { followLoan } from "./loan-ahead"
 export { amountAdvice, amountLimits } from "./limits"

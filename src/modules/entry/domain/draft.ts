@@ -314,9 +314,25 @@ const aboutAmount: Record<NonNullable<SumResult["problem"]>, string> = {
   "below-zero": "This is less than zero",
 }
 
+/** Whether an entry is to become something else than it was when it was opened. */
+function isChanged(draft: Draft, entry: SeenEntry): boolean {
+  const before = draftOf(entry)
+  const fields = [
+    ...(["mode", "note", "categoryId", "accountId", "toAccountId", "date"] as const),
+    ...(["beforeCheck", "toBeforeCheck"] as const),
+  ]
+  return (
+    amountOf(draft.keypad).amount !== entry.amount ||
+    draft.payer?.personId !== before.payer?.personId ||
+    fields.some((field) => draft[field] !== before[field])
+  )
+}
+
 /** Whether there is something that nobody wants to type again. */
-export const isWritten = ({ keypad, filled, note }: Draft): boolean =>
-  (keypad.written !== "" && !filled) || note.trim() !== ""
+export const isWritten = (draft: Draft): boolean =>
+  draft.editing === null
+    ? (draft.keypad.written !== "" && !draft.filled) || draft.note.trim() !== ""
+    : isChanged(draft, draft.editing)
 
 /** What still has to be done before it can be saved, the first thing first. Null when it can be. */
 export function missing(draft: Draft, lists: MoneyLists): string | null {

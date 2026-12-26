@@ -31,6 +31,8 @@ export function insertRows(state: string, rows: Record<string, Row | readonly Ro
         (row) => [table, row] as const,
       ),
     )
+    // Together, as thousands of rows would each wait for the disk.
+    database.exec("BEGIN")
     for (const [table, row] of all) {
       const [names, values] = [Object.keys(row), Object.values(row)]
       const places = values.map(() => "?").join(", ")
@@ -38,6 +40,7 @@ export function insertRows(state: string, rows: Record<string, Row | readonly Ro
         .prepare(`INSERT INTO "${table}" (${names.join(", ")}) VALUES (${places})`)
         .run(...values)
     }
+    database.exec("COMMIT")
   })
 }
 

@@ -30,14 +30,21 @@ const refund = { value: "refund", label: "Refund", icon: "subscription" } as con
 /** The categories, and below them what the one that is picked leaves to choose. */
 export function Categories({ draft, lists, change }: PartProps) {
   const sheet = useSheet<ListedCategory | ListedCategory["kind"]>()
-  const { mode, categoryId } = draft
+  const { mode, categoryId, editing } = draft
   const { categories } = lists
   const isRefund = mode === "back"
   const kind = mode === "out" ? "out" : "in"
   const picked = categories.find(({ id }) => id === categoryId)
   const main = categories.find(({ id }) => id === picked?.parentId) ?? picked
-  const shown = (of: ListedCategory["kind"]) =>
-    shownCategories(categories).filter((one) => one.kind === of)
+  // An old entry keeps a category that was hidden since, and still says which it is.
+  const kept = categories.find(({ id }) => id === editing?.categoryId)
+  const isKept = ({ id }: ListedCategory) => id === kept?.id || id === kept?.parentId
+  const shown = (of: ListedCategory["kind"]) => {
+    const all = shownCategories(categories)
+    return categories.filter(
+      (one) => one.kind === of && (all.includes(one) || (one.parentId === null && isKept(one))),
+    )
+  }
   const pick = (id: string) => {
     change({ do: "category", categoryId: id })
   }
@@ -74,11 +81,12 @@ export function Categories({ draft, lists, change }: PartProps) {
           value={main?.id ?? null}
           onPress={pick}
         />
-      ) : main?.kind === "out" && !main.hidden ? (
+      ) : main?.kind === "out" ? (
         <Smaller
           key={main.id}
           main={main}
           categories={categories}
+          keptId={kept?.id}
           value={categoryId}
           onPick={pick}
         />
@@ -118,11 +126,13 @@ function Again({ lists: { categories }, change }: PartProps) {
 interface SmallerProps {
   main: ListedCategory
   categories: MoneyLists["categories"]
+  /** The one that the entry had, which stays. */
+  keptId: string | undefined
   value: string | null
   onPick: (id: string) => void
 }
 
-function Smaller({ main, categories, value, onPick }: SmallerProps) {
+function Smaller({ main, categories, keptId, value, onPick }: SmallerProps) {
   const save = useSaveCategory()
   const smaller = smallerOf(categories, main.id)
 
@@ -148,25 +158,29 @@ function Smaller({ main, categories, value, onPick }: SmallerProps) {
   return (
     <ChipRow
       label={`Smaller categories of ${main.name}`}
-      chips={smaller.filter(({ hidden }) => !hidden).map(({ id, name }) => ({ id, name }))}
+      chips={smaller
+        .filter(({ id, hidden }) => id === keptId || !(hidden || main.hidden))
+        .map(({ id, name }) => ({ id, name }))}
       value={value}
       onPress={(id) => {
         onPick(id === value ? main.id : id)
       }}
     >
-      <AddInPlace field="Smaller category" onAdd={add}>
-        {(start) => (
-          <Button
-            variant="secondary"
-            size="pill"
-            className="text-sm whitespace-nowrap"
-            onClick={start}
-          >
-            <Icon name="plus" />
-            {smaller.length > 0 ? "New" : "Add a smaller category"}
-          </Button>
-        )}
-      </AddInPlace>
+      {!main.hidden && (
+        <AddInPlace field="Smaller category" onAdd={add}>
+          {(start) => (
+            <Button
+              variant="secondary"
+              size="pill"
+              className="text-sm whitespace-nowrap"
+              onClick={start}
+            >
+              <Icon name="plus" />
+              {smaller.length > 0 ? "New" : "Add a smaller category"}
+            </Button>
+          )}
+        </AddInPlace>
+      )}
     </ChipRow>
   )
 }

@@ -216,9 +216,11 @@ export const transactions = sqliteTable(
     clientId: text("client_id").unique(),
   },
   (table) => [
-    index("transactions_date").on(table.date),
-    index("transactions_account").on(table.accountId, table.date),
-    index("transactions_to_account").on(table.toAccountId, table.date),
+    // Each in the order of the list of entries, so that a page of it reads that page only.
+    index("transactions_date").on(table.date, table.enteredAt, table.id),
+    index("transactions_kind").on(table.kind, table.date, table.enteredAt, table.id),
+    index("transactions_account").on(table.accountId, table.date, table.enteredAt, table.id),
+    index("transactions_to_account").on(table.toAccountId, table.date, table.enteredAt, table.id),
     index("transactions_category").on(table.categoryId, table.date),
     // Without it, deleting an item would look at every entry there is.
     index("transactions_item").on(table.itemId),

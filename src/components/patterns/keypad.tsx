@@ -10,7 +10,7 @@ const keys: readonly GridKey<KeypadKey | "00">[] = [
   { key: "1" },
   { key: "2" },
   { key: "3" },
-  { key: "back", face: <Icon name="backspace" />, label: "Delete", quiet: true },
+  { key: "back", face: <Icon name="backspace" />, label: "Delete last", quiet: true },
   { key: "4" },
   { key: "5" },
   { key: "6" },

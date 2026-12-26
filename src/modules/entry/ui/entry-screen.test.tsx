@@ -269,16 +269,16 @@ describe("saving", () => {
     await type("570")
     await pick("Food")
     await loseTheAnswer()
-    await press("Delete")
+    await press("Delete last")
     await type("5")
     // Nobody knows yet whether the first one counts, so no figure is said.
     await expect
       .element(effect())
-      .toHaveTextContent("The last try may be saved. Save again to be sure.")
+      .toHaveTextContent("The last try may have worked. Try again to be sure.")
     await press("Save ₹575")
-    await gone()
+    await expect.poll(message).toBe("Entry changed")
+    await gone("Change entry")
     expect(await balance("Everyday card")).toBe(-(1_801_00 + 575_00))
-    expect(message()).toBe("Entry changed")
   })
 
   it("does not write over what another device made of it after a lost answer", async () => {

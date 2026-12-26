@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "fc09e160-150a-4829-bd16-43bc4dca4fcd",
+  "id": "365c64e6-0c57-4770-839f-1c2cca36f565",
   "prevId": "9a9a918f-e2df-46c0-83eb-28f1d95361ad",
   "tables": {
     "settings": {
@@ -1887,7 +1887,19 @@
         "transactions_date": {
           "name": "transactions_date",
           "columns": [
-            "date"
+            "date",
+            "entered_at",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "transactions_kind": {
+          "name": "transactions_kind",
+          "columns": [
+            "kind",
+            "date",
+            "entered_at",
+            "id"
           ],
           "isUnique": false
         },
@@ -1895,7 +1907,9 @@
           "name": "transactions_account",
           "columns": [
             "account_id",
-            "date"
+            "date",
+            "entered_at",
+            "id"
           ],
           "isUnique": false
         },
@@ -1903,7 +1917,9 @@
           "name": "transactions_to_account",
           "columns": [
             "to_account_id",
-            "date"
+            "date",
+            "entered_at",
+            "id"
           ],
           "isUnique": false
         },

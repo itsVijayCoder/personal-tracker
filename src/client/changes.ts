@@ -4,6 +4,7 @@ import type { Contract } from "@/shared/contract"
 import { ApiError, mayBeStored, mayWorkLater } from "./api"
 import { queryKeys } from "./query-keys"
 import { closeEntry, lockEntry } from "./stores/entry"
+import { clearSearch } from "./stores/entry-search"
 import { useLock } from "./stores/lock"
 import { useNotice } from "./stores/notice"
 
@@ -168,6 +169,7 @@ export function closeApp(client: QueryClient, state: "locked" | "signed_out"): v
     query.reset()
   }
   useNotice.setState({ notice: null })
+  clearSearch()
   if (state === "locked") lockEntry()
   else closeEntry()
   useLock.setState({ state })

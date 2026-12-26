@@ -5,6 +5,7 @@ import type { Paise } from "@/shared/money"
 import { accountInput } from "./account-input"
 import { categoryInput } from "./category-input"
 import type { SeenEntry } from "./entry"
+import { type EntriesPage, entriesInput } from "./entry-page"
 import type { MoneyLists } from "./lists"
 import type { OftenBought } from "./often-bought"
 import { entryInput } from "./entry-input"
@@ -93,6 +94,13 @@ export const moneyContracts = {
     path: "/api/money/save-person",
     access: "unlocked",
     input: personInput,
+  }),
+  /** The entries a few at a time, the latest first. */
+  entries: contract<EntriesPage>()({
+    method: "GET",
+    path: "/api/money/entries",
+    access: "unlocked",
+    input: entriesInput,
   }),
   /** One entry as it is stored now, or null when it is not there. */
   entry: contract<{ entry: SeenEntry | null }>()({

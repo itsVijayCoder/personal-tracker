@@ -1,4 +1,5 @@
 import {
+  type AnyColumn,
   and,
   asc,
   desc,
@@ -30,7 +31,14 @@ import { settings } from "@/platform/database/schema/settings"
 import type { DateKey } from "@/shared/date"
 import { invariant } from "@/shared/invariant"
 import type { MoneyReader, StoredLists } from "../application"
-import { behaviours, manyUses, type StoredWords } from "../domain"
+import {
+  behaviours,
+  type EntryFilter,
+  type EntryPlace,
+  manyUses,
+  type SearchWord,
+  type StoredWords,
+} from "../domain"
 
 /** The id of the check that counts for an account: about the latest day, entered last. */
 const lastCheck = sql`(
@@ -203,6 +211,57 @@ function toStored([
 /** More than anybody buys in a few weeks, so that a wrong entry of thousands stays cheap. */
 const mostBought = 500
 
+/** Where a text is found in another one. No character of it means anything else. */
+const has = (text: SQL | AnyColumn, part: string) => sql`instr(${text}, ${part}) > 0`
+
+/** An entry as `isFound` of the rules finds it. A test holds the two together. */
+function findsWord(
+  database: Database,
+  { key, typed, amount, isRefund }: SearchWord,
+  byAmount: boolean,
+) {
+  const { note, categoryId, accountId, toAccountId, kind, amount: paise } = transactions
+  const main = alias(categories, "main")
+  const inCategories = database
+    .select({ id: categories.id })
+    .from(categories)
+    .leftJoin(main, eq(main.id, categories.parentId))
+    .where(or(has(categories.nameKey, key), has(main.nameKey, key)))
+  const inAccounts = database
+    .select({ id: accounts.id })
+    .from(accounts)
+    .where(has(accounts.nameKey, key))
+  const digits = sql`(CAST(${paise} / 100 AS TEXT)
+    || CASE WHEN ${paise} % 100 THEN printf('.%02d', ${paise} % 100) ELSE '' END)`
+  return or(
+    has(sql`lower(${note})`, key),
+    has(note, typed),
+    inArray(categoryId, inCategories),
+    inArray(accountId, inAccounts),
+    inArray(toAccountId, inAccounts),
+    isRefund ? eq(kind, "back") : undefined,
+    byAmount && amount !== null ? has(digits, amount) : undefined,
+  )
+}
+
+const inKind = {
+  all: [undefined],
+  out: [eq(transactions.kind, "out")],
+  in: [eq(transactions.kind, "in"), eq(transactions.kind, "back")],
+  move: [eq(transactions.kind, "move")],
+} as const
+/** The parts that make up a filter. Each is in the order of the list by an index of its own. */
+const partsOf = (show: EntryFilter): readonly (SQL | undefined)[] =>
+  isKind(show)
+    ? inKind[show]
+    : [eq(transactions.accountId, show), eq(transactions.toAccountId, show)]
+const isKind = (show: EntryFilter): show is keyof typeof inKind => show in inKind
+
+const latestFirst = [desc(transactions.date), desc(transactions.enteredAt), desc(transactions.id)]
+
+const isAfter = ({ date, enteredAt, id }: EntryPlace) =>
+  sql`(${transactions.date}, ${transactions.enteredAt}, ${transactions.id}) < (${date}, ${enteredAt}, ${id})`
+
 export const makeMoneyReader = (database: Database): MoneyReader => ({
   lists: async (today) => toStored(await database.batch(listReads(database, today))),
   listsAndEntry: async (today, entryId) => {
@@ -251,6 +310,33 @@ export const makeMoneyReader = (database: Database): MoneyReader => ({
         .orderBy(desc(date), desc(enteredAt), desc(id))
         .limit(mostBought)
     )
+  },
+  entriesFrom: async ({ show, words, byAmount, after, most }) => {
+    const parts = partsOf(show)
+    const isLater = after === null ? undefined : isAfter(after)
+    if (words.length === 0) {
+      const [first, second] = parts.map((part) =>
+        database.select().from(transactions).where(and(part, isLater)),
+      )
+      invariant(first !== undefined, "a filter of nothing")
+      // SQLite takes from two parts in turn, and reads no further in either than it needs.
+      const all = second === undefined ? first : unionAll(first, second)
+      return { entries: await all.orderBy(...latestFirst).limit(most), found: null }
+    }
+    // Words can be anywhere, so every entry is looked at, once. The sums come from the same look.
+    const { kind, amount } = transactions
+    const rows = await database
+      .select({
+        entry: transactions,
+        entries: sql<number>`count(*) OVER ()`,
+        spent: sql<number>`sum(CASE ${kind} WHEN 'out' THEN ${amount} WHEN 'back' THEN -${amount} ELSE 0 END) OVER ()`,
+      })
+      .from(transactions)
+      .where(and(or(...parts), isLater, ...words.map((one) => findsWord(database, one, byAmount))))
+      .orderBy(...latestFirst)
+      .limit(most)
+    const [{ entries, spent } = { entries: 0, spent: 0 }] = rows
+    return { entries: rows.map(({ entry }) => entry), found: { entries, spent } }
   },
   // Not the types, which can all be removed. "Other" always stays.
   hasLists: async () =>

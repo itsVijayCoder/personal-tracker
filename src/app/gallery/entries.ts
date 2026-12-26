@@ -37,6 +37,7 @@ import { quickActions } from "@/components/patterns/quick-actions.gallery"
 import { rangeBar } from "@/components/patterns/range-bar.gallery"
 import { responsiveSheet } from "@/components/patterns/responsive-sheet.gallery"
 import { rowsLoading } from "@/components/patterns/rows-loading.gallery"
+import { searchField } from "@/components/patterns/search-field.gallery"
 import { section } from "@/components/patterns/section.gallery"
 import { settingRow } from "@/components/patterns/setting-row.gallery"
 import { sheetForm } from "@/components/patterns/sheet-form.gallery"
@@ -90,6 +91,7 @@ export const entries: readonly GalleryEntry[] = [
   rangeBar,
   responsiveSheet,
   rowsLoading,
+  searchField,
   section,
   settingRow,
   sheetForm,

@@ -13,6 +13,7 @@ export function EntryScreen() {
   const { open, times, draft, saving, unanswered } = useEntryScreen()
   const [isAsking, setAsking] = useState(false)
   const [{ Form }] = forms
+  const isChange = draft !== null && draft.editing !== null
   return (
     <ResponsiveSheet
       open={open}
@@ -22,18 +23,20 @@ export function EntryScreen() {
         else if (draft !== null && isWritten(draft)) setAsking(true)
         else closeEntry()
       }}
-      title="Add"
+      title={isChange ? "Change entry" : "Add"}
       size="full"
     >
       <Form key={times} />
       <ResponsiveSheet
         open={open && isAsking}
         onOpenChange={setAsking}
-        title="Throw this entry away?"
+        title={isChange ? "Throw these changes away?" : "Throw this entry away?"}
         description={
           unanswered === null
-            ? "It is not saved yet."
-            : "The last try may be saved. You will find it under All entries."
+            ? isChange
+              ? "The entry stays as it was."
+              : "It is not saved yet."
+            : "The last try may have worked. You will find the entry under All entries."
         }
       >
         <ButtonPair>
@@ -52,7 +55,7 @@ export function EntryScreen() {
               closeEntry()
             }}
           >
-            Throw it away
+            {isChange ? "Throw them away" : "Throw it away"}
           </Button>
         </ButtonPair>
       </ResponsiveSheet>

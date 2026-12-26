@@ -231,7 +231,7 @@ The browser and the server run the same `domain` code on the same `MoneySnapshot
 - `locked` and `signed_out` clear the query cache and the message, and tell `stores/lock.ts`. The request on its way is stopped, what waits is not sent, and none of it stays in memory: `changes.test.ts` proves that with the garbage collector. Changes are not TanStack mutations, because those keep what was sent.
 - **The lock takes the page away.** `AccessGate` in `modules/access/ui` stands around every page and draws it only while `state` says that the device is unlocked. On a lock the page and its sheets leave the document, so nothing can read or reach them, and what a page keeps in its own state is gone. A half-written entry belongs in a store. Only the server opens the gate: every lock and every return asks `state` again. A lock or a sign-out also tells the other tabs of the browser, which then ask too.
 - **Two clocks.** While the page is open it locks itself after five idle minutes or too long away, also without a connection. The server decides the same from its own clock and is the one that counts. The page never sends a time, only how long ago the last touch was.
-- Query hooks live in the module's `ui` and are named after what they give: `useHome`, `useEntries`, `useSaveEntry`.
+- Query hooks live in the module's `ui` and are named after what they give: `useHome`, `useEntries`, `useSendEntry`.
 
 ## Principles, as used here
 

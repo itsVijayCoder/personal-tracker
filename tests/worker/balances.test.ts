@@ -9,7 +9,8 @@ import { memoryMoneyReader } from "../memory/money"
 import type { MoneyApp } from "../memory/money-app"
 import { openMemory, type Start } from "../memory/world"
 import { balanceSets, today } from "./balance-sets"
-import { openTenYears, tenYears } from "./ten-years"
+import { entryBack, openTenYears, tenYears } from "./ten-years"
+import { watchD1 } from "./watch-d1"
 import { openD1 } from "./worlds"
 
 const context = contextOf({ today })
@@ -57,28 +58,11 @@ describe.each(five.map((sets, part) => ({ sets, part })))(
 )
 
 describe("after ten years of entries", () => {
-  /** Every statement that was sent, with the rows that it read. */
-  const sent: { sql: string; values: unknown[] }[] = []
-  const watched = openDatabase({
-    DB: new Proxy(env.DB, {
-      get: (target, name) => {
-        if (name !== "prepare") return (Reflect.get(target, name) as () => unknown).bind(target)
-        return (sql: string) => {
-          const statement = target.prepare(sql)
-          const bind = statement.bind.bind(statement)
-          statement.bind = (...values) => {
-            sent.push({ sql, values })
-            return bind(...values)
-          }
-          return statement
-        }
-      },
-    }),
-  })
+  const { watched, sent, rowsRead } = watchD1()
   const reader = makeMoneyReader(watched)
   const reads = {
     lists: () => reader.lists(today),
-    listsAndEntry: () => reader.listsAndEntry(today, "entry 5"),
+    listsAndEntry: () => reader.listsAndEntry(today, entryBack(5)),
     boughtSince: () => reader.boughtSince("2026-11-30", today),
   }
   /** All of them move, and only when their category goes. */
@@ -113,10 +97,7 @@ describe("after ten years of entries", () => {
     expect(tenYears).toBeGreaterThan(30_000)
     sent.length = 0
     await read()
-    const answers = await env.DB.batch(
-      sent.map(({ sql, values }) => env.DB.prepare(sql).bind(...values)),
-    )
-    const rows = answers.reduce((sum, { meta }) => sum + meta.rows_read, 0)
+    const rows = await rowsRead()
     expect(rows).toBeGreaterThan(300)
     expect(rows).toBeLessThanOrEqual(3_000)
   })

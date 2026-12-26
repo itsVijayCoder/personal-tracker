@@ -1,6 +1,17 @@
 import type { UseCase } from "@/shared/use-case"
 import { addDays } from "@/shared/date"
-import { type MoneyLists, type OftenBought, oftenDays, oftenIn, type SeenEntry } from "../domain"
+import {
+  type EntriesInput,
+  type EntriesPage,
+  entriesAtOnce,
+  type MoneyLists,
+  type OftenBought,
+  oftenDays,
+  oftenIn,
+  placeText,
+  searchFor,
+  type SeenEntry,
+} from "../domain"
 import { seenEntryOf, toLists } from "./listed"
 import type { MoneyReader } from "./ports"
 
@@ -17,6 +28,24 @@ export const makeGetEntry =
   async ({ id }) => {
     const entry = await ports.money.entry(id)
     return { entry: entry === null ? null : seenEntryOf(entry) }
+  }
+
+/** A few entries of the list, and where to go on. */
+export const makeGetEntries =
+  (ports: { money: Pick<MoneyReader, "entriesFrom"> }): UseCase<EntriesInput, EntriesPage> =>
+  async ({ show, search, amounts, after = null }, { today }) => {
+    const words = searchFor(search)
+    // One more than wanted says whether there are more.
+    const asked = { show, words, byAmount: amounts === "shown", after, most: entriesAtOnce + 1 }
+    const { entries: rows, found } = await ports.money.entriesFrom(asked)
+    const entries = rows.slice(0, entriesAtOnce)
+    const last = entries.at(-1)
+    return {
+      today,
+      entries: entries.map(seenEntryOf),
+      next: rows.length > entriesAtOnce && last !== undefined ? placeText(last) : null,
+      found: after === null ? found : null,
+    }
   }
 
 /** What was bought most often lately, to be bought again with one tap. */

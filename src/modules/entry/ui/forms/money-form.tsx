@@ -1,7 +1,7 @@
 "use client"
 
 import { type ReactNode, useEffect, useId, useRef, useState } from "react"
-import { useEntryScreen } from "@/client/stores/entry"
+import { closeEntry, useEntryScreen } from "@/client/stores/entry"
 import { useAnswer, useKept } from "@/client/use-answer"
 import { AmountDisplay } from "@/components/patterns/amount-display"
 import { ChoiceRow } from "@/components/patterns/choice-row"
@@ -21,18 +21,19 @@ import {
   amountOf,
   type DraftAction,
   effectText,
+  isWritten,
   missing,
   newDraft,
   reduceDraft,
 } from "../../domain"
 import { kinds } from "../kinds"
-import { useSaveEntry } from "../use-save-entry"
+import { useSendEntry } from "../use-send-entry"
 import { BeforeCheck } from "./before-check"
 import { Categories } from "./categories"
 import { Panels, type PanelState } from "./panels"
 import { Transfer } from "./transfer"
 
-/** Adds money that was spent or came in, on one screen. */
+/** Adds money that was spent, came in or was moved, or changes it, on one screen. */
 export function MoneyForm() {
   const [listsNow, snapshotNow] = [
     useLists(),
@@ -68,14 +69,18 @@ interface MoneyProps {
 }
 
 function Money({ lists, today, snapshot, isUnknown }: MoneyProps) {
-  const { draft: written, mode, saving, unanswered, said } = useEntryScreen()
+  const { open: isOpen, draft: now, mode, saving, unanswered, said } = useEntryScreen()
+  // While the sheet goes away, it still shows what was on it.
+  const [last, setLast] = useState(now)
+  if (isOpen && now !== last) setLast(now)
+  const written = isOpen ? now : last
   const [id] = useState(newId)
   const draft = written ?? newDraft({ id, mode, today }, lists)
   const [open, setOpen] = useState<PanelState["open"]>(null)
   const panel: PanelState = { open, setOpen, space: useId() }
   const { hidden } = usePreferences()
   const write = useWriteAmount()
-  const save = useSaveEntry()
+  const { save, remove } = useSendEntry()
   const form = useRef<HTMLDivElement>(null)
 
   const change = (action: DraftAction) => {
@@ -100,6 +105,10 @@ function Money({ lists, today, snapshot, isUnknown }: MoneyProps) {
   const send = (then: "close" | "next") => {
     // Two taps can come before the next drawing.
     if (!isReady || useEntryScreen.getState().saving) return
+    if (draft.editing !== null && !isWritten(draft)) {
+      closeEntry()
+      return
+    }
     save(draft, lists, then)
     if (then === "next") focusAmount()
   }
@@ -110,7 +119,7 @@ function Money({ lists, today, snapshot, isUnknown }: MoneyProps) {
   const effect =
     unanswered !== null && !saving
       ? // The figures may include it already.
-        "The last try may be saved. Save again to be sure."
+        "The last try may have worked. Try again to be sure."
       : isUnknown && need === null
         ? "What is safe to spend cannot be worked out now."
         : snapshot === null
@@ -173,17 +182,19 @@ function Money({ lists, today, snapshot, isUnknown }: MoneyProps) {
       </Right>
       <Right className="sticky bottom-0 mt-auto flex flex-wrap gap-2 bg-popover pt-1.5 pb-[calc(6px+var(--safe-bottom))] pair:pb-6">
         <Button
-          variant="secondary"
+          variant={draft.editing === null ? "secondary" : "destructive"}
           className="min-h-12.5 flex-[1_1_7rem] px-2 short:min-h-11.5"
-          disabled={!isReady}
+          disabled={draft.editing === null ? !isReady : saving}
           onClick={() => {
-            send("next")
+            if (draft.editing === null) send("next")
+            else if (!useEntryScreen.getState().saving) remove(draft)
           }}
         >
-          Save and next
+          {draft.editing === null ? "Save and next" : "Delete"}
         </Button>
         <SaveButton
           need={need}
+          isChange={draft.editing !== null}
           amount={isConcealed ? null : amount}
           disabled={!isReady}
           onPress={() => {
@@ -202,6 +213,7 @@ const Right = ({ className = "", children }: { className?: string; children: Rea
 
 interface SaveButtonProps {
   need: string | null
+  isChange: boolean
   /** Null when it is not to be seen. */
   amount: number | null
   disabled: boolean
@@ -209,7 +221,7 @@ interface SaveButtonProps {
 }
 
 /** Says what it will save, or what is missing before it can. */
-function SaveButton({ need, amount, disabled, onPress }: SaveButtonProps) {
+function SaveButton({ need, isChange, amount, disabled, onPress }: SaveButtonProps) {
   const { sign, grouping } = usePreferences()
   return (
     <Button
@@ -218,7 +230,11 @@ function SaveButton({ need, amount, disabled, onPress }: SaveButtonProps) {
       onClick={onPress}
     >
       {need ??
-        (amount === null ? "Save entry" : `Save ${formatAmount(amount, { sign, grouping })}`)}
+        (isChange
+          ? "Save changes"
+          : amount === null
+            ? "Save entry"
+            : `Save ${formatAmount(amount, { sign, grouping })}`)}
     </Button>
   )
 }

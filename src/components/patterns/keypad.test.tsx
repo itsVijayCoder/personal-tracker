@@ -15,7 +15,7 @@ beforeEach(() => {
 
 it("gives the same for a tap and for the key of a computer", async () => {
   show(<Keypad onKey={onKey} />)
-  for (const name of ["4", "Point", "5", "Add", "Take away", "Divide", "Delete"])
+  for (const name of ["4", "Point", "5", "Add", "Take away", "Divide", "Delete last"])
     await userEvent.click(button(name))
   const tapped = pressed()
   expect(tapped).toBe("4 . 5 + - ÷ back")

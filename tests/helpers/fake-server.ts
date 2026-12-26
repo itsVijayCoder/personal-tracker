@@ -31,10 +31,11 @@ export function fakeServer() {
   return {
     /** From now on, answers this route so. A `Response` goes out as it is. */
     on: <I extends z.ZodType, O>(
-      { path }: Contract<I, O>,
+      { path, input }: Contract<I, O>,
       answer: (input: z.output<I>) => O | Response | Promise<O | Response>,
     ) => {
-      answers.set(path, answer)
+      // As the real server does, or a value that a contract turns into another stays as it was sent.
+      answers.set(path, (sent) => answer(input.parse(sent)))
     },
     asked: ({ path }: { path: string }) =>
       asked.filter((one) => one.path === path).map(({ input }) => input),

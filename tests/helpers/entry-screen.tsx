@@ -1,7 +1,9 @@
 import { QueryClientProvider } from "@tanstack/react-query"
+import type { ReactNode } from "react"
 import { afterEach, beforeEach, expect, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
 import { makeQueryClient } from "../../src/client/query-client"
+import { clearSearch } from "../../src/client/stores/entry-search"
 import { closeEntry, openEntry } from "../../src/client/stores/entry"
 import { useNotice } from "../../src/client/stores/notice"
 import { setPreferences } from "../../src/components/preferences/preferences"
@@ -80,16 +82,26 @@ export const type = async (keys: string) => {
 }
 export const gone = (name = "Add") => expect.element(sheet(name)).not.toBeInTheDocument()
 
-export const start = async (mode?: EntryKind) => {
+/** Draws a part of the app with the screen behind it. */
+export const open = (content: ReactNode) => {
   behind.client = makeQueryClient()
   show(
     <QueryClientProvider client={behind.client}>
-      <EntryButtons />
+      {content}
       <EntryScreen />
     </QueryClientProvider>,
   )
+}
+export const start = async (mode?: EntryKind) => {
+  open(<EntryButtons />)
   openEntry(mode)
   await expect.element(amount).toBeVisible()
+}
+
+/** Starts what is behind the screen, with some rows of its own. */
+export const putBehind = async (change: Start): Promise<void> => {
+  behind.app = await openMoney({ ...inside, ...change })
+  behind.server = moneyServer(behind.app)
 }
 
 /** Every test of a file gets a screen of its own, with these rows behind it. */
@@ -97,11 +109,11 @@ export function screenForEach(change: Start = {}): void {
   beforeEach(async () => {
     useNotice.setState({ notice: null })
     closeEntry()
+    clearSearch()
     setPreferences({ hidden: false })
     // A sheet is then where it belongs at once.
     await device({ "prefers-reduced-motion": "reduce" })
-    behind.app = await openMoney({ ...inside, ...change })
-    behind.server = moneyServer(behind.app)
+    await putBehind(change)
   })
   afterEach(() => {
     closeEntry()

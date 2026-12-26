@@ -10,6 +10,7 @@ const lines = {
   plus: "M12 5v14M5 12h14",
   minus: "M5 12h14",
   menu: "M4 7h16M4 12h16M4 17h16",
+  search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l4 4",
   edit: "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3",
   back: "M15 5l-7 7 7 7",
   forward: "M9 5l7 7-7 7",

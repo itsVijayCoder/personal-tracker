@@ -2,6 +2,17 @@ import type { Page } from "@playwright/test"
 import { expectNoAxeFindings } from "./axe"
 import { expect } from "./story"
 
+/** Something that still fades in is lighter than it will be. */
+const arrived = (page: Page): Promise<unknown> =>
+  page.evaluate(() =>
+    Promise.allSettled(
+      document
+        .getAnimations()
+        .filter((one) => one.effect?.getComputedTiming().endTime !== Infinity)
+        .map((one) => one.finished),
+    ),
+  )
+
 /**
  * Looks at what is open by day and by night, for everybody. With `PICTURES=<folder>` it also leaves
  * pictures there, to hold against the prototype.
@@ -10,6 +21,7 @@ export async function look(page: Page, name: string): Promise<void> {
   const width = page.viewportSize()?.width ?? 0
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" })
+    await arrived(page)
     await expectNoAxeFindings(page)
     const folder = process.env.PICTURES
     if (folder === undefined) continue

@@ -13,13 +13,15 @@ interface PageHeaderProps {
   title: string
   /** For a place that the bar of a phone does not show: where Back leads on a first visit. */
   back?: string
+  /** It is inside a place, and the side of a desktop does not lead back from it either. */
+  isInside?: boolean
 }
 
 /**
  * The title of a page, also in the tab of the browser. A phone also gets Back and More, which a
- * desktop has at its side.
+ * desktop mostly has at its side.
  */
-export function PageHeader({ title, back }: PageHeaderProps) {
+export function PageHeader({ title, back, isInside = false }: PageHeaderProps) {
   const openMore = use(OpenMore)
   return (
     <header className="mb-3.5 flex items-center gap-3">
@@ -33,7 +35,7 @@ export function PageHeader({ title, back }: PageHeaderProps) {
           className={buttonVariants({
             variant: "secondary",
             size: "icon",
-            className: "wide:hidden",
+            className: isInside ? "" : "wide:hidden",
           })}
         >
           <Icon name="back" />

@@ -2,11 +2,15 @@ import type { StoredSettings } from "@/modules/settings/domain"
 import type { StoredItem } from "@/modules/timeline/domain"
 import type { Committer } from "@/shared/commit"
 import type { DateKey } from "@/shared/date"
+import type { Paise } from "@/shared/money"
 import type {
   AccountType,
   Category,
+  EntryFilter,
+  EntryPlace,
   EntrySum,
   OftenBought,
+  SearchWord,
   StoredAccount,
   StoredCheck,
   StoredEntry,
@@ -39,6 +43,20 @@ export interface StoredLists {
   settings: StoredSettings
 }
 
+interface EntriesAsked {
+  show: EntryFilter
+  /** None finds everything. */
+  words: readonly SearchWord[]
+  byAmount: boolean
+  after: EntryPlace | null
+  most: number
+}
+interface EntriesFound {
+  entries: StoredEntry[]
+  /** Everything there is from that place on, added up. Null without words, as nobody counted it. */
+  found: { entries: number; spent: Paise } | null
+}
+
 export interface MoneyReader {
   lists: (today: DateKey) => Promise<StoredLists>
   /** The same, with one entry from the same moment. Null when it is not there. */
@@ -51,6 +69,8 @@ export interface MoneyReader {
   entriesIn: (categoryIds: readonly string[]) => Promise<{ id: string; categoryId: string }[]>
   /** Expenses that a category still offers and one of your accounts paid, the newest first. */
   boughtSince: (from: DateKey, today: DateKey) => Promise<OftenBought[]>
+  /** The start of the list of entries, or what follows on a place in it, the latest first. */
+  entriesFrom: (asked: EntriesAsked) => Promise<EntriesFound>
   /** Whether the lists to start with were written, or anything else is there. */
   hasLists: () => Promise<boolean>
 }

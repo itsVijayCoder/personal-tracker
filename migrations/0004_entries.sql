@@ -40,9 +40,10 @@ CREATE TABLE `transactions` (
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `transactions_client_id_unique` ON `transactions` (`client_id`);--> statement-breakpoint
-CREATE INDEX `transactions_date` ON `transactions` (`date`);--> statement-breakpoint
-CREATE INDEX `transactions_account` ON `transactions` (`account_id`,`date`);--> statement-breakpoint
-CREATE INDEX `transactions_to_account` ON `transactions` (`to_account_id`,`date`);--> statement-breakpoint
+CREATE INDEX `transactions_date` ON `transactions` (`date`,`entered_at`,`id`);--> statement-breakpoint
+CREATE INDEX `transactions_kind` ON `transactions` (`kind`,`date`,`entered_at`,`id`);--> statement-breakpoint
+CREATE INDEX `transactions_account` ON `transactions` (`account_id`,`date`,`entered_at`,`id`);--> statement-breakpoint
+CREATE INDEX `transactions_to_account` ON `transactions` (`to_account_id`,`date`,`entered_at`,`id`);--> statement-breakpoint
 CREATE INDEX `transactions_category` ON `transactions` (`category_id`,`date`);--> statement-breakpoint
 CREATE INDEX `transactions_item` ON `transactions` (`item_id`);--> statement-breakpoint
 ALTER TABLE `card_statements` ADD `transaction_id` text REFERENCES transactions(id);--> statement-breakpoint

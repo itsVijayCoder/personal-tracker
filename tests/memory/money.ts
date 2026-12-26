@@ -3,9 +3,13 @@ import {
   type BehaviourId,
   behaviourOf,
   countsAfter,
+  type EntryPlace,
   type EntrySum,
+  isFound,
+  isShown,
   latestCheck,
   manyUses,
+  spentIn,
 } from "../../src/modules/money/domain"
 import type { Rows } from "../../src/platform/database/tables"
 import { invariant } from "../../src/shared/invariant"
@@ -13,6 +17,10 @@ import type { MemoryStore } from "./store"
 
 const byPosition = (a: { position: number; id: string }, b: { position: number; id: string }) =>
   a.position - b.position || a.id.localeCompare(b.id)
+
+/** The order of the list of entries. */
+const latestFirst = (a: EntryPlace, b: EntryPlace) =>
+  b.date.localeCompare(a.date) || b.enteredAt - a.enteredAt || b.id.localeCompare(a.id)
 
 const addsInterest = (id: BehaviourId | null) => id !== null && behaviourOf(id).addsInterest
 
@@ -91,12 +99,12 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
       ),
     boughtSince: (from, today) => {
       const all = store.rows("categories")
-      const isShown = (id: string | null): boolean => {
+      const isOffered = (id: string | null): boolean => {
         const found = all.find((one) => one.id === id)
         return (
           found !== undefined &&
           !found.hidden &&
-          (found.parentId === null || isShown(found.parentId))
+          (found.parentId === null || isOffered(found.parentId))
         )
       }
       const own = store.rows("accounts").filter(({ holder }) => holder === "me")
@@ -109,17 +117,34 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
               itemId === null &&
               date >= from &&
               date <= today &&
-              isShown(categoryId) &&
+              isOffered(categoryId) &&
               own.some(({ id }) => id === accountId),
           )
-          .sort(
-            (a, b) =>
-              b.date.localeCompare(a.date) || b.enteredAt - a.enteredAt || b.id.localeCompare(a.id),
-          )
+          .sort(latestFirst)
           .map(({ id, accountId, categoryId, note, amount }) => ({
             ...{ id, accountId, categoryId, note, amount },
           })),
       )
+    },
+    entriesFrom: ({ show, words, byAmount, after, most }) => {
+      const lists = {
+        accounts: store.rows("accounts"),
+        categories: store.rows("categories"),
+        byAmount,
+      }
+      const entries = store
+        .rows("transactions")
+        .filter((row) => {
+          const entry = { ...row, goalId: null }
+          return isShown(entry, show) && isFound(entry, words, lists)
+        })
+        .sort(latestFirst)
+        .filter((row) => after === null || latestFirst(after, row) < 0)
+      const found = { entries: entries.length, spent: spentIn(entries) }
+      return Promise.resolve({
+        entries: entries.slice(0, most),
+        found: words.length === 0 ? null : found,
+      })
     },
     hasLists: () => Promise.resolve(store.rows("categories").length > 0),
   }
