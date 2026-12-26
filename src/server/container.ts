@@ -32,15 +32,18 @@ import {
 import {
   makeAssumeBills,
   makeCloseAccount,
+  makeConfirmStatement,
   makeEndItem,
   makeGetEntries,
   makeGetEntry,
   makeGetLists,
   makeGetOftenBought,
+  makePayBill,
   makeRemoveCategory,
   makeRemoveEntry,
   makeRemoveType,
   makeReopenAccount,
+  makeReopenBill,
   makeReorder,
   makeSaveAccount,
   makeSaveCategory,
@@ -50,6 +53,7 @@ import {
   makeSaveType,
   makeSettle,
   makeShowCategory,
+  makeStatements,
 } from "@/modules/money/application"
 import { makeMoneyReader } from "@/modules/money/infrastructure"
 import { makeGetSettings, makeSaveSetting, makeUndoChange } from "@/modules/settings/application"
@@ -142,6 +146,11 @@ export function makeContainer(env: Env, stores: Stores = makeStores(env)) {
       savePerson: makeSavePerson({ money, commit }),
       saveEntry: makeSaveEntry({ money, commit }),
       removeEntry: makeRemoveEntry({ money, commit }),
+      payBill: makePayBill({ money, commit }),
+      reopenBill: makeReopenBill({ money, commit }),
+      confirmStatement: makeConfirmStatement({ money, commit }),
+      /** For the scheduled job, after `assumeBills`. No route leads to it. */
+      makeStatements: makeStatements({ money, commit }),
       saveType: makeSaveType({ money, commit }),
       removeType: makeRemoveType({ money, commit }),
     },

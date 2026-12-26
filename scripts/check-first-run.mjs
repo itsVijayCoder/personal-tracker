@@ -22,6 +22,9 @@ const budgets = {
   "money/lists": 6,
   "money/save-account": 13,
   "money/save-entry": 18,
+  "money/confirm-statement": 8,
+  "money/reopen-bill": 2.6,
+  "money/pay-bill": 4.2,
   "timeline/save-item": 7.5,
   "timeline/money-snapshot": 8,
   "timeline/settle": 5.5,
@@ -94,6 +97,7 @@ const origin = "http://localhost:8787"
  * @property {string} today
  * @property {{ id: string, name: string, behaviour: string }[]} types
  * @property {{ id: string, kind: string }[]} categories
+ * @property {{ statementDate: string }[]} bills
  */
 
 /**
@@ -285,6 +289,28 @@ export async function measure({ bundle, migrations }) {
     entry: {
       ...{ id: crypto.randomUUID(), version: 0, kind: "out", amount: 512_00, date: today },
       ...{ accountId, toAccountId: null, note: "", categoryId: category?.id },
+      ...{ beforeCheck: false, toBeforeCheck: false },
+    },
+  })
+  const cardId = crypto.randomUUID()
+  const cards = types.find(({ behaviour }) => behaviour === "card")
+  await send(worker, "money/save-account", {
+    ...{ id: cardId, version: 0, name: "Card", colour: "ink", opening: 3_000_00 },
+    ...{ typeId: cards?.id, behaviour: "card" },
+    details: { statementDay: 20, dueDay: 8, paidFromId: accountId, limit: null, billed: 3_000_00 },
+  })
+  const { bills } = await send(worker, "timeline/money-snapshot")
+  const bill = { cardId, statementDate: bills[0]?.statementDate }
+  await count()
+  await step("money/confirm-statement", {
+    ...{ accountId: cardId, statementDate: bill.statementDate, amount: 3_100_00, nextBill: [] },
+  })
+  await step("money/reopen-bill", bill)
+  await step("money/pay-bill", {
+    ...{ ...bill, whole: true },
+    entry: {
+      ...{ id: crypto.randomUUID(), version: 0, kind: "move", amount: 3_000_00, date: today },
+      ...{ accountId, toAccountId: cardId, note: "", categoryId: null },
       ...{ beforeCheck: false, toBeforeCheck: false },
     },
   })

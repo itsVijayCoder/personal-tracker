@@ -38,7 +38,9 @@ export {
   type OpenBill,
   openBills,
   withEntryOnBill,
+  workedOutBill,
 } from "./card-bills"
+export { type BillInput, type PayBillInput, type StatementInput } from "./bill-input"
 export type { Loan } from "./account"
 export { changeOf, type Effect, effect } from "./effect"
 export type { Entry, EntryKind, SeenEntry } from "./entry"

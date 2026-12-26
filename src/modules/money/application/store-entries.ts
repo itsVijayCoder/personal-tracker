@@ -1,17 +1,12 @@
-import { accountsAfter } from "@/modules/timeline/domain"
 import type { Change } from "@/shared/commit"
 import type { DateKey } from "@/shared/date"
 import type { Context } from "@/shared/use-case"
 import type { EntrySaved, StoredAccount, StoredEntry } from "../domain"
+import { type EntryStep, statesAfter } from "./after"
+import { billChanges, type BillsTouched } from "./bill-changes"
 import { reopen } from "./close-account"
-import { accountStates, entryOf } from "./listed"
+import { accountStates } from "./listed"
 import type { MoneyPorts, MoneyRows, StoredLists } from "./ports"
-
-/** An entry before and after a change. Null where there is none. */
-export interface EntryStep {
-  before: StoredEntry | null
-  after: StoredEntry | null
-}
 
 /** What the accounts of some entries hold once the steps are stored. */
 function balancesAfter(
@@ -22,19 +17,10 @@ function balancesAfter(
 ): EntrySaved["balances"] {
   const ids = entries.flatMap((entry) => (entry ? [entry.accountId, entry.toAccountId] : []))
   const touched = accountStates(stored, today).filter(({ account }) => ids.includes(account.id))
-  const after = steps.reduce<readonly (typeof touched)[number][]>(
-    (accounts, step) =>
-      accountsAfter(
-        accounts,
-        {
-          ...(step.before !== null && { before: entryOf(step.before) }),
-          ...(step.after !== null && { after: entryOf(step.after) }),
-        },
-        today,
-      ),
-    touched,
-  )
-  return after.map(({ account, balance }) => ({ accountId: account.id, balance }))
+  return statesAfter(touched, steps, today).map(({ account, balance }) => ({
+    accountId: account.id,
+    balance,
+  }))
 }
 
 /** What an entry is called in the list of what was done last. */
@@ -44,24 +30,43 @@ function labelOf({ accounts, categories }: StoredLists, entry: StoredEntry): str
   return nameOf(categories, entry.categoryId) ?? nameOf(accounts, entry.toAccountId) ?? "Entry"
 }
 
-/** Stores changes of entries, and opens a closed account that is no longer at zero with them. */
+interface Entries extends BillsTouched {
+  changes: readonly Change<MoneyRows>[]
+  /** What it is called when no entry says so. */
+  label?: string
+}
+
+const takesEntry = ({ op, table }: Change<MoneyRows>) => op === "delete" && table === "transactions"
+
+/**
+ * Stores changes of entries with what they do to the bills of cards, and opens a closed account
+ * that is no longer at zero with them.
+ */
 export async function storeEntries(
   { commit }: Pick<MoneyPorts, "commit">,
   stored: StoredLists,
-  { steps, changes: own }: { steps: readonly EntryStep[]; changes: readonly Change<MoneyRows>[] },
+  { changes: own, label = "Entry", ...touched }: Entries,
   context: Context,
 ): Promise<EntrySaved> {
+  const { today } = context
+  const { steps } = touched
   const entries = steps.flatMap(({ before, after }) => [before, after])
-  const balances = balancesAfter(stored, entries, steps, context.today)
+  const balances = balancesAfter(stored, entries, steps, today)
   const isLeftOver = ({ id, closedAt }: StoredAccount) =>
     closedAt !== null &&
     balances.some(({ accountId, balance }) => accountId === id && balance !== 0)
   const reopened = stored.accounts.filter(isLeftOver)
-  const changes = [...own, ...reopened.flatMap((row) => reopen(stored, row, context.today))]
+  const changes = [
+    ...own.filter((change) => !takesEntry(change)),
+    ...billChanges(stored, touched, today),
+    // Nothing points to it any more by then.
+    ...own.filter(takesEntry),
+    ...reopened.flatMap((row) => reopen(stored, row, today)),
+  ]
   const last = steps.at(-1)
   const entry = last?.after ?? last?.before
-  const label = entry ? labelOf(stored, entry) : "Entry"
-  const { changeId } = await commit.commit(changes, { label, undo: true }, context)
+  const about = { label: entry ? labelOf(stored, entry) : label, undo: true }
+  const { changeId } = await commit.commit(changes, about, context)
   return { changeId, balances, reopened: reopened.map(({ name }) => name) }
 }
 

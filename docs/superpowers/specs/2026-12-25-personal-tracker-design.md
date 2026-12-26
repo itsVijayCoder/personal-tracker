@@ -689,7 +689,7 @@ D1 is SQLite. Drizzle defines the tables and writes the migrations. Ids are UUID
 | `goal_corrections` | goalId, amount (signed), date, balanceCheckId? | goal |
 | `items` | seriesId, entryKind (`out`, `in`, `move`), label (`bill`, `subscription`, `income`, `loan`, `move`), accountId, toAccountId?, goalId?, name, amount (above zero), categoryId?, rule (including `once`), startsOn, endsOn?, isMainIncome, trialEnds?, tracksUse, cancelUrl?, rateBps? (loan payments only), status (`active`, `ended`), clientId? | status; clientId unique |
 | `settlements` | itemId, date, result (`paid`, `skipped`, `reopened`), transactionId? (`paid` only, and always), pastSettled (every date before it was settled for good when it was stored, so a read can start there) | item, date unique; transaction unique |
-| `card_statements` | accountId, statementDate, dueDate, amount, confirmed, reopened, transactionId? | account, statementDate unique |
+| `card_statements` | accountId, statementDate, dueDate, amount, confirmed, reopened, transactionId? (the transfer that paid it in full) | account, statementDate unique |
 | `usage` | itemId, weekOf, count | item, weekOf unique |
 | `imports` | file name, rows, rows done, rows done today, date | |
 | `measures` | name, unit | name unique |

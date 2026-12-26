@@ -3,6 +3,7 @@ import { contract } from "@/shared/contract"
 import { id } from "@/shared/id"
 import type { Paise } from "@/shared/money"
 import { accountInput } from "./account-input"
+import { billInput, payBillInput, statementInput } from "./bill-input"
 import { categoryInput } from "./category-input"
 import type { SeenEntry } from "./entry"
 import { type EntriesPage, entriesInput } from "./entry-page"
@@ -128,6 +129,24 @@ export const moneyContracts = {
     access: "unlocked",
     // Asked when it paid a bill.
     input: seen.extend({ bill: billAnswer.optional() }),
+  }),
+  payBill: contract<EntrySaved>()({
+    method: "POST",
+    path: "/api/money/pay-bill",
+    access: "unlocked",
+    input: payBillInput,
+  }),
+  reopenBill: contract<EntrySaved>()({
+    method: "POST",
+    path: "/api/money/reopen-bill",
+    access: "unlocked",
+    input: billInput,
+  }),
+  confirmStatement: contract<EntrySaved>()({
+    method: "POST",
+    path: "/api/money/confirm-statement",
+    access: "unlocked",
+    input: statementInput,
   }),
   removeType: contract<Saved>()({
     method: "POST",

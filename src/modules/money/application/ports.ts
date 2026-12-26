@@ -71,8 +71,11 @@ interface EntriesFound {
 export interface KnownEntry {
   row: StoredEntry
   settlement: StoredSettlement | null
-  /** The bills of cards that it paid in full, however old. */
-  bills: StoredStatement[]
+}
+
+/** The bills of cards that say one of the entries asked for has paid them, however old. */
+interface PaidBills {
+  paidBills: StoredStatement[]
 }
 
 export interface MoneyReader {
@@ -81,19 +84,21 @@ export interface MoneyReader {
   listsAndEntry: (
     today: DateKey,
     entryId: string,
-  ) => Promise<{ stored: StoredLists; entry: KnownEntry | null }>
+  ) => Promise<PaidBills & { stored: StoredLists; entry: KnownEntry | null }>
   /** The same, with what is known of one date of an item, however long ago, and maybe an entry. */
   listsAndDate: (
     today: DateKey,
     date: Pick<StoredSettlement, "itemId" | "date">,
     entryId: string | null,
-  ) => Promise<{
-    stored: StoredLists
-    entry: KnownEntry | null
-    settlement: StoredSettlement | null
-    /** The entry that paid it. */
-    paidBy: StoredEntry | null
-  }>
+  ) => Promise<
+    PaidBills & {
+      stored: StoredLists
+      entry: KnownEntry | null
+      settlement: StoredSettlement | null
+      /** The entry that paid it. */
+      paidBy: StoredEntry | null
+    }
+  >
   /** One entry, with the date of its item that it paid. */
   entry: (id: string) => Promise<{ row: StoredEntry; due: DateKey | null } | null>
   /** Which entries are in some categories. There can be thousands. */

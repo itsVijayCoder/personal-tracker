@@ -237,9 +237,12 @@ const due = sql.placeholder("due")
 const askedRows = {
   entry: rowsOf(transactions, sql`${transactions} AS one WHERE one.id = ${entryId}`),
   pays: rowsOf(settlements, sql`${settlements} AS one WHERE one.transaction_id = ${entryId}`),
-  bills: rowsOf(
+  paidBills: rowsOf(
     cardStatements,
-    sql`${cardStatements} AS one WHERE one.transaction_id = ${entryId}`,
+    sql`${cardStatements} AS one WHERE one.transaction_id IN (${entryId}, (
+      SELECT known.transaction_id FROM ${settlements} AS known
+      WHERE known.item_id = ${itemId} AND known.date = ${due}
+    ))`,
   ),
   settled: rowsOf(
     settlements,
@@ -345,12 +348,13 @@ function toAsked(reads: Reads) {
   const {
     entry: [entry],
     pays: [settlement = null],
-    bills,
+    paidBills,
     settled,
     paidBy,
   } = row
-  const known: KnownEntry | null = entry === undefined ? null : { row: entry, settlement, bills }
-  return { entry: known, settlement: settled[0] ?? null, paidBy: paidBy[0] ?? null }
+  const known: KnownEntry | null = entry === undefined ? null : { row: entry, settlement }
+  const [about = null] = settled
+  return { entry: known, settlement: about, paidBy: paidBy[0] ?? null, paidBills }
 }
 
 /** More than anybody buys in a few weeks, so that a wrong entry of thousands stays cheap. */
@@ -420,7 +424,8 @@ export function makeMoneyReader(database: Database): MoneyReader {
     lists: async (today) => toStored(await read({ ...nothingAsked, today })),
     listsAndEntry: async (today, entryId) => {
       const rows = await read({ ...nothingAsked, today, entryId })
-      return { stored: toStored(rows), entry: toAsked(rows).entry }
+      const { entry: found, paidBills } = toAsked(rows)
+      return { stored: toStored(rows), entry: found, paidBills }
     },
     listsAndDate: async (today, { itemId, date: due }, entryId) => {
       const rows = await read({ today, entryId, itemId, due })

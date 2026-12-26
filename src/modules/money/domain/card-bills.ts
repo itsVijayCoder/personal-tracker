@@ -88,6 +88,10 @@ function billedOn(
   }
 }
 
+/** What a bill comes to by the entries alone, whatever its statement says. Null when unknown. */
+export const workedOutBill = (record: CardRecord, statementDate: DateKey): Paise | null =>
+  billedOn({ ...record, statements: [] }, statementDate)?.amount ?? null
+
 /**
  * The bill that was out already when a card was added. Somebody has just said that it is not paid,
  * so one that is overdue is not taken as paid either.

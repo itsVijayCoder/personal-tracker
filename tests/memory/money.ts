@@ -108,20 +108,27 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
     return {
       row,
       settlement: store.rows("settlements").find(pays) ?? null,
-      bills: store.rows("cardStatements").filter(pays),
     }
   }
+  const paidBills = (...ids: (string | null | undefined)[]) =>
+    store
+      .rows("cardStatements")
+      .filter(({ transactionId }) => transactionId !== null && ids.includes(transactionId))
   return {
     lists,
     listsAndEntry: async (today, entryId) => ({
       stored: await lists(today),
       entry: known(entryId),
+      paidBills: paidBills(entryId),
     }),
     listsAndDate: async (today, { itemId, date }, entryId) => {
       const settlement =
         store.rows("settlements").find((one) => one.itemId === itemId && one.date === date) ?? null
       const paidBy = known(settlement?.transactionId ?? null)?.row ?? null
-      return { stored: await lists(today), entry: known(entryId), settlement, paidBy }
+      return {
+        ...{ stored: await lists(today), entry: known(entryId), settlement, paidBy },
+        paidBills: paidBills(entryId, paidBy?.id),
+      }
     },
     entry: (id) => {
       const found = known(id)

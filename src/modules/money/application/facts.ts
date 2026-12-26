@@ -13,7 +13,7 @@ import { accountStates, entryOf } from "./listed"
 import type { StoredLists } from "./ports"
 
 /** The bills of every card whose statement day has ended, as far back as somebody can pay them. */
-function billsIn(
+export function billsIn(
   stored: StoredLists,
   accounts: MoneySnapshot["accounts"],
   today: DateKey,

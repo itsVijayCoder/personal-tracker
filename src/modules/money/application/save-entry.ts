@@ -67,7 +67,7 @@ export const makeSaveEntry =
   ({ money, commit }: Ports): UseCase<EntryInput, EntrySaved> =>
   async (input, context) => {
     const { today } = context
-    const { stored, entry: known } = await money.listsAndEntry(today, input.id)
+    const { stored, entry: known, paidBills } = await money.listsAndEntry(today, input.id)
     const step = entryToStore(stored, known, input, context)
     if (step === null) return nothingStored(stored, [known?.row ?? null], today)
 
@@ -79,7 +79,12 @@ export const makeSaveEntry =
       entryChange({ before: step.before, after }),
       ...teach(stored, step.before, after),
     ]
-    return storeEntries({ commit }, stored, { steps: [{ ...step, after }], changes }, context)
+    return storeEntries(
+      { commit },
+      stored,
+      { steps: [{ ...step, after }], paidBills, changes },
+      context,
+    )
   }
 
 /** Deletes an entry. Undo brings it back. If it paid a bill, somebody says what becomes of that. */
@@ -92,12 +97,17 @@ export const makeRemoveEntry =
     EntrySaved
   > =>
   async ({ bill, ...given }, context) => {
-    const { stored, entry: known } = await money.listsAndEntry(context.today, given.id)
+    const { stored, entry: known, paidBills } = await money.listsAndEntry(context.today, given.id)
     if (known === null) throw gone()
     const before = seen([known.row], given)
     const changes: Change<MoneyRows>[] = [
       ...letGo(stored, known, bill, context),
       { op: "delete", table: "transactions", before },
     ]
-    return storeEntries({ commit }, stored, { steps: [{ before, after: null }], changes }, context)
+    return storeEntries(
+      { commit },
+      stored,
+      { steps: [{ before, after: null }], paidBills, changes },
+      context,
+    )
   }

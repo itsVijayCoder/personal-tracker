@@ -1,5 +1,4 @@
 import {
-  assumedPayments,
   type Item,
   occurrences,
   type SettleInput,
@@ -12,26 +11,24 @@ import { invariant } from "@/shared/invariant"
 import type { Paise } from "@/shared/money"
 import type { UseCase } from "@/shared/use-case"
 import { type EntryInput, type EntrySaved, loanPayment, type StoredEntry } from "../domain"
-import { factsOf } from "./facts"
+import { type EntryStep } from "./after"
 import { itemOf } from "./items"
 import { accountStates } from "./listed"
 import type { MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
-import { gone, newRow } from "./rows"
+import { gone, newEntry } from "./rows"
 import { entryChange, entryToStore } from "./save-entry"
 import { settlementChange } from "./settlements"
-import { type EntryStep, nothingStored, storeEntries } from "./store-entries"
+import { nothingStored, storeEntries } from "./store-entries"
 
 /** The entry that a date makes by itself, with what is known of the item. */
-const entryOfItem = (
+export const entryOfItem = (
   { id: itemId, entryKind: kind, accountId, toAccountId, categoryId, name: note }: Item,
   known: { amount: Paise; date: DateKey; assumed: boolean; now: number },
 ): StoredEntry => {
   const { amount, date, assumed, now: enteredAt } = known
-  return {
-    ...newRow(),
+  return newEntry({
     ...{ kind, accountId, toAccountId, amount, date, enteredAt, note, categoryId, itemId, assumed },
-    ...{ beforeCheck: false, toBeforeCheck: false, nextBill: false, clientId: null },
-  }
+  })
 }
 
 /** What a date of an item takes today: the last payment of a loan is no more than what is owed. */
@@ -68,14 +65,14 @@ export const makeSettle =
   async ({ itemId, date, result, entry: input }, context) => {
     const { today, now } = context
     const about = await money.listsAndDate(today, { itemId, date }, input?.id ?? null)
-    const { stored, entry: known, settlement, paidBy } = about
+    const { stored, entry: known, settlement, paidBy, paidBills } = about
     const item = stored.items.find(({ id }) => id === itemId)
     if (item === undefined) throw gone()
     const nothing = () => nothingStored(stored, [paidBy], today)
     const settled = (transactionId: string | null) =>
       settlementChange(stored, item, settlement, { date, result, transactionId }, context)
     const store = (steps: readonly EntryStep[], changes: readonly Change<MoneyRows>[]) =>
-      storeEntries({ commit }, stored, { steps, changes }, context)
+      storeEntries({ commit }, stored, { steps, changes, paidBills, label: item.name }, context)
 
     if (settlement === null) {
       const isOpen = item.status === "active" && occurrences(itemOf(item), date, date).length > 0
@@ -130,32 +127,4 @@ export const makeSettle =
           : [{ op: "delete", table: "transactions", before: replaced } as const]),
       ],
     )
-  }
-
-/** So many at a time stay within the statements of one request. The next run takes the others. */
-const atOnce = 15
-
-/**
- * Takes the bills as paid whose day has passed, each on the day it was due. Income waits for a
- * person, and so does what somebody said is not paid yet.
- */
-export const makeAssumeBills =
-  ({ money, commit }: MoneyPorts): UseCase<unknown, { settled: number }> =>
-  async (_input, context) => {
-    const { today, now } = context
-    const stored = await money.lists(today)
-    const due = assumedPayments(factsOf(stored, today)).slice(0, atOnce)
-    const paid = due.map(({ item, due: date, amount }) => {
-      const row = entryOfItem(item, { amount, date, assumed: true, now })
-      const own = stored.items.find(({ id }) => id === item.id)
-      invariant(own !== undefined, "a payment of an item that is not there")
-      const settled = { date, result: "paid", transactionId: row.id } as const
-      return { row, settlement: settlementChange(stored, own, null, settled, context) }
-    })
-    const changes = [
-      ...paid.map(({ row }) => entryChange({ before: null, after: row })),
-      ...paid.map(({ settlement }) => settlement),
-    ]
-    await commit.commit(changes, { label: "Bills", undo: false }, context)
-    return { settled: paid.length }
   }

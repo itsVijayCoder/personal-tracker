@@ -1,10 +1,22 @@
 import type { Stored } from "@/shared/commit"
 import { AppError } from "@/shared/errors"
 import { newId } from "@/shared/id"
-import { nameKey } from "../domain"
+import { nameKey, type StoredEntry } from "../domain"
 
 /** What every new row starts with. */
 export const newRow = (id = newId()): Stored => ({ id, version: 0, updatedAt: 0 })
+
+/** A new entry that nobody typed. */
+export const newEntry = (
+  about: Omit<
+    StoredEntry,
+    keyof Stored | "beforeCheck" | "toBeforeCheck" | "nextBill" | "clientId"
+  >,
+): StoredEntry => ({
+  ...newRow(),
+  ...about,
+  ...{ beforeCheck: false, toBeforeCheck: false, nextBill: false, clientId: null },
+})
 
 export const named = (name: string) => ({ name, nameKey: nameKey(name) })
 
