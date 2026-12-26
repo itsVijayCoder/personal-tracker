@@ -105,21 +105,24 @@ export function committerFor(
       )`)
 
   /** Breaks a constraint, and the batch with it, unless each row is there as it was read. */
-  const guardVersions = (name: string, rows: readonly Stored[]): Statement[] => {
+  const guardVersions = (name: string, rows: readonly Stored[]): Statement => {
     const table = tableOf(name)
-    return chunks(rows, 2).map((part) => {
-      const pairs = part.map(({ id, version }) => sql`(${id}, ${version})`)
-      return database.insert(commitGuard).select(sql`
-        SELECT NULL, 0 FROM (VALUES ${sql.join(pairs, sql`, `)}) AS seen WHERE NOT EXISTS (
-          SELECT 1 FROM ${table}
-          WHERE ${table.id} = seen.column1 AND ${table.version} = seen.column2
-        )`)
-    })
+    const seen = JSON.stringify(rows.map(({ id, version }) => [id, version]))
+    return database.insert(commitGuard).select(sql`
+      SELECT NULL, 0 FROM json_each(${seen}) AS seen WHERE NOT EXISTS (
+        SELECT 1 FROM ${table}
+        WHERE ${table.id} = json_extract(seen.value, '$[0]')
+          AND ${table.version} = json_extract(seen.value, '$[1]')
+      )`)
   }
 
   /** Many rows in one statement, with only the columns that changed: a new order is one number each. */
   const updateAll = (table: StoredTable, { rows, changed }: Run): Statement[] => {
-    const columns = Object.entries(getTableColumns(table)).filter(([name]) => changed.has(name))
+    // The guard has made sure of the version, and all rows of one commit have the same time.
+    const same = { version: sql`${table.version} + 1`, updatedAt: rows[0]?.updatedAt }
+    const columns = Object.entries(getTableColumns(table)).filter(
+      ([name]) => changed.has(name) && !(name in same),
+    )
     const sets = columns.map(([name], index): [string, SQL] => [
       name,
       sql`seen.${sql.identifier(`column${String(index + 2)}`)}`,
@@ -132,7 +135,7 @@ export function committerFor(
       })
       return database
         .update(table)
-        .set(Object.fromEntries(sets))
+        .set({ ...same, ...Object.fromEntries(sets) })
         .from(sql`(VALUES ${sql.join(values, sql`, `)}) AS seen`)
         .where(sql`${table.id} = seen.column1`)
     })
@@ -181,7 +184,7 @@ export function committerFor(
             usedOnce,
             once.map((used) => ({ ...used, usedAt: context.now })),
           ),
-          ...Object.entries(read).flatMap(([name, rows = []]) =>
+          ...Object.entries(read).map(([name, rows = []]) =>
             guardVersions(
               name,
               rows.map(({ before }) => before),

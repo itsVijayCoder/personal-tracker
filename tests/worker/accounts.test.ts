@@ -1,7 +1,17 @@
-import { beforeEach, describe, expect, it } from "vitest"
+import { env } from "cloudflare:workers"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { type AccountInput, nextBill, openBills, cardBills } from "../../src/modules/money/domain"
 import { newId } from "../../src/shared/id"
-import { accountRow, cardRow, checkRow, idOf, itemRow, startTypes, typeOf } from "../fixtures/lists"
+import {
+  accountRow,
+  cardRow,
+  categoryRow,
+  checkRow,
+  idOf,
+  itemRow,
+  startTypes,
+  typeOf,
+} from "../fixtures/lists"
 import { tables } from "../../src/platform/database/tables"
 import { settingsRow } from "../fixtures/settings"
 import type { MoneyApp } from "../memory/money-app"
@@ -654,4 +664,19 @@ it("cannot undo adding an account once something was saved in it, and says why",
     "Something that was saved since depends on this, so it cannot be undone.",
   )
   expect(await app.account("Joint account")).toMatchObject({ balance: 0 })
+})
+
+it("puts a hundred categories in order within the statements of one request", async () => {
+  const [, open] = moneyWorlds[0]
+  const many = Array.from({ length: 100 }, (_row, position) =>
+    categoryRow(`Category ${String(position)}`, { position }),
+  )
+  const app = await open({ categories: many })
+  const batch = vi.spyOn(env.DB, "batch")
+  await app.reorder({ list: "out", ids: many.map(({ id }) => id).toReversed() })
+  const sent = batch.mock.calls.reduce((sum, [statements]) => sum + statements.length, 0)
+  batch.mockRestore()
+  // The session and the revision take four more.
+  expect(sent).toBeLessThanOrEqual(16)
+  expect((await app.lists()).categories[0]).toMatchObject({ name: "Category 99" })
 })
