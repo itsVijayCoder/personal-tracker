@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test"
+import type * as z from "zod"
 import {
   type AccountDetails,
   type AccountInput,
@@ -6,6 +7,7 @@ import {
   moneyContracts,
   startLists,
 } from "../../src/modules/money/domain"
+import type { Contract } from "../../src/shared/contract"
 import { newId } from "../../src/shared/id"
 import { insertRows } from "./database"
 
@@ -64,7 +66,11 @@ export function insertPastBill(
 }
 
 /** Sends something as the page would, for what a test needs before it starts. */
-const send = (page: Page, { path }: { path: string }, input: unknown): Promise<void> =>
+const send = <I extends z.ZodType>(
+  page: Page,
+  { path }: Contract<I, unknown>,
+  input: z.input<I>,
+): Promise<void> =>
   page.evaluate(
     async ([address, body]) => {
       const headers = { "content-type": "application/json" }
@@ -82,8 +88,17 @@ export async function addAccount(
   details: AccountDetails = {},
 ): Promise<string> {
   const { type, ...given } = about
-  const typeId = lists.types.find(({ name }) => name === type)?.id
+  const known = lists.types.find(({ name }) => name === type)
+  if (known === undefined) throw new Error(`no type ${type}`)
+  const { id: typeId, behaviour } = known
   const id = newId()
-  await send(page, moneyContracts.saveAccount, { ...given, id, version: 0, typeId, details })
+  await send(page, moneyContracts.saveAccount, {
+    ...given,
+    id,
+    version: 0,
+    typeId,
+    behaviour,
+    details,
+  })
   return id
 }
