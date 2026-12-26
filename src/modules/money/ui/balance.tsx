@@ -11,7 +11,8 @@ export function Balance({ account }: { account: ListedAccount }) {
   // While it is hidden, only what every account of this kind would say.
   const isOwed = hidden ? behaviourOf(behaviour).owes : balance < 0
   return (
-    <span className="font-medium">
+    // With large text the word goes below the amount.
+    <span className="font-medium whitespace-normal">
       <Amount value={balance} sign="never" />
       {isOwed && " owed"}
     </span>

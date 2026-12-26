@@ -86,6 +86,24 @@ describe("the list of accounts", () => {
     ])
   })
 
+  it("stays on the narrowest screen with large text, in letters that are wide", async () => {
+    app = await openMoney({
+      ...inside,
+      balanceChecks: inside.balanceChecks.map((check) => ({ ...check, amount: -2_10_000_00 })),
+    })
+    await start()
+    await page.viewport(320, 700)
+    // As wide as the letters of a system that has other ones.
+    document.documentElement.style.cssText = "font-size: 200%; letter-spacing: 0.08em"
+    const ends = button(/owed$/)
+      .elements()
+      .map((row) => row.lastElementChild?.getBoundingClientRect().right ?? Infinity)
+    document.documentElement.style.cssText = ""
+    await page.viewport(390, 844)
+    expect(ends).toHaveLength(3)
+    expect(Math.max(...ends)).toBeLessThanOrEqual(320)
+  })
+
   it("hides the amounts here too, and does not say which way they go", async () => {
     setPreferences({ hidden: true })
     await start()
