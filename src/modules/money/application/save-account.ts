@@ -1,0 +1,124 @@
+import type { Change } from "@/shared/commit"
+import type { DateKey } from "@/shared/date"
+import { invariant } from "@/shared/invariant"
+import type { Paise } from "@/shared/money"
+import type { UseCase } from "@/shared/use-case"
+import {
+  type AccountDetails,
+  type AccountInput,
+  accountProblems,
+  type Behaviour,
+  behaviourOf,
+  billAtStart,
+  signedOpening,
+  type StoredAccount,
+} from "../domain"
+import { toLists } from "./listed"
+import { changePayment, paymentsOf, startPayment, type Terms } from "./loan-payment"
+import type { MoneyPorts, MoneyRows, StoredLists } from "./ports"
+import { lastOf, named, newRow, refuseProblems, rowToSave } from "./rows"
+
+/** Only what this behaviour asks for. A form may still hold what was typed for another type. */
+const detailsFor = ({ fields }: Behaviour, details: AccountDetails): AccountDetails =>
+  Object.fromEntries(Object.entries(details).filter(([name]) => fields.some((f) => f === name)))
+
+/** What a loan is paid with, or null for an account that has no payment. */
+function termsIn(name: string, details: AccountDetails): Terms | null {
+  const { payment, paymentDay, paidFromId } = details
+  if (payment === undefined || paymentDay === undefined || paidFromId === undefined) return null
+  return { name, amount: payment, day: paymentDay, paidFromId }
+}
+
+/** The bill that a new card has already, if anything is owed on it. */
+function firstBill(row: StoredAccount, billed: Paise, today: DateKey): Change<MoneyRows>[] {
+  const { id, statementDay, dueDay } = row
+  if (billed === 0 || statementDay === null || dueDay === null) return []
+  const bill = billAtStart({ statementDay, dueDay }, billed, today)
+  return [{ op: "insert", table: "cardStatements", row: { ...newRow(), accountId: id, ...bill } }]
+}
+
+/** The first account that can be spent from is the usual one, and income arrives in the first bank. */
+function firstChoices(
+  { settings }: StoredLists,
+  id: string,
+  { mayCount }: Behaviour,
+  cash: boolean,
+): Change<MoneyRows>[] {
+  const after = {
+    ...settings,
+    payAccountId: settings.payAccountId ?? id,
+    incomeAccountId: settings.incomeAccountId ?? (cash ? null : id),
+  }
+  const isNew =
+    after.payAccountId !== settings.payAccountId ||
+    after.incomeAccountId !== settings.incomeAccountId
+  return mayCount && isNew ? [{ op: "update", table: "settings", before: settings, after }] : []
+}
+
+/**
+ * Stores a new account with what it holds, or changes one. What it holds later on is a check of its
+ * own. Two devices: the second one that saves the same account is told.
+ */
+export const makeSaveAccount =
+  ({ money, commit }: MoneyPorts): UseCase<AccountInput, { changeId: string | null }> =>
+  async (input, context) => {
+    const { today, now } = context
+    const stored = await money.lists()
+    const { before, isRepeated } = rowToSave(stored.accounts, input)
+    if (isRepeated) return { changeId: null }
+    refuseProblems(accountProblems(input, toLists(stored, today)))
+
+    const { id, typeId, colour, opening } = input
+    const type = stored.types.find((one) => one.id === typeId)
+    invariant(type !== undefined, "a type that was there a moment ago")
+    const behaviour = behaviourOf(type.behaviour)
+    const details = detailsFor(behaviour, input.details)
+    const terms = termsIn(input.name, details)
+    const row: StoredAccount = {
+      ...(before ?? { ...newRow(id), closedAt: null, position: lastOf(stored.accounts) }),
+      ...named(input.name),
+      holder: "me",
+      typeId,
+      colour,
+      counts: details.counts ?? before?.counts ?? true,
+      statementDay: details.statementDay ?? null,
+      dueDay: details.dueDay ?? null,
+      limit: details.limit ?? null,
+      paidFromId: terms === null ? (details.paidFromId ?? null) : null,
+      rateBps: details.rateBps ?? null,
+    }
+
+    const changes: Change<MoneyRows>[] = []
+    if (before === null) {
+      changes.push(
+        { op: "insert", table: "accounts", row },
+        {
+          op: "insert",
+          table: "balanceChecks",
+          row: {
+            ...newRow(),
+            accountId: id,
+            amount: signedOpening(behaviour, opening ?? 0),
+            date: today,
+            checkedAt: now,
+            gap: 0,
+            ofStatement: false,
+          },
+        },
+        ...firstBill(row, details.billed ?? 0, today),
+        ...(terms === null ? [] : [startPayment(id, terms, today)]),
+        ...firstChoices(stored, id, behaviour, type.cash),
+      )
+    } else {
+      changes.push({ op: "update", table: "accounts", before, after: row })
+      const [payment] = paymentsOf(stored, id)
+      if (terms !== null) {
+        changes.push(
+          ...(payment === undefined
+            ? [startPayment(id, terms, today)]
+            : changePayment(payment, terms, today)),
+        )
+      }
+    }
+    return commit.commit(changes, { label: input.name, undo: true }, context)
+  }

@@ -1,4 +1,4 @@
-import { eq, getTableColumns, inArray, sql } from "drizzle-orm"
+import { getTableColumns, inArray, type SQL, sql } from "drizzle-orm"
 import type { BatchItem } from "drizzle-orm/batch"
 import type { SQLiteTable } from "drizzle-orm/sqlite-core"
 import {
@@ -37,6 +37,13 @@ interface Run {
   op: Change<AnyRows>["op"]
   table: string
   rows: Stored[]
+  /** The columns in which any of the rows of an update is not as it was. */
+  changed: Set<string>
+}
+
+const changedIn = (before: object, after: object): string[] => {
+  const old = new Map<string, unknown>(Object.entries(before))
+  return Object.entries(after).flatMap(([name, value]) => (old.get(name) === value ? [] : [name]))
 }
 
 /** Neighbours with the same operation and table become one. The order of the list stays. */
@@ -46,8 +53,15 @@ function runsOf(list: readonly Change<AnyRows>[]): Run[] {
     const { op, table } = change
     const row = op === "insert" ? change.row : op === "update" ? change.after : change.before
     const last = runs.at(-1)
-    if (last?.op === op && last.table === table) last.rows.push(row)
-    else runs.push({ op, table, rows: [row] })
+    const run =
+      last?.op === op && last.table === table
+        ? last
+        : { op, table, rows: [], changed: new Set<string>() }
+    if (run !== last) runs.push(run)
+    run.rows.push(row)
+    if (op === "update") {
+      for (const name of changedIn(change.before, change.after)) run.changed.add(name)
+    }
   }
   return runs
 }
@@ -103,14 +117,35 @@ export function committerFor(
     })
   }
 
-  /** An update takes a statement for each row. The rows of the others share one. */
-  const store = ({ op, table: name, rows }: Run): Statement[] => {
-    const table = tableOf(name)
+  /** Many rows in one statement, with only the columns that changed: a new order is one number each. */
+  const updateAll = (table: StoredTable, { rows, changed }: Run): Statement[] => {
+    const columns = Object.entries(getTableColumns(table)).filter(([name]) => changed.has(name))
+    const sets = columns.map(([name], index): [string, SQL] => [
+      name,
+      sql`seen.${sql.identifier(`column${String(index + 2)}`)}`,
+    ])
+    return chunks(rows, columns.length + 1).map((part) => {
+      const values = part.map((row) => {
+        const fields = new Map<string, unknown>(Object.entries(row))
+        const changedValues = columns.map(([name, column]) => sql.param(fields.get(name), column))
+        return sql`(${sql.join([sql.param(row.id), ...changedValues], sql`, `)})`
+      })
+      return database
+        .update(table)
+        .set(Object.fromEntries(sets))
+        .from(sql`(VALUES ${sql.join(values, sql`, `)}) AS seen`)
+        .where(sql`${table.id} = seen.column1`)
+    })
+  }
+
+  const store = (run: Run): Statement[] => {
+    const { op, rows } = run
+    const table = tableOf(run.table)
     switch (op) {
       case "insert":
         return insertAll(table, rows)
       case "update":
-        return rows.map((row) => database.update(table).set(row).where(eq(table.id, row.id)))
+        return updateAll(table, run)
       case "delete":
         return chunks(rows, 1).map((part) =>
           database.delete(table).where(

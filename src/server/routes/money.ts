@@ -1,4 +1,12 @@
 import { moneyContracts } from "@/modules/money/domain"
 import { defineRoute } from "../define-route"
 
-export const moneyRoutes = [defineRoute(moneyContracts.lists, (use) => use.money.lists)]
+export const moneyRoutes = [
+  defineRoute(moneyContracts.lists, (use) => use.money.lists),
+  defineRoute(moneyContracts.saveAccount, (use) => use.money.saveAccount),
+  defineRoute(moneyContracts.closeAccount, (use) => use.money.closeAccount),
+  defineRoute(moneyContracts.reopenAccount, (use) => use.money.reopenAccount),
+  defineRoute(moneyContracts.reorder, (use) => use.money.reorder),
+  defineRoute(moneyContracts.saveType, (use) => use.money.saveType),
+  defineRoute(moneyContracts.removeType, (use) => use.money.removeType),
+]

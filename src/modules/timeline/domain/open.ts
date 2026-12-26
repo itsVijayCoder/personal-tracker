@@ -1,6 +1,9 @@
 import { addDays, type DateKey, numberOf } from "@/shared/date"
-import type { Item, ItemState, Settlement } from "./item"
+import type { Dated, Item, ItemState, Settlement } from "./item"
 import { firstDate, longestGap, occurrencesBut } from "./occurrences"
+
+/** An item with what became of its dates. */
+type DatedState = Pick<ItemState, "settlements"> & { item: Dated }
 
 export interface OpenOccurrence {
   due: DateKey
@@ -12,7 +15,7 @@ export interface OpenOccurrence {
 
 /** What is not settled yet, oldest first, with everything that is overdue. */
 export function openOccurrences(
-  { item, settlements }: ItemState,
+  { item, settlements }: DatedState,
   today: DateKey,
   to: DateKey,
 ): readonly OpenOccurrence[] {
@@ -30,7 +33,7 @@ export function openOccurrences(
 }
 
 /** The next date that is not settled, tomorrow or later. */
-export function nextOpen(state: ItemState, today: DateKey): DateKey | null {
+export function nextOpen(state: DatedState, today: DateKey): DateKey | null {
   const { item, settlements } = state
   const first = firstDate(item)
   const settledAhead = settlements.filter(({ date }) => date > today).length

@@ -7,6 +7,9 @@ import { spend } from "./spend"
 export { startTypes } from "./start-types"
 export type { AccountField, Behaviour, BehaviourId } from "./behaviour"
 
-const behaviours: { readonly [K in BehaviourId]: Behaviour } = { spend, aside, card, loan }
+const byId: { readonly [K in BehaviourId]: Behaviour } = { spend, aside, card, loan }
 
-export const behaviourOf = (id: BehaviourId): Behaviour => behaviours[id]
+export const behaviourOf = (id: BehaviourId): Behaviour => byId[id]
+
+/** All of them, in the order in which they are offered. */
+export const behaviours: readonly Behaviour[] = Object.values(byId)

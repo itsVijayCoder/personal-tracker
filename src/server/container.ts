@@ -29,7 +29,15 @@ import {
   makePasskeyChecker,
   makeSessionReader,
 } from "@/modules/access/infrastructure"
-import { makeGetLists } from "@/modules/money/application"
+import {
+  makeCloseAccount,
+  makeGetLists,
+  makeRemoveType,
+  makeReopenAccount,
+  makeReorder,
+  makeSaveAccount,
+  makeSaveType,
+} from "@/modules/money/application"
 import { makeMoneyReader } from "@/modules/money/infrastructure"
 import { makeGetSettings, makeSaveSetting, makeUndoChange } from "@/modules/settings/application"
 import { makeChangeReader, makeSettingsReader } from "@/modules/settings/infrastructure"
@@ -97,6 +105,12 @@ export function makeContainer(env: Env) {
     },
     money: {
       lists: makeGetLists({ money }),
+      saveAccount: makeSaveAccount({ money, commit }),
+      closeAccount: makeCloseAccount({ money, commit }),
+      reopenAccount: makeReopenAccount({ money, commit }),
+      reorder: makeReorder({ money, commit }),
+      saveType: makeSaveType({ money, commit }),
+      removeType: makeRemoveType({ money, commit }),
     },
   }
 }

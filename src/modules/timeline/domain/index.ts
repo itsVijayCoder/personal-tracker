@@ -10,7 +10,13 @@ export {
 } from "./item"
 export { billsToCome, moneyMonthOf, salariesDue } from "./money-month"
 export { changeAhead, longestGap, occurrences } from "./occurrences"
-export { mustBeConfirmed, type OpenOccurrence, openOccurrences, takenAsPaid } from "./open"
+export {
+  mustBeConfirmed,
+  nextOpen,
+  type OpenOccurrence,
+  openOccurrences,
+  takenAsPaid,
+} from "./open"
 export type { CardBillMove, Movement, PlannedMove } from "./movements"
 export { type DayProjection, project } from "./project"
 export { type SafeToSpend, safeToSpend, type SumLine } from "./safe-to-spend"

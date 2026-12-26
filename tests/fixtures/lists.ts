@@ -10,7 +10,10 @@ import type { StoredItem } from "../../src/modules/timeline/domain"
 
 /* Rows of the lists that a person owns, as the database holds them. */
 
-export const { types: startTypes, categories: startCategories } = startLists()
+const start = startLists()
+const stored = <Row extends { version: number }>(row: Row): Row => ({ ...row, version: 1 })
+export const startTypes = start.types.map(stored)
+export const startCategories = start.categories.map(stored)
 
 function named<Row extends { name: string }>(all: readonly Row[], name: string): Row {
   const found = all.find((one) => one.name === name)

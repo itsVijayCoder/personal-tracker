@@ -8,10 +8,17 @@ export {
   type Person,
 } from "./account"
 export { type BalanceCheck, balanceOf, countsAfter, latestCheck } from "./balance"
-export { type AccountField, type Behaviour, type BehaviourId, behaviourOf } from "./behaviours"
+export {
+  type AccountField,
+  type Behaviour,
+  type BehaviourId,
+  behaviourOf,
+  behaviours,
+} from "./behaviours"
 export { type BillAhead, billsAhead } from "./bills-ahead"
 export { leftOfBudget, suggestedBudget } from "./budget"
 export {
+  billAtStart,
   type CardBill,
   cardBills,
   type CardRecord,
@@ -30,6 +37,28 @@ export { followLoan } from "./loan-ahead"
 export { amountLimits } from "./limits"
 export { loanPayment, type LoanState, type Payoff, payoff, payoffTogether } from "./loans"
 export { moneyContracts } from "./contracts"
+export {
+  type AccountDetails,
+  type AccountFormField,
+  type AccountInput,
+  accountInput,
+  accountProblems,
+  canPay,
+  fieldsOf,
+  namesakeIn,
+  signedOpening,
+} from "./account-input"
+export { inOrder, type ReorderInput } from "./reorder-input"
+export { type TypeInput, typeInput, typeProblems, usesOfType } from "./type-input"
+export {
+  type AccountUses,
+  isAboutChoice,
+  isToSpend,
+  type Obstacle,
+  obstacleText,
+  whatStopsClosing,
+} from "./closing"
+export { nextOn } from "./month-day"
 export type {
   ListedAccount,
   ListedCategory,

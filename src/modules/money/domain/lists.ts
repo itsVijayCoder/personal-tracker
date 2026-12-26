@@ -1,5 +1,6 @@
 import type { Paise } from "@/shared/money"
 import type { OwnAccount, Person } from "./account"
+import type { Obstacle } from "./closing"
 import type { AccountColour } from "./colours"
 import type { AccountType, Category } from "./stored"
 
@@ -28,6 +29,10 @@ export interface ListedAccount extends OwnAccount {
   payment: LoanPayment | null
   /** Signed: what is owed is below zero. */
   balance: Paise
+  /** One that was never used is deleted instead of closed. */
+  used: boolean
+  /** What has to be done before it can be closed. */
+  stops: readonly Obstacle[]
 }
 
 export interface ListedPerson extends Person {

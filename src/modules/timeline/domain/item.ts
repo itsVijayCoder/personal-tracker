@@ -33,6 +33,9 @@ export interface Item {
   trialEnds: DateKey | null
 }
 
+/** What says on which days an item happens. */
+export type Dated = Pick<Item, "rule" | "startsOn" | "endsOn" | "trialEnds">
+
 /** An item as it is stored. Goals come later, and so does the column that points to them. */
 export interface StoredItem extends Omit<Item, "goalId">, Stored {
   /** An ended one has no open dates left, and stays for the entries that it made. */

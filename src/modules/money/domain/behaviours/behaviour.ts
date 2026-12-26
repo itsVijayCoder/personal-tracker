@@ -15,6 +15,10 @@ export type AccountField =
 /** All that tells one sort of account from another. Other code asks this and never compares the id. */
 export interface Behaviour {
   id: BehaviourId
+  /** What a person calls it. */
+  title: string
+  /** What it means for safe to spend, in a few words. */
+  result: string
   /** Shown as "owed", without a minus. */
   owes: boolean
   /** May be part of safe to spend. */

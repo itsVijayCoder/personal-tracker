@@ -3,6 +3,8 @@ import type { Behaviour } from "./behaviour"
 /** Money set aside: savings, deposits, investments. */
 export const aside: Behaviour = {
   id: "aside",
+  title: "Money set aside",
+  result: "Yours, but never counted as safe to spend",
   owes: false,
   mayCount: false,
   fields: [],

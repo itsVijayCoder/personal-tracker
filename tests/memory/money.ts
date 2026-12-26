@@ -13,6 +13,7 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => ({
     invariant(settings !== undefined, "a store without the row of settings")
     const accounts = store.rows("accounts").sort(byPosition)
     const checks = store.rows("balanceChecks")
+    const statements = store.rows("cardStatements")
     return Promise.resolve({
       types: store.rows("accountTypes").sort(byPosition),
       accounts,
@@ -21,6 +22,19 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => ({
         const last = latestCheck(checks.filter(({ accountId }) => accountId === id))
         return checks.filter((check) => check === last)
       }),
+      statements: accounts.flatMap(({ id }) =>
+        statements
+          .filter(({ accountId }) => accountId === id)
+          .sort((a, b) => b.statementDate.localeCompare(a.statementDate))
+          .slice(0, 1),
+      ),
+      usedIds: accounts
+        .map(({ id }) => id)
+        .filter((id) =>
+          [checks, statements].some(
+            (rows) => rows.filter(({ accountId }) => accountId === id).length > 1,
+          ),
+        ),
       items: store
         .rows("items")
         .sort((a, b) => b.startsOn.localeCompare(a.startsOn) || a.id.localeCompare(b.id)),

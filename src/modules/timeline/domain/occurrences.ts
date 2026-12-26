@@ -9,7 +9,7 @@ import {
   numberOf,
 } from "@/shared/date"
 import { invariant } from "@/shared/invariant"
-import type { Item, Rule } from "./item"
+import type { Dated, Item, Rule } from "./item"
 
 type Repeating = Exclude<Rule, { repeats: "once" }>
 
@@ -21,7 +21,7 @@ export const longestGap = (rule: Rule): number =>
   rule.repeats === "once" ? 0 : longest[rule.repeats] * rule.every
 
 /** The day on which an item happens first. Nothing is charged before a trial ends. */
-export const firstDate = ({ startsOn, trialEnds }: Item): DateKey =>
+export const firstDate = ({ startsOn, trialEnds }: Dated): DateKey =>
   trialEnds !== null && trialEnds > startsOn ? trialEnds : startsOn
 
 /** The first date after so many steps, and all that follow it. */
@@ -42,7 +42,7 @@ function datesFrom(first: DateKey, rule: Repeating, steps: number): Iterable<num
  * about each as a number, so that a long history of settled dates costs next to nothing.
  */
 export function occurrencesBut(
-  item: Item,
+  item: Dated,
   from: DateKey,
   to: DateKey,
   leaveOut: (day: number) => boolean,
@@ -70,19 +70,19 @@ export function occurrencesBut(
 }
 
 /** Every date on which an item happens, settled or not. */
-export const occurrences = (item: Item, from: DateKey, to: DateKey): readonly DateKey[] =>
+export const occurrences = (item: Dated, from: DateKey, to: DateKey): readonly DateKey[] =>
   occurrencesBut(item, from, to, () => false)
 
 /**
  * Changes an item from its next date on. The old one ends before it and keeps its past, and a new
  * one takes its place in the same series.
  */
-export const changeAhead = (
-  item: Item,
+export const changeAhead = <Row extends Pick<Item, "id" | "seriesId" | "startsOn" | "endsOn">>(
+  item: Row,
   next: DateKey,
   id: string,
-  change: Partial<Omit<Item, "id" | "seriesId">>,
-): { ended: Item; started: Item } => ({
+  change: Partial<Omit<Row, "id" | "seriesId">>,
+): { ended: Row; started: Row } => ({
   ended: { ...item, endsOn: addDays(next, -1) },
   started: { ...item, startsOn: next, ...change, id },
 })

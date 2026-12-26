@@ -1,6 +1,6 @@
 import { addDays, addMonths, type DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
-import type { CardAccount } from "./account"
+import type { CardAccount, CardTerms } from "./account"
 import { type BalanceCheck, balanceOf, countsAfter, latestCheck } from "./balance"
 import { changeOf } from "./effect"
 import type { Entry } from "./entry"
@@ -42,8 +42,10 @@ export interface CardRecord {
 }
 
 /** The statement day that ends next. Today, if it is one. */
-const nextStatement = ({ card }: CardAccount, today: DateKey): DateKey =>
-  nextOn(card.statementDay, addDays(today, -1))
+const nextStatement = (
+  { statementDay }: Pick<CardTerms, "statementDay">,
+  today: DateKey,
+): DateKey => nextOn(statementDay, addDays(today, -1))
 
 /** Null when nothing says what was owed then, as for a card that is newer than the statement. */
 function billedOn(
@@ -69,6 +71,26 @@ function billedOn(
   }
 }
 
+/**
+ * The bill that was out already when a card was added. Somebody has just said that it is not paid,
+ * so one that is overdue is not taken as paid either.
+ */
+export function billAtStart(
+  days: Pick<CardTerms, "statementDay" | "dueDay">,
+  billed: Paise,
+  today: DateKey,
+): Omit<CardStatement, "accountId"> {
+  const statementDate = addMonths(nextStatement(days, today), -1)
+  const dueDate = nextOn(days.dueDay, statementDate)
+  return {
+    statementDate,
+    dueDate,
+    amount: billed,
+    confirmed: true,
+    reopened: dueDate < today,
+  }
+}
+
 /** What an entry pays of a card's bills: only transfers do, not refunds. */
 const paidBy = (entry: Entry, cardId: string): Paise =>
   entry.kind === "move" ? Math.max(0, changeOf(entry, cardId)) : 0
@@ -77,7 +99,7 @@ const paidBy = (entry: Entry, cardId: string): Paise =>
 export function cardBills(record: CardRecord, today: DateKey): readonly CardBill[] {
   const { account, statements, checks, entries } = record
   // Worked out even when the job that stores statements has not run yet.
-  const last = addMonths(nextStatement(account, today), -1)
+  const last = addMonths(nextStatement(account.card, today), -1)
   const days = new Set([...statements.map(({ statementDate }) => statementDate), last])
   return [...days].sort().flatMap((day) => {
     const bill = billedOn(record, day)
@@ -148,7 +170,7 @@ export function nextBill(
   owed: Paise,
   today: DateKey,
 ): NextBill {
-  const statementDate = nextStatement(account, today)
+  const statementDate = nextStatement(account.card, today)
   const billed = open.reduce((sum, { left }) => sum + left, 0)
   return {
     statementDate,

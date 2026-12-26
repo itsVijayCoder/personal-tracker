@@ -3,6 +3,8 @@ import type { Behaviour } from "./behaviour"
 /** Money I can spend: banks, cash, wallets. */
 export const spend: Behaviour = {
   id: "spend",
+  title: "Money I can spend",
+  result: "Counts in safe to spend",
   owes: false,
   mayCount: true,
   fields: ["counts"],

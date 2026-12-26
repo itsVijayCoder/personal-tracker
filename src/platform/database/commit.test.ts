@@ -189,6 +189,24 @@ describe.each([
 })
 
 describe("commit in D1 only", () => {
+  it("changes a hundred rows with a few statements, as a request may send fifty", async () => {
+    const many = Array.from({ length: 100 }, (_row, index) => note(`n${index + 100}`))
+    const store = await inD1(many)
+    const batch = vi.spyOn(env.DB, "batch")
+    const renamed = many.map((before, index) => ({
+      op: "update" as const,
+      table: "notes",
+      before,
+      after: { ...before, title: `Renamed ${String(index)}`, done: index % 2 === 0 },
+    }))
+    await store.commit.commit(renamed, { label: "Many", undo: true }, context)
+    expect(batch.mock.calls[0]?.[0].length).toBeLessThan(20)
+    batch.mockRestore()
+    expect(await store.notes()).toEqual(
+      renamed.map(({ after }) => ({ ...after, version: 2, updatedAt: now })),
+    )
+  })
+
   it("sends one batch, however long the list is", async () => {
     const store = await inD1([])
     const batch = vi.spyOn(env.DB, "batch")

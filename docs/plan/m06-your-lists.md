@@ -15,7 +15,7 @@
 export const accountInput: z.ZodType<AccountInput>       // the fields come from the behaviour's `fields`
 export const typeInput, categoryInput, reorderInput
 export type Obstacle = { kind: "not-zero"; amount: Paise } | { kind: "usual-account" } | { kind: "income-account" } | { kind: "last-spendable" }
-  | { kind: "pays"; accountName: string } | { kind: "open-item"; name: string }
+  | { kind: "pays"; accountId: string; accountName: string } | { kind: "open-item"; name: string }
 export const whatStopsClosing: (account: Account, uses: AccountUses) => readonly Obstacle[]
 export const startLists: () => { types: AccountType[]; categories: Category[] }  // seven and seventeen
 
@@ -39,6 +39,7 @@ export const startLists: () => { types: AccountType[]; categories: Category[] } 
 
 ### 2. `feat(money): create, change, order and close accounts`
 
+- The lists say for each account what stops closing it (`stops`) and whether it was `used`, so the page shows what is in the way before anybody asks. `closeAccount` takes `insteadId`, the account that takes over as the usual one and for income. The first account that can be spent from becomes the usual one, the first that is not cash the one for income.
 - `saveAccount` (with its opening check, signed by the behaviour), `reorder`, `closeAccount`, `reopenAccount`, `saveType`, `removeType`.
 - **Tests:** each `Obstacle` with its sentence; an account that was never used is deleted, a used one is closed; a type in use refuses a new behaviour; an account changes between spend and aside but never to or from a card or loan; the name of a closed account offers to bring it back; a new card with ₹5,000 owed of which ₹3,000 is billed has both; a new loan has its payment as an item, and changing the payment ends that item and starts the next; two reorders at once do not lose an account.
 
