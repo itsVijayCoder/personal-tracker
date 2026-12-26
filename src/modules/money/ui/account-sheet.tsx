@@ -18,7 +18,7 @@ import {
   type MoneyLists,
   namesakeIn,
 } from "../domain"
-import { type AccountDraft, checkDraft, startDraft } from "./account-draft"
+import { type AccountDraft, checkDraft, type Problems, startDraft } from "./account-draft"
 import { AccountFields } from "./account-fields"
 import { PutBack } from "./put-back"
 import { TakeAwayAccount } from "./take-away-account"
@@ -58,7 +58,10 @@ function AccountForm({ account, lists, sheet }: AccountFormProps) {
   const reopen = useReopenAccount()
 
   const { behaviour, problems: all, input } = checkDraft(draft, account, lists)
-  const problems = tried ? all : {}
+  // A type that works in another way by now is said at once.
+  const { typeId: noType } = all
+  const atOnce: Problems = behaviour === null && noType !== undefined ? { typeId: noType } : {}
+  const problems = tried ? all : atOnce
   const type = lists.types.find(({ id }) => id === draft.typeId)
   const change = (part: Partial<AccountDraft>) => {
     setDraft((now) => ({ ...now, ...part }))
@@ -92,8 +95,8 @@ function AccountForm({ account, lists, sheet }: AccountFormProps) {
           )}
           <TypeSheet
             sheet={types}
-            onSaved={(typeId) => {
-              change({ typeId })
+            onSaved={({ id, behaviour: worksAs }) => {
+              change({ typeId: id, worksAs })
             }}
           />
         </>
@@ -106,9 +109,10 @@ function AccountForm({ account, lists, sheet }: AccountFormProps) {
       >
         <ChoicePills
           label="Type"
-          value={draft.typeId}
+          value={behaviour === null ? null : draft.typeId}
           onChange={(typeId) => {
-            change({ typeId })
+            const chosen = lists.types.find(({ id }) => id === typeId)
+            if (chosen !== undefined) change({ typeId, worksAs: chosen.behaviour })
           }}
           options={lists.types
             .filter((one) => before === null || before.canBecome(one.behaviour))

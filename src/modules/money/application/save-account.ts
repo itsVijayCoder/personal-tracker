@@ -1,4 +1,4 @@
-import { type Change, movedVersion } from "@/shared/commit"
+import type { Change } from "@/shared/commit"
 import type { DateKey } from "@/shared/date"
 import { invariant } from "@/shared/invariant"
 import type { Paise } from "@/shared/money"
@@ -77,7 +77,6 @@ export const makeSaveAccount =
     const { id, typeId, colour, opening } = input
     const type = stored.types.find((one) => one.id === typeId)
     invariant(type !== undefined, "a type that was there a moment ago")
-    if (type.behaviour !== input.behaviour) throw movedVersion()
     const behaviour = behaviourOf(type.behaviour)
     const details = detailsFor(behaviour, input.details)
     const terms = termsIn(input.name, details)

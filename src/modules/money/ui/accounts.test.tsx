@@ -178,6 +178,24 @@ describe("a new account", () => {
     expect(page.getByText(/^You already have/).elements()).toHaveLength(0)
   })
 
+  it("asks for the type again when it works in another way by now", async () => {
+    await userEvent.click(choice("Loan"))
+    await userEvent.fill(field("Name"), "Bike loan")
+    await userEvent.fill(field("Owed now"), "5,000")
+    // On another device. This one reads the lists when somebody comes back to it.
+    await app.saveType({ ...typeOf("Loan"), behaviour: "spend" })
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }))
+    const why = page.getByText("This type works in another way now. Choose it again.")
+    await expect.element(why).toBeVisible()
+    await expect.element(choice("Loan")).not.toBeChecked()
+    await press("Add loan")
+    expect(server.asked(routes.saveAccount)).toEqual([])
+
+    await userEvent.click(choice("Loan"))
+    await expect.element(field("In it now")).toHaveValue("5,000")
+    expect(why.elements()).toHaveLength(0)
+  })
+
   it("adds a loan with its payment", async () => {
     await userEvent.click(choice("Loan"))
     await userEvent.fill(field("Name"), "Bike loan")

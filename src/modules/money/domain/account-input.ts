@@ -75,6 +75,9 @@ export type AccountInput = z.infer<typeof accountInput>
 export type AccountFormField = AccountField | "name" | "typeId" | "opening"
 type Problems<Field extends string> = Partial<Record<Field, string>>
 
+/** The amounts were typed for something else, so a person has to look at them again. */
+const worksOtherwise = "This type works in another way now. Choose it again."
+
 /** Fields that are left out when nobody knows. */
 const mayBeMissing: readonly AccountField[] = ["counts", "billed", "limit", "rateBps"]
 
@@ -112,6 +115,7 @@ export function accountProblems(
 
   const type = types.find((one) => one.id === input.typeId)
   if (type === undefined) return { ...problems, typeId: "Choose a type." }
+  if (type.behaviour !== input.behaviour) return { ...problems, typeId: worksOtherwise }
   const behaviour = behaviourOf(type.behaviour)
   const before = accounts.find((one) => one.id === input.id)
   const isNew = before === undefined

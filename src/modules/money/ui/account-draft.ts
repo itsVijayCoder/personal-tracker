@@ -8,6 +8,7 @@ import {
   accountInput,
   accountProblems,
   type Behaviour,
+  type BehaviourId,
   behaviourOf,
   behaviours,
   canPay,
@@ -25,6 +26,8 @@ export interface AccountDraft {
   version: number
   name: string
   typeId: string
+  /** What the type did when it was chosen. What is typed was typed for that. */
+  worksAs: BehaviourId
   colour: AccountColour
   counts: boolean
   opening: string
@@ -44,12 +47,14 @@ const text = (value: number | null | undefined) => (value == null ? "" : String(
 export function startDraft(account: ListedAccount | null, lists: MoneyLists): AccountDraft {
   const { accounts, types, payAccountId } = lists
   const usual = accounts.find(({ id }) => id === payAccountId)
+  const first = types[0]
   const { card, loan, payment } = account ?? { card: null, loan: null, payment: null }
   return {
     id: account?.id ?? newId(),
     version: account?.version ?? 0,
     name: account?.name ?? "",
-    typeId: account?.typeId ?? types[0]?.id ?? "",
+    typeId: account?.typeId ?? first?.id ?? "",
+    worksAs: account?.behaviour ?? first?.behaviour ?? behaviours[0].id,
     colour: account?.colour ?? accountColours[accounts.length % accountColours.length] ?? "ink",
     counts: account?.counts ?? true,
     opening: "",
@@ -78,6 +83,7 @@ const dayIn = (typed: string): number | undefined =>
 export type Problems = Partial<Record<AccountFormField, string>>
 
 interface Checked {
+  /** Null while the type has to be chosen, or chosen again. */
   behaviour: Behaviour | null
   problems: Problems
   /** What can be sent, once nothing is wrong. */
@@ -91,8 +97,8 @@ export function checkDraft(
   lists: MoneyLists,
 ): Checked {
   const type = lists.types.find(({ id }) => id === draft.typeId)
-  const behaviour = type === undefined ? null : behaviourOf(type.behaviour)
-  const { id, version, name, typeId, colour, limit, payment } = draft
+  const behaviour = type?.behaviour === draft.worksAs ? behaviourOf(type.behaviour) : null
+  const { id, version, name, typeId, worksAs, colour, limit, payment } = draft
   const all: AccountInput["details"] = {
     counts: draft.counts,
     statementDay: dayIn(draft.statementDay),
@@ -111,7 +117,7 @@ export function checkDraft(
     version,
     name,
     typeId,
-    behaviour: (behaviour ?? behaviours[0]).id,
+    behaviour: worksAs,
     colour,
     opening: account === null ? amountIn(draft.opening) : null,
     details: Object.fromEntries(asked.map((field) => [field, all[field]])),

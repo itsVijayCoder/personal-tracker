@@ -120,7 +120,9 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
     it("is refused when its type works in another way by now", async () => {
       const card = newAccount("Card", "Credit card", { ...cardDetails, billed: 3_00 }, 5_00)
       await app.saveType({ ...typeOf("Credit card"), behaviour: "spend" })
-      await expect(app.saveAccount(card)).rejects.toMatchObject({ code: "conflict" })
+      expect(await refusal(app.saveAccount(card))).toBe(
+        "This type works in another way now. Choose it again.",
+      )
       expect((await app.lists()).accounts).toHaveLength(2)
     })
 

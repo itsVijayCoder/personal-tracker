@@ -24,7 +24,7 @@ import { useListsOfForm } from "./use-lists"
 
 interface TypeSheetProps {
   sheet: Sheet<ListedType | null>
-  onSaved?: (id: string) => void
+  onSaved?: (type: TypeInput) => void
 }
 
 /** Adds a type of account when it is about nothing yet, and changes one otherwise. */
@@ -56,7 +56,7 @@ interface TypeFormProps {
   type: ListedType | null
   lists: MoneyLists
   onDone: () => void
-  onSaved?: (id: string) => void
+  onSaved?: (type: TypeInput) => void
 }
 
 function TypeForm({ type, lists, onDone, onSaved }: TypeFormProps) {
@@ -87,7 +87,7 @@ function TypeForm({ type, lists, onDone, onSaved }: TypeFormProps) {
         setTried(true)
         if (!read.success || Object.keys(problems).length > 0) return
         save(read.data)
-        onSaved?.(draft.id)
+        onSaved?.(read.data)
         onDone()
       }}
       below={
