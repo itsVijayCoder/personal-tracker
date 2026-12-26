@@ -290,6 +290,22 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
       expect(await app.account("Second bank")).toMatchObject({ behaviour: "spend" })
     })
 
+    it("becomes the usual one when it is the first that can be spent from", async () => {
+      app = await open({ accountTypes: startTypes })
+      const first = newAccount("First", "Savings")
+      await app.saveAccount(first)
+      await app.saveAccount(await edit("First", { typeId: typeOf("Bank account").id }))
+      expect(await app.lists()).toMatchObject({ payAccountId: first.id, incomeAccountId: first.id })
+    })
+
+    it("lets another one take over when the usual one is set aside", async () => {
+      const aside = await app.saveAccount(await edit("Main bank", { typeId: typeOf("Savings").id }))
+      const second = { payAccountId: idOf("Second bank"), incomeAccountId: idOf("Second bank") }
+      expect(await app.lists()).toMatchObject(second)
+      await app.undo(aside)
+      expect(await app.lists()).toMatchObject({ payAccountId: idOf("Main bank") })
+    })
+
     it("does not set the only money to spend aside", async () => {
       await close("Second bank")
       const savings = await edit("Main bank", { typeId: typeOf("Savings").id })

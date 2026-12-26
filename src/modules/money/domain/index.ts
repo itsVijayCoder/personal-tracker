@@ -69,6 +69,7 @@ export {
   smallerOf,
 } from "./category-input"
 export { nextOn } from "./month-day"
+export { usualIn } from "./usual"
 export type {
   ListedAccount,
   ListedCategory,

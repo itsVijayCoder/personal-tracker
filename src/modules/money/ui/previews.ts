@@ -12,6 +12,7 @@ import {
   signedOpening,
   smallerOf,
   type TypeInput,
+  usualIn,
 } from "../domain"
 
 /* The lists as they will be, shown until the server has answered. */
@@ -61,7 +62,8 @@ export function withAccount(lists: MoneyLists, input: AccountInput): MoneyLists 
     payment:
       payment === undefined || paidFromId === undefined ? null : { amount: payment, paidFromId },
   }
-  return { ...lists, accounts: withRow(lists.accounts, account) }
+  const accounts = withRow(lists.accounts, account)
+  return { ...lists, accounts, ...usualIn(accounts, lists) }
 }
 
 export function withoutAccount(

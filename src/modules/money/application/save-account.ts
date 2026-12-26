@@ -12,6 +12,7 @@ import {
   billAtStart,
   signedOpening,
   type StoredAccount,
+  usualIn,
 } from "../domain"
 import { toLists } from "./listed"
 import { changePayment, paymentsOf, startPayment, type Terms } from "./loan-payment"
@@ -37,22 +38,27 @@ function firstBill(row: StoredAccount, billed: Paise, today: DateKey): Change<Mo
   return [{ op: "insert", table: "cardStatements", row: { ...newRow(), accountId: id, ...bill } }]
 }
 
-/** The first account that can be spent from is the usual one, and income arrives in the first bank. */
-function firstChoices(
-  { settings }: StoredLists,
-  id: string,
-  { mayCount }: Behaviour,
-  cash: boolean,
-): Change<MoneyRows>[] {
-  const after = {
-    ...settings,
-    payAccountId: settings.payAccountId ?? id,
-    incomeAccountId: settings.incomeAccountId ?? (cash ? null : id),
+/** Keeps an account chosen for paying and for income that can be spent from, if there is one. */
+function choices({ settings, accounts, types }: StoredLists, saved: StoredAccount) {
+  const cash = new Set(types.flatMap((type) => (type.cash ? [type.id] : [])))
+  const after = [...accounts.filter(({ id }) => id !== saved.id), saved]
+    .sort((a, b) => a.position - b.position)
+    .flatMap(({ id, behaviour, typeId, closedAt }) =>
+      behaviour === null || typeId === null
+        ? []
+        : [{ id, behaviour, cash: cash.has(typeId), closed: closedAt !== null }],
+    )
+  const usual = usualIn(after, settings)
+  const isSame =
+    usual.payAccountId === settings.payAccountId &&
+    usual.incomeAccountId === settings.incomeAccountId
+  const change: Change<MoneyRows> = {
+    op: "update",
+    table: "settings",
+    before: settings,
+    after: { ...settings, ...usual },
   }
-  const isNew =
-    after.payAccountId !== settings.payAccountId ||
-    after.incomeAccountId !== settings.incomeAccountId
-  return mayCount && isNew ? [{ op: "update", table: "settings", before: settings, after }] : []
+  return isSame ? [] : [change]
 }
 
 /**
@@ -109,7 +115,6 @@ export const makeSaveAccount =
         },
         ...firstBill(row, details.billed ?? 0, today),
         ...(terms === null ? [] : [startPayment(id, terms, today)]),
-        ...firstChoices(stored, id, behaviour, type.cash),
       )
     } else {
       changes.push({ op: "update", table: "accounts", before, after: row })
@@ -122,5 +127,6 @@ export const makeSaveAccount =
         )
       }
     }
+    changes.push(...choices(stored, row))
     return commit.commit(changes, { label: input.name, undo: true }, context)
   }
