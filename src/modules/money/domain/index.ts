@@ -39,7 +39,7 @@ export {
 } from "./card-bills"
 export type { Loan } from "./account"
 export { changeOf, type Effect, effect } from "./effect"
-export type { Entry, EntryKind } from "./entry"
+export type { Entry, EntryKind, SeenEntry } from "./entry"
 export { interestAddedUpTo } from "./interest"
 export { followLoan } from "./loan-ahead"
 export { amountAdvice, amountLimits } from "./limits"
@@ -63,6 +63,7 @@ export {
   entryInput,
   entryProblems,
   isHidden,
+  isStoredAs,
 } from "./entry-input"
 export { personCalled, type PersonInput, personInput } from "./person-input"
 export { inOrder, type ReorderInput } from "./reorder-input"

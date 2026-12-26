@@ -31,6 +31,7 @@ import {
 } from "@/modules/access/infrastructure"
 import {
   makeCloseAccount,
+  makeGetEntry,
   makeGetLists,
   makeGetOftenBought,
   makeRemoveCategory,
@@ -113,6 +114,7 @@ export function makeContainer(env: Env) {
     },
     money: {
       lists: makeGetLists({ money }),
+      entry: makeGetEntry({ money }),
       oftenBought: makeGetOftenBought({ money }),
       saveAccount: makeSaveAccount({ money, commit }),
       closeAccount: makeCloseAccount({ money, commit }),

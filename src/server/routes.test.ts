@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers"
+import { newId } from "@/shared/id"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type * as z from "zod"
 import type { Contract } from "@/shared/contract"
@@ -211,7 +212,9 @@ describe("a write", () => {
 
 describe("a read", () => {
   /** What to ask, for those that need to be asked something. */
-  const examples: Record<string, Record<string, string>> = {}
+  const examples: Record<string, Record<string, string>> = {
+    "GET /api/money/entry": { id: newId() },
+  }
 
   it.each(reads)("%s changes nothing", async (name, contract) => {
     const response = await routeOf(contract).handle(

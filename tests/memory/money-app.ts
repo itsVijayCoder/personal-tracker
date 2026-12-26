@@ -1,5 +1,6 @@
 import {
   makeCloseAccount,
+  makeGetEntry,
   makeGetLists,
   makeGetOftenBought,
   makeRemoveCategory,
@@ -52,6 +53,7 @@ export function appOn(ports: Ports) {
       if (found === undefined) throw new Error(`no account ${name}`)
       return found
     },
+    entry: asked(makeGetEntry(ports)),
     oftenBought: () => asked(makeGetOftenBought(ports))({}),
     saveAccount: asked(makeSaveAccount(ports)),
     closeAccount: asked(makeCloseAccount(ports)),

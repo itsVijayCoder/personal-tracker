@@ -3,14 +3,15 @@ import { invariant } from "@/shared/invariant"
 import {
   amountAdvice,
   behaviourOf,
-  type Entry,
   type EntryInput,
   type EntryKind,
   isHidden,
+  isStoredAs,
   type ListedAccount,
   type ListedPerson,
   type MoneyLists,
   type OftenBought,
+  type SeenEntry,
 } from "@/modules/money/domain"
 import { categoryMeant } from "./categories"
 import {
@@ -23,9 +24,6 @@ import {
   type SumResult,
 } from "./keypad"
 import type { Shortcut } from "./shortcuts"
-
-/** An entry in the version that somebody has on the screen. */
-export type SeenEntry = Entry & { version: number }
 
 /** An entry while it is written, new or changed. */
 export interface Draft {
@@ -361,4 +359,18 @@ export function toEntry(draft: Draft): EntryInput {
     beforeCheck,
     toBeforeCheck,
   }
+}
+
+/**
+ * The draft to go on with when it was sent before and no answer came. Gets what is stored now. If
+ * that is what was sent, the next try is a change of it and not something new.
+ */
+export function afterNoAnswer(draft: Draft, sent: EntryInput, stored: SeenEntry | null): Draft {
+  // The server may know better what a check included.
+  const { beforeCheck, toBeforeCheck } = sent
+  const isOurs =
+    stored !== null &&
+    stored.version === sent.version + 1 &&
+    isStoredAs({ ...stored, beforeCheck, toBeforeCheck }, sent)
+  return isOurs && !isStoredAs(stored, toEntry(draft)) ? { ...draft, editing: stored } : draft
 }

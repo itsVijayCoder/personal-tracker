@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { page, userEvent } from "vitest/browser"
 import { closeApp } from "@/client/changes"
 import { openEntry, useEntryScreen } from "@/client/stores/entry"
-import { moneyContracts as routes } from "@/modules/money/domain"
+import { type EntryInput, moneyContracts as routes } from "@/modules/money/domain"
 import { timelineContracts } from "@/modules/timeline/domain"
 import {
   amount,
@@ -246,6 +246,57 @@ describe("saving", () => {
     await press("Save ₹570")
     await gone()
     expect(await balance("Everyday card")).toBe(-(1_801_00 + 570_00))
+  })
+
+  /** It arrives and is stored, but the answer does not come back. */
+  const loseTheAnswer = async () => {
+    const sent: EntryInput[] = []
+    behind.server.on(routes.saveEntry, async (input) => {
+      sent.push(input)
+      await behind.app.saveEntry(input)
+      return refuse("unavailable", "The app cannot be reached.")
+    })
+    await press("Save ₹570")
+    await expect
+      .element(page.getByRole("alert").first())
+      .toHaveTextContent("The app cannot be reached.")
+    behind.server = moneyServer(behind.app)
+    return sent
+  }
+
+  it("goes on from what was stored when it is changed after a lost answer", async () => {
+    await start()
+    await type("570")
+    await pick("Food")
+    await loseTheAnswer()
+    await press("Delete")
+    await type("5")
+    // Nobody knows yet whether the first one counts, so no figure is said.
+    await expect
+      .element(effect())
+      .toHaveTextContent("The last try may be saved. Save again to be sure.")
+    await press("Save ₹575")
+    await gone()
+    expect(await balance("Everyday card")).toBe(-(1_801_00 + 575_00))
+    expect(message()).toBe("Entry changed")
+  })
+
+  it("does not write over what another device made of it after a lost answer", async () => {
+    await start()
+    await type("570")
+    await pick("Food")
+    const sent = await loseTheAnswer()
+    const [first] = sent
+    if (first === undefined) throw new Error("nothing was sent")
+    await behind.app.saveEntry({ ...first, version: 1, amount: 800_00 })
+    await type("0")
+    await press("Save ₹5,700")
+    await expect
+      .element(page.getByRole("alert").first())
+      .toHaveTextContent(
+        "This was saved already, and was changed since. You will find it under All entries.",
+      )
+    expect(await balance("Everyday card")).toBe(-(1_801_00 + 800_00))
   })
 
   it("opens again with the reason when it was closed before the answer came", async () => {

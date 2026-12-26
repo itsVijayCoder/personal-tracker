@@ -212,6 +212,10 @@ export const makeMoneyReader = (database: Database): MoneyReader => ({
     ])
     return { stored: toStored(rows), entry }
   },
+  entry: async (id) => {
+    const [entry = null] = await database.select().from(transactions).where(eq(transactions.id, id))
+    return entry
+  },
   entriesIn: async (categoryIds) => {
     const rows = await database
       .select({ id: transactions.id, categoryId: transactions.categoryId })

@@ -1,12 +1,14 @@
 import { accountsAfter } from "@/modules/timeline/domain"
 import type { Change, Stored } from "@/shared/commit"
 import type { DateKey } from "@/shared/date"
+import { AppError } from "@/shared/errors"
 import type { Context, UseCase } from "@/shared/use-case"
 import {
   entryFrom,
   type EntryInput,
   entryProblems,
   type EntrySaved,
+  isStoredAs,
   type StoredAccount,
   type StoredEntry,
 } from "../domain"
@@ -74,10 +76,17 @@ export const makeSaveEntry =
   async (input, context) => {
     const { today, now } = context
     const { stored, entry } = await money.listsAndEntry(today, input.id)
-    const { before, isRepeated } = rowToSave(entry === null ? [] : [entry], input)
-    if (isRepeated) {
+    // Also when it comes a second time, because the answer to the first was lost.
+    if (entry !== null && isStoredAs(entryOf(entry), input)) {
       const balances = balancesAfter(stored, [entry], { before: null, after: null }, today)
       return { changeId: null, balances, reopened: [] }
+    }
+    const { before, isRepeated } = rowToSave(entry === null ? [] : [entry], input)
+    if (isRepeated) {
+      throw new AppError(
+        "conflict",
+        "This was saved already, and was changed since. You will find it under All entries.",
+      )
     }
     refuseProblems(entryProblems(input, toLists(stored, today), { before, today }))
 

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest"
+import { makeSaveEntry } from "../../src/modules/money/application"
 import type { EntryInput } from "../../src/modules/money/domain"
 import { newId } from "../../src/shared/id"
 import {
@@ -133,6 +134,41 @@ describe.each(moneyWorlds)("entries in %s", (_, open) => {
       expect(first).toMatchObject({ balances: [{ accountId: card, balance: -1_570_00 }] })
       expect(await app.saveEntry(entry)).toEqual({ ...first, changeId: null })
       expect(await balanceIn(card)).toBe(-1_570_00)
+    })
+
+    it("is refused when it comes again with something else in it", async () => {
+      const entry = newEntry()
+      await app.saveEntry(entry)
+      expect(await refusal(app.saveEntry({ ...entry, amount: 600_00 }))).toBe(
+        "This was saved already, and was changed since. You will find it under All entries.",
+      )
+      expect(await balanceIn(card)).toBe(-1_570_00)
+    })
+
+    it("is not stored when its account is closed between reading and storing", async () => {
+      const save = makeSaveEntry({
+        money: app.money,
+        commit: {
+          commit: async (...given) => {
+            const { version } = await app.account("Second bank")
+            await app.closeAccount({ id: second, version, insteadId: null })
+            return app.commit.commit(...given)
+          },
+        },
+      })
+      const entry = newEntry({ accountId: second })
+      const context = contextOf({ revision: await app.revision() })
+      // The browser sends it again after this answer, and then hears about the account.
+      await expect(save(entry, context)).rejects.toMatchObject({ code: "busy" })
+      expect(await rowOf(entry.id)).toBeUndefined()
+      expect(await refusal(app.saveEntry(entry))).toMatch(/Choose another one\.$/)
+    })
+
+    it("can be read by its id, to see what became of it", async () => {
+      const entry = newEntry()
+      expect(await app.entry({ id: entry.id })).toEqual({ entry: null })
+      await app.saveEntry(entry)
+      expect(await app.entry({ id: entry.id })).toMatchObject({ entry: { ...entry, version: 1 } })
     })
 
     it.each<[string, Partial<EntryInput>, Record<string, number>]>([

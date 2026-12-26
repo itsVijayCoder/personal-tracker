@@ -28,3 +28,6 @@ export interface Entry {
   /** A card charge that the shop sent too late for the bill of its day. */
   nextBill: boolean
 }
+
+/** An entry in the version that somebody has on the screen. */
+export type SeenEntry = Entry & { version: number }

@@ -89,6 +89,17 @@ export function entryFrom(
   }
 }
 
+const sentFields = [
+  ...(["kind", "accountId", "toAccountId", "amount", "date", "categoryId"] as const),
+  ...(["beforeCheck", "toBeforeCheck"] as const),
+]
+
+/** Whether an entry is stored just as a form sends it. */
+export const isStoredAs = (stored: Entry, input: EntryInput): boolean =>
+  stored.id === input.id &&
+  stored.note === note.parse(input.note) &&
+  sentFields.every((field) => stored[field] === input[field])
+
 type Lists = Pick<MoneyLists, "accounts" | "people" | "categories">
 
 /** Accounts and categories that an entry has already may stay, whatever became of them since. */

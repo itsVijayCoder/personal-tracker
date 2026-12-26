@@ -14,6 +14,7 @@ import {
   type ListedPerson,
   type MoneyLists,
   type OwnAccount,
+  type SeenEntry,
   type StoredAccount,
   type StoredEntry,
   whatStopsClosing,
@@ -81,6 +82,16 @@ function ownAccount(stored: StoredLists, row: StoredAccount, type: AccountType):
 
 /** An entry as the rules of money know it. */
 export const entryOf = (row: StoredEntry): Entry => ({ ...row, goalId: null })
+
+/** An entry as a screen gets it, in the version that it changes. */
+export function seenEntryOf(row: StoredEntry): SeenEntry {
+  const { id, version, kind, accountId, toAccountId, amount, date, enteredAt, note } = row
+  const { categoryId, itemId, assumed, beforeCheck, toBeforeCheck, nextBill } = row
+  return {
+    ...{ id, version, kind, accountId, toAccountId, amount, date, enteredAt, note },
+    ...{ categoryId, goalId: null, itemId, assumed, beforeCheck, toBeforeCheck, nextBill },
+  }
+}
 
 /** Every account and person as they stand on a given day, in their order, closed ones too. */
 export function accountStates(stored: StoredLists, today: DateKey): AccountState[] {

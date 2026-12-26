@@ -96,3 +96,7 @@ export const mayWorkLater = (error: unknown): boolean =>
 /** Whether somebody understood the request and said no, so that asking the same again is no use. */
 export const wasRefused = (error: unknown): boolean =>
   error instanceof ApiError && error.status >= 400 && error.status < 500
+
+/** Whether a change could be stored although it failed: the answer to it was lost, or made no sense. */
+export const mayBeStored = (error: unknown): boolean =>
+  !wasRefused(error) && !(error instanceof ApiError && error.code === "busy")

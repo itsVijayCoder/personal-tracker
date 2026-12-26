@@ -46,6 +46,7 @@ export interface MoneyReader {
     today: DateKey,
     entryId: string,
   ) => Promise<{ stored: StoredLists; entry: StoredEntry | null }>
+  entry: (id: string) => Promise<StoredEntry | null>
   /** Which entries are in some categories. There can be thousands. */
   entriesIn: (categoryIds: readonly string[]) => Promise<{ id: string; categoryId: string }[]>
   /** Expenses that a category still offers and one of your accounts paid, the newest first. */

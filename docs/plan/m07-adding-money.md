@@ -27,7 +27,7 @@ export interface EntryForm { id: "money" | "health" | "idea" | "document" | "rem
 // modules/entry/domain/shortcuts.ts, from what behaviours say and never from a name
 export const shortcutsIn: (lists: MoneyLists) => readonly Shortcut[]
 
-// contracts: saveEntry, removeEntry, savePerson, oftenBought (for "Add again"), entries (search, filters, cursor); in modules/timeline: moneySnapshot (accounts and
+// contracts: entry (what became of one, after an answer was lost), saveEntry, removeEntry, savePerson, oftenBought (for "Add again"), entries (search, filters, cursor); in modules/timeline: moneySnapshot (accounts and
 // the usual settings now, items, bills and what was spent today from M8, chosen settings from M9)
 ```
 

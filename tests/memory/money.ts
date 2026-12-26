@@ -80,6 +80,7 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
       stored: await lists(today),
       entry: store.rows("transactions").find(({ id }) => id === entryId) ?? null,
     }),
+    entry: (id) => Promise.resolve(store.rows("transactions").find((one) => one.id === id) ?? null),
     entriesIn: (categoryIds) =>
       Promise.resolve(
         store

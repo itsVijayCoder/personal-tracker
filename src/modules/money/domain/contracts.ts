@@ -4,6 +4,7 @@ import { id } from "@/shared/id"
 import type { Paise } from "@/shared/money"
 import { accountInput } from "./account-input"
 import { categoryInput } from "./category-input"
+import type { SeenEntry } from "./entry"
 import type { MoneyLists } from "./lists"
 import type { OftenBought } from "./often-bought"
 import { entryInput } from "./entry-input"
@@ -92,6 +93,13 @@ export const moneyContracts = {
     path: "/api/money/save-person",
     access: "unlocked",
     input: personInput,
+  }),
+  /** One entry as it is stored now, or null when it is not there. */
+  entry: contract<{ entry: SeenEntry | null }>()({
+    method: "GET",
+    path: "/api/money/entry",
+    access: "unlocked",
+    input: z.object({ id }),
   }),
   saveEntry: contract<EntrySaved>()({
     method: "POST",

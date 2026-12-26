@@ -9,6 +9,7 @@ export {
 export {
   type Choices,
   choicesFor,
+  afterNoAnswer,
   type Draft,
   type DraftAction,
   draftOf,
@@ -17,7 +18,6 @@ export {
   newDraft,
   mayPay,
   reduceDraft,
-  type SeenEntry,
   toEntry,
 } from "./draft"
 export { effectText } from "./effect-text"

@@ -68,7 +68,7 @@ interface MoneyProps {
 }
 
 function Money({ lists, today, snapshot, isUnknown }: MoneyProps) {
-  const { draft: written, mode, saving, said } = useEntryScreen()
+  const { draft: written, mode, saving, unanswered, said } = useEntryScreen()
   const [id] = useState(newId)
   const draft = written ?? newDraft({ id, mode, today }, lists)
   const [open, setOpen] = useState<PanelState["open"]>(null)
@@ -107,7 +107,15 @@ function Money({ lists, today, snapshot, isUnknown }: MoneyProps) {
   const { amount } = amountOf(draft.keypad)
   // What somebody types they see. What the app fills in is as private as where it came from.
   const isConcealed = hidden && draft.filled
-  const effect = snapshot === null ? "" : effectText(snapshot, draft, write)
+  const effect =
+    unanswered !== null && !saving
+      ? // The figures may include it already.
+        "The last try may be saved. Save again to be sure."
+      : isUnknown && need === null
+        ? "What is safe to spend cannot be worked out now."
+        : snapshot === null
+          ? ""
+          : effectText(snapshot, draft, write)
   return (
     <div
       ref={form}
@@ -134,10 +142,7 @@ function Money({ lists, today, snapshot, isUnknown }: MoneyProps) {
           }}
           wrong={said?.wrong === true ? said.words : undefined}
         >
-          {said?.words ??
-            (isUnknown && need === null
-              ? "What is safe to spend cannot be worked out now."
-              : effect)}
+          {said?.words ?? effect}
         </AmountDisplay>
         <LineInput
           icon="edit"

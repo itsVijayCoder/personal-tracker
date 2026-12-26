@@ -10,7 +10,7 @@ import { forms } from "./forms"
 
 /** Where everything is added. It stands once in the app and opens from anywhere. */
 export function EntryScreen() {
-  const { open, times, draft, saving } = useEntryScreen()
+  const { open, times, draft, saving, unanswered } = useEntryScreen()
   const [isAsking, setAsking] = useState(false)
   const [{ Form }] = forms
   return (
@@ -30,7 +30,11 @@ export function EntryScreen() {
         open={open && isAsking}
         onOpenChange={setAsking}
         title="Throw this entry away?"
-        description="It is not saved yet."
+        description={
+          unanswered === null
+            ? "It is not saved yet."
+            : "The last try may be saved. You will find it under All entries."
+        }
       >
         <ButtonPair>
           <Button

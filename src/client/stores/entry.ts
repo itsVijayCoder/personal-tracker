@@ -1,6 +1,6 @@
 import { create } from "zustand"
 import type { Draft } from "@/modules/entry/domain"
-import type { EntryKind } from "@/modules/money/domain"
+import type { EntryInput, EntryKind } from "@/modules/money/domain"
 
 /** The Add screen, and the entry that is half-written on it. In memory only, and never sent. */
 interface EntryScreenState {
@@ -13,11 +13,13 @@ interface EntryScreenState {
   draft: Draft | null
   /** It was sent and has no answer yet. */
   saving: boolean
+  /** What was sent last, until an answer says what became of it. It may be stored. */
+  unanswered: EntryInput | null
   /** What the last try to save came to, until something else is done. */
   said: { words: string; wrong: boolean } | null
 }
 
-const atRest = { open: false, draft: null, saving: false, said: null }
+const atRest = { open: false, draft: null, saving: false, unanswered: null, said: null }
 
 export const useEntryScreen = create<EntryScreenState>()(() => ({
   ...atRest,

@@ -20,7 +20,7 @@ const undoOf = (changeId: string): Change => ({
 /** What a form does that waits for the answer. What it leaves out is said as always. */
 export interface Asker {
   stored?: (notice: Extract<Notice, { kind: "stored" }>) => void
-  refused?: (why: string) => void
+  refused?: Change["refused"]
 }
 
 /**
