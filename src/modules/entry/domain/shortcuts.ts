@@ -14,8 +14,11 @@ export interface Shortcut {
   amount: Paise | null
 }
 
-/** Each card with a balance, cash, savings and lending, for what is there. */
-export function shortcutsIn(lists: MoneyLists): readonly Shortcut[] {
+/**
+ * Each card with a balance, cash, savings and lending, for what is there. When the balances are old,
+ * a shortcut fills in no amount.
+ */
+export function shortcutsIn(lists: MoneyLists, { isOld }: { isOld: boolean }): readonly Shortcut[] {
   const open = lists.accounts.filter(({ closed }) => !closed)
   const sourceOf = ({ id, card }: Pick<ListedAccount, "id" | "card">): string | null => {
     const others = open.filter((one) => one.id !== id)
@@ -40,7 +43,7 @@ export function shortcutsIn(lists: MoneyLists): readonly Shortcut[] {
       ...goingTo(one),
       kind: "pay",
       label: `Pay ${one.name}`,
-      amount: -one.balance,
+      amount: isOld ? null : -one.balance,
     })),
     ...(cash ? [{ ...goingTo(cash), kind: "cash", label: "Take out cash" } as const] : []),
     ...(savings ? [{ ...goingTo(savings), kind: "save", label: "Save" } as const] : []),

@@ -314,6 +314,21 @@ describe("saving", () => {
       .toHaveTextContent("This account is closed.")
     await amountIs("₹570")
   })
+
+  it("shows no old balance when the lists cannot be read again, and fills none in", async () => {
+    await start("move")
+    await press("Pay Everyday card")
+    behind.server.on(routes.lists, () => refuse("rule", "Not now."))
+    await press("Save and next")
+    await amountIs("₹0")
+    await expect.element(button("From Main bank not known now")).toBeVisible()
+    await press("Pay Everyday card")
+    await expect.element(button("To Everyday card not known now")).toBeVisible()
+    await amountIs("₹0")
+    await press(/^To/)
+    await expect.element(button("Savings not known now")).toBeVisible()
+    await expect.element(button(/^Ravi/)).toHaveAccessibleName("Ravi not known now")
+  })
 })
 
 describe("closing", () => {
@@ -423,5 +438,27 @@ describe("something new halfway", () => {
     await amountIs("₹20")
     // Nothing is known of it yet that a figure could rest on, until it is stored.
     await expect.element(effect()).toHaveTextContent("Safe to spend: ₹20,200.")
+  })
+
+  it("asks about the balance of a new account, also before the figures know it", async () => {
+    await start()
+    await type("140")
+    await pick("Food")
+    // From here on they cannot be read again.
+    behind.server.on(timelineContracts.moneySnapshot, () => refuse("rule", "Not now."))
+    await press(/^Paid with/)
+    await press("New account or card")
+    const made = sheet("New account or card")
+    await userEvent.click(made.getByRole("radio", { name: "Wallet", exact: true }))
+    await userEvent.fill(made.getByRole("textbox", { name: "Name" }), "Travel wallet")
+    await userEvent.fill(made.getByRole("textbox", { name: "In it now" }), "300")
+    await userEvent.click(made.getByRole("button", { name: "Add wallet" }))
+    await gone("New account or card")
+    const question = page.getByRole("radiogroup", { name: "Was this before you checked?" })
+    await expect.element(question).toBeVisible()
+    await userEvent.click(question.getByRole("radio", { name: "Yes" }))
+    await press("Save ₹140")
+    await gone()
+    expect(await balance("Travel wallet")).toBe(300_00)
   })
 })

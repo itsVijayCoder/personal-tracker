@@ -14,9 +14,10 @@ import { dayText } from "@/components/text/day"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import type { EntryKind, ListedAccount } from "@/modules/money/domain"
-import { AccountSheet, Balance, OpenWith } from "@/modules/money/ui"
+import { AccountSheet } from "@/modules/money/ui"
 import type { DateKey } from "@/shared/date"
 import { choicesFor, mayPay } from "../../domain"
+import { Held } from "./held"
 import type { PartProps } from "./part"
 import { useAddPerson } from "./use-add-person"
 
@@ -38,9 +39,10 @@ export function Panels({
   draft,
   lists,
   today,
+  isOld,
   change,
   panel: { open, setOpen, space },
-}: PartProps & { today: DateKey; panel: PanelState }) {
+}: PartProps & { today: DateKey; isOld: boolean; panel: PanelState }) {
   const sheet = useSheet<ListedAccount | null>()
   const { hidden } = usePreferences()
   const { mode, date, payer, filled } = draft
@@ -59,7 +61,7 @@ export function Panels({
       content: (close: () => void) => (
         <Sides
           label={label}
-          {...{ accounts, people, value, lists }}
+          {...{ accounts, people, value, lists, isOld }}
           hasPeople={isMove}
           atPeople={open?.atPeople === true}
           onPick={(picked) => {
@@ -105,8 +107,8 @@ export function Panels({
               <DayPicker
                 value={date}
                 today={today}
-                onPick={(day) => {
-                  change({ do: "date", date: day })
+                onPick={(date) => {
+                  change({ do: "date", date })
                 }}
                 onDone={close}
               />
@@ -150,6 +152,7 @@ interface SidesProps extends ReturnType<typeof choicesFor>, Pick<PartProps, "lis
   value: string | null
   onPick: (id: string) => void
   onNew: () => void
+  isOld: boolean
   hasPeople: boolean
   atPeople: boolean
 }
@@ -161,6 +164,7 @@ function Sides({
   people,
   value,
   lists,
+  isOld,
   hasPeople,
   atPeople,
   onPick,
@@ -176,14 +180,14 @@ function Sides({
         name: account.name,
         icon: iconOf.get(account.typeId) ?? "wallet",
         colour: account.colour,
-        note: <Balance account={account} quiet />,
+        note: <Held of={account} isOld={isOld} />,
       }))}
       {...(hasPeople && {
         people: {
           all: people.map((person) => ({
             id: person.id,
             name: person.name,
-            note: <OpenWith person={person} />,
+            note: <Held of={person} isOld={isOld} />,
           })),
           onAdd: add,
           isFirst: atPeople,

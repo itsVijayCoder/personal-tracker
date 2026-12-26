@@ -328,9 +328,9 @@ describe("the shortcuts of a transfer", () => {
     accounts: lists.accounts.map((one) => (one.id === card ? { ...one, balance: owing } : one)),
     ...change,
   })
-  const labels = (all: MoneyLists) => shortcutsIn(all).map(({ label }) => label)
+  const labels = (all: MoneyLists) => shortcutsIn(all, { isOld: false }).map(({ label }) => label)
   const take = (label: string, all = owe()): Shortcut => {
-    const found = shortcutsIn(all).find((one) => one.label === label)
+    const found = shortcutsIn(all, { isOld: false }).find((one) => one.label === label)
     if (found === undefined) throw new Error(`no shortcut ${label}`)
     return found
   }
@@ -377,7 +377,7 @@ describe("the shortcuts of a transfer", () => {
       incomeAccountId: null,
       accounts: owe().accounts.map((one) => (one.id === bank ? { ...one, closed: true } : one)),
     })
-    const from = shortcutsIn(only).map(({ fromId, toId }) => [fromId, toId])
+    const from = shortcutsIn(only, { isOld: false }).map(({ fromId, toId }) => [fromId, toId])
     expect(from).toEqual([
       [null, card],
       [null, savings],

@@ -14,7 +14,6 @@ import { Button } from "@/components/ui/button"
 import type { MoneyLists } from "@/modules/money/domain"
 import { useLists } from "@/modules/money/ui"
 import { type MoneySnapshot, timelineContracts } from "@/modules/timeline/domain"
-import type { DateKey } from "@/shared/date"
 import { newId } from "@/shared/id"
 import { formatAmount } from "@/shared/money"
 import {
@@ -40,9 +39,9 @@ export function MoneyForm() {
     useAnswer(timelineContracts.moneySnapshot, {}),
   ] as const
   const lists = useKept(listsNow)
-  // Which day it is stays known when the figures cannot be read again.
-  const today = useKept(snapshotNow)?.today
-  if (lists === undefined || today === undefined) {
+  // Which day it is stays known when the figures cannot be read again, and what was checked today.
+  const kept = useKept(snapshotNow)
+  if (lists === undefined || kept === undefined) {
     const failed = [listsNow, snapshotNow].find((answer) => answer.is === "failed")
     return failed?.is === "failed" ? (
       <TryAgain why={failed.why} onRetry={failed.retry} />
@@ -53,8 +52,8 @@ export function MoneyForm() {
   return (
     <Money
       lists={lists}
-      today={today}
-      snapshot={snapshotNow.is === "there" ? snapshotNow.data : null}
+      isOld={listsNow.is === "failed"}
+      snapshot={kept}
       isUnknown={snapshotNow.is === "failed"}
     />
   )
@@ -62,13 +61,15 @@ export function MoneyForm() {
 
 interface MoneyProps {
   lists: MoneyLists
-  today: DateKey
-  snapshot: MoneySnapshot | null
-  /** The figures could not be read, so what an entry does to them cannot be said. */
+  /** They could not be read again, so no balance in them is shown. */
+  isOld: boolean
+  snapshot: MoneySnapshot
+  /** The figures could not be read again, so what an entry does to them cannot be said. */
   isUnknown: boolean
 }
 
-function Money({ lists, today, snapshot, isUnknown }: MoneyProps) {
+function Money({ lists, isOld, snapshot, isUnknown }: MoneyProps) {
+  const { today } = snapshot
   const { open: isOpen, draft: now, mode, saving, unanswered, said } = useEntryScreen()
   // While the sheet goes away, it still shows what was on it.
   const [last, setLast] = useState(now)
@@ -120,11 +121,11 @@ function Money({ lists, today, snapshot, isUnknown }: MoneyProps) {
     unanswered !== null && !saving
       ? // The figures may include it already.
         "The last try may have worked. Try again to be sure."
-      : isUnknown && need === null
-        ? "What is safe to spend cannot be worked out now."
-        : snapshot === null
-          ? ""
-          : effectText(snapshot, draft, write)
+      : isUnknown
+        ? need === null
+          ? "What is safe to spend cannot be worked out now."
+          : ""
+        : effectText(snapshot, draft, write)
   return (
     <div
       ref={form}
@@ -171,14 +172,14 @@ function Money({ lists, today, snapshot, isUnknown }: MoneyProps) {
         />
       </Right>
       {draft.mode === "move" ? (
-        <Transfer {...{ draft, lists, change, today, panel }} />
+        <Transfer {...{ draft, lists, isOld, change, today, panel }} />
       ) : (
         // A name that is half-typed belongs to one category.
         <Categories key={draft.mode === "out" ? "out" : "in"} {...{ draft, lists, change }} />
       )}
       <Right>
-        {snapshot && <BeforeCheck {...{ draft, snapshot, change }} />}
-        <Panels {...{ draft, lists, change, today, panel }} />
+        <BeforeCheck {...{ draft, lists, snapshot, change }} />
+        <Panels {...{ draft, lists, isOld, change, today, panel }} />
       </Right>
       <Right className="sticky bottom-0 mt-auto flex flex-wrap gap-2 bg-popover pt-1.5 pb-[calc(6px+var(--safe-bottom))] pair:pb-6">
         <Button

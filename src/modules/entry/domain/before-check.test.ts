@@ -29,12 +29,24 @@ const editing = (stored: Partial<Entry>, change: Partial<Draft> = {}): Draft => 
   const seen = { ...entry({ categoryId: "food", date: today, ...stored }), version: 1 }
   return { ...draftOf(seen), ...change }
 }
-const asked = (one: Draft) => askedAbout(one, facts).map(({ side, account }) => [side, account.id])
+const asked = (one: Draft) =>
+  askedAbout(one, facts, { accounts: [] }).map(({ side, account }) => [side, account.id])
 
 describe("whether it is asked if a check held an entry already", () => {
   it("is for a new one on the day of the check, before an amount is typed", () => {
     expect(asked(draft())).toEqual([["from", "bank"]])
     expect(asked(draft({ keypad: { written: "" }, categoryId: null }))).toEqual([["from", "bank"]])
+  })
+
+  it("is of an account that was just added, whose balance is of today", () => {
+    const wallet = (change: Partial<Draft>) =>
+      askedAbout(draft({ accountId: "wallet", ...change }), facts, {
+        accounts: [{ id: "wallet", name: "Travel wallet" }],
+      })
+    expect(wallet({})).toMatchObject([{ side: "from", account: { name: "Travel wallet" } }])
+    expect(wallet({ date: "2026-12-24" })).toEqual([])
+    // Somebody new has nothing open from before.
+    expect(asked(draft({ payer: { personId: "meena" } }))).toEqual([["from", "bank"]])
   })
 
   it("is not when the account was checked on another day, or the entry is of another one", () => {

@@ -16,10 +16,11 @@ const answers = [
 /** Asks of each account by itself, and only where the answer changes what it holds. */
 export function BeforeCheck({
   draft,
+  lists,
   snapshot,
   change,
-}: Pick<PartProps, "draft" | "change"> & { snapshot: MoneySnapshot }) {
-  return askedAbout(draft, snapshot).map(({ side, account: { name } }) => (
+}: PartProps & { snapshot: MoneySnapshot }) {
+  return askedAbout(draft, snapshot, lists).map(({ side, account: { name } }) => (
     <SettingRow
       key={side}
       title={question}

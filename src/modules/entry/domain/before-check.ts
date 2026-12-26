@@ -1,5 +1,5 @@
-import { type BalanceCheck, countsAfter, entryFrom } from "@/modules/money/domain"
-import type { AccountState, MoneySnapshot } from "@/modules/timeline/domain"
+import { type BalanceCheck, countsAfter, entryFrom, type MoneyLists } from "@/modules/money/domain"
+import type { MoneySnapshot } from "@/modules/timeline/domain"
 import { type Draft, goalOf } from "./draft"
 
 /** The server gives an entry that is new somewhere its own time, which is later than any check. */
@@ -15,11 +15,14 @@ export const knownFrom = ({ accounts }: Pick<MoneySnapshot, "accounts">) => ({
 /**
  * The sides of an entry for which "Was this before you checked?" changes what their account holds,
  * by the same rule that counts it. Nothing else is asked.
+ *
+ * An account that the figures do not know yet was just added. Its balance was typed today.
  */
 export function askedAbout(
   draft: Draft,
-  snapshot: Pick<MoneySnapshot, "accounts">,
-): readonly { side: "from" | "to"; account: AccountState["account"] }[] {
+  snapshot: Pick<MoneySnapshot, "accounts" | "today">,
+  lists: { accounts: readonly Pick<MoneyLists["accounts"][number], "id" | "name">[] },
+): readonly { side: "from" | "to"; account: { id: string; name: string } }[] {
   const { id, mode, accountId, date, note, categoryId, editing } = draft
   const toAccountId = goalOf(draft)
   if (accountId === null || accountId === toAccountId) return []
@@ -45,7 +48,11 @@ export function askedAbout(
   ] as const
   return sides.flatMap(({ side, id: at }) => {
     const state = snapshot.accounts.find(({ account }) => account.id === at)
-    return state !== undefined && countsIn(state.check, false) && !countsIn(state.check, true)
+    if (state === undefined) {
+      const added = lists.accounts.find((account) => account.id === at)
+      return added !== undefined && date === snapshot.today ? [{ side, account: added }] : []
+    }
+    return countsIn(state.check, false) && !countsIn(state.check, true)
       ? [{ side, account: state.account }]
       : []
   })
