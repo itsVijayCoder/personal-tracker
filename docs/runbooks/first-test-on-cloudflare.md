@@ -92,6 +92,8 @@ pnpm proof:times
 
 **You see** `Open http://127.0.0.1:…`. Open that address on this computer. The page starts empty, renews itself every three seconds and shows each route with its middle and highest time. It counts from when you started it, so start it before the next step.
 
+Cloudflare starts new copies of the Worker as it likes, and the first request of a copy is slower. **After a start** counts those requests, and **Middle of these** is their time. Both are part of the other numbers too. A deployment can cut the connection without a word, and then the page goes on showing old numbers. So start it again after each deployment, open the app once, and see that the number of requests moves.
+
 If a time says "not sent", read it in the dashboard instead: **Workers & Pages**, `personal-tracker-proof`, **Metrics**, **CPU time**, where P50 is the middle and P99 close to the highest. That page is some minutes behind and has no routes.
 
 *Take back:* Ctrl+C
@@ -111,7 +113,7 @@ Open the address of step 6 on your phone, and go through the list. Write down wh
 
 ## 9. Wait for the scheduled job
 
-It runs at every full and half hour. The first run can take up to 15 minutes longer after a deployment. **You see** the route `scheduled` on the page of step 7, with one request for each run. Wait for two.
+It runs at every full and half hour. The first run can take up to 15 minutes longer after a deployment. **You see** the route `scheduled` on the page of step 7, with one request for each run. If none comes, first see that the page still counts a request of the app. Wait for two.
 
 ## 10. Write it down
 
@@ -134,7 +136,7 @@ It runs at every full and half hour. The first run can take up to 15 minutes lon
 | Requests that Cloudflare stopped | | 0 |
 | Billing, in the dashboard | | nothing to pay |
 
-A first request after a pause can take longer, because the Worker starts. If the **middle** of a route is over 5 ms, or anything was stopped, keep the table: that route is made lighter before the real app is deployed. Compare with `pnpm check:limits`, which measures the same on your computer.
+If the **middle** of a route is over 5 ms, or anything was stopped, keep the table: that route is made lighter before the real app is deployed. A few requests say little, as most of them can be the first of a new copy. `pnpm check:limits` cannot show this: it measures a warm Worker on a faster computer. What a new copy has to do is counted by `pnpm build`, see [Processor time](../engineering/data.md#processor-time).
 
 Results may go into an issue or into the plan. Leave out the address and your account name.
 

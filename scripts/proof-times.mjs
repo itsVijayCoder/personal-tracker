@@ -29,10 +29,12 @@ const tailEvent = json.pipe(
   }),
 )
 const ownLine = z.tuple([json.pipe(z.object({ route: z.string() }))])
+/** Written by worker/proof.ts. */
+const firstLine = z.tuple([json.pipe(z.object({ first: z.boolean() }))])
 
 /**
  * @typedef {z.infer<typeof tailEvent>} TailEvent
- * @typedef {{ route: string, count: number, middle: number | undefined, highest: number | undefined, waited: number | undefined, stopped: number }} Row
+ * @typedef {{ route: string, count: number, middle: number | undefined, highest: number | undefined, first: { count: number, middle: number | undefined }, waited: number | undefined, stopped: number }} Row
  */
 
 /**
@@ -61,6 +63,10 @@ export function makeReader(onEvent) {
 const routeOf = (/** @type {TailEvent} */ { logs }) =>
   logs.flatMap(({ message }) => ownLine.safeParse(message).data?.[0].route ?? [])[0] ?? "unknown"
 
+/** Whether it was the first request of a new copy of the Worker, which has to compile what it runs. */
+const isFirst = (/** @type {TailEvent} */ { logs }) =>
+  logs.some(({ message }) => firstLine.safeParse(message).data?.[0].first)
+
 /** @param {(number | undefined)[]} values */
 const sorted = (values) => values.filter((value) => value !== undefined).sort((a, b) => a - b)
 /** @param {number[]} values */
@@ -78,11 +84,16 @@ export function makeTimes() {
     rows: () =>
       Array.from(byRoute, ([route, events]) => {
         const times = sorted(events.map(({ cpuTime }) => cpuTime))
+        const first = events.filter(isFirst)
         return {
           route,
           count: events.length,
           middle: middleOf(times),
           highest: times.at(-1),
+          first: {
+            count: first.length,
+            middle: middleOf(sorted(first.map(({ cpuTime }) => cpuTime))),
+          },
           waited: middleOf(sorted(events.map(({ wallTime }) => wallTime))),
           stopped: events.filter(({ outcome }) => outcome === "exceededCpu").length,
         }
@@ -100,8 +111,8 @@ function writeTime(time) {
 /** @param {string} text */
 const escape = (text) => text.replace(/[&<>"]/g, (sign) => `&#${sign.charCodeAt(0)};`)
 
-/** @param {Row[]} rows */
-export const writePage = (rows) => `<!doctype html>
+/** @param {Row[]} rows @param {Date} [last] when the last request came */
+export const writePage = (rows, last) => `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
@@ -115,14 +126,16 @@ th, td { padding: .25rem 1rem .25rem 0; text-align: right; white-space: nowrap }
 </style>
 <h1>Processor times of the test Worker</h1>
 <p>In whole milliseconds. The target is ${target}, and Cloudflare stops a request at ${limit}.</p>
+${last === undefined ? "" : `<p>The last request came at ${last.toLocaleTimeString("en-GB")}. If a new one is not counted, start this again: a deployment can cut the connection.</p>`}
 <table>
-<tr><th>Route<th>Requests<th>Middle<th>Highest<th>Middle, with waiting<th>Stopped</tr>
+<tr><th>Route<th>Requests<th>Middle<th>Highest<th>After a start<th>Middle of these<th>Middle, with waiting<th>Stopped</tr>
 ${rows
   .sort((a, b) => (b.highest ?? 0) - (a.highest ?? 0))
   .map(
-    ({ route, count, middle, highest, waited, stopped }) =>
+    ({ route, count, middle, highest, first, waited, stopped }) =>
       `<tr><td>${escape(route)}</td><td>${count}</td><td>${middle ?? "not sent"}</td>` +
-      `<td>${writeTime(highest)}</td><td>${waited ?? "not sent"}</td><td>${stopped}</td></tr>`,
+      `<td>${writeTime(highest)}</td><td>${first.count}</td><td>${first.middle ?? "–"}</td>` +
+      `<td>${waited ?? "not sent"}</td><td>${stopped}</td></tr>`,
   )
   .join("\n")}
 </table>
@@ -137,7 +150,12 @@ ${
 
 if (import.meta.main) {
   const times = makeTimes()
-  const read = makeReader(times.add)
+  /** @type {Date | undefined} */
+  let last
+  const read = makeReader((event) => {
+    last = new Date()
+    times.add(event)
+  })
   const tail = spawn("wrangler", ["tail", "--env", "proof", "--format", "json"], {
     stdio: ["inherit", "pipe", "inherit"],
   })
@@ -145,7 +163,7 @@ if (import.meta.main) {
 
   const server = createServer((_request, response) => {
     response.setHeader("content-type", "text/html; charset=utf-8")
-    response.end(writePage(times.rows()))
+    response.end(writePage(times.rows(), last))
   })
   server.listen(0, "127.0.0.1", () => {
     const address = server.address()
