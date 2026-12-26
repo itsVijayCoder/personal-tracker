@@ -5,7 +5,7 @@ import { hashPin } from "../../src/modules/access/application"
 import { accessContracts } from "../../src/modules/access/domain"
 import { routes } from "../../src/server/app"
 import { makeSecrets } from "../../src/platform/crypto"
-import { type Container, makeContainer } from "../../src/server/container"
+import { type Container, makeContainer, makeStores } from "../../src/server/container"
 import { toBase64Url } from "../../src/shared/bytes"
 import type { Contract } from "../../src/shared/contract"
 import { fixedNow } from "../helpers/clock"
@@ -21,9 +21,12 @@ export interface Answer<O> {
   cookies: string[]
 }
 
+/** Made once, as in the Worker, so that `check:limits` measures what a request really does. */
+const stores = makeStores(env)
+
 /** The real container at a chosen time. Its clock moves only when a test says so. */
 export const containerAt = (now: number): Container => ({
-  ...makeContainer(env),
+  ...makeContainer(env, stores),
   clock: { now: () => now },
 })
 

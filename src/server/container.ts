@@ -79,7 +79,8 @@ export type Stores = ReturnType<typeof makeStores>
 
 /**
  * The only place that joins use cases to the real clock, secrets and database. Made anew for each
- * request, as Cloudflare can change a secret while a Worker goes on running.
+ * request, as Cloudflare can change a secret while a Worker goes on running. Only a test that does
+ * not look at time leaves out the stores.
  */
 export function makeContainer(env: Env, stores: Stores = makeStores(env)) {
   const { settings, money, commit } = stores
