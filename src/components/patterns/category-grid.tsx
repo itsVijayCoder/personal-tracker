@@ -13,7 +13,7 @@ interface CategoryGridProps<Value extends string> {
 }
 
 const tile =
-  "press group flex min-h-15.5 min-w-0 cursor-pointer flex-col items-center gap-1 rounded-lg pt-1 text-[0.75rem] leading-tight font-medium data-checked:font-bold short:min-h-14 short:gap-0.75"
+  "press group flex min-h-15.5 min-w-0 cursor-pointer flex-col items-center gap-1 rounded-lg pt-1 text-[0.75rem] leading-tight font-medium tracking-[-0.015em] data-checked:font-bold short:min-h-14 short:gap-0.75"
 const square =
   "edge grid size-9.5 shrink-0 place-items-center rounded-[14px] short:size-8.5 short:rounded-sm pair:size-11"
 /** A long name takes a little of the gaps, then it is cut. */

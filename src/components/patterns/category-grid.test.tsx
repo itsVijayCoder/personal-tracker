@@ -69,12 +69,21 @@ it("shortens a long name, which a screen reader still hears whole", async () => 
   )
 })
 
-it("shows the usual names whole", () => {
-  show(<Grid />)
-  for (const { label } of options.filter((one) => one.label !== long)) {
+// The letters of Linux are as wide as those of Verdana, which other computers have.
+it.each(["inherit", "Verdana"])("shows the usual names whole, in the font %s", async (font) => {
+  show(
+    <div style={{ fontFamily: font }}>
+      <Grid />
+    </div>,
+  )
+  const expectWhole = (label: string) => {
     const name = page.getByRole("radio", { name: label }).element().querySelector("[id]")
     expect(name?.scrollWidth, label).toBeLessThanOrEqual(name?.clientWidth ?? 0)
   }
+  for (const { label } of options) if (label !== long) expectWhole(label)
+  // The chosen one is bolder.
+  await userEvent.click(page.getByRole("radio", { name: "Subscriptions" }))
+  expectWhole("Subscriptions")
 })
 
 it("is one choice, and leads to a new one", async () => {
