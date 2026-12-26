@@ -1,9 +1,10 @@
 import { Hono } from "hono"
+import { LinearRouter } from "hono/router/linear-router"
 import { AppError } from "@/shared/errors"
 import { healthCheck } from "@/shared/health-check"
 import { newId } from "@/shared/id"
 import { answerError } from "./answers"
-import { makeContainer } from "./container"
+import { makeContainer, type Stores } from "./container"
 import { defineRoute } from "./define-route"
 import { log } from "./log"
 import { accessRoutes } from "./routes/access"
@@ -19,12 +20,6 @@ export const routes = [
   ...timelineRoutes,
 ]
 
-export const app = new Hono<{ Bindings: Env }>()
-
-for (const { method, path, handle } of routes) {
-  app.on(method, path, (c) => handle(c.req.raw, makeContainer(c.env)))
-}
-
 /** Requests that reach no route, and failures outside one. */
 function answerOutside(error: unknown): Response {
   const reference = newId()
@@ -33,5 +28,12 @@ function answerOutside(error: unknown): Response {
   return response
 }
 
-app.notFound(() => answerOutside(new AppError("not_found", "This address does not exist.")))
-app.onError((error) => answerOutside(error))
+export function makeApp(stores: Stores) {
+  const app = new Hono<{ Bindings: Env }>({ router: new LinearRouter() })
+  for (const { method, path, handle } of routes) {
+    app.on(method, path, (c) => handle(c.req.raw, makeContainer(c.env, stores)))
+  }
+  app.notFound(() => answerOutside(new AppError("not_found", "This address does not exist.")))
+  app.onError((error) => answerOutside(error))
+  return app
+}

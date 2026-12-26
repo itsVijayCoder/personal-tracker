@@ -1,5 +1,7 @@
 import { env } from "cloudflare:workers"
 import { expect, it, vi } from "vitest"
+import { makeApp } from "@/server/app"
+import { makeStores } from "@/server/container"
 import worker from "./index"
 
 const fetchFrom = (path: string, bindings: object = {}, method = "GET") =>
@@ -22,7 +24,8 @@ it("does not say so when the database is down", async () => {
     prepare: () => ({ bind: () => ({}) }),
     batch: () => Promise.reject(new Error("D1_ERROR")),
   }
-  const response = await fetchFrom("/api/health", { DB })
+  const app = makeApp(makeStores({ DB } as unknown as Env))
+  const response = await app.fetch(new Request("https://app.test/api/health"), env)
   expect(response.status).toBe(500)
   expect(await response.json()).toMatchObject({ code: "unexpected" })
 })

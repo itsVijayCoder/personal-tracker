@@ -17,6 +17,7 @@ import {
 import type { BatchResponse } from "drizzle-orm/batch"
 import { alias, union, unionAll } from "drizzle-orm/sqlite-core"
 import type { Database } from "@/platform/database/open"
+import { prepareBatch } from "@/platform/database/prepare-batch"
 import {
   accounts,
   accountTypes,
@@ -28,7 +29,6 @@ import {
   transactions,
 } from "@/platform/database/schema/money"
 import { settings } from "@/platform/database/schema/settings"
-import type { DateKey } from "@/shared/date"
 import { invariant } from "@/shared/invariant"
 import type { MoneyReader, StoredLists } from "../application"
 import {
@@ -109,7 +109,7 @@ function countsAfterCheck(side: Side): SQL {
  */
 
 /** What changed each account since its last check, added up, so that `effect` can finish it. */
-const sumsOf = (database: Database, side: Side, today: DateKey) =>
+const sumsOf = (database: Database, side: Side) =>
   database
     .select({
       countedFor: accounts.id,
@@ -125,13 +125,13 @@ const sumsOf = (database: Database, side: Side, today: DateKey) =>
       and(
         eq(transactions[side], accounts.id),
         isNoLoan,
-        lte(transactions.date, today),
+        lte(transactions.date, sql.placeholder("today")),
         countsAfterCheck(side),
       ),
     )
     .groupBy(accounts.id, transactions.kind, transactions.accountId, transactions.toAccountId)
 
-const loanEntriesOf = (database: Database, side: Side, today: DateKey) =>
+const loanEntriesOf = (database: Database, side: Side) =>
   database
     .select(getTableColumns(transactions))
     .from(accounts)
@@ -142,12 +142,12 @@ const loanEntriesOf = (database: Database, side: Side, today: DateKey) =>
         eq(transactions[side], accounts.id),
         isLoan,
         sql`${transactions.date} >= ${balanceChecks.date}`,
-        lte(transactions.date, today),
+        lte(transactions.date, sql.placeholder("today")),
       ),
     )
 
-/** Every read behind the lists, for one batch. */
-const listReads = (database: Database, today: DateKey) =>
+/** Every read behind the lists, for one batch. It needs a value for `today`. */
+const listReads = (database: Database) =>
   [
     database.select().from(accountTypes).orderBy(asc(accountTypes.position), accountTypes.id),
     database
@@ -162,12 +162,9 @@ const listReads = (database: Database, today: DateKey) =>
       .select(getTableColumns(balanceChecks))
       .from(accounts)
       .innerJoin(balanceChecks, eq(balanceChecks.id, lastCheck)),
-    unionAll(sumsOf(database, "accountId", today), sumsOf(database, "toAccountId", today)),
+    unionAll(sumsOf(database, "accountId"), sumsOf(database, "toAccountId")),
     // One between two loans is found from both sides, and is one entry.
-    union(
-      loanEntriesOf(database, "accountId", today),
-      loanEntriesOf(database, "toAccountId", today),
-    ),
+    union(loanEntriesOf(database, "accountId"), loanEntriesOf(database, "toAccountId")),
     database
       .select(getTableColumns(cardStatements))
       .from(accounts)
@@ -262,83 +259,90 @@ const latestFirst = [desc(transactions.date), desc(transactions.enteredAt), desc
 const isAfter = ({ date, enteredAt, id }: EntryPlace) =>
   sql`(${transactions.date}, ${transactions.enteredAt}, ${transactions.id}) < (${date}, ${enteredAt}, ${id})`
 
-export const makeMoneyReader = (database: Database): MoneyReader => ({
-  lists: async (today) => toStored(await database.batch(listReads(database, today))),
-  listsAndEntry: async (today, entryId) => {
-    const [[entry = null], ...rows] = await database.batch([
-      database.select().from(transactions).where(eq(transactions.id, entryId)),
-      ...listReads(database, today),
-    ])
-    return { stored: toStored(rows), entry }
-  },
-  entry: async (id) => {
-    const [entry = null] = await database.select().from(transactions).where(eq(transactions.id, id))
-    return entry
-  },
-  entriesIn: async (categoryIds) => {
-    const rows = await database
-      .select({ id: transactions.id, categoryId: transactions.categoryId })
-      .from(transactions)
-      .where(inArray(transactions.categoryId, [...categoryIds]))
-    return rows.flatMap(({ id, categoryId }) => (categoryId === null ? [] : [{ id, categoryId }]))
-  },
-  boughtSince: (from, today) => {
-    const main = alias(categories, "main")
-    const { id, accountId, categoryId, note, amount, date, enteredAt } = transactions
-    return (
-      database
-        .select({ id, accountId, categoryId, note, amount })
+export function makeMoneyReader(database: Database): MoneyReader {
+  const theEntry = database
+    .select()
+    .from(transactions)
+    .where(eq(transactions.id, sql.placeholder("entryId")))
+  const reads = listReads(database)
+  const lists = prepareBatch(database, reads)
+  const listsAndEntry = prepareBatch(database, [theEntry, ...reads])
+  const entry = theEntry.prepare()
+
+  return {
+    lists: async (today) => toStored(await lists({ today })),
+    listsAndEntry: async (today, entryId) => {
+      const [[found = null], ...rows] = await listsAndEntry({ today, entryId })
+      return { stored: toStored(rows), entry: found }
+    },
+    entry: async (entryId) => (await entry.get({ entryId })) ?? null,
+    entriesIn: async (categoryIds) => {
+      const rows = await database
+        .select({ id: transactions.id, categoryId: transactions.categoryId })
         .from(transactions)
-        // From the entries of these days, and not from each account and all it ever paid.
-        .crossJoin(accounts)
-        .crossJoin(categories)
-        .leftJoin(main, eq(main.id, categories.parentId))
-        .where(
-          and(
-            gte(date, from),
-            lte(date, today),
-            eq(transactions.kind, "out"),
-            // The plus keeps SQLite from the index of items, where nearly every entry has none.
-            sql`+${transactions.itemId} IS NULL`,
-            eq(accounts.id, accountId),
-            eq(categories.id, categoryId),
-            eq(accounts.holder, "me"),
-            eq(categories.hidden, false),
-            or(isNull(main.id), eq(main.hidden, false)),
-          ),
-        )
-        .orderBy(desc(date), desc(enteredAt), desc(id))
-        .limit(mostBought)
-    )
-  },
-  entriesFrom: async ({ show, words, byAmount, after, most }) => {
-    const parts = partsOf(show)
-    const isLater = after === null ? undefined : isAfter(after)
-    if (words.length === 0) {
-      const [first, second] = parts.map((part) =>
-        database.select().from(transactions).where(and(part, isLater)),
+        .where(inArray(transactions.categoryId, [...categoryIds]))
+      return rows.flatMap(({ id, categoryId }) => (categoryId === null ? [] : [{ id, categoryId }]))
+    },
+    boughtSince: (from, today) => {
+      const main = alias(categories, "main")
+      const { id, accountId, categoryId, note, amount, date, enteredAt } = transactions
+      return (
+        database
+          .select({ id, accountId, categoryId, note, amount })
+          .from(transactions)
+          // From the entries of these days, and not from each account and all it ever paid.
+          .crossJoin(accounts)
+          .crossJoin(categories)
+          .leftJoin(main, eq(main.id, categories.parentId))
+          .where(
+            and(
+              gte(date, from),
+              lte(date, today),
+              eq(transactions.kind, "out"),
+              // The plus keeps SQLite from the index of items, where nearly every entry has none.
+              sql`+${transactions.itemId} IS NULL`,
+              eq(accounts.id, accountId),
+              eq(categories.id, categoryId),
+              eq(accounts.holder, "me"),
+              eq(categories.hidden, false),
+              or(isNull(main.id), eq(main.hidden, false)),
+            ),
+          )
+          .orderBy(desc(date), desc(enteredAt), desc(id))
+          .limit(mostBought)
       )
-      invariant(first !== undefined, "a filter of nothing")
-      // SQLite takes from two parts in turn, and reads no further in either than it needs.
-      const all = second === undefined ? first : unionAll(first, second)
-      return { entries: await all.orderBy(...latestFirst).limit(most), found: null }
-    }
-    // Words can be anywhere, so every entry is looked at, once. The sums come from the same look.
-    const { kind, amount } = transactions
-    const rows = await database
-      .select({
-        entry: transactions,
-        entries: sql<number>`count(*) OVER ()`,
-        spent: sql<number>`sum(CASE ${kind} WHEN 'out' THEN ${amount} WHEN 'back' THEN -${amount} ELSE 0 END) OVER ()`,
-      })
-      .from(transactions)
-      .where(and(or(...parts), isLater, ...words.map((one) => findsWord(database, one, byAmount))))
-      .orderBy(...latestFirst)
-      .limit(most)
-    const [{ entries, spent } = { entries: 0, spent: 0 }] = rows
-    return { entries: rows.map(({ entry }) => entry), found: { entries, spent } }
-  },
-  // Not the types, which can all be removed. "Other" always stays.
-  hasLists: async () =>
-    (await database.select({ id: categories.id }).from(categories).limit(1)).length > 0,
-})
+    },
+    entriesFrom: async ({ show, words, byAmount, after, most }) => {
+      const parts = partsOf(show)
+      const isLater = after === null ? undefined : isAfter(after)
+      if (words.length === 0) {
+        const [first, second] = parts.map((part) =>
+          database.select().from(transactions).where(and(part, isLater)),
+        )
+        invariant(first !== undefined, "a filter of nothing")
+        // SQLite takes from two parts in turn, and reads no further in either than it needs.
+        const all = second === undefined ? first : unionAll(first, second)
+        return { entries: await all.orderBy(...latestFirst).limit(most), found: null }
+      }
+      // Words can be anywhere, so every entry is looked at, once. The sums come from the same look.
+      const { kind, amount } = transactions
+      const rows = await database
+        .select({
+          entry: transactions,
+          entries: sql<number>`count(*) OVER ()`,
+          spent: sql<number>`sum(CASE ${kind} WHEN 'out' THEN ${amount} WHEN 'back' THEN -${amount} ELSE 0 END) OVER ()`,
+        })
+        .from(transactions)
+        .where(
+          and(or(...parts), isLater, ...words.map((one) => findsWord(database, one, byAmount))),
+        )
+        .orderBy(...latestFirst)
+        .limit(most)
+      const [{ entries, spent } = { entries: 0, spent: 0 }] = rows
+      return { entries: rows.map(({ entry }) => entry), found: { entries, spent } }
+    },
+    // Not the types, which can all be removed. "Other" always stays.
+    hasLists: async () =>
+      (await database.select({ id: categories.id }).from(categories).limit(1)).length > 0,
+  }
+}

@@ -128,7 +128,12 @@ function exists(zone: string): boolean {
 /** The name of a time zone, as a phone gives it, such as Asia/Kolkata. */
 export const timeZone = z.string().max(64).refine(exists, "This time zone does not exist")
 
-function localTime(now: number, timeZone: string): Record<string, string> {
+const formats = new Map<string, Intl.DateTimeFormat>()
+
+/** Kept, as every request needs one, and making it takes far longer than using it. */
+function formatIn(timeZone: string): Intl.DateTimeFormat {
+  const known = formats.get(timeZone)
+  if (known !== undefined) return known
   const format = new Intl.DateTimeFormat("en-US", {
     timeZone,
     hourCycle: "h23",
@@ -138,6 +143,12 @@ function localTime(now: number, timeZone: string): Record<string, string> {
     hour: "2-digit",
     minute: "2-digit",
   })
+  formats.set(timeZone, format)
+  return format
+}
+
+function localTime(now: number, timeZone: string): Record<string, string> {
+  const format = formatIn(timeZone)
   return Object.fromEntries(format.formatToParts(now).map(({ type, value }) => [type, value]))
 }
 

@@ -1,3 +1,4 @@
+import type { StoredSettings } from "@/modules/settings/domain"
 import type {
   AddAnswer,
   AddOptions,
@@ -12,6 +13,13 @@ import type {
 
 /** The rows that the use cases of access start from. */
 export interface AccessReader {
+  /** All that decides what somebody sees who opens the app, from one moment. */
+  door: (deviceId: string | null) => Promise<{
+    owner: Owner | null
+    device: Device | null
+    hasPin: boolean
+    settings: StoredSettings
+  }>
   /** Nothing while the app belongs to nobody. */
   owner: () => Promise<Owner | null>
   device: (id: string) => Promise<Device | null>

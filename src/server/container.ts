@@ -57,26 +57,38 @@ import { makeCommitter, makeUndoCommitter } from "@/platform/database/commit"
 import { openDatabase } from "@/platform/database/open"
 import { makeAccessCheck } from "./access"
 
-/** The only place that joins use cases to the real clock and database. Made anew for each request. */
-export function makeContainer(env: Env) {
+/**
+ * What rests on the database alone. Made once, when the Worker starts: its statements are written
+ * then, and not in the processor time of a request.
+ */
+export function makeStores(env: Pick<Env, "DB">) {
   const database = openDatabase(env)
-  const commit = makeCommitter(database)
-  const settings = makeSettingsReader(database)
-  const money = makeMoneyReader(database)
-  const secrets = makeSecrets(env.HMAC_KEY)
-  const access = {
+  return {
+    readSession: makeSessionReader(database),
     access: makeAccessReader(database),
     store: makeAccessStore(database),
-    passkeys: makePasskeyChecker(env.APP_ORIGIN),
-    settings,
-    money,
-    secrets,
-    commit,
+    settings: makeSettingsReader(database),
+    money: makeMoneyReader(database),
+    changes: makeChangeReader(database),
+    commit: makeCommitter(database),
+    commitUndo: makeUndoCommitter(database),
   }
+}
+
+export type Stores = ReturnType<typeof makeStores>
+
+/**
+ * The only place that joins use cases to the real clock, secrets and database. Made anew for each
+ * request, as Cloudflare can change a secret while a Worker goes on running.
+ */
+export function makeContainer(env: Env, stores: Stores = makeStores(env)) {
+  const { settings, money, commit } = stores
+  const secrets = makeSecrets(env.HMAC_KEY)
+  const access = { ...stores, passkeys: makePasskeyChecker(env.APP_ORIGIN), secrets }
   return {
     clock: clockFor(env),
     origin: env.APP_ORIGIN,
-    checkAccess: makeAccessCheck({ hash: secrets.hash, read: makeSessionReader(database) }),
+    checkAccess: makeAccessCheck({ hash: secrets.hash, read: stores.readSession }),
     /** The access check has read the database by then, so there is nothing left to ask. */
     checkHealth: () => Promise.resolve({ ok: true } as const),
     access: {
@@ -108,10 +120,7 @@ export function makeContainer(env: Env) {
     settings: {
       get: makeGetSettings({ settings }),
       save: makeSaveSetting({ settings, commit }),
-      undo: makeUndoChange({
-        changes: makeChangeReader(database),
-        commit: makeUndoCommitter(database),
-      }),
+      undo: makeUndoChange({ changes: stores.changes, commit: stores.commitUndo }),
     },
     money: {
       lists: makeGetLists({ money }),

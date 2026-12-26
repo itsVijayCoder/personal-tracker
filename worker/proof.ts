@@ -1,6 +1,10 @@
-import { app } from "@/server/app"
-import { makeContainer } from "@/server/container"
+import { env } from "cloudflare:workers"
+import { makeApp } from "@/server/app"
+import { makeContainer, makeStores } from "@/server/container"
 import { log } from "@/server/log"
+
+const stores = makeStores(env)
+const app = makeApp(stores)
 
 /**
  * The test Worker of docs/runbooks/first-test-on-cloudflare.md: the app, and a scheduled run that
@@ -9,7 +13,7 @@ import { log } from "@/server/log"
 export default {
   fetch: app.fetch,
   async scheduled({ scheduledTime }, env) {
-    const { clock } = makeContainer(env)
+    const { clock } = makeContainer(env, stores)
     const start = clock.now()
     await env.DB.prepare("SELECT revision FROM data_state").first()
     const reference = new Date(scheduledTime).toISOString()

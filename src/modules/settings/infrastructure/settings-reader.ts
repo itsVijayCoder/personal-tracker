@@ -3,10 +3,13 @@ import { settings } from "@/platform/database/schema/settings"
 import { invariant } from "@/shared/invariant"
 import type { SettingsReader } from "../application"
 
-export const makeSettingsReader = (database: Database): SettingsReader => ({
-  row: async () => {
-    const row = await database.select().from(settings).get()
-    invariant(row !== undefined, "a database without its first rows")
-    return row
-  },
-})
+export function makeSettingsReader(database: Database): SettingsReader {
+  const settingsRow = database.select().from(settings).prepare()
+  return {
+    row: async () => {
+      const row = await settingsRow.get()
+      invariant(row !== undefined, "a database without its first rows")
+      return row
+    },
+  }
+}
