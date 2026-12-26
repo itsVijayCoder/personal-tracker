@@ -35,6 +35,8 @@ export interface Behaviour {
   opening: "have" | "owe"
   /** What money that reaches it is called, if that says more than its name. */
   paymentName: ((account: string) => string) | null
+  /** What it means that money was moved there. `left` is what is still owed on it. */
+  whenReached: (left: string) => string
   /** Money that leaves it is called after it, not after where it goes. */
   namedAsSource: boolean
   /** Which total of a month its changes belong to, if any. */

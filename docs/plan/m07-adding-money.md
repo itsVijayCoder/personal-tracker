@@ -12,18 +12,19 @@
 
 ```ts
 // modules/entry/domain/draft.ts, pure
-export interface Draft { mode: "out" | "in" | "back" | "move"; keypad: KeypadState; note: string; noteChoseCategory: boolean
-  categoryId; accountId; toAccountId; payer: { personId: string } | null; date: DateKey; repeat: null; editing: Entry | null }
+export interface Draft { id: string; mode: "out" | "in" | "back" | "move"; keypad: KeypadState; note: string; noteChoseCategory: boolean
+  categoryId; accountId; accountChosen: boolean; toAccountId; payer: { personId: string } | null; date: DateKey; repeat: null; editing: SeenEntry | null }
 export type DraftAction = …
-export const reduceDraft: (draft: Draft, action: DraftAction, lists: Lists) => Draft
-export const missing: (draft: Draft, lists: Lists) => "Enter an amount" | "Pick a category" | "Choose where it goes" | … | null
-export const toEntry: (draft: Draft) => SaveEntryInput
-export const effectText: (snapshot: MoneySnapshot, draft: Draft) => string     // "Safe to spend: ₹6,863."
+export const reduceDraft: (draft: Draft, action: DraftAction, lists: MoneyLists) => Draft
+export const missing: (draft: Draft, lists: MoneyLists) => "Enter an amount" | "Pick a category" | "Choose where it goes" | … | null
+export const toEntry: (draft: Draft) => EntryInput
+export const effectText: (snapshot: MoneySnapshot, draft: Draft, write: (amount: Paise) => string) => string     // "Safe to spend: ₹6,863."
 
 // modules/entry/ui/forms/index.ts: the registry the Add screen is drawn from
 export interface EntryForm { id: "money" | "health" | "idea" | "document" | "reminder"; label: string; icon: Icon; Form: ComponentType<{ onDone(): void }>; opensOn: readonly PlaceId[] }
 
-// contracts: saveEntry, removeEntry, entries (search, filters, cursor), moneySnapshot (accounts and settings now, items from M8)
+// contracts: saveEntry, removeEntry, entries (search, filters, cursor); in modules/timeline: moneySnapshot (accounts and
+// the usual settings now, items, bills and what was spent today from M8, chosen settings from M9)
 ```
 
 ## Tasks

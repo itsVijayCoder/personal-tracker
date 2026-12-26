@@ -13,6 +13,7 @@ export const card: Behaviour = {
   canBecome: (next) => next === "card",
   opening: "owe",
   paymentName: (account) => `${account} bill paid`,
+  whenReached: () => "Not new spending.",
   namedAsSource: true,
   monthFlow: null,
 }

@@ -1,5 +1,17 @@
 export { categoryFor, type FoundCategory, learnedAs, type StarterCategory } from "./categories"
 export {
+  type Draft,
+  type DraftAction,
+  draftOf,
+  missing,
+  newDraft,
+  payingAccounts,
+  reduceDraft,
+  type SeenEntry,
+  toEntry,
+} from "./draft"
+export { effectText } from "./effect-text"
+export {
   amountOf,
   emptyKeypad,
   type KeypadState,

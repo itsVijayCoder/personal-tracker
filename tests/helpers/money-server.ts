@@ -1,5 +1,6 @@
 import { moneyContracts } from "../../src/modules/money/domain"
 import { settingsContracts } from "../../src/modules/settings/domain"
+import { timelineContracts } from "../../src/modules/timeline/domain"
 import { AppError } from "../../src/shared/errors"
 import type { MoneyApp } from "../memory/money-app"
 import { fakeServer, refuse } from "./fake-server"
@@ -28,6 +29,7 @@ export function moneyServer(app: MoneyApp) {
   server.on(moneyContracts.showCategory, answer(app.showCategory))
   server.on(moneyContracts.saveEntry, answer(app.saveEntry))
   server.on(moneyContracts.removeEntry, answer(app.removeEntry))
+  server.on(timelineContracts.moneySnapshot, answer(app.snapshot))
   server.on(settingsContracts.undo, answer(app.undo))
   return server
 }

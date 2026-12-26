@@ -13,6 +13,7 @@ export const spend: Behaviour = {
   canBecome: (next) => next === "spend" || next === "aside",
   opening: "have",
   paymentName: null,
+  whenReached: () => "Not spending.",
   namedAsSource: false,
   monthFlow: null,
 }

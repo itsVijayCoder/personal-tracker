@@ -32,6 +32,35 @@ export const entryInput = z
 export type EntryInput = z.infer<typeof entryInput>
 
 export type EntryField = "date" | "accountId" | "toAccountId" | "categoryId"
+/** An entry before it is given a goal, which comes later. */
+type Written = Omit<Entry, "goalId">
+
+/**
+ * The entry that is stored for what a form sends. What was said about a check of its account on its
+ * day stays only while both do. Somebody has looked at it, so it is not assumed any more.
+ */
+export function entryFrom(input: EntryInput, before: Written | null, enteredAt: number): Written {
+  const { id: own, kind, accountId, toAccountId, amount, date, note: text, categoryId } = input
+  const isWhereItWas = before?.accountId === accountId && before.date === date
+  const isWhereItWent = before?.toAccountId === toAccountId && before.date === date
+  return {
+    id: own,
+    kind,
+    accountId,
+    toAccountId,
+    amount,
+    date,
+    enteredAt: before?.enteredAt ?? enteredAt,
+    note: text,
+    categoryId,
+    itemId: before?.itemId ?? null,
+    assumed: false,
+    beforeCheck: isWhereItWas && before.beforeCheck,
+    toBeforeCheck: isWhereItWent && before.toBeforeCheck,
+    nextBill: isWhereItWas && before.nextBill,
+  }
+}
+
 type Lists = Pick<MoneyLists, "accounts" | "people" | "categories">
 
 /** Accounts and categories that an entry has already may stay, whatever became of them since. */

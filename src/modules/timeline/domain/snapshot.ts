@@ -21,6 +21,13 @@ export interface MoneySettings {
   monthStart: MonthStart
 }
 
+/** As the spec sets them, until there is a screen on which they are chosen. */
+export const startSettings: MoneySettings = {
+  cushion: 10_000_00,
+  cardsPaidFrom: "now",
+  monthStart: "payday",
+}
+
 /** Where the main income stands. */
 export interface MainIncomeState {
   /** Its next open date, tomorrow or later. Null when none is left. */

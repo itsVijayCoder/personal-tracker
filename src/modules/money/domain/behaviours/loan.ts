@@ -13,6 +13,7 @@ export const loan: Behaviour = {
   canBecome: (next) => next === "loan",
   opening: "owe",
   paymentName: (account) => `${account} payment`,
+  whenReached: (left) => `${left} left to pay.`,
   namedAsSource: true,
   monthFlow: "toLoans",
 }

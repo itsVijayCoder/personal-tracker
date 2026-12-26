@@ -9,12 +9,14 @@ import { log } from "./log"
 import { accessRoutes } from "./routes/access"
 import { moneyRoutes } from "./routes/money"
 import { settingsRoutes } from "./routes/settings"
+import { timelineRoutes } from "./routes/timeline"
 
 export const routes = [
   defineRoute(healthCheck, (use) => use.checkHealth),
   ...accessRoutes,
   ...settingsRoutes,
   ...moneyRoutes,
+  ...timelineRoutes,
 ]
 
 export const app = new Hono<{ Bindings: Env }>()

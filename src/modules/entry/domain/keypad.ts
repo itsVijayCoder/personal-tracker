@@ -11,6 +11,13 @@ export interface KeypadState {
 }
 export const emptyKeypad: KeypadState = { written: "" }
 
+/** An amount as if it had been typed. */
+export function keypadOf(amount: Paise): KeypadState {
+  const part = amount % 100
+  const whole = String((amount - part) / 100)
+  return { written: part === 0 ? whole : `${whole}.${String(part).padStart(2, "0")}` }
+}
+
 /** Room for this many keys on the screen. */
 const longest = 26
 /** ₹1,00,00,000 has as many. */

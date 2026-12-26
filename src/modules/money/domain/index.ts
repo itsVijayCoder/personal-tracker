@@ -59,6 +59,7 @@ export {
 export {
   type EntryField,
   type EntryInput,
+  entryFrom,
   entryInput,
   entryProblems,
   isHidden,

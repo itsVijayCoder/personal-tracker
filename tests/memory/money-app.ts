@@ -15,6 +15,7 @@ import {
 } from "../../src/modules/money/application"
 import type { ListedAccount } from "../../src/modules/money/domain"
 import { type ChangeReader, makeUndoChange } from "../../src/modules/settings/application"
+import { makeGetMoneySnapshot } from "../../src/modules/timeline/application"
 import type { AnyRows, Committer } from "../../src/shared/commit"
 import type { UseCase } from "../../src/shared/use-case"
 import { contextOf } from "../helpers/context"
@@ -43,6 +44,7 @@ export function appOn(ports: Ports) {
     ...ports,
     clock,
     lists,
+    snapshot: () => asked(makeGetMoneySnapshot(ports))({}),
     account: async (name: string): Promise<ListedAccount> => {
       const found = (await lists()).accounts.find((one) => one.name === name)
       if (found === undefined) throw new Error(`no account ${name}`)

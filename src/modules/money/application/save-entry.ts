@@ -3,6 +3,7 @@ import type { Change, Stored } from "@/shared/commit"
 import type { DateKey } from "@/shared/date"
 import type { Context, UseCase } from "@/shared/use-case"
 import {
+  entryFrom,
   type EntryInput,
   entryProblems,
   type EntrySaved,
@@ -79,24 +80,9 @@ export const makeSaveEntry =
     }
     refuseProblems(entryProblems(input, toLists(stored, today), { before, today }))
 
-    const { kind, accountId, toAccountId, amount, date, note, categoryId } = input
-    const isWhereItWas = before?.accountId === accountId && before.date === date
-    const isWhereItWent = before?.toAccountId === toAccountId && before.date === date
     const row: StoredEntry = {
-      ...(before ?? { ...newRow(input.id), enteredAt: now, itemId: null, clientId: null }),
-      kind,
-      accountId,
-      toAccountId,
-      amount,
-      date,
-      note,
-      categoryId,
-      // Somebody has looked at it.
-      assumed: false,
-      // These were said about one account on one day.
-      beforeCheck: isWhereItWas && before.beforeCheck,
-      toBeforeCheck: isWhereItWent && before.toBeforeCheck,
-      nextBill: isWhereItWas && before.nextBill,
+      ...(before ?? { ...newRow(), clientId: null }),
+      ...entryFrom(input, before, now),
     }
     const change: Change<MoneyRows> =
       before === null

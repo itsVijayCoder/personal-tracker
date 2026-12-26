@@ -46,6 +46,7 @@ import {
 import { makeMoneyReader } from "@/modules/money/infrastructure"
 import { makeGetSettings, makeSaveSetting, makeUndoChange } from "@/modules/settings/application"
 import { makeChangeReader, makeSettingsReader } from "@/modules/settings/infrastructure"
+import { makeGetMoneySnapshot } from "@/modules/timeline/application"
 import { clockFor } from "@/platform/clock"
 import { makeSecrets } from "@/platform/crypto"
 import { makeCommitter, makeUndoCommitter } from "@/platform/database/commit"
@@ -122,6 +123,7 @@ export function makeContainer(env: Env) {
       saveType: makeSaveType({ money, commit }),
       removeType: makeRemoveType({ money, commit }),
     },
+    timeline: { moneySnapshot: makeGetMoneySnapshot({ money }) },
   }
 }
 
