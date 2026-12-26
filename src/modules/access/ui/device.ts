@@ -1,3 +1,5 @@
+import { readBrowser } from "@/shared/browser"
+
 export interface DeviceWords {
   /** What it is, as in "on this phone". */
   thing: "phone" | "tablet" | "computer" | "device"
@@ -9,36 +11,35 @@ export interface DeviceWords {
   name: string
 }
 
-const browsers = [
-  [/Edg/, "Edge"],
-  [/Firefox|FxiOS/, "Firefox"],
-  [/Chrome|CriOS/, "Chrome"],
-  [/Safari/, "Safari"],
-] as const
-
 /**
  * Words for the device in front of somebody. A browser does not say which sensor there is, so where
  * a system has more than one kind the word is "passkey".
  */
 export function describeDevice(agent: string, fingers: number): DeviceWords {
-  const browser = browsers.find(([pattern]) => pattern.test(agent))?.[1] ?? "A browser"
-  const words = (thing: DeviceWords["thing"], system: string, check?: string, yours = check) => ({
+  const { browser, system } = readBrowser(agent, fingers)
+  const name = browser ?? "A browser"
+  const words = (thing: DeviceWords["thing"], check?: string, yours = check) => ({
     thing,
     check: check ?? "passkey",
     yours: yours ?? "your passkey",
-    name: `${browser} on ${system}`,
+    name: system === null ? name : `${name} on ${system}`,
   })
-  if (/iPhone/.test(agent)) return words("phone", "iPhone", "Face ID")
-  if (/Android/.test(agent)) {
-    const thing = /Mobile/.test(agent) ? "phone" : "tablet"
-    return words(thing, "Android", "fingerprint", "your fingerprint")
+  switch (system) {
+    case "iPhone":
+      return words("phone", "Face ID")
+    case "iPad":
+      return words("tablet")
+    case "Android":
+      return words(/Mobile/.test(agent) ? "phone" : "tablet", "fingerprint", "your fingerprint")
+    case "Mac":
+      return words("computer", "Touch ID")
+    case "Windows":
+      return words("computer", "Windows Hello")
+    case "Linux":
+      return words("computer")
+    case null:
+      return words("device")
   }
-  if (/Macintosh/.test(agent)) {
-    return fingers > 1 ? words("tablet", "iPad") : words("computer", "Mac", "Touch ID")
-  }
-  if (/Windows/.test(agent)) return words("computer", "Windows", "Windows Hello")
-  if (/Linux/.test(agent)) return words("computer", "Linux")
-  return { ...words("device", ""), name: browser }
 }
 
 export const thisDevice = (): DeviceWords =>
