@@ -213,6 +213,7 @@ export const transactions = sqliteTable(
     beforeCheck: flag("before_check"),
     toBeforeCheck: flag("to_before_check"),
     nextBill: flag("next_bill"),
+    paysAfter: date("pays_after"),
     clientId: text("client_id").unique(),
   },
   (table) => [

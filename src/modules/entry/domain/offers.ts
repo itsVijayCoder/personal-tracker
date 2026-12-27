@@ -1,9 +1,15 @@
-import { assumedLess, type Entry, entryFrom, paysTheSame } from "@/modules/money/domain"
+import {
+  assumedLess,
+  type Entry,
+  entryFrom,
+  paysAfterOf,
+  paysTheSame,
+} from "@/modules/money/domain"
 import { knownFrom, type MoneySnapshot, withEntry } from "@/modules/timeline/domain"
 import { invariant } from "@/shared/invariant"
 import { type Draft, toEntry } from "./draft"
 import { amountOf } from "./keypad"
-import { type Match, matchesOf } from "./match-items"
+import { billsOn, type Match, matchesOf } from "./match-items"
 
 /** "This is your rent", with what stands as its answer. Null while somebody has to give one. */
 export interface Offer {
@@ -69,11 +75,16 @@ export const chosenIn = (offers: readonly Offer[]): Match | null =>
  */
 export function withPaid(
   snapshot: MoneySnapshot,
-  { entry, before, match }: { entry: Entry | null; before: Entry | null; match: Match | null },
+  change: { entry: Entry | null; before: Entry | null; match: Match | null },
 ): MoneySnapshot {
+  const { before, match } = change
   const taken = match?.replaces ?? []
   const open = taken.reduce((all, guess) => withEntry(all, { before: guess }), snapshot)
-  if (entry === null) return withEntry(open, { ...(before && { before }) })
+  if (change.entry === null) return withEntry(open, { ...(before && { before }) })
+  const bills = billsOn(open, change.entry.toAccountId ?? change.entry.accountId)
+  const paying = match?.of === "card-bill" ? match.statementDate : undefined
+  const paysAfter = paysAfterOf(change.entry, before, { bills, assumed: open.assumed }, paying)
+  const entry = { ...change.entry, paysAfter }
   invariant(match?.of !== "item" || entry.itemId === null, "an entry that pays two things")
   const paid = withEntry(open, {
     ...(before && { before }),
@@ -81,12 +92,12 @@ export function withPaid(
     ...(match?.of === "item" && { due: match.due }),
   })
 
-  const { assumed, bills, today } = snapshot
+  const { assumed, today } = snapshot
   const steps = [
     ...taken.map((guess) => ({ before: guess, after: null })),
     { before, after: entry },
   ]
-  return assumedLess(bills, assumed, { steps, today }).reduce((all, { id, amount }) => {
+  return assumedLess(snapshot.bills, assumed, { steps, today }).reduce((all, { id, amount }) => {
     const guess = assumed.find((one) => one.id === id)
     if (guess === undefined) return all
     return withEntry(all, { before: guess, ...(amount > 0 && { after: { ...guess, amount } }) })

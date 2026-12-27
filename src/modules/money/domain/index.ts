@@ -42,6 +42,7 @@ export {
   withEntryOnBill,
   workedOutBill,
 } from "./card-bills"
+export { type CardFacts, paysAfterOf } from "./pays-after"
 export { type BillInput, type PayBillInput, type StatementInput } from "./bill-input"
 export type { Loan } from "./account"
 export { changeOf, type Effect, effect } from "./effect"

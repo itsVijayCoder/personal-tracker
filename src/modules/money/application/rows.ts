@@ -10,12 +10,12 @@ export const newRow = (id = newId()): Stored => ({ id, version: 0, updatedAt: 0 
 export const newEntry = (
   about: Omit<
     StoredEntry,
-    keyof Stored | "beforeCheck" | "toBeforeCheck" | "nextBill" | "clientId"
+    keyof Stored | "beforeCheck" | "toBeforeCheck" | "nextBill" | "paysAfter" | "clientId"
   >,
 ): StoredEntry => ({
   ...newRow(),
   ...about,
-  ...{ beforeCheck: false, toBeforeCheck: false, nextBill: false, clientId: null },
+  ...{ beforeCheck: false, toBeforeCheck: false, nextBill: false, paysAfter: null, clientId: null },
 })
 
 export const named = (name: string) => ({ name, nameKey: nameKey(name) })

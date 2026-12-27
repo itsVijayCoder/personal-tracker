@@ -3,7 +3,14 @@ import type { Change } from "@/shared/commit"
 import type { DateKey } from "@/shared/date"
 import { invariant } from "@/shared/invariant"
 import type { Paise } from "@/shared/money"
-import { billsAfter, type CardAccount, type CardBill, openBills, type StoredEntry } from "../domain"
+import {
+  billsAfter,
+  type CardAccount,
+  type CardBill,
+  openBills,
+  paysAfterOf,
+  type StoredEntry,
+} from "../domain"
 import { billsIn } from "./facts"
 import { accountStates, entryOf } from "./listed"
 import type { MoneyRows, StoredLists } from "./ports"
@@ -75,4 +82,25 @@ export function cardsAfter(
     const bills = own.map((bill) => ({ ...bill, left: left.get(bill.statementDate) ?? 0 }))
     return [{ ...state, account: { ...account, card: account.card }, bills }]
   })
+}
+
+interface Stored {
+  before: StoredEntry | null
+  after: StoredEntry
+}
+
+/** An entry with what the assumed payments beside it say of the bills that it is not for. */
+export function besideAssumed(
+  stored: StoredLists,
+  { before, after }: Stored,
+  today: DateKey,
+  /** The payments that go when it is stored, and the statement day of the bill that it pays. */
+  { taken = [], paying }: { taken?: readonly EntryStep[]; paying?: DateKey } = {},
+): StoredEntry {
+  const gone = new Set(taken.map((step) => step.before?.id))
+  const assumed = stored.cardEntries.filter((entry) => entry.assumed && !gone.has(entry.id))
+  const bills =
+    assumed.length === 0 ? [] : cardsAfter(stored, taken, today).flatMap((card) => card.bills)
+  const facts = { bills, assumed: assumed.map(entryOf) }
+  return { ...after, paysAfter: paysAfterOf(after, before, facts, paying) }
 }

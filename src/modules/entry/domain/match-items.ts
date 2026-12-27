@@ -130,6 +130,14 @@ export function openOn({ accounts, bills }: MoneySnapshot, cardId: string) {
   return openBills(own, Math.max(0, -balance))
 }
 
+/** All bills of a card, each with what is left on it. */
+export function billsOn(snapshot: MoneySnapshot, cardId: string) {
+  const open = new Map(openOn(snapshot, cardId).map((bill) => [bill.statementDate, bill.left]))
+  return snapshot.bills
+    .filter(({ accountId }) => accountId === cardId)
+    .map((bill) => ({ ...bill, left: open.get(bill.statementDate) ?? 0 }))
+}
+
 /** What a bill takes today. A payment that the app took for made is still to be paid. */
 export function leftOnBill(snapshot: MoneySnapshot, cardId: string, statementDate: DateKey): Paise {
   const isThis = (one: CardBill) => one.accountId === cardId && one.statementDate === statementDate

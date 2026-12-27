@@ -50,6 +50,13 @@
       "when": 1798354319271,
       "tag": "0006_quiet_jobs",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1798365716644,
+      "tag": "0007_pays_after",
+      "breakpoints": true
     }
   ]
 }

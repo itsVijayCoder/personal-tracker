@@ -17,7 +17,7 @@ import { AppError } from "@/shared/errors"
 import { newId } from "@/shared/id"
 import type { UseCase } from "@/shared/use-case"
 import type { EntrySaved } from "../domain"
-import { entryChange } from "./after"
+import { besideAssumed, entryChange } from "./after"
 import { refuseDoubts } from "./doubts"
 import { itemOf, stateOf } from "./items"
 import { toLists } from "./listed"
@@ -165,11 +165,12 @@ export const makeSaveItem =
         : changesOf(stored, before, columns, today)
     const others = input.isMainIncome ? unmarkOthers(stored, seriesId, today) : []
     const changes = [...own, ...others]
-    const step = entry === undefined ? null : entryToStore(stored, known, entry, context)
-    if (step === null) {
+    const typed = entry === undefined ? null : entryToStore(stored, known, entry, context)
+    if (typed === null) {
       const { changeId } = await commit.commit(changes, { label: input.name, undo: true }, context)
       return { ...nothing(), changeId }
     }
+    const step = { ...typed, after: besideAssumed(stored, typed, today) }
     refuseDoubts(stored, step, { today, notFor: entry?.notFor })
     const first = [entryChange(step), ...teach(stored, step.before, step.after)]
     return storeEntries(

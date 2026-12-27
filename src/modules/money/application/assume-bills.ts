@@ -3,7 +3,7 @@ import type { DateKey } from "@/shared/date"
 import { invariant } from "@/shared/invariant"
 import type { UseCase } from "@/shared/use-case"
 import { countsAfter, type StoredEntry } from "../domain"
-import { cardsAfter, entryChange } from "./after"
+import { besideAssumed, cardsAfter, entryChange } from "./after"
 import { billChanges } from "./bill-changes"
 import { billTaken } from "./doubts"
 import { factsOf } from "./facts"
@@ -30,7 +30,9 @@ const paymentsOfCards = (stored: StoredLists, today: DateKey, now: number): Stor
       ...{ amount: bill.left, date: bill.dueDate, enteredAt: now, note: "", categoryId: null },
       ...{ itemId: null, assumed: true },
     })
-    return countsAfter(check, entryOf(payment)) ? [payment] : []
+    if (!countsAfter(check, entryOf(payment))) return []
+    const paying = bill.statementDate
+    return [besideAssumed(stored, { before: null, after: payment }, today, { paying })]
   })
 
 /**
@@ -48,7 +50,8 @@ export const makeAssumeBills =
     const dates = assumedPayments(facts)
       .slice(0, atOnce)
       .map(({ item, due: date, amount }) => {
-        const payment = entryOfItem(item, { amount, date, assumed: true, now })
+        const made = entryOfItem(item, { amount, date, assumed: true, now })
+        const payment = besideAssumed(stored, { before: null, after: made }, today)
         const isDoubtful = billTaken({ before: null, after: payment }, facts) !== null
         const own = stored.items.find(({ id }) => id === item.id)
         invariant(own !== undefined, "a payment of an item that is not there")

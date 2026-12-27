@@ -12,7 +12,7 @@ import {
   paysTheSame,
   type StoredEntry,
 } from "../domain"
-import { entryChange } from "./after"
+import { besideAssumed, entryChange } from "./after"
 import { refuseDoubts } from "./doubts"
 import { teach } from "./learned-words"
 import { entryOf, toLists } from "./listed"
@@ -75,7 +75,8 @@ export const makeSaveEntry =
 
     const isOther = step.before !== null && !paysTheSame(step.before, step.after)
     const opened = isOther ? letGo(stored, known, input.bill, context) : []
-    const after = opened.length > 0 ? { ...step.after, itemId: null } : step.after
+    const written = opened.length > 0 ? { ...step.after, itemId: null } : step.after
+    const after = besideAssumed(stored, { ...step, after: written }, today)
     refuseDoubts(stored, { ...step, after }, { today, notFor: input.notFor })
     const changes = [
       ...opened,

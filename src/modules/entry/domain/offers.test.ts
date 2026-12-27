@@ -36,6 +36,7 @@ import {
   shortcutsIn,
   withDebt,
 } from "."
+import { entryIn, withPaid } from "./offers"
 
 /*
  * ₹3,000 of shoes were bought with the everyday card on 10 December, so its bill of the 20th is
@@ -304,6 +305,27 @@ describe("a bill that the app took as paid", () => {
     expect(effect()).toBe("Pays the bill due the 08.01.")
     expect(await send()).toMatchObject({ as: "pay-bill", input: { whole: false } })
     expect(await held()).toEqual({ bank: 45_000_00, card: -400_00 })
+  })
+
+  it("gives way to it also when that was said to be something else at first", async () => {
+    act(toCard)
+    typed(3_000_00)
+    say(false)
+    await send()
+    await look()
+    const { entry: before } = await app.entry({ id: now.id })
+    if (before === null) throw new Error("not stored")
+    now = draftOf(before)
+    say(true)
+    const [offer] = offersFor(shown(), facts)
+    const entry = entryIn(shown(), facts)
+    const promised = withPaid(facts, { entry, before, match: offer?.match ?? null })
+    await send()
+    await look()
+    expect(await held()).toEqual({ bank: 45_000_00, card: -400_00 })
+    const payments = [{ id: before.id, amount: 3_000_00, date: "2027-01-12" }]
+    expect(promised.bills).toMatchObject([{ payments }])
+    expect(facts.bills).toMatchObject([{ payments }])
   })
 
   it("is asked about by Pay card, which then pays what was on the bill", async () => {

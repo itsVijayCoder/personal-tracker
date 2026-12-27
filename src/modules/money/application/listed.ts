@@ -90,10 +90,11 @@ export const entryOf = (row: StoredEntry): Entry => ({ ...row, goalId: null })
 /** An entry as a screen gets it, in the version that it changes. */
 export function seenEntryOf(row: StoredEntry): SeenEntry {
   const { id, version, kind, accountId, toAccountId, amount, date, enteredAt, note } = row
-  const { categoryId, itemId, assumed, beforeCheck, toBeforeCheck, nextBill } = row
+  const { categoryId, itemId, assumed, beforeCheck, toBeforeCheck, nextBill, paysAfter } = row
   return {
     ...{ id, version, kind, accountId, toAccountId, amount, date, enteredAt, note },
     ...{ categoryId, goalId: null, itemId, assumed, beforeCheck, toBeforeCheck, nextBill },
+    paysAfter,
   }
 }
 

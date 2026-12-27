@@ -191,6 +191,7 @@ export const entryRow = (name: string, change: Partial<StoredEntry> = {}): Store
   beforeCheck: false,
   toBeforeCheck: false,
   nextBill: false,
+  paysAfter: null,
   clientId: null,
   ...change,
 })

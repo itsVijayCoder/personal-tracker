@@ -38,11 +38,14 @@ export function knownBills<Bill extends CardStatement & { transactionId: string 
 }
 
 /** A transfer that reached a card since the statement day of a bill. */
-export type BillPayment = Pick<Entry, "id" | "amount" | "date" | "enteredAt">
+type BillPayment = Pick<Entry, "amount" | "date"> & { id: string }
 
 /** A bill with the amount that holds today. */
 export interface CardBill extends CardStatement {
+  /** All but those that are known to be for something else. */
   payments: readonly BillPayment[]
+  /** What came back to the card after the due day, before the app took the rest as paid. */
+  refundedLate: Paise
   /** The check that the amount is worked out from. Null when the bill says it. */
   countedFrom: BalanceCheck | null
   /** The checks since the statement day, each with what can still be left of the bill after it. */
@@ -75,7 +78,7 @@ const nextStatement = (
 function billedOn(
   { account, statements, checks, entries }: CardRecord,
   statementDate: DateKey,
-): Omit<CardBill, "payments" | "checkedSince" | "atDue"> | null {
+): Omit<CardBill, "payments" | "refundedLate" | "checkedSince" | "atDue"> | null {
   const stored = statements.find((statement) => statement.statementDate === statementDate) ?? null
   const asStored = stored && { ...stored, countedFrom: null }
   if (stored?.confirmed) return asStored
@@ -123,6 +126,25 @@ export function billAtStart(
 const paidBy = (entry: Entry, cardId: string): Paise =>
   entry.kind === "move" ? Math.max(0, changeOf(entry, cardId)) : 0
 
+/** Whether something that reached a card is for the bills after this one. */
+const isForLater = (
+  entry: Entry,
+  { accountId, statementDate }: Pick<CardBill, "accountId" | "statementDate">,
+): boolean =>
+  entry.date > statementDate &&
+  entry.paysAfter !== null &&
+  entry.paysAfter >= statementDate &&
+  changeOf(entry, accountId) > 0
+
+/** What a refund from after the due day takes off a bill. One from before is in `atDue`. */
+const refundedBy = (
+  entry: Entry,
+  bill: Pick<CardBill, "accountId" | "dueDate" | "statementDate">,
+) =>
+  entry.kind === "move" || entry.date <= bill.dueDate || isForLater(entry, bill)
+    ? 0
+    : Math.max(0, changeOf(entry, bill.accountId))
+
 const sumOf = (payments: readonly Pick<BillPayment, "amount">[]): Paise =>
   payments.reduce((sum, { amount }) => sum + amount, 0)
 
@@ -138,7 +160,8 @@ export function cardBills(record: CardRecord, today: DateKey): readonly CardBill
   return [...days].sort().flatMap((day) => {
     const bill = billedOn(record, day)
     if (bill === null) return []
-    const since = entries.filter(
+    const own = entries.filter((entry) => entry.kind !== "move" || !isForLater(entry, bill))
+    const since = own.filter(
       (entry) => entry.date > day && entry.date <= today && paidBy(entry, account.id) > 0,
     )
     const checkedSince = checks
@@ -151,12 +174,13 @@ export function cardBills(record: CardRecord, today: DateKey): readonly CardBill
     const check = latestCheck(checks.filter(({ date }) => date <= dueDate))
     const atDue =
       check !== null && dueDate < today
-        ? { check, balance: balanceOf(account, check, entries, dueDate) }
+        ? { check, balance: balanceOf(account, check, own, dueDate) }
         : null
-    const payments = since.map(({ id, amount, date, enteredAt }) => ({
-      ...{ id, amount, date, enteredAt },
-    }))
-    return [{ ...bill, payments, checkedSince, atDue }]
+    const payments = since.map(({ id, amount, date }) => ({ id, amount, date }))
+    const refundedLate = own
+      .filter(({ date }) => date <= today)
+      .reduce((sum, entry) => sum + refundedBy(entry, bill), 0)
+    return [{ ...bill, payments, refundedLate, checkedSince, atDue }]
   })
 }
 
@@ -173,47 +197,61 @@ export function withEntryOnBill(
   const { accountId, statementDate, dueDate, countedFrom, atDue } = before
   const change = sign * changeOf(entry, accountId)
   if (change === 0 || entry.date > today) return before
+  if (entry.kind === "move" && isForLater(entry, before)) return before
   const wasThere = atDue !== null && entry.date <= dueDate && countsAfter(atDue.check, entry)
   const bill = wasThere
     ? { ...before, atDue: { ...atDue, balance: atDue.balance + change } }
     : before
   if (entry.date > statementDate) {
     const paid = paidBy(entry, accountId)
-    if (paid === 0) return bill
+    if (paid === 0) {
+      return { ...bill, refundedLate: bill.refundedLate + sign * refundedBy(entry, bill) }
+    }
     const checkedSince = bill.checkedSince.map(({ check, left }) => {
       return { check, left: countsAfter(check, entry) ? left - paid * sign : left }
     })
-    const { id, amount, date, enteredAt } = entry
+    const { id, amount, date } = entry
     const others = bill.payments.filter((payment) => payment.id !== id)
-    const payments = sign === 1 ? [...others, { id, amount, date, enteredAt }] : others
+    const payments = sign === 1 ? [...others, { id, amount, date }] : others
     return { ...bill, payments, checkedSince }
   }
   if (countedFrom === null || movedPast(statementDate, entry)) return bill
   return countsAfter(countedFrom, entry) ? { ...bill, amount: bill.amount - change } : bill
 }
 
-/** Whether a payment came by the due day of its bill. */
-export const isInTime = ({ date }: BillPayment, { dueDate }: Pick<CardBill, "dueDate">): boolean =>
-  date <= dueDate
+const isInTime = ({ date }: { date: DateKey }, { dueDate }: CardBill): boolean => date <= dueDate
+
+const paidLate = (bill: CardBill): Paise =>
+  sumOf(bill.payments.filter((payment) => !isInTime(payment, bill)))
 
 /**
- * What was left of a bill at the end of its due day, never more than the card owed then. Below zero
- * when more was paid than that. While the day is not over, what is left by now.
+ * What was left of a bill at the end of its due day, never more than the card owed then, or at a
+ * check before. Below zero when more was paid than that. While the day is not over, what is left by
+ * now.
  */
-export function leftWhenDue(bill: CardBill): Paise {
-  const left = bill.amount - sumOf(bill.payments.filter((payment) => isInTime(payment, bill)))
-  return bill.atDue === null ? left : Math.min(left, -bill.atDue.balance)
+function leftWhenDue(bill: CardBill): Paise {
+  const late = paidLate(bill)
+  const checks = bill.checkedSince
+    .filter(({ check }) => isInTime(check, bill))
+    .map(({ left }) => left + late)
+  const owed = bill.atDue === null ? [] : [-bill.atDue.balance]
+  return Math.min(bill.amount - (paidOf(bill) - late), ...owed, ...checks)
 }
+
+/**
+ * What was paid of a bill beyond what there was to pay. Below zero while something is left. A refund
+ * from after the due day takes something off it too, but not off one that waits for a person: what
+ * was bought and brought back meanwhile was never on it.
+ */
+export const overpaidOn = (bill: CardBill): Paise =>
+  paidLate(bill) + (bill.reopened ? 0 : bill.refundedLate) - leftWhenDue(bill)
 
 /**
  * What is left on one bill, never more than the card owes now, or owed when it was due or at a
  * check since. A bill that was settled then stays so, and what is bought afterwards is on the next.
  */
-function leftToPay(bill: CardBill, owed: Paise): Paise {
-  const late = sumOf(bill.payments.filter((payment) => !isInTime(payment, bill)))
-  const checks = bill.checkedSince.map(({ left }) => left)
-  return Math.max(0, Math.min(leftWhenDue(bill) - late, owed, ...checks))
-}
+const leftToPay = (bill: CardBill, owed: Paise): Paise =>
+  Math.max(0, Math.min(-overpaidOn(bill), owed, ...bill.checkedSince.map(({ left }) => left)))
 
 /**
  * The bills of one card that are not settled, oldest first. `owed` is what the card owes now.

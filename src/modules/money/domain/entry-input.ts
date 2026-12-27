@@ -94,6 +94,7 @@ export function entryFrom(
       input.toBeforeCheck ||
       (!isSame && isWhereItWent && toAccountId !== null && wasHeld(checkOf(toAccountId))),
     nextBill: isWhereItWas && before.nextBill,
+    paysAfter: before?.paysAfter ?? null,
   }
 }
 

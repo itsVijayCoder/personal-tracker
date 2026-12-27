@@ -34,7 +34,7 @@ const account = (name: string, change: Partial<StoredAccount>): StoredAccount =>
 const entry = (id: string, change: Partial<StoredEntry>): StoredEntry => ({
   ...{ ...row(id), kind: "out", accountId: "bank", toAccountId: null, amount: 100, date: today },
   ...{ enteredAt: 0, note: "", categoryId: "house", itemId: null, assumed: false },
-  ...{ beforeCheck: false, toBeforeCheck: false, nextBill: false, clientId: null },
+  ...{ beforeCheck: false, toBeforeCheck: false, nextBill: false, paysAfter: null, clientId: null },
   ...change,
 })
 const check = (accountId: string, change: Partial<StoredCheck> = {}): StoredCheck => ({

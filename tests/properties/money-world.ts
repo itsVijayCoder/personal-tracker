@@ -138,8 +138,9 @@ function cardOf(like: CardAccount, drawn: CardDraw): { account: CardAccount; bil
     amount: Math.floor((Math.max(0, -balance) * part) / 100),
     confirmed: true,
     reopened: false,
-    payments: paid === 0 ? [] : [{ id: "paid", amount: paid, date: today, enteredAt: 0 }],
+    payments: paid === 0 ? [] : [{ id: "paid", amount: paid, date: today }],
     countedFrom: null,
+    refundedLate: 0,
     checkedSince: [],
     atDue: null,
   })

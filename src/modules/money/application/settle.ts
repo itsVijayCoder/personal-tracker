@@ -11,7 +11,7 @@ import { invariant } from "@/shared/invariant"
 import type { Paise } from "@/shared/money"
 import type { UseCase } from "@/shared/use-case"
 import { type EntryInput, type EntrySaved, loanPayment, type StoredEntry } from "../domain"
-import { entryChange, type EntryStep } from "./after"
+import { besideAssumed, entryChange, type EntryStep } from "./after"
 import { refuseTwice } from "./doubts"
 import { itemOf } from "./items"
 import { accountStates } from "./listed"
@@ -101,7 +101,8 @@ export const makeSettle =
       if (paidBy !== null) return nothing()
       const on = date < today ? date : today
       const amount = amountNow(stored, item, today)
-      const row = entryOfItem(itemOf(item), { amount, date: on, assumed: false, now })
+      const made = entryOfItem(itemOf(item), { amount, date: on, assumed: false, now })
+      const row = besideAssumed(stored, { before: null, after: made }, today)
       refuseTwice(stored, { before: null, after: row }, today)
       return store(
         [{ before: null, after: row }],
@@ -120,7 +121,8 @@ export const makeSettle =
     const before = step?.before ?? known?.row ?? null
     const written = step?.after ?? known?.row
     invariant(written !== undefined, "an entry that is neither new nor there")
-    const after = { ...written, itemId, assumed: false }
+    const paid = { before, after: { ...written, itemId, assumed: false } }
+    const after = besideAssumed(stored, paid, today)
     if (!isItsOwn) refuseTwice(stored, { before, after }, today)
     const replaced = isItsOwn || paidBy === null ? [] : [{ before: paidBy, after: null }]
     return store(

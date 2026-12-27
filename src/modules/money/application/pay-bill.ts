@@ -1,4 +1,5 @@
 import { AppError } from "@/shared/errors"
+import { invariant } from "@/shared/invariant"
 import type { UseCase } from "@/shared/use-case"
 import {
   assumedFor,
@@ -8,7 +9,7 @@ import {
   type PayBillInput,
   type StoredEntry,
 } from "../domain"
-import { type CardAfter, cardsAfter, entryChange } from "./after"
+import { besideAssumed, type CardAfter, cardsAfter, entryChange } from "./after"
 import { refuseDoubts } from "./doubts"
 import type { MoneyPorts, MoneyReader } from "./ports"
 import { entryToStore } from "./save-entry"
@@ -57,9 +58,10 @@ export const makePayBill =
     // The same request again. What was assumed since is about the rest.
     if (step === null && input.version === 0) return nothingStored(stored, [before], today)
     const opened = turned(stored, known, input, context)
-    const after = written && opened.length > 0 ? { ...written, itemId: null } : written
+    invariant(written !== null, "a payment that is neither new nor there")
+    const paid = opened.length > 0 ? { ...written, itemId: null } : written
     // A planned transfer that it may be would be left open, and taken as paid as well.
-    refuseDoubts(stored, { before, after }, { today, notFor: input.notFor, of: "item" })
+    refuseDoubts(stored, { before, after: paid }, { today, notFor: input.notFor, of: "item" })
 
     const assumed = assumedFor(
       stored.cardEntries,
@@ -84,10 +86,13 @@ export const makePayBill =
     if (whole && input.amount !== bill.left) {
       throw new AppError("conflict", "What is left on this bill has changed. Look at it again.")
     }
+    const beside = { taken: others, paying: bill.statementDate }
+    const after = besideAssumed(stored, { before, after: paid }, today, beside)
+    const isAsBefore = step === null && after.paysAfter === before?.paysAfter
     const steps = [...others, { before, after }]
     const changes = [
       ...opened,
-      ...(step === null ? [] : [entryChange({ before, after })]),
+      ...(isAsBefore ? [] : [entryChange({ before, after })]),
       ...others.map(entryChange),
     ]
     return storeEntries({ commit }, stored, { steps, paidBills, changes }, context)
