@@ -2,7 +2,14 @@ import type { Change } from "@/shared/commit"
 import type { DateKey } from "@/shared/date"
 import { AppError } from "@/shared/errors"
 import type { UseCase } from "@/shared/use-case"
-import { isAboutChoice, isToSpend, nameKey, obstacleText, type StoredAccount } from "../domain"
+import {
+  type EntrySaved,
+  isAboutChoice,
+  isToSpend,
+  nameKey,
+  obstacleText,
+  type StoredAccount,
+} from "../domain"
 import { toLists } from "./listed"
 import { paymentsOf, resumePayment } from "./loan-payment"
 import type { MoneyPorts, MoneyRows, StoredLists } from "./ports"
@@ -98,11 +105,7 @@ export const makeCloseAccount =
   }
 
 /** What brings a closed account back, and the payment of a loan from its next day on. */
-export function reopen(
-  stored: StoredLists,
-  before: StoredAccount,
-  today: DateKey,
-): Change<MoneyRows>[] {
+function reopen(stored: StoredLists, before: StoredAccount, today: DateKey): Change<MoneyRows>[] {
   const open = stored.accounts.filter(({ closedAt }) => closedAt === null)
   if (open.some((one) => one.holder === before.holder && one.nameKey === nameKey(before.name))) {
     throw new AppError("rule", "You already have an account with that name. Rename that one first.")
@@ -118,6 +121,23 @@ export function reopen(
     { op: "update", table: "accounts", before, after: { ...before, closedAt: null } },
     ...(payment === undefined ? [] : [resumePayment(payment, today)]),
   ]
+}
+
+/** Opens the closed accounts that are no longer at zero, and says which they were. */
+export function reopenLeftOver(
+  stored: StoredLists,
+  balances: EntrySaved["balances"],
+  today: DateKey,
+): { changes: Change<MoneyRows>[]; reopened: string[] } {
+  const closed = stored.accounts.filter(
+    ({ id, closedAt }) =>
+      closedAt !== null &&
+      balances.some(({ accountId, balance }) => accountId === id && balance !== 0),
+  )
+  return {
+    changes: closed.flatMap((row) => reopen(stored, row, today)),
+    reopened: closed.map(({ name }) => name),
+  }
 }
 
 /** Brings a closed account back because somebody asked for it. */

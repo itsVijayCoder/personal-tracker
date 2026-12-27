@@ -16,6 +16,7 @@ import {
 import { cardsAfter, entryChange, statesAfter } from "./after"
 import { stepsFor } from "./assumed-payments"
 import { billChange, rowOfBill } from "./bill-changes"
+import { reopenLeftOver } from "./close-account"
 import { accountStates, entryOf } from "./listed"
 import { billIn } from "./pay-bill"
 import type { MoneyPorts, StoredLists } from "./ports"
@@ -119,6 +120,11 @@ export const makeConfirmStatement =
         ? [billChange(seen, { ...after, transactionId })]
         : []
     })
+    const payers = statesAfter(accountStates(stored, today), less, today)
+      .filter((state) => less.some(({ before }) => before?.accountId === state.account.id))
+      .map((state) => ({ accountId: state.account.id, balance: state.balance }))
+    const balances = [{ accountId, balance }, ...payers]
+    const leftOver = reopenLeftOver(stored, balances, today)
     const { changeId } = await commit.commit(
       [
         ...moved.map(entryChange),
@@ -128,12 +134,10 @@ export const makeConfirmStatement =
         before === undefined
           ? { op: "insert", table: "balanceChecks", row: check }
           : { op: "update", table: "balanceChecks", before, after: check },
+        ...leftOver.changes,
       ],
       { label: account.name, undo: true },
       context,
     )
-    const payers = statesAfter(accountStates(stored, today), less, today)
-      .filter((state) => less.some(({ before }) => before?.accountId === state.account.id))
-      .map((state) => ({ accountId: state.account.id, balance: state.balance }))
-    return { changeId, balances: [{ accountId, balance }, ...payers], reopened: [] }
+    return { changeId, balances, reopened: leftOver.reopened }
   }

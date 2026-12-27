@@ -1,11 +1,11 @@
 import type { Change } from "@/shared/commit"
 import type { DateKey } from "@/shared/date"
 import type { Context } from "@/shared/use-case"
-import { assumedLess, type EntrySaved, type StoredAccount, type StoredEntry } from "../domain"
+import { assumedLess, type EntrySaved, type StoredEntry } from "../domain"
 import { entryChange, type EntryStep, statesAfter } from "./after"
 import { stepsFor } from "./assumed-payments"
 import { billChanges, type BillsTouched } from "./bill-changes"
-import { reopen } from "./close-account"
+import { reopenLeftOver } from "./close-account"
 import { billsIn } from "./facts"
 import { accountStates, entryOf } from "./listed"
 import type { MoneyPorts, MoneyRows, StoredLists } from "./ports"
@@ -75,22 +75,19 @@ export async function storeEntries(
   const all = [...own, ...less.map(entryChange)]
   const entries = steps.flatMap(({ before, after }) => [before, after])
   const balances = balancesAfter(stored, entries, steps, today)
-  const isLeftOver = ({ id, closedAt }: StoredAccount) =>
-    closedAt !== null &&
-    balances.some(({ accountId, balance }) => accountId === id && balance !== 0)
-  const reopened = stored.accounts.filter(isLeftOver)
+  const leftOver = reopenLeftOver(stored, balances, today)
   const changes = [
     ...all.filter((change) => !takesEntry(change)),
     ...billChanges(stored, { ...touched, steps }, today),
     // Nothing points to it any more by then.
     ...all.filter(takesEntry),
-    ...reopened.flatMap((row) => reopen(stored, row, today)),
+    ...leftOver.changes,
   ]
   const last = touched.steps.at(-1)
   const entry = last?.after ?? last?.before
   const about = { label: entry ? labelOf(stored, entry) : label, undo: true }
   const { changeId } = await commit.commit(changes, about, context)
-  return { changeId, balances, reopened: reopened.map(({ name }) => name) }
+  return { changeId, balances, reopened: leftOver.reopened }
 }
 
 /** The answer when everything was there already. */

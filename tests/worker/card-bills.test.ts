@@ -667,6 +667,36 @@ describe.each(moneyWorlds)("the bill of a card, in %s", (_, open) => {
       expect(await stored(january)).toMatchObject({ transactionId: null })
     })
 
+    it("that says less than was assumed, shows the closed account again that paid it", async () => {
+      const paidFromId = idOf("Second bank")
+      app = await open({
+        ...start,
+        accounts: [
+          accountRow("Main bank", { closedAt: 1 }),
+          cardRow("Everyday card", { position: 1, paidFromId }),
+          accountRow("Second bank", { position: 2 }),
+        ],
+        balanceChecks: [
+          checkRow("Main bank", 3_000_00),
+          checkRow("Second bank", 0),
+          checkRow("Everyday card", 0, { date: "2026-12-01" }),
+        ],
+        transactions: [
+          ...(start.transactions ?? []),
+          entryRow("Guess", {
+            ...{ kind: "move", accountId: bank, toAccountId: card, amount: 3_000_00, date: due },
+            assumed: true,
+          }),
+        ],
+      })
+      app.clock.today = "2027-01-09"
+      const saved = await confirm(2_000_00)
+      expect(saved.reopened).toEqual(["Main bank"])
+      expect(await app.account("Main bank")).toMatchObject({ closed: false, balance: 1_000_00 })
+      await app.undo(saved)
+      expect(await app.account("Main bank")).toMatchObject({ closed: true, balance: 0 })
+    })
+
     it("that says more than was assumed, leaves only the difference to assume", async () => {
       app.clock.today = "2027-01-09"
       await app.assumeBills()
