@@ -78,7 +78,7 @@ export async function storeEntries(
   const leftOver = reopenLeftOver(stored, balances, today)
   const changes = [
     ...all.filter((change) => !takesEntry(change)),
-    ...billChanges(stored, { ...touched, steps }, today),
+    ...billChanges(stored, { ...touched, steps, byApp: less }, today),
     // Nothing points to it any more by then.
     ...all.filter(takesEntry),
     ...leftOver.changes,

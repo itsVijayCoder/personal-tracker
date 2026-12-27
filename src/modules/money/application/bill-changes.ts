@@ -37,6 +37,8 @@ const paysAsBefore = ({ before, after }: EntryStep): boolean =>
 
 export interface BillsTouched {
   steps: readonly EntryStep[]
+  /** Those of the steps that the app adds itself, as its assumed payments follow the rest. */
+  byApp?: readonly EntryStep[]
   /** Every bill that says one of the entries before has paid it, however old. */
   paidBills: readonly StoredStatement[]
   /** One that somebody says is not paid yet. */
@@ -45,12 +47,12 @@ export interface BillsTouched {
 
 /**
  * What a change of entries does to the bills of the cards they touch. A bill names the transfer
- * that paid it in full. When a person changes a payment and more of a bill is open than before, after
- * its due day, it waits for that person, and time does not settle it any more.
+ * that paid it in full. When a person takes back or lowers a payment and more of a bill is open than
+ * before, after its due day, it waits for that person, and time does not settle it any more.
  */
 export function billChanges(
   stored: StoredLists,
-  { steps, paidBills, reopened: notYet }: BillsTouched,
+  { steps, byApp = [], paidBills, reopened: notYet }: BillsTouched,
   today: DateKey,
 ): Change<MoneyRows>[] {
   const ids = steps
@@ -66,6 +68,13 @@ export function billChanges(
   if (touched.size === 0) return []
 
   const isByPerson = !steps.every(({ before, after }) => before === null && after?.assumed)
+  const isPaidLess = (cardId: string) => {
+    const paid = (entry: StoredEntry | null) => (isPayment(entry, cardId) ? entry.amount : 0)
+    const more = steps
+      .filter((step) => !byApp.includes(step))
+      .reduce((sum, { before, after }) => sum + paid(after) - paid(before), 0)
+    return more < 0
+  }
   const leftBefore = new Map(
     cardsAfter(stored, [], today).map(({ account, bills }) => [
       account.id,
@@ -89,13 +98,10 @@ export function billChanges(
         const paidBy = named || was > 0 ? (payer?.id ?? null) : row.transactionId
         const transactionId = left > 0 ? null : paidBy
 
-        const changed = steps.some(
-          ({ before, after }) => isPayment(before, id) || isPayment(after, id),
-        )
         const reopened =
           row.reopened ||
           (notYet?.cardId === id && notYet.statementDate === statementDate) ||
-          (isByPerson && changed && left > was && dueDate < today)
+          (isByPerson && isPaidLess(id) && left > was && dueDate < today)
         return transactionId === row.transactionId && reopened === row.reopened
           ? []
           : [billChange(row, { ...row, transactionId, reopened })]

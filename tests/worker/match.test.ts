@@ -459,6 +459,22 @@ describe.each(moneyWorlds)("an entry that may pay a bill, in %s", (_, open) => {
       expect(await took()).toEqual([left])
     })
 
+    it("leaves what moves to the bill after it to time, as nobody paid less", async () => {
+      const seen = { id: newId(), date: "2026-12-22", checkedAt: 1 } as const
+      await openAt(now, {
+        items: [],
+        balanceChecks: [...(start.balanceChecks ?? []), checkRow("Everyday card", -3_000_00, seen)],
+      })
+      await app.saveEntry(later({ amount: 1_000_00, date: "2026-12-21" }))
+      await app.assumeBills()
+      app.clock.today = "2027-02-12"
+      await app.makeStatements()
+      await app.saveEntry(refund("2026-12-11"))
+      expect(await took()).toEqual([2_000_00])
+      expect(await app.assumeBills()).toEqual({ settled: 1 })
+      expect(await held()).toEqual({ bank: 17_000_00, card: 0 })
+    })
+
     it("goes down with it by what was more than the card owed that day", async () => {
       await app.saveEntry(
         expense({ accountId: card, amount: 400_00, date: "2027-01-04", note: "" }),
