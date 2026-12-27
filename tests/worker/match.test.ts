@@ -211,6 +211,25 @@ describe.each(moneyWorlds)("an entry that may pay a bill, in %s", (_, open) => {
       expect(await held()).toEqual(both)
     })
 
+    it("leaves a planned transfer to a person, as the job cannot know what it is", async () => {
+      await app.saveItem({ ...plan, startsOn: now })
+      app.clock.today = "2027-01-13"
+      expect(await app.assumeBills()).toEqual({ settled: 1 })
+      expect(await app.assumeBills()).toEqual({ settled: 0 })
+      expect(await held()).toEqual(both)
+      expect(await app.rows("settlements")).toContainEqual(
+        expect.objectContaining({ itemId: plan.id, date: now, result: "reopened" }),
+      )
+      // Nor once two newer bills are there, and nobody looks at that one any more.
+      app.clock.today = "2027-03-01"
+      for (const date of ["2027-01-15", "2027-02-15"] as const) {
+        await app.saveEntry(expense({ accountId: card, amount: 700_00, date, categoryId: food }))
+      }
+      for (let run = 0; run < 5; run += 1) await app.assumeBills()
+      const planned = (await app.rows("transactions")).filter(({ itemId }) => itemId === plan.id)
+      expect(planned.map(({ date }) => date)).toEqual(["2027-02-12"])
+    })
+
     it("by an expense gives way to it", async () => {
       await unasked(app.saveEntry(expense()))
       await settle(expense({ amount: 2_100_00, date: "2027-01-07" }))

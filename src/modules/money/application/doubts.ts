@@ -1,4 +1,5 @@
 import { doubtsAbout, type Match, matchesOf } from "@/modules/entry/domain"
+import type { MoneySnapshot } from "@/modules/timeline/domain"
 import type { DateKey } from "@/shared/date"
 import { AppError } from "@/shared/errors"
 import type { EntryInput, StoredEntry } from "../domain"
@@ -34,18 +35,23 @@ export function refuseDoubts(
   throw new AppError("conflict", `This may be ${nameOf(stored, doubt)}. Say whether it is.`)
 }
 
-/** Refuses what a planned transfer pays while the bill of its card is taken as paid already. */
-export function refuseTwice(
-  stored: StoredLists,
-  { before, after }: { before: StoredEntry | null; after: StoredEntry },
-  today: DateKey,
-): void {
-  if (after.kind !== "move") return
+interface Payment {
+  before: StoredEntry | null
+  after: StoredEntry
+}
+
+/** The bill of a card that is taken as paid already, and that a planned transfer may be for. */
+export function billTaken({ before, after }: Payment, facts: MoneySnapshot): Match | null {
+  if (after.kind !== "move") return null
   const entry = { ...entryOf(after), itemId: null }
-  const bill = matchesOf(entry, before && entryOf(before), factsOf(stored, today)).find(
-    ({ of, asks }) => of === "card-bill" && asks,
-  )
-  if (bill === undefined) return
+  const matches = matchesOf(entry, before && entryOf(before), facts)
+  return matches.find(({ of, asks }) => of === "card-bill" && asks) ?? null
+}
+
+/** Refuses what a planned transfer pays while the bill of its card is taken as paid already. */
+export function refuseTwice(stored: StoredLists, payment: Payment, today: DateKey): void {
+  const bill = billTaken(payment, factsOf(stored, today))
+  if (bill === null) return
   const name = stored.accounts.find(({ id }) => id === bill.id)?.name ?? "the card"
   throw new AppError(
     "rule",

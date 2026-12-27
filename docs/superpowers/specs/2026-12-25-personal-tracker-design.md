@@ -760,7 +760,7 @@ One wrapper, `defineRoute`, handles every `/api` route: session, unlocked, origi
 
 Cloudflare schedules run in UTC and India is at a half hour, so the job runs every 30 minutes and acts at the user's local time. It is safe to run twice.
 
-- Every run: settle every open bill due before today as assumed, except those reopened by a balance check or waiting on a possible match. Then create a card statement if the statement day has ended. In that order. Most runs find nothing to do, and a missed one is caught up half an hour later.
+- Every run: settle every open bill due before today as assumed, except those reopened by a balance check or waiting on a possible match. A planned transfer to a card whose bill was already assumed may be that payment, so its date is opened for a person and never assumed. Then create a card statement if the statement day has ended. In that order. Most runs find nothing to do, and a missed one is caught up half an hour later.
 - From 09:00: at most one notification a day, only if a card is waiting that was not there at the last notice. `lastNotice` records it before sending, so a repeated run stays quiet.
 - From 09:00 the same notice also covers a bill due in `billNoticeDays`.
 - At `nudgeAt`: "Anything to add today?", only on a day with no entries. `lastNudge` stops a repeat.

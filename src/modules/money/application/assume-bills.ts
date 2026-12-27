@@ -5,6 +5,7 @@ import type { UseCase } from "@/shared/use-case"
 import { countsAfter, type StoredEntry } from "../domain"
 import { cardsAfter, entryChange } from "./after"
 import { billChanges } from "./bill-changes"
+import { billTaken } from "./doubts"
 import { factsOf } from "./facts"
 import { entryOf } from "./listed"
 import type { MoneyPorts, StoredLists } from "./ports"
@@ -35,32 +36,38 @@ const paymentsOfCards = (stored: StoredLists, today: DateKey, now: number): Stor
 /**
  * Takes the bills as paid whose day has passed, each on the day it was due, and those of cards once
  * nothing else is left to take. Income waits for a person, and so does what somebody said is not
- * paid yet.
+ * paid yet. A transfer to a card whose bill is taken as paid may be for that bill. So its date is
+ * opened for a person as well, and it stays open once nobody looks at that bill any more.
  */
 export const makeAssumeBills =
   ({ money, commit }: MoneyPorts): UseCase<unknown, { settled: number }> =>
   async (_input, context) => {
     const { today, now } = context
     const stored = await money.lists(today)
-    const items = assumedPayments(factsOf(stored, today))
+    const facts = factsOf(stored, today)
+    const dates = assumedPayments(facts)
       .slice(0, atOnce)
       .map(({ item, due: date, amount }) => {
-        const entry = entryOfItem(item, { amount, date, assumed: true, now })
+        const payment = entryOfItem(item, { amount, date, assumed: true, now })
+        const isDoubtful = billTaken({ before: null, after: payment }, facts) !== null
         const own = stored.items.find(({ id }) => id === item.id)
         invariant(own !== undefined, "a payment of an item that is not there")
-        const settled = { date, result: "paid", transactionId: entry.id } as const
-        return { entry, settlement: settlementChange(stored, own, null, settled, context) }
+        const settled = isDoubtful
+          ? ({ date, result: "reopened", transactionId: null } as const)
+          : ({ date, result: "paid", transactionId: payment.id } as const)
+        const settlement = settlementChange(stored, own, null, settled, context)
+        return { payments: isDoubtful ? [] : [payment], settlement }
       })
-    const entries =
-      items.length > 0
-        ? items.map(({ entry }) => entry)
+    const payments =
+      dates.length > 0
+        ? dates.flatMap(({ payments }) => payments)
         : paymentsOfCards(stored, today, now).slice(0, atOnce)
-    const steps = entries.map((after) => ({ before: null, after }))
+    const steps = payments.map((after) => ({ before: null, after }))
     const changes = [
       ...steps.map(entryChange),
-      ...items.map(({ settlement }) => settlement),
+      ...dates.map(({ settlement }) => settlement),
       ...billChanges(stored, { steps, paidBills: [] }, today),
     ]
     await commit.commit(changes, { label: "Bills", undo: false }, context)
-    return { settled: entries.length }
+    return { settled: Math.max(dates.length, payments.length) }
   }
