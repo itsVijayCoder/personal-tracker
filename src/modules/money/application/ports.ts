@@ -87,7 +87,7 @@ export interface OldBill {
 }
 
 /** The same bill with every transfer to the card on its days, whatever each of them pays. */
-export interface PaidBill extends Omit<OldBill, "payment"> {
+interface PaidBill extends Omit<OldBill, "payment"> {
   transfers: readonly StoredEntry[]
 }
 

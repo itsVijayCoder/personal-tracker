@@ -34,7 +34,7 @@ import {
 import { settings } from "@/platform/database/schema/settings"
 import { settledDays } from "@/modules/timeline/domain"
 import { invariant } from "@/shared/invariant"
-import type { KnownEntry, MoneyReader, StoredLists, ToCard } from "../application"
+import type { KnownEntry, MoneyReader, OldBill, StoredLists, ToCard } from "../application"
 import {
   behaviours,
   type EntryFilter,
@@ -389,6 +389,19 @@ function toStored([
 }
 
 type Reads = BatchResponse<ReturnType<typeof listReads>>
+type Asked = Reads[8][number]
+
+/** An old bill with what was assumed for it, or nothing. Most requests ask for none. */
+function takenAsPaid(
+  statement: Asked["oldBills"][number],
+  { oldPayments, oldLooks }: Pick<Asked, "oldPayments" | "oldLooks">,
+): OldBill[] {
+  const payment = oldPayments.find(({ date }) => date === statement.dueDate)
+  const ends = [statement.statementDate, endOfRow(statement)]
+  const looks = oldLooks.filter(({ date }) => ends.includes(date))
+  return payment === undefined ? [] : [{ statement, payment, looks }]
+}
+
 function toAsked(reads: Reads) {
   const [row] = reads[8]
   invariant(row !== undefined, "a database without its first rows")
@@ -396,8 +409,6 @@ function toAsked(reads: Reads) {
     entry: [entry],
     pays: [settlement = null],
     oldBills,
-    oldPayments,
-    oldLooks,
     settled,
     paidBy,
   } = row
@@ -405,12 +416,7 @@ function toAsked(reads: Reads) {
   const [about = null] = settled
   return {
     ...{ entry: known, settlement: about, paidBy: paidBy[0] ?? null },
-    oldBills: oldBills.flatMap((statement) => {
-      const payment = oldPayments.find(({ date }) => date === statement.dueDate)
-      const ends = [statement.statementDate, endOfRow(statement)]
-      const looks = oldLooks.filter(({ date }) => ends.includes(date))
-      return payment === undefined ? [] : [{ statement, payment, looks }]
-    }),
+    oldBills: oldBills.flatMap((statement) => takenAsPaid(statement, row)),
   }
 }
 
