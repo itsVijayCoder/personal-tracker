@@ -318,6 +318,8 @@ describe("a planned transfer to a card", () => {
     await show()
     await userEvent.click(row(/Card payment/))
     await expect.element(button("Say what it pays")).toBeDisabled()
+    // The job leaves this one to a person.
+    expect(page.getByText(/Without an answer/).elements()).toEqual([])
     await userEvent.click(question.getByRole("radio", { name: answer }))
     await press("It is done")
     await gone("Card payment")

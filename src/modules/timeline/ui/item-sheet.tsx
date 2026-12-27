@@ -150,6 +150,7 @@ function HasCome({
   }
   const bills = billOffersFor(said, typed, snapshot)
   const paysBill = billPaid(bills, typed, snapshot)
+  const isDoubtful = bills.some(({ bill }) => bill.taken > 0)
   const isWaiting = bills.some(({ answer }) => answer === null)
   const isAsked = ({ account, check }: AccountState) =>
     [accountId, toAccountId].includes(account.id) && isAskedOf(check, entry, null, snapshot)
@@ -157,7 +158,7 @@ function HasCome({
     <section aria-label="What is due">
       <p className="font-semibold">{waits ? `${waitsText(one)}, due ${day}` : `Due ${day}`}</p>
       <p className="mt-0.5 mb-2.5 text-sm text-muted-foreground">
-        {!waits && "Without an answer it counts as paid from the day after. "}
+        {!waits && !isDoubtful && "Without an answer it counts as paid from the day after. "}
         {dueWords[kind].yes} means {write(amount)} today. For another amount or day, add an entry.
       </p>
       {accounts.filter(isAsked).map(({ account }) => {
