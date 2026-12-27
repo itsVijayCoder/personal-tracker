@@ -9,10 +9,11 @@ import {
   nameKey,
   obstacleText,
   type StoredAccount,
+  type StoredStatement,
 } from "../domain"
 import { toLists } from "./listed"
 import { endPayment, paymentsOf, resumePayment } from "./loan-payment"
-import type { MoneyPorts, MoneyRows, StoredLists } from "./ports"
+import type { MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
 import { seen } from "./rows"
 
 interface Seen {
@@ -20,17 +21,27 @@ interface Seen {
   version: number
 }
 
-/** Everything that was made together with an account, what points to something else first. */
-const removeAll = (stored: StoredLists, before: StoredAccount): Change<MoneyRows>[] => {
+/**
+ * Everything that was made together with an account, what points to something else first. A bill of
+ * another card forgets that this one was to pay it, as it had nothing to pay.
+ */
+const removeAll = (
+  stored: StoredLists,
+  before: StoredAccount,
+  statements: readonly StoredStatement[],
+): Change<MoneyRows>[] => {
   const { id } = before
   const own = ({ accountId }: { accountId: string }) => accountId === id
   return [
     ...paymentsOf(stored, id).map(
       (row) => ({ op: "delete", table: "items", before: row }) as const,
     ),
-    ...stored.statements
-      .filter(own)
-      .map((row) => ({ op: "delete", table: "cardStatements", before: row }) as const),
+    ...statements.map((row): Change<MoneyRows> => {
+      const about = { table: "cardStatements", before: row } as const
+      return own(row)
+        ? { op: "delete", ...about }
+        : { op: "update", ...about, after: { ...row, paidFromId: null } }
+    }),
     ...stored.checks
       .filter(own)
       .map((row) => ({ op: "delete", table: "balanceChecks", before: row }) as const),
@@ -46,10 +57,9 @@ export const makeCloseAccount =
   ({
     money,
     commit,
-  }: MoneyPorts): UseCase<
-    Seen & { insteadId: string | null },
-    { changeId: string | null; deleted: boolean }
-  > =>
+  }: Pick<MoneyPorts, "commit"> & {
+    money: Pick<MoneyReader, "lists" | "statementsAbout">
+  }): UseCase<Seen & { insteadId: string | null }, { changeId: string | null; deleted: boolean }> =>
   async ({ id, version, insteadId }, context) => {
     const { today, now } = context
     const stored = await money.lists(today)
@@ -96,7 +106,7 @@ export const makeCloseAccount =
         changes.push(endPayment(stored, item, today))
       }
     } else {
-      changes.push(...removeAll(stored, before))
+      changes.push(...removeAll(stored, before, await money.statementsAbout(id)))
     }
     const about = { label: account.name, undo: true }
     return { ...(await commit.commit(changes, about, context)), deleted: !account.used }

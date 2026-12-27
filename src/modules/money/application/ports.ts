@@ -116,6 +116,8 @@ export interface MoneyReader {
   }>
   /** One entry, with the date of its item that it paid. */
   entry: (id: string) => Promise<{ row: StoredEntry; due: DateKey | null } | null>
+  /** Every bill that is stored of a card, and those that an account paid or was to pay. */
+  statementsAbout: (accountId: string) => Promise<StoredStatement[]>
   /** Which entries are in some categories. There can be thousands. */
   entriesIn: (categoryIds: readonly string[]) => Promise<{ id: string; categoryId: string }[]>
   /** Expenses that a category still offers and one of your accounts paid, the newest first. */

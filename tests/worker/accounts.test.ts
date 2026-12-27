@@ -558,6 +558,35 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
       expect(payer).toMatchObject({ used: false })
     })
 
+    it("deletes a card and its first payer after changes in different months", async () => {
+      await app.saveAccount(newAccount("Card", "Credit card", cardDetails))
+      for (const [day, statementDay] of [
+        ["2026-12-25", 12],
+        ["2027-01-13", 13],
+        ["2027-03-14", 14],
+      ] as const) {
+        app.clock.today = day
+        const { details } = await edit("Card")
+        const paidFromId = idOf("Second bank")
+        await app.saveAccount(
+          await edit("Card", { details: { ...details, statementDay, paidFromId } }),
+        )
+      }
+      // The card goes on without the one that paid it first.
+      await app.saveAccount(newAccount("Cash", "Cash"))
+      const gone = await close("Main bank", idOf("Second bank"))
+      expect(gone).toMatchObject({ deleted: true })
+      const rows = await app.rows("cardStatements")
+      expect(rows.length).toBeGreaterThan(2)
+      expect(rows.some(({ paidFromId }) => paidFromId === idOf("Main bank"))).toBe(false)
+      await app.undo(gone)
+      expect(await app.rows("cardStatements")).toContainEqual(
+        expect.objectContaining({ paidFromId: idOf("Main bank") }),
+      )
+      expect(await close("Card")).toMatchObject({ deleted: true })
+      expect(await app.rows("cardStatements")).toEqual([])
+    })
+
     it("deletes an account that was never used, with its first check", async () => {
       await app.saveAccount(newAccount("Joint account", "Bank account", {}, 700_00))
       const gone = await close("Joint account")

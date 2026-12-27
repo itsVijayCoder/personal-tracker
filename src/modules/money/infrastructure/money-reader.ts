@@ -72,25 +72,24 @@ function rowsOf<Table extends SQLiteTable>(table: Table, from: SQL, first?: SQL)
   )
 }
 
-/** Whether an account has more than so many rows, where those came with the account itself. */
-const hasMore = (rows: SQL, than = 1) => sql`EXISTS (
-  SELECT 1 FROM ${rows} AND more.account_id = ${accounts.id} LIMIT 1 OFFSET ${than}
+/** Whether an account has more than one row, where that came with the account itself. */
+const hasMore = (rows: SQL) => sql`EXISTS (
+  SELECT 1 FROM ${rows} AND more.account_id = ${accounts.id} LIMIT 1 OFFSET 1
 )`
+/** A bill that had something to pay, or of which somebody said something. Others only keep days. */
+const saysMore = sql`(more.confirmed OR more.reopened OR more.amount <> 0)`
 
 type Side = "accountId" | "toAccountId"
 const hasEntry = (side: Side) =>
   sql`EXISTS (SELECT 1 FROM ${transactions} WHERE ${transactions[side]} = ${accounts.id})`
 const isUsed = sql`${or(
   hasMore(sql`${balanceChecks} AS more WHERE true`),
-  // Two that only keep the days of a card say nothing of it, and are read, so they can go with it.
-  hasMore(
-    sql`${cardStatements} AS more WHERE (more.confirmed OR more.reopened OR more.amount <> 0)`,
-  ),
-  hasMore(sql`${cardStatements} AS more WHERE true`, lastBills),
+  hasMore(sql`${cardStatements} AS more WHERE ${saysMore}`),
   hasEntry("accountId"),
   hasEntry("toAccountId"),
   // It paid a bill of a card that another account pays since.
-  sql`EXISTS (SELECT 1 FROM ${cardStatements} WHERE ${cardStatements.paidFromId} = ${accounts.id})`,
+  sql`EXISTS (SELECT 1 FROM ${cardStatements} AS more
+    WHERE more.paid_from_id = ${accounts.id} AND ${saysMore})`,
   // Of the payment that came with a loan, once somebody has said something about a date of it.
   sql`EXISTS (SELECT 1 FROM ${settlements} INNER JOIN ${items} ON ${items.id} = ${settlements.itemId}
     WHERE ${items.toAccountId} = ${accounts.id})`,
@@ -497,6 +496,13 @@ export function makeMoneyReader(database: Database): MoneyReader {
       return { stored: toStored(rows), ...toAsked(rows) }
     },
     entry: async (entryId) => (await entry.get({ entryId })) ?? null,
+    statementsAbout: (accountId) =>
+      database
+        .select()
+        .from(cardStatements)
+        .where(
+          or(eq(cardStatements.accountId, accountId), eq(cardStatements.paidFromId, accountId)),
+        ),
     entriesIn: async (categoryIds) => {
       const rows = await database
         .select({ id: transactions.id, categoryId: transactions.categoryId })

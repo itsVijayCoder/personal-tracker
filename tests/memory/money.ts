@@ -28,6 +28,9 @@ const latestFirst = (a: EntryPlace, b: EntryPlace) =>
 
 const addsInterest = (id: BehaviourId | null) => id !== null && behaviourOf(id).addsInterest
 
+const saysMore = ({ confirmed, reopened, amount }: Rows["cardStatements"]) =>
+  confirmed || reopened || amount !== 0
+
 export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
   const lists: MoneyReader["lists"] = (today) => {
     const [settings] = store.rows("settings")
@@ -81,13 +84,9 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
         .filter(
           (id) =>
             checks.filter(({ accountId }) => accountId === id).length > 1 ||
-            statements.filter(
-              ({ accountId, confirmed, reopened, amount }) =>
-                accountId === id && (confirmed || reopened || amount !== 0),
-            ).length > 1 ||
-            statements.filter(({ accountId }) => accountId === id).length > lastBills ||
+            statements.filter((row) => row.accountId === id && saysMore(row)).length > 1 ||
             entries.some((entry) => touches(entry, id)) ||
-            statements.some(({ paidFromId }) => paidFromId === id) ||
+            statements.some((row) => row.paidFromId === id && saysMore(row)) ||
             settlements.some(({ itemId }) =>
               store.rows("items").some((item) => item.id === itemId && item.toAccountId === id),
             ),
@@ -131,6 +130,15 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
       settlement: store.rows("settlements").find(pays) ?? null,
     }
   }
+  const looksOf = (statement: Rows["cardStatements"]) => {
+    const ends = [statement.statementDate, endOfRow(statement)]
+    return store
+      .rows("balanceChecks")
+      .filter(
+        ({ accountId, ofStatement, date }) =>
+          accountId === statement.accountId && ofStatement && ends.includes(date),
+      )
+  }
   const oldBill = (transfer: ToCard): OldBill | null => {
     const [statement] = store
       .rows("cardStatements")
@@ -152,14 +160,7 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
           row.itemId === null,
       )
     if (statement === undefined || payment === undefined) return null
-    const ends = [statement.statementDate, endOfRow(statement)]
-    const looks = store
-      .rows("balanceChecks")
-      .filter(
-        ({ accountId, ofStatement, date }) =>
-          accountId === statement.accountId && ofStatement && ends.includes(date),
-      )
-    return { statement, payment, looks }
+    return { statement, payment, looks: looksOf(statement) }
   }
   return {
     lists,
@@ -184,6 +185,12 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
       const found = known(id)
       return Promise.resolve(found && { row: found.row, due: found.settlement?.date ?? null })
     },
+    statementsAbout: (id) =>
+      Promise.resolve(
+        store
+          .rows("cardStatements")
+          .filter(({ accountId, paidFromId }) => accountId === id || paidFromId === id),
+      ),
     entriesIn: (categoryIds) =>
       Promise.resolve(
         store
