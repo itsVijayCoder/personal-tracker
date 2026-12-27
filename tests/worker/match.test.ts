@@ -575,6 +575,26 @@ describe.each(moneyWorlds)("an entry that may pay a bill, in %s", (_, open) => {
       })
     })
 
+    it("refuses one of its statement day beside it, however old, once that was confirmed", async () => {
+      await openAt("2027-01-04")
+      await app.confirmStatement({
+        ...{ accountId: card, statementDate: billed, amount: 3_000_00, nextBill: [] },
+      })
+      for (const day of [now, "2027-02-21", "2027-02-21"] as const) {
+        app.clock.today = day
+        app.clock.now += 1
+        await app.assumeBills()
+      }
+      const before = await held()
+      expect(await refusal(app.saveEntry(transfer({ date: billed })))).toBe(
+        "The bill of Everyday card from then was taken as paid. Change that payment instead.",
+      )
+      expect(await held()).toEqual(before)
+      // One that the figure of the statement held already paid the bill before.
+      await app.saveEntry(transfer({ date: billed, toBeforeCheck: true }))
+      expect(await held()).toEqual({ ...before, bank: before.bank - 3_000_00 })
+    })
+
     describe("and a planned transfer", () => {
       const planned = (startsOn: DateKey) =>
         itemRow("Card payment", {

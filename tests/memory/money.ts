@@ -130,7 +130,13 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
   const oldBill = (transfer: ToCard): OldBill | null => {
     const [statement] = store
       .rows("cardStatements")
-      .filter((row) => row.accountId === transfer?.toAccountId && row.statementDate < transfer.date)
+      .filter(
+        (row) =>
+          transfer !== null &&
+          row.accountId === transfer.toAccountId &&
+          (row.statementDate < transfer.date ||
+            (row.statementDate === transfer.date && row.confirmed && !transfer.toBeforeCheck)),
+      )
       .sort((a, b) => b.statementDate.localeCompare(a.statementDate))
     const payment = store
       .rows("transactions")
@@ -157,7 +163,9 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
       const paidBy = known(settlement?.transactionId ?? null)?.row ?? null
       return {
         ...{ stored: await lists(today), entry: known(entryId), settlement, paidBy },
-        oldBill: oldBill(transfer ?? { toAccountId: toAccountId ?? null, date }),
+        oldBill: oldBill(
+          transfer ?? { toAccountId: toAccountId ?? null, date, toBeforeCheck: false },
+        ),
       }
     },
     entry: (id) => {

@@ -76,7 +76,7 @@ export interface KnownEntry {
 }
 
 /** A transfer to a card that somebody types, or null for any other entry. */
-export type ToCard = Pick<StoredEntry, "toAccountId" | "date"> | null
+export type ToCard = Pick<StoredEntry, "toAccountId" | "date" | "toBeforeCheck"> | null
 
 /** The bill of a card in whose time a transfer falls, if the app took it as paid. */
 export interface OldBill {
@@ -87,8 +87,8 @@ export interface OldBill {
 export interface MoneyReader {
   lists: (today: DateKey) => Promise<StoredLists>
   /**
-   * The same, with one entry from the same moment. Null when it is not there. And the last bill from
-   * before a transfer that is stored and was taken as paid, however old.
+   * The same, with one entry from the same moment. Null when it is not there. And the bill in whose
+   * time a transfer falls, however old, when it is stored and was taken as paid.
    */
   listsAndEntry: (
     today: DateKey,

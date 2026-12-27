@@ -249,10 +249,16 @@ const due = sql.placeholder("due")
 const cardId = sql`coalesce(${sql.placeholder("cardId")}, (
   SELECT planned.to_account_id FROM ${items} AS planned WHERE planned.id = ${itemId}))`
 const paidOn = sql`coalesce(${sql.placeholder("paidOn")}, ${due})`
-/** The last bill that is stored from before it. */
+/** The figure of the card held it already. */
+const isSeen = sql`coalesce(${sql.placeholder("isSeen")}, 0)`
+/**
+ * The last bill that is stored from before it. What is typed after a statement about its own day was
+ * not on it, so it comes after that one.
+ */
 const oldBill = sql`(
   SELECT * FROM ${cardStatements} AS old
-  WHERE old.account_id = ${cardId} AND old.statement_date < ${paidOn}
+  WHERE old.account_id = ${cardId} AND old.statement_date <= ${paidOn}
+    AND (old.statement_date < ${paidOn} OR (old.confirmed AND NOT ${isSeen}))
   ORDER BY old.statement_date DESC LIMIT 1
 )`
 /** One entry and one date of an item, for what is about to be done with them. */
@@ -277,9 +283,22 @@ const askedRows = {
   ),
 }
 /** The values of a request that asks for none of them. */
-const nothingAsked = { entryId: null, itemId: null, due: null, cardId: null, paidOn: null }
+const nothingAsked = {
+  entryId: null,
+  itemId: null,
+  due: null,
+  cardId: null,
+  paidOn: null,
+  isSeen: null,
+}
 const askedFor = (transfer: ToCard) =>
-  transfer === null ? {} : { cardId: transfer.toAccountId, paidOn: transfer.date }
+  transfer === null
+    ? {}
+    : {
+        cardId: transfer.toAccountId,
+        paidOn: transfer.date,
+        isSeen: Number(transfer.toBeforeCheck),
+      }
 
 /** Every read behind the lists, for one batch. It needs values for `today` and what is asked. */
 const listReads = (database: Database) =>

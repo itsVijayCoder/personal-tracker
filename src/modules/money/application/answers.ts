@@ -9,6 +9,7 @@ import {
   type CardFacts,
   endOf,
   type EntryInput,
+  placeOf,
   type StoredEntry,
   withChange,
 } from "../domain"
@@ -31,8 +32,8 @@ interface Asked {
   oldBill: OldBill | null
 }
 
-export const toCard = ({ kind, toAccountId, date }: EntryInput): ToCard =>
-  kind === "move" ? { toAccountId, date } : null
+export const toCard = ({ kind, toAccountId, date, toBeforeCheck }: EntryInput): ToCard =>
+  kind === "move" ? { toAccountId, date, toBeforeCheck } : null
 
 /**
  * Refuses a transfer in the time of a bill before the last two, when the app took that one as paid.
@@ -52,8 +53,13 @@ function refuseOld(
   const time = [
     { statementDate, endsOn: endsOn ?? endOf({ statementDay: card.statementDay }, days) },
   ]
-  const isIn = ({ toAccountId, date }: StoredEntry) =>
-    toAccountId === card.id && billOn(time, date) !== undefined
+  const looks = statement.confirmed
+    ? [{ date: statementDate, checkedAt: statement.updatedAt, ofStatement: true, owed: 0 }]
+    : []
+  const isIn = (row: StoredEntry) => {
+    const { date } = placeOf(entryOf(row), { accountId: card.id, looks })
+    return row.toAccountId === card.id && billOn(time, date) !== undefined
+  }
   // One that was there already stays there, and the guess itself may be changed.
   if (!isIn(after) || before.some((row) => row.id === payment.id || isIn(row))) return
   throw new AppError(

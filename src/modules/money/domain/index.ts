@@ -45,6 +45,7 @@ export {
 } from "./card-bills"
 export {
   billOn,
+  placeOf,
   cardFacts,
   type CardFacts,
   type CardRecord,
