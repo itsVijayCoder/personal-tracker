@@ -853,6 +853,16 @@ describe.each(moneyWorlds)("an entry that may pay a bill, in %s", (_, open) => {
       })
     })
 
+    it("says that a payment cannot be undone once it was deleted", async () => {
+      await openAt(now, { transactions: [], items: [] })
+      const real = transfer()
+      const saved = await app.saveEntry(real)
+      await app.removeEntry({ id: real.id, version: 1 })
+      expect(await refusal(app.undo(saved))).toBe(
+        "This was changed again since, so it cannot be undone.",
+      )
+    })
+
     describe("and a planned transfer", () => {
       const planned = (startsOn: DateKey) =>
         itemRow("Card payment", {

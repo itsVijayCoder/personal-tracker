@@ -1,4 +1,4 @@
-import type { Change, Stored } from "@/shared/commit"
+import { type Change, movedVersion, type Stored } from "@/shared/commit"
 import type { DateKey } from "@/shared/date"
 import { invariant } from "@/shared/invariant"
 import { behaviourOf, countsAfter, type EntrySum, latestCheck, type StoredEntry } from "../domain"
@@ -81,6 +81,8 @@ function sumsAfter(
       add({ ...entry, countedFor, amount: sign * entry.amount })
     }
   }
+  // Something is to be taken away that is not there any more, as when Undo comes too late.
+  if ([...all.values()].some(({ amount }) => amount < 0)) throw movedVersion()
   return [...all.values()].filter(({ amount }) => amount !== 0)
 }
 
