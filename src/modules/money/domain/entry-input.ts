@@ -56,8 +56,8 @@ type Written = Omit<Entry, "goalId">
 interface Known {
   /** The moment at which it is stored. */
   now: number
-  /** The check that an account counts from. */
-  checkOf: (accountId: string) => BalanceCheck | undefined
+  /** The one that an account counts from, and for a card those that its last bills rest on. */
+  checksOf: (accountId: string) => readonly Pick<BalanceCheck, "date" | "checkedAt">[]
 }
 
 /**
@@ -65,23 +65,23 @@ interface Known {
  * more.
  *
  * One that goes to another day or account counts there from now on, as if it had just been typed:
- * the figures there were read without it. An account that stays, and whose figure held it, goes on
- * holding it.
+ * the figures there were read without it. An account that stays, and of which any figure held it, goes
+ * on holding it.
  */
 export function entryFrom(
   input: EntryInput,
   before: Written | null,
-  { now, checkOf }: Known,
+  { now, checksOf }: Known,
 ): Written {
   const { id: own, kind, accountId, toAccountId, amount, date, note: text, categoryId } = input
   const isWhereItWas = before?.accountId === accountId && before.date === date
   const isWhereItWent = before?.toAccountId === toAccountId && before.date === date
   const isSame = isWhereItWas && isWhereItWent
-  const wasHeld = (check: BalanceCheck | undefined) =>
-    check !== undefined &&
+  const wasHeld = (id: string) =>
     before !== null &&
-    before.date === check.date &&
-    before.enteredAt <= check.checkedAt
+    checksOf(id).some((check) => {
+      return before.date === check.date && before.enteredAt <= check.checkedAt
+    })
   return {
     id: own,
     kind,
@@ -94,10 +94,10 @@ export function entryFrom(
     categoryId,
     itemId: before?.itemId ?? null,
     assumed: false,
-    beforeCheck: input.beforeCheck || (!isSame && isWhereItWas && wasHeld(checkOf(accountId))),
+    beforeCheck: input.beforeCheck || (!isSame && isWhereItWas && wasHeld(accountId)),
     toBeforeCheck:
       input.toBeforeCheck ||
-      (!isSame && isWhereItWent && toAccountId !== null && wasHeld(checkOf(toAccountId))),
+      (!isSame && isWhereItWent && toAccountId !== null && wasHeld(toAccountId)),
     nextBill: isWhereItWas && before.nextBill,
     // Kept, given or asked by whoever knows the bills of the card.
     notForBill: before?.notForBill ?? false,

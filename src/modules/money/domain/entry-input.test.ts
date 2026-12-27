@@ -56,7 +56,7 @@ describe("an entry that was typed before a check of its day, and is changed afte
   const today = "2026-12-25"
   const checked = (accountId: string) =>
     check({ accountId, amount: 5_000_00, date: today, checkedAt: 100 })
-  const known = { now: 200, checkOf: checked }
+  const known = { now: 200, checksOf: (id: string) => [checked(id)] }
   const { goalId, ...typed } = entry({
     accountId: "bank",
     kind: "move",
@@ -64,7 +64,7 @@ describe("an entry that was typed before a check of its day, and is changed afte
     date: today,
     enteredAt: 50,
   })
-  const change = (to: object, answers = {}) => {
+  const change = (to: object, answers = {}, about = known) => {
     const { id: own, kind, accountId, toAccountId, amount, date, note, categoryId } = typed
     const form = {
       id: own,
@@ -78,7 +78,7 @@ describe("an entry that was typed before a check of its day, and is changed afte
       categoryId,
     }
     const flags = { beforeCheck: false, toBeforeCheck: false }
-    return { ...entryFrom({ ...form, ...flags, ...to, ...answers }, typed, known), goalId }
+    return { ...entryFrom({ ...form, ...flags, ...to, ...answers }, typed, about), goalId }
   }
   const counts = (one: ReturnType<typeof change>, ...accounts: string[]) =>
     accounts.map((account) => countsAfter(checked(account), one))
@@ -93,6 +93,13 @@ describe("an entry that was typed before a check of its day, and is changed afte
     const after = change({ toAccountId: "savings" })
     expect(counts(after, "bank", "savings")).toEqual([false, true])
     expect(counts(change({ accountId: "savings" }), "savings", "cash")).toEqual([true, false])
+  })
+
+  it("stays in an older figure too, whatever was checked since", () => {
+    const later = { ...checked("cash"), date: "2026-12-30", checkedAt: 150 } as const
+    const checksOf = (id: string) => [later, checked(id)]
+    const after = change({ accountId: "savings" }, {}, { ...known, checksOf })
+    expect(counts(after, "savings", "cash")).toEqual([true, false])
   })
 
   it("does not count there when somebody says that the figure held it", () => {

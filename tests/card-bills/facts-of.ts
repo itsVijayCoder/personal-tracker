@@ -52,7 +52,8 @@ export function factsOf({
       const isForElse = forBill === undefined ? isKept && before.isForElse : !forBill
       // On another day it counts as if it had just been typed, and no statement has left it out.
       const moved = day === before.day ? {} : { ...known, typed }
-      entries.set(step.fix, { ...before, ...moved, amount, day, isForElse })
+      const isFromElse = before.isFromElse === true || step.from === "other"
+      entries.set(step.fix, { ...before, ...moved, amount, day, isForElse, isFromElse })
     } else if ("remove" in step) entries.delete(step.remove)
     else if ("notOut" in step) notOut.push(step.notOut)
     else if ("terms" in step) held.push({ ...last(), ...step.terms, from: today })

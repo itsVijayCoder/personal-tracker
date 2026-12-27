@@ -9,7 +9,7 @@ import { type Draft, goalOf } from "./draft"
  */
 export function askedAbout(
   draft: Draft,
-  snapshot: Pick<MoneySnapshot, "accounts" | "today">,
+  snapshot: Pick<MoneySnapshot, "accounts" | "cards" | "today">,
   lists: { accounts: readonly Pick<MoneyLists["accounts"][number], "id" | "name">[] },
 ): readonly { side: "from" | "to"; account: { id: string; name: string } }[] {
   const { id, mode, accountId, date, note, categoryId, editing } = draft

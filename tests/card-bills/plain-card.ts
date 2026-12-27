@@ -19,6 +19,8 @@ export interface PlainEntry {
   /** A check of the same day held it already, of the card and of the bank. */
   isInCheck: boolean
   isInBankCheck: boolean
+  /** It came from an account that is not the bank of this story. */
+  isFromElse?: boolean
   /** A charge that this statement left for the next one. */
   leftOutOf: Day | null
 }
@@ -199,6 +201,7 @@ export function plainCard(facts: PlainFacts): PlainAnswer {
   const gone = entries.filter(
     (one) =>
       one.what === "was paid to it" &&
+      one.isFromElse !== true &&
       (one.day > bank.day ||
         (one.day === bank.day && one.typed > bank.typed && !one.isInBankCheck)),
   )

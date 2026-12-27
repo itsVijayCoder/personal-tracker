@@ -11,10 +11,12 @@ import type { MoneySnapshot } from "./snapshot"
 const afterEveryCheck = Number.MAX_SAFE_INTEGER
 
 /** What is known of the checks when an entry is stored. */
-export const knownFrom = ({ accounts }: Pick<MoneySnapshot, "accounts">) => ({
+export const knownFrom = ({ accounts, cards }: Pick<MoneySnapshot, "accounts" | "cards">) => ({
   now: afterEveryCheck,
-  checkOf: (accountId: string): BalanceCheck | undefined =>
-    accounts.find(({ account }) => account.id === accountId)?.check,
+  checksOf: (id: string) => [
+    ...accounts.filter(({ account }) => account.id === id).map(({ check }) => check),
+    ...cards.filter(({ accountId }) => accountId === id).flatMap(({ looks }) => looks),
+  ],
 })
 
 /**
@@ -25,7 +27,7 @@ export function isAskedOf(
   check: BalanceCheck,
   entry: EntryInput,
   before: Omit<Entry, "goalId"> | null,
-  snapshot: Pick<MoneySnapshot, "accounts">,
+  snapshot: Pick<MoneySnapshot, "accounts" | "cards">,
 ): boolean {
   const countsIfHeld = (isHeld: boolean) => {
     const answered = { ...entry, beforeCheck: isHeld, toBeforeCheck: isHeld }

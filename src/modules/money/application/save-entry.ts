@@ -41,10 +41,11 @@ export function entryToStore(
   /** What it pays, when that is an item. */
   item?: Pick<StoredItem, "categoryId">,
 ): Typed {
-  const checkOf = (id: string) => stored.checks.find(({ accountId }) => accountId === id)
+  const checksOf = (id: string) =>
+    [...stored.checks, ...stored.cardChecks].filter(({ accountId }) => accountId === id)
   const rowFor = (before: StoredEntry | null): StoredEntry => ({
     ...(before ?? { ...newRow(), clientId: null }),
-    ...entryFrom(input, before, { now, checkOf }),
+    ...entryFrom(input, before, { now, checksOf }),
   })
   if (known !== null && isStoredAs(entryOf(known.row), input)) {
     const before = { ...known.row, version: input.version || known.row.version }

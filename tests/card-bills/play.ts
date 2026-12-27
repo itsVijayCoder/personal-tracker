@@ -211,14 +211,16 @@ export function teller(app: MoneyApp) {
       return saved
     } else if ("fix" in step) {
       const row = await stored(step.fix)
-      const { id, version, kind, accountId, toAccountId, note, categoryId } = row
+      const { id, version, kind, toAccountId, note, categoryId } = row
+      const accountId = step.from === "other" ? other : row.accountId
       const { beforeCheck, toBeforeCheck } = row
       const { amount = row.amount / 100, date = row.date, forBill } = step
       const isMoved = date !== row.date
       return save(
         {
           ...{ id, version, kind, accountId, toAccountId, note, categoryId, date },
-          ...{ amount: amount * 100, beforeCheck: !isMoved && beforeCheck },
+          amount: amount * 100,
+          beforeCheck: !isMoved && accountId === row.accountId && beforeCheck,
           toBeforeCheck: !isMoved && toBeforeCheck,
         },
         { ...row, goalId: null },

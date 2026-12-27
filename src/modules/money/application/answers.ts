@@ -60,8 +60,11 @@ function refuseOld(
     const { date } = placeOf(entryOf(row), { accountId: card.id, looks })
     return row.toAccountId === card.id && billOn(time, date) !== undefined
   }
+  const isKept = ({ toAccountId, date }: StoredEntry) =>
+    toAccountId === after.toAccountId && date === after.date
   // One that was there already stays there, and the guess itself may be changed.
-  if (!isIn(after) || before.some((row) => row.id === payment.id || isIn(row))) return
+  if (!isIn(after)) return
+  if (before.some((row) => row.id === payment.id || isKept(row) || isIn(row))) return
   throw new AppError(
     "rule",
     `The bill of ${card.name} from then was taken as paid. Change that payment instead.`,

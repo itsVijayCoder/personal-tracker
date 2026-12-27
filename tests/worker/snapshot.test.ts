@@ -40,7 +40,7 @@ const newEntry = (change: Partial<EntryInput> = {}): EntryInput => ({
   ...change,
 })
 
-const storedAt = (now: number) => ({ now, checkOf: () => undefined })
+const storedAt = (now: number) => ({ now, checksOf: () => [] })
 
 describe.each(moneyWorlds)("the facts of the figures in %s", (_, open) => {
   let app: MoneyApp

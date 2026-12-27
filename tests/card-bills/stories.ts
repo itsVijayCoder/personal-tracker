@@ -21,8 +21,8 @@ export type Step =
       /** A figure that was checked on its day held it already. */
       checked?: { bank?: true; card?: true }
     }
-  /** `forBill` is what somebody says of it, now that it is changed. */
-  | { fix: string; amount?: number; date?: DateKey; forBill?: boolean }
+  /** `forBill` is what somebody says of it, now that it is changed. `from` is another bank. */
+  | { fix: string; amount?: number; date?: DateKey; forBill?: boolean; from?: "other" }
   | { remove: string }
   /** "It has not gone out yet", of the bill of this day. */
   | { notOut: DateKey }
@@ -541,6 +541,17 @@ export const stories: readonly Story[] = [
       ...[on("2027-01-13"), job],
     ],
     ends: ends(20_000, -3_000, [], 3_000),
+  },
+  {
+    name: "a payment of an old statement day that came from another bank, seen a month later",
+    terms: { statementDay: 20, dueDay: 10 },
+    steps: [
+      ...[on("2026-12-19"), { remove: "shoes" }, buy(3_000, "2026-11-10", "bag")],
+      ...[buy(1_500, "2026-12-10"), on("2026-12-20"), pay(3_000, "2026-12-20")],
+      ...[on("2026-12-21"), statement(december, 1_500), on("2027-01-12"), job],
+      ...[on("2027-01-21"), statement(january, 0), on("2027-01-22"), fix("pay", { from: "other" })],
+    ],
+    ends: ends(18_500, 0, [1_500]),
   },
   {
     name: "a payment that only the figure of the card held",
