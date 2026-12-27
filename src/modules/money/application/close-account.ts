@@ -113,14 +113,22 @@ export const makeCloseAccount =
     return { ...(await commit.commit(changes, about, context)), deleted: !account.used }
   }
 
+interface Together {
+  /** The closed accounts that come back in the same moment. */
+  back: readonly StoredAccount[]
+  /** The payments of which a date is open again. */
+  opened: ReadonlySet<string>
+}
+
 /** What brings a closed account back, and the payment of a loan from its next day on. */
 function reopen(
   stored: StoredLists,
   before: StoredAccount,
   today: DateKey,
-  opened: ReadonlySet<string> = new Set(),
+  { back, opened }: Together = { back: [], opened: new Set() },
 ): Change<MoneyRows>[] {
-  const open = stored.accounts.filter(({ closedAt }) => closedAt === null)
+  const isOpen = (one: StoredAccount) => one.closedAt === null || back.includes(one)
+  const open = stored.accounts.filter((one) => one !== before && isOpen(one))
   if (open.some((one) => one.holder === before.holder && one.nameKey === nameKey(before.name))) {
     throw new AppError("rule", "You already have an account with that name. Rename that one first.")
   }
@@ -128,7 +136,7 @@ function reopen(
   const [payment, ...earlier] = paymentsOf(stored, before.id)
   const payerId = payment?.accountId ?? before.paidFromId
   const payer = stored.accounts.find(({ id }) => id === payerId)
-  if (payer !== undefined && payer.closedAt !== null) {
+  if (payer !== undefined && !isOpen(payer)) {
     throw new AppError("rule", `${payer.name} pays it and is closed. Show that one first.`)
   }
   return [
@@ -173,7 +181,10 @@ export function reopenLeftOver(
     .flatMap(({ id }) => paymentsOf(stored, id))
     .filter(({ id, status }) => status === "ended" && opened.has(id))
   return {
-    changes: [...closed.flatMap((row) => reopen(stored, row, today, opened)), ...back.map(goOn)],
+    changes: [
+      ...closed.flatMap((row) => reopen(stored, row, today, { back: closed, opened })),
+      ...back.map(goOn),
+    ],
     reopened: closed.map(({ name }) => name),
   }
 }

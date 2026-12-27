@@ -1014,6 +1014,41 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
       expect(await again(idOf("Main bank"))).toBe("stored")
       expect(await again(idOf("Card"))).toBe("stored")
     })
+
+    it("comes back together with the account that pays it, when both are left at something", async () => {
+      const day = "2026-12-24"
+      app = await open({
+        accountTypes: startTypes,
+        accounts: [
+          accountRow("Main bank"),
+          accountRow("Old bank", { position: 1 }),
+          accountRow("Bike loan", { typeId: typeOf("Loan").id, position: 2 }),
+        ],
+        balanceChecks: [
+          checkRow("Main bank", 0),
+          checkRow("Old bank", 9_00),
+          checkRow("Bike loan", -9_00),
+        ],
+        items: [
+          itemRow("Bike loan", {
+            ...{ entryKind: "move", label: "loan", accountId: idOf("Old bank") },
+            ...{ toAccountId: idOf("Bike loan"), startsOn: "2027-01-05" },
+          }),
+        ],
+        transactions: [
+          entryRow("Last payment", {
+            ...{ kind: "move", accountId: idOf("Old bank"), toAccountId: idOf("Bike loan") },
+            ...{ amount: 9_00, date: day, categoryId: null },
+          }),
+        ],
+      })
+      await close("Bike loan")
+      await close("Old bank")
+      const removed = await app.removeEntry({ id: idOf("Last payment"), version: 1 })
+      expect(removed.reopened.toSorted()).toEqual(["Bike loan", "Old bank"])
+      expect(await app.account("Bike loan")).toMatchObject({ closed: false, balance: -9_00 })
+      expect(await app.account("Old bank")).toMatchObject({ closed: false, balance: 9_00 })
+    })
   })
 
   describe("their order", () => {
