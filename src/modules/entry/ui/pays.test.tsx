@@ -135,7 +135,8 @@ describe("an expense that looks like a bill", () => {
     await pick("Bills")
     // Paid by a person already, so there is nothing to ask.
     await expect.element(question("This is your Internet")).not.toBeInTheDocument()
-    await behind.app.settle({ itemId: idOf("Internet"), date: "2026-12-22", result: "reopened" })
+    // Another device takes that payment back meanwhile.
+    await behind.app.removeEntry({ id: paid.id, version: 1, bill: "reopened" })
     await press("Save ₹500")
     await expect.element(problem).toHaveTextContent("This may be Internet. Say whether it is.")
     await isSaid("This is your Internet", "Yes")
