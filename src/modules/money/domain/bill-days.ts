@@ -35,7 +35,7 @@ export interface BillDays {
 const shortest = 7
 
 /** The first statement day after a bill that comes neither before a day nor before it is due. */
-export const endOf = (
+const endOf = (
   { statementDay }: Pick<CardTerms, "statementDay">,
   { statementDate, dueDate }: Pick<BillDays, "statementDate" | "dueDate">,
   from: DateKey = dueDate,
@@ -43,6 +43,14 @@ export const endOf = (
   const days = [dueDate, from, addDays(statementDate, shortest)]
   return nextOn(statementDay, addDays(days.toSorted().at(-1) ?? from, -1))
 }
+
+/**
+ * The last day of a bill that is stored. Without one of its own the terms were not changed before it
+ * was over, so it goes by the day of its own statement, whatever the terms are now.
+ */
+export const endOfRow = (
+  row: Pick<CardStatement, "statementDate" | "dueDate" | "endsOn">,
+): DateKey => row.endsOn ?? endOf({ statementDay: Number(row.statementDate.slice(8)) }, row)
 
 /** The last statement day that has ended. */
 const lastStatement = (
@@ -67,7 +75,7 @@ export function billDays(
     .toSorted((a, b) => (a.statementDate < b.statementDate ? 1 : -1))
   const daysOf = (row: CardStatement): BillDays => ({
     ...{ statementDate: row.statementDate, dueDate: row.dueDate, reopened: row.reopened },
-    endsOn: row.endsOn ?? endOf(card, row),
+    endsOn: endOfRow(row),
     paidFromId: row.paidFromId ?? card.paidFromId,
   })
   const byTerms = (statementDate: DateKey): BillDays => {

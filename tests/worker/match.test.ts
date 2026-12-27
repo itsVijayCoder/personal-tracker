@@ -613,6 +613,51 @@ describe.each(moneyWorlds)("an entry that may pay a bill, in %s", (_, open) => {
       expect(await held()).toEqual({ ...before, bank: before.bank - 2_900_00 })
     })
 
+    describe("a long time ago", () => {
+      const taken =
+        "The bill of Everyday card from then was taken as paid. Change that payment instead."
+      const january: DateKey = "2027-01-20"
+      const confirm = (statementDate: DateKey, amount: number) =>
+        app.confirmStatement({ accountId: card, statementDate, amount, nextBill: [] })
+      /** Lets the job run on a day. */
+      const passTo = async (day: DateKey) => {
+        app.clock.today = day
+        app.clock.now += 1
+        for (let run = 0; run < 2; run++) await app.assumeBills()
+        await app.makeStatements()
+      }
+
+      it("refuses one that was typed after the next statement and is dated back to it", async () => {
+        await openAt("2027-01-04")
+        await confirm(billed, 3_000_00)
+        await passTo(now)
+        await app.saveEntry(bought(3_000_00, "2027-01-10"))
+        await passTo("2027-01-21")
+        await confirm(january, 3_000_00)
+        app.clock.now += 1
+        const real = transfer({ date: january })
+        await app.saveEntry({ ...real, paysBill: january })
+        await passTo("2027-03-21")
+        const before = await held()
+        for (const date of [billed, "2027-01-15"] as const) {
+          expect(await refusal(app.saveEntry({ ...real, version: 1, date }))).toBe(taken)
+        }
+        expect(await held()).toEqual(before)
+      })
+
+      it("refuses one of the days that the bill had, whatever days the card has since", async () => {
+        await app.makeStatements()
+        await passTo("2027-03-21")
+        const { version, name, typeId, behaviour, colour, counts, limit } =
+          await app.account("Everyday card")
+        await app.saveAccount({
+          ...{ id: card, version, name, typeId, behaviour, colour, opening: null },
+          details: { counts, limit, statementDay: 10, dueDay: 28, paidFromId: bank },
+        })
+        expect(await refusal(app.saveEntry(transfer({ date: "2027-01-15" })))).toBe(taken)
+      })
+    })
+
     describe("and a planned transfer", () => {
       const planned = (startsOn: DateKey) =>
         itemRow("Card payment", {

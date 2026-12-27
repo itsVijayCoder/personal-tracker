@@ -29,7 +29,7 @@ export {
   type BillDays,
   billDays,
   type CardStatement,
-  endOf,
+  endOfRow,
   keptBills,
   lastBills,
 } from "./bill-days"

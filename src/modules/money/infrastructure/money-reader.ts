@@ -272,6 +272,12 @@ const askedRows = {
       WHERE one.to_account_id = paid.account_id AND one.date = paid.due_date
         AND one.assumed AND +one.item_id IS NULL LIMIT 1`,
   ),
+  oldLooks: rowsOf(
+    balanceChecks,
+    sql`${oldBill} AS seen CROSS JOIN ${balanceChecks} AS one
+      WHERE one.account_id = seen.account_id AND one.of_statement AND one.date IN (
+        seen.statement_date, coalesce(seen.ends_on, date(seen.statement_date, '+1 month')))`,
+  ),
   settled: rowsOf(
     settlements,
     sql`${settlements} AS one WHERE one.item_id = ${itemId} AND one.date = ${due}`,
@@ -399,6 +405,7 @@ function toAsked(reads: Reads) {
     pays: [settlement = null],
     oldBill: [statement],
     oldPayment: [payment],
+    oldLooks: looks,
     settled,
     paidBy,
   } = row
@@ -406,7 +413,7 @@ function toAsked(reads: Reads) {
   const [about = null] = settled
   return {
     ...{ entry: known, settlement: about, paidBy: paidBy[0] ?? null },
-    oldBill: statement && payment ? { statement, payment } : null,
+    oldBill: statement && payment ? { statement, payment, looks } : null,
   }
 }
 

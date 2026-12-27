@@ -3,6 +3,7 @@ import {
   type BehaviourId,
   behaviourOf,
   countsAfter,
+  endOfRow,
   type EntryPlace,
   type EntrySum,
   isFound,
@@ -147,7 +148,15 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
           row.assumed &&
           row.itemId === null,
       )
-    return statement && payment ? { statement, payment } : null
+    if (statement === undefined || payment === undefined) return null
+    const ends = [statement.statementDate, endOfRow(statement)]
+    const looks = store
+      .rows("balanceChecks")
+      .filter(
+        ({ accountId, ofStatement, date }) =>
+          accountId === statement.accountId && ofStatement && ends.includes(date),
+      )
+    return { statement, payment, looks }
   }
   return {
     lists,

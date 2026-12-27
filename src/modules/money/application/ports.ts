@@ -82,6 +82,8 @@ export type ToCard = Pick<StoredEntry, "toAccountId" | "date" | "toBeforeCheck">
 export interface OldBill {
   statement: StoredStatement
   payment: StoredEntry
+  /** The real statements of its first and its last day, as far as there are any. */
+  looks: readonly StoredCheck[]
 }
 
 export interface MoneyReader {

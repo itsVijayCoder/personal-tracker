@@ -7,7 +7,7 @@ import {
   billOn,
   billsAsked,
   type CardFacts,
-  endOf,
+  endOfRow,
   type EntryInput,
   placeOf,
   type StoredEntry,
@@ -45,17 +45,16 @@ function refuseOld(
   { before, after, oldBill }: Omit<Asked, "paysBill">,
 ): void {
   const card = stored.accounts.find(({ id }) => id === facts.accountId)
-  if (oldBill === null || card === undefined || card.statementDay === null) return
+  if (oldBill === null || card === undefined) return
   if (billOfDay(facts.bills, entryOf(after), facts) !== undefined) return
   const { statement, payment } = oldBill
-  const { statementDate, dueDate, endsOn } = statement
-  const days = { statementDate, dueDate }
-  const time = [
-    { statementDate, endsOn: endsOn ?? endOf({ statementDay: card.statementDay }, days) },
-  ]
-  const looks = statement.confirmed
-    ? [{ date: statementDate, checkedAt: statement.updatedAt, ofStatement: true, owed: 0 }]
-    : []
+  const { statementDate, confirmed, updatedAt } = statement
+  const time = [{ statementDate, endsOn: endOfRow(statement) }]
+  const looks = [
+    // The one that a card was added with is no look of its own.
+    ...(confirmed ? [{ date: statementDate, checkedAt: updatedAt }] : []),
+    ...oldBill.looks,
+  ].map(({ date, checkedAt }) => ({ date, checkedAt, ofStatement: true, owed: 0 }))
   const isIn = (row: StoredEntry) => {
     const { date } = placeOf(entryOf(row), { accountId: card.id, looks })
     return row.toAccountId === card.id && billOn(time, date) !== undefined
