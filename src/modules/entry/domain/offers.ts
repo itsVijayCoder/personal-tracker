@@ -1,7 +1,6 @@
 import { assumedLess, type Entry, entryFrom, paysTheSame } from "@/modules/money/domain"
-import { type MoneySnapshot, withEntry } from "@/modules/timeline/domain"
+import { knownFrom, type MoneySnapshot, withEntry } from "@/modules/timeline/domain"
 import { invariant } from "@/shared/invariant"
-import { knownFrom } from "./before-check"
 import { type Draft, toEntry } from "./draft"
 import { amountOf } from "./keypad"
 import { type Match, matchesOf } from "./match-items"

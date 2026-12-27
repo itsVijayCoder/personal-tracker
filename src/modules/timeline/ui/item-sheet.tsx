@@ -11,10 +11,13 @@ import { useWriteAmount } from "@/components/patterns/use-write-amount"
 import { dateText } from "@/components/text/day"
 import { Button } from "@/components/ui/button"
 import type { MoneyLists } from "@/modules/money/domain"
-import { useListsOfForm } from "@/modules/money/ui"
+import { BeforeCheckRow, useListsOfForm } from "@/modules/money/ui"
 import type { DateKey } from "@/shared/date"
+import { newId } from "@/shared/id"
 import {
+  type AccountState,
   everyText,
+  isAskedOf,
   type MoneySnapshot,
   monthlyPrice,
   type Repeating,
@@ -74,16 +77,16 @@ function Content({ about, lists, snapshot, onDone }: ContentProps) {
   // As it is by now. Once it is over, as it was, while the sheet goes away.
   const seriesOf = ({ item }: Repeating) => item.seriesId
   const now = repeatingIn(snapshot).find((one) => seriesOf(one) === seriesOf(about)) ?? about
-  return <Known one={now} {...form} />
+  return <Known one={now} snapshot={snapshot} {...form} />
 }
 
-type KnownProps = Omit<ContentProps, "about" | "snapshot"> & {
+type KnownProps = Omit<ContentProps, "about"> & {
   one: Repeating
   today: DateKey
   hasMainIncome: boolean
 }
 
-function Known({ one, ...form }: KnownProps) {
+function Known({ one, snapshot, ...form }: KnownProps) {
   const { today, onDone } = form
   const [isChanging, setChanging] = useState(one.item.label !== "subscription")
   const end = useEndItem(one, today)
@@ -93,7 +96,7 @@ function Known({ one, ...form }: KnownProps) {
   }
   return (
     <div className="grid gap-4">
-      {one.next.due <= today && <HasCome {...{ one, today, onDone }} />}
+      {one.next.due <= today && <HasCome key={one.next.due} {...{ one, snapshot, onDone }} />}
       {!isChanging ? (
         <Subscription
           {...{ one, today, onDone }}
@@ -119,19 +122,46 @@ function Known({ one, ...form }: KnownProps) {
 }
 
 /** A date that is here or past, and what became of it. */
-function HasCome({ one, today, onDone }: { one: Repeating; today: DateKey; onDone: () => void }) {
+function HasCome({
+  one,
+  snapshot,
+  onDone,
+}: Omit<ContentProps, "about" | "lists"> & { one: Repeating }) {
+  const { today, accounts } = snapshot
   const write = useWriteAmount()
+  const [id] = useState(newId)
+  const [held, setHeld] = useState({ beforeCheck: false, toBeforeCheck: false })
   const { skip, pay } = useSettleItem(one, today)
   const { item, due, waits } = one.next
   const day = due === today ? "today" : dateText(due, today)
+  const { entryKind: kind, accountId, toAccountId, amount, categoryId } = item
+  // Of today, not of the day it was due: a check since then would not know of it.
+  const entry = {
+    ...{ id, version: 0, kind, accountId, toAccountId, amount, categoryId },
+    ...{ date: today, note: item.name, ...held },
+  }
+  const isAsked = ({ account, check }: AccountState) =>
+    [accountId, toAccountId].includes(account.id) && isAskedOf(check, entry, null, snapshot)
   return (
     <section aria-label="What is due">
       <p className="font-semibold">{waits ? `${waitsText(one)}, due ${day}` : `Due ${day}`}</p>
       <p className="mt-0.5 mb-2.5 text-sm text-muted-foreground">
         {!waits && "Without an answer it counts as paid from the day after. "}
-        {dueWords[item.entryKind].yes} means {write(item.amount)} today. For another amount or day,
-        add an entry.
+        {dueWords[kind].yes} means {write(amount)} today. For another amount or day, add an entry.
       </p>
+      {accounts.filter(isAsked).map(({ account }) => {
+        const side = account.id === accountId ? "beforeCheck" : "toBeforeCheck"
+        return (
+          <BeforeCheckRow
+            key={account.id}
+            name={account.name}
+            value={held[side]}
+            onChange={(is) => {
+              setHeld((before) => ({ ...before, [side]: is }))
+            }}
+          />
+        )
+      })}
       <ButtonPair>
         <Button
           variant="secondary"
@@ -144,11 +174,11 @@ function HasCome({ one, today, onDone }: { one: Repeating; today: DateKey; onDon
         </Button>
         <Button
           onClick={() => {
-            pay()
+            pay(entry)
             onDone()
           }}
         >
-          {dueWords[item.entryKind].yes}
+          {dueWords[kind].yes}
         </Button>
       </ButtonPair>
     </section>

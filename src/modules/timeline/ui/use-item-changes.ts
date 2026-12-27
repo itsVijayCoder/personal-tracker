@@ -5,7 +5,6 @@ import { useChange } from "@/client/use-change"
 import { dateText } from "@/components/text/day"
 import type { EntryInput } from "@/modules/money/domain"
 import type { DateKey } from "@/shared/date"
-import { newId } from "@/shared/id"
 import {
   type ItemDetails,
   type MoneySnapshot,
@@ -83,13 +82,7 @@ export function useSettleItem({ next: { item, due } }: Repeating, today: DateKey
     skip: () => {
       mutate({ itemId, date: due, result: "skipped" })
     },
-    /** With an entry of today. On the day it was due, a check since then would not know of it. */
-    pay: () => {
-      const { accountId, toAccountId, amount, categoryId } = item
-      const entry: EntryInput = {
-        ...{ id: newId(), version: 0, kind, accountId, toAccountId, amount, categoryId },
-        ...{ date: today, note: name, beforeCheck: false, toBeforeCheck: false },
-      }
+    pay: (entry: EntryInput) => {
       mutate({ itemId, date: due, result: "paid", entry })
     },
   }

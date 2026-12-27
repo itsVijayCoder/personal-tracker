@@ -204,6 +204,32 @@ describe("a salary that has not come", () => {
     await says(part("Salary and other income"), /20 Jan.*Salary/)
   })
 
+  it.each([
+    ["Yes", 0],
+    ["No", 80_000_00],
+  ])("asks whether the bank held it when that was checked today: %s", async (answer, more) => {
+    await putBehind({
+      ...{ items: [salary], accounts: [accountRow("Main bank"), accountRow("Savings")] },
+      balanceChecks: [
+        checkRow("Main bank", 90_000_00, { date: "2026-12-25" }),
+        checkRow("Savings", 0, { date: "2026-12-25" }),
+      ],
+    })
+    await openSalary()
+    const question = page.getByRole("radiogroup", { name: "Was this before you checked?" })
+    await expect.element(question).toHaveAccessibleDescription("Main bank")
+    await expect.element(question.getByRole("radio", { name: "No" })).toBeChecked()
+    await userEvent.click(question.getByRole("radio", { name: answer }))
+    await press("It came in")
+    await gone("Salary")
+    expect(await balance("Main bank")).toBe(90_000_00 + more)
+  })
+
+  it("is asked nothing when the bank was checked on another day", async () => {
+    await openSalary()
+    expect(page.getByText("Was this before you checked?").elements()).toEqual([])
+  })
+
   it("is skipped, and the next one stays", async () => {
     const before = await balance("Main bank")
     await openSalary()
