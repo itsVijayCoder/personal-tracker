@@ -93,7 +93,7 @@ export type DraftAction =
   | { do: "cancelUrl"; text: string }
   | { do: "beforeCheck"; side: "from" | "to"; is: boolean }
   | { do: "again"; entry: OftenBought }
-  /** After "Save and next". One that was planned is followed by one of today. */
+  /** After "Save and next". It keeps the day, unless that was the end of a trial. */
   | { do: "next"; id: string; today: DateKey }
 
 /** Whether an account can stand under "Paid with", or "Into" for income. */
@@ -336,9 +336,15 @@ function withAgain(draft: Draft, again: OftenBought, lists: MoneyLists): Draft {
   }
 }
 
+/** An amount that was filled in for a card stays, but stands for no bill once it goes elsewhere. */
+const withoutBill = (draft: Draft): Draft =>
+  draft.paysOff === null || goalOf(draft) === draft.paysOff.cardId
+    ? draft
+    : { ...draft, paysOff: null }
+
 /** The entry after one thing was done on the screen. */
 export const reduceDraft = (draft: Draft, action: DraftAction, lists: MoneyLists): Draft =>
-  withAnswers(draft, reduce(draft, action, lists))
+  withoutBill(withAnswers(draft, reduce(draft, action, lists)))
 
 function reduce(draft: Draft, action: DraftAction, lists: MoneyLists): Draft {
   switch (action.do) {
@@ -365,7 +371,8 @@ function reduce(draft: Draft, action: DraftAction, lists: MoneyLists): Draft {
     case "date":
       return { ...draft, date: action.date }
     case "repeat":
-      return { ...draft, repeat: action.repeat }
+      // What it pays is asked again, as something new was meant once it repeats.
+      return { ...draft, repeat: action.repeat, ...(action.repeat !== null && { pays: null }) }
     case "pays":
       return withAnswer(draft, action.match, action.is)
     case "trial": {
@@ -380,8 +387,9 @@ function reduce(draft: Draft, action: DraftAction, lists: MoneyLists): Draft {
     case "again":
       return withAgain(draft, action.entry, lists)
     case "next": {
-      const { mode, date, accountId, accountChosen } = draft
-      const today = date > action.today ? action.today : date
+      const { mode, accountId, accountChosen } = draft
+      const isEndOfTrial = draft.isTrial && isForSubscription(draft, lists)
+      const today = isEndOfTrial ? action.today : draft.date
       return { ...newDraft({ id: action.id, mode, today }, lists), accountId, accountChosen }
     }
   }

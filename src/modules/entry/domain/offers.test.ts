@@ -19,9 +19,11 @@ import { settingsRow } from "../../../../tests/fixtures/settings"
 import { type MoneyApp, openMoney } from "../../../../tests/memory/money-app"
 import {
   amountOf,
+  billsToPay,
   type Draft,
   type DraftAction,
   draftOf,
+  draftToPay,
   effectText,
   isAsking,
   keypadOf,
@@ -186,6 +188,18 @@ describe("a bill that is due", () => {
     expect(await app.rows("items")).toHaveLength(2)
   })
 
+  it("is asked about again when the entry is to repeat after all", async () => {
+    act(forHouse)
+    typed(300_00)
+    say(true)
+    act({ do: "repeat", repeat: { unit: "month", every: 1 } })
+    expect(asked()).toEqual([[rent.id, "no"]])
+    const promised = effect()
+    expect((await send()).as).toBe("plan")
+    await look()
+    expect(promised).toContain(words.amount(safeToSpend(facts).amount))
+  })
+
   it("is asked one after another when there is more than one", async () => {
     const garage = itemRow("Garage", { ...monthly, amount: 2_100_00, startsOn: "2027-01-05" })
     await openOn("2027-01-04", "out", [rent, garage])
@@ -214,6 +228,24 @@ describe("a bill that is due", () => {
     await look()
     typed(200_00)
     expect(effect()).toBe("Not new spending.")
+  })
+})
+
+describe("the amount of a bill, once the entry goes elsewhere", () => {
+  const elsewhere: [string, DraftAction[]][] = [
+    ["to another account", [{ do: "to", accountId: idOf("Savings") }]],
+    ["the other way round", [{ do: "swap" }]],
+    ["as an expense", [{ do: "mode", mode: "out" }, forHouse]],
+  ]
+  it.each(elsewhere)("stays as if it was typed: %s", async (_, actions) => {
+    await openOn("2027-01-04", "move")
+    const [bill] = billsToPay(facts)
+    if (bill === undefined) throw new Error("no bill")
+    now = draftToPay(bill, { id: idOf("new"), today: "2027-01-04", lists })
+    act(...actions)
+    expect(amountOf(shown().keypad).amount).toBe(3_000_00)
+    expect(shown().paysOff).toBeNull()
+    expect((await send()).as).toBe("entry")
   })
 })
 

@@ -203,6 +203,11 @@ describe("a subscription", () => {
     expect(isForSubscription(subscription(pick(music.id)), { categories: changed })).toBe(true)
   })
 
+  it("in a trial is not followed by something on the day when that ends", () => {
+    const trial = subscription({ do: "trial", is: true, today })
+    expect(act(trial, { do: "next", id: idOf("next"), today }).date).toBe(today)
+  })
+
   it("in a trial is paid for the first time when that ends, a month from now if nobody says", () => {
     const trial = subscription({ do: "trial", is: true, today })
     expect(trial.date).toBe("2027-01-25")

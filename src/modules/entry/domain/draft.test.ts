@@ -488,6 +488,11 @@ describe("save and next", () => {
       date: "2026-12-20",
     })
   })
+
+  it("keeps a day to come as well, for the next thing that is planned", () => {
+    const first = after(start(), { do: "date", date: "2027-01-05" })
+    expect(after(first, { do: "next", id: idOf("next"), today }).date).toBe("2027-01-05")
+  })
 })
 
 describe("an entry that is changed", () => {
