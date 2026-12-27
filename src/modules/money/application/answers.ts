@@ -6,7 +6,6 @@ import {
   billOfDay,
   billOn,
   billsAsked,
-  cardBills,
   type CardFacts,
   endOf,
   type EntryInput,
@@ -99,8 +98,7 @@ export function answered(stored: StoredLists, asked: Asked, today: DateKey): Ans
 }
 
 /**
- * Refuses a planned transfer that would stand beside the guess for its bill. One that was due by the
- * due day is the payment, and takes the place of the guess.
+ * Refuses a planned transfer that may be for a bill that was taken as paid, where nobody has said so.
  */
 export function refuseTwice(
   stored: StoredLists,
@@ -110,9 +108,7 @@ export function refuseTwice(
   const facts = cardsIn(stored, today).find(({ accountId }) => accountId === after.toAccountId)
   if (facts === undefined) return
   refuseOld(stored, facts, { before: [], after, oldBill })
-  const entry = entryOf(after)
-  const own = billOfDay(cardBills(facts, today), entry, facts)
-  if (own === undefined || own.taken === 0 || after.date <= own.dueDate) return
+  if (!isDoubtful(facts, after, today)) return
   const name = stored.accounts.find(({ id }) => id === facts.accountId)?.name ?? "the card"
   throw new AppError(
     "rule",

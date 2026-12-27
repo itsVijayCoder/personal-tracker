@@ -531,6 +531,27 @@ describe.each(moneyWorlds)("an entry that may pay a bill, in %s", (_, open) => {
         expect(await stored()).toBe(false)
       })
 
+      it("asks the same when a planned transfer is settled without an entry", async () => {
+        const plan = itemRow("Card payment", {
+          ...({ entryKind: "move", label: "move", toAccountId: card } as const),
+          ...{ amount: 3_000_00, startsOn: "2027-01-22", rule: { repeats: "once" } },
+        })
+        await openAt(now, { items: [plan] })
+        await app.assumeBills()
+        await app.saveEntry(bought(700_00, "2027-01-10"))
+        app.clock.today = "2027-01-23"
+        await app.assumeBills()
+        const before = await held()
+        const date = "2027-01-22"
+        const paid = { itemId: plan.id, date, result: "paid" } as const
+        expect(await refusal(app.settle(paid))).toBe(
+          "The bill of Everyday card was taken as paid already. Say first that it has not gone out yet.",
+        )
+        expect(await held()).toEqual(before)
+        await app.settle({ ...paid, entry: transfer({ date, paysBill: january }) })
+        expect(await held()).toEqual({ ...before, bank: 14_000_00, card: 2_300_00 })
+      })
+
       it("is an entry like any other two bills later, and refuses one beside it", async () => {
         app.clock.today = "2027-02-22"
         await app.saveEntry(bought(100_00, "2027-02-10"))
