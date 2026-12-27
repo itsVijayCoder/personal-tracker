@@ -84,6 +84,9 @@ const isUsed = sql`${or(
   hasMore(cardStatements),
   hasEntry("accountId"),
   hasEntry("toAccountId"),
+  // Of the payment that came with a loan, once somebody has said something about a date of it.
+  sql`EXISTS (SELECT 1 FROM ${settlements} INNER JOIN ${items} ON ${items.id} = ${settlements.itemId}
+    WHERE ${items.toAccountId} = ${accounts.id})`,
 )}`.mapWith(Boolean)
 
 /** In a list of columns Drizzle leaves the table out, and another table here has an `id` too. */

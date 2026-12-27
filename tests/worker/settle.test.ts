@@ -499,6 +499,18 @@ describe.each(moneyWorlds)("settling a date, in %s", (_, open) => {
       expect(await refusal(app.settle(paid))).toBe("Nothing is owed on it any more.")
     })
 
+    it.each(["skipped", "reopened"] as const)(
+      "can be closed when all that happened was that a date was %s",
+      async (result) => {
+        app = await open(owing(0))
+        await app.settle({ itemId: payment.id, date: due, result })
+        const { id, version } = await app.account("Bike loan")
+        const closed = await app.closeAccount({ id, version, insteadId: null })
+        expect(closed).toMatchObject({ deleted: false })
+        expect(await app.account("Bike loan")).toMatchObject({ closed: true })
+      },
+    )
+
     it("that is closed has no open date, and its next one when it comes back", async () => {
       app = await open(owing(1_500_00))
       await app.assumeBills()

@@ -78,7 +78,11 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
           (id) =>
             [checks, statements].some(
               (rows) => rows.filter(({ accountId }) => accountId === id).length > 1,
-            ) || entries.some((entry) => touches(entry, id)),
+            ) ||
+            entries.some((entry) => touches(entry, id)) ||
+            settlements.some(({ itemId }) =>
+              store.rows("items").some((item) => item.id === itemId && item.toAccountId === id),
+            ),
         ),
       items: store
         .rows("items")
