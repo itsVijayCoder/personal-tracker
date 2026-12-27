@@ -46,8 +46,9 @@ interface Ports extends World {
 
 /** Everything that a screen can do. Each call reads the revision anew, as a request does. */
 export function appOn(ports: Ports) {
-  /** The day on which it happens. A test turns it on. */
-  const clock = { today: contextOf().today }
+  /** When it happens. A test turns it on. */
+  const { today, now } = contextOf()
+  const clock = { today, now }
   const asked =
     <I, O>(useCase: UseCase<I, O>) =>
     async (input: I) =>

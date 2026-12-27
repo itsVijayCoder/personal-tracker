@@ -270,7 +270,7 @@ describe("a transfer", () => {
     // Of 20 November, due on 8 December, and all of it assumed.
     const statementDate = "2026-11-20"
     const guess = move("card", { id: "guess", date: "2026-12-08", assumed: true })
-    const paid = bill({ statementDate, dueDate: "2026-12-08", paid: 3_000_00 })
+    const paid = bill({ statementDate, dueDate: "2026-12-08", payments: [guess] })
     const unchecked = {
       ...holds(card, 0),
       check: check({ accountId: "card", date: statementDate }),
@@ -400,7 +400,7 @@ describe("an entry", () => {
       ...{ id: "pays", kind: "move", toAccountId: "card", date: today, amount: 3_000_00 },
     })
     const unchecked = { ...holds(card, 0), check: check({ accountId: "card", date: "2026-12-01" }) }
-    const bills = [bill({ dueDate: "2026-12-30", paid: 3_000_00 })]
+    const bills = [bill({ dueDate: "2026-12-30", payments: [pays] })]
     const later = { ...pays, note: "From the main bank" }
     const found = matchesOf(later, pays, facts({ accounts: [unchecked], bills }))
     expect(found).toMatchObject([{ id: "card", amount: 3_000_00, replaces: [], asks: false }])

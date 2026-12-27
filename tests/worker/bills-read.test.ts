@@ -23,8 +23,7 @@ const said = ({ countedFrom, checkedSince, atDue, ...bill }: CardBill) => ({
   ...{ accountId: bill.accountId, statementDate: bill.statementDate, dueDate: bill.dueDate },
   ...{
     amount: bill.amount,
-    paid: bill.paid,
-    paidLate: bill.paidLate,
+    payments: bill.payments.map(({ id, amount }) => [id, amount].join()).sort(),
     confirmed: bill.confirmed,
     reopened: bill.reopened,
   },

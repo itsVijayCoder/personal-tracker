@@ -38,6 +38,7 @@ export {
   type NextBill,
   type OpenBill,
   openBills,
+  paidOf,
   withEntryOnBill,
   workedOutBill,
 } from "./card-bills"

@@ -76,14 +76,17 @@ export const holds = (account: Account, balance: number): AccountState => ({
 })
 
 /** ₹3,000 on the everyday card, billed on 20 December and due on 8 January. */
-export const bill = (change: Partial<CardBill> = {}): CardBill => ({
+export const bill = ({
+  paid,
+  ...change
+}: Partial<CardBill> & { /** By any payment. */ paid?: number } = {}): CardBill => ({
   accountId: "card",
   statementDate: "2026-12-20",
   dueDate: "2027-01-08",
   amount: 3_000_00,
   confirmed: true,
   reopened: false,
-  ...{ paid: 0, paidLate: 0 },
+  payments: paid === undefined ? [] : [{ id: "paid", amount: paid, date: today, enteredAt: 0 }],
   countedFrom: null,
   checkedSince: [],
   atDue: null,

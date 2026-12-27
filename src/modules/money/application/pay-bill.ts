@@ -4,6 +4,7 @@ import {
   assumedFor,
   type BillInput,
   type EntrySaved,
+  paidOf,
   type PayBillInput,
   type StoredEntry,
 } from "../domain"
@@ -76,7 +77,7 @@ export const makePayBill =
       )
     }
     // A check of the card can say that nothing is left before anybody has recorded the payment.
-    if (bill.amount <= bill.paid) throw paidAlready()
+    if (bill.amount <= paidOf(bill)) throw paidAlready()
     if (whole && card.bills.some((one) => one.left > 0 && one.statementDate < bill.statementDate)) {
       throw new AppError("rule", "An older bill of this card is still open. Pay that one first.")
     }
