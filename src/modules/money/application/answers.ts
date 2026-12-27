@@ -9,8 +9,11 @@ import {
   type CardFacts,
   endOfRow,
   type EntryInput,
+  looksOf,
   placeOf,
+  type StoredCheck,
   type StoredEntry,
+  type StoredStatement,
   withChange,
 } from "../domain"
 import { cardsIn } from "./cards"
@@ -35,22 +38,22 @@ interface Asked {
 export const toCard = ({ kind, toAccountId, date }: EntryInput): ToCard =>
   kind === "move" ? { toAccountId, date } : null
 
+/** What is read about the bills that a transfer may belong to. */
+type Near = Pick<Asked, "oldBills"> & { stored: Pick<StoredLists, "cardChecks"> }
+
 /** The bill in whose time a transfer reached its card, if it is one of these. */
-export const oldBillOf = (oldBills: readonly OldBill[], row: StoredEntry): OldBill | undefined =>
-  oldBills.find((one) => isInTimeOf(one)(row))
+export const oldBillOf = ({ stored, oldBills }: Near, row: StoredEntry): OldBill | undefined =>
+  oldBills.find(({ statement }) => isInTimeOf(statement, stored.cardChecks)(row))
 
 /** Whether a transfer reached its card in the time of a bill, however old that is. */
-export function isInTimeOf({
-  statement,
-  looks: seen,
-}: Omit<OldBill, "payment">): (row: StoredEntry) => boolean {
-  const { accountId, statementDate, confirmed, updatedAt } = statement
+export function isInTimeOf(
+  statement: StoredStatement,
+  checks: readonly StoredCheck[],
+): (row: StoredEntry) => boolean {
+  const { accountId, statementDate } = statement
   const time = [{ statementDate, endsOn: endOfRow(statement) }]
-  const looks = [
-    // The one that a card was added with is no look of its own.
-    ...(confirmed ? [{ date: statementDate, checkedAt: updatedAt }] : []),
-    ...seen,
-  ].map(({ date, checkedAt }) => ({ date, checkedAt, ofStatement: true, owed: 0 }))
+  const own = checks.filter((check) => check.accountId === accountId)
+  const looks = looksOf({ statements: [statement], checks: own })
   return (row) => {
     const { date } = placeOf(entryOf(row), { accountId, looks })
     return row.toAccountId === accountId && billOn(time, date) !== undefined
@@ -67,11 +70,11 @@ function refuseOld(
   { before, after, oldBills }: Omit<Asked, "paysBill">,
 ): void {
   const card = stored.accounts.find(({ id }) => id === facts.accountId)
-  const oldBill = oldBillOf(oldBills, after)
+  const oldBill = oldBillOf({ stored, oldBills }, after)
   if (oldBill === undefined || card === undefined) return
   if (billOfDay(facts.bills, entryOf(after), facts) !== undefined) return
-  const isIn = isInTimeOf(oldBill)
-  const { payment } = oldBill
+  const { statement, payment } = oldBill
+  const isIn = isInTimeOf(statement, stored.cardChecks)
   const isKept = ({ toAccountId, date, toBeforeCheck }: StoredEntry) =>
     toAccountId === after.toAccountId &&
     date === after.date &&

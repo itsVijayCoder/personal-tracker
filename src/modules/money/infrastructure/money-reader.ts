@@ -34,7 +34,7 @@ import {
 import { settings } from "@/platform/database/schema/settings"
 import { settledDays } from "@/modules/timeline/domain"
 import { invariant } from "@/shared/invariant"
-import type { KnownEntry, MoneyReader, OldBill, StoredLists, ToCard } from "../application"
+import type { KnownEntry, MoneyReader, StoredLists, ToCard } from "../application"
 import {
   behaviours,
   type EntryFilter,
@@ -271,11 +271,18 @@ const askedRows = {
       WHERE one.to_account_id = paid.account_id AND one.date = paid.due_date
         AND one.assumed AND +one.item_id IS NULL`,
   ),
-  oldLooks: rowsOf(
+  // The real statements of their first and last days. With the first check of the card, as the one
+  // that it was added with has none of its own.
+  oldChecks: rowsOf(
     balanceChecks,
-    sql`${oldBills} AS paid CROSS JOIN ${balanceChecks} AS one
-      WHERE one.account_id = paid.account_id AND one.of_statement AND one.date IN (
-        paid.statement_date, coalesce(paid.ends_on, date(paid.statement_date, '+1 month')))`,
+    sql`(
+      SELECT known.* FROM ${oldBills} AS paid CROSS JOIN ${balanceChecks} AS known
+      WHERE known.account_id = paid.account_id AND known.of_statement AND known.date IN (
+        paid.statement_date, coalesce(paid.ends_on, date(paid.statement_date, '+1 month')))
+      UNION
+      SELECT * FROM (SELECT * FROM ${balanceChecks} AS known
+        WHERE known.account_id = ${cardId} ORDER BY known.checked_at LIMIT 1)
+    ) AS one`,
   ),
   settled: rowsOf(
     settlements,
@@ -347,6 +354,9 @@ const listReads = (database: Database) =>
     database.select({ settings, ...askedRows }).from(settings),
   ] as const
 
+const withOld = <Row extends { id: string }>(rows: Row[], old: readonly Row[]): Row[] =>
+  old.length === 0 ? rows : [...new Map([...rows, ...old].map((row) => [row.id, row])).values()]
+
 function toStored([
   types,
   own,
@@ -370,7 +380,10 @@ function toStored([
       .filter(({ entries }) => entries > 0)
       .map(({ category, entries }) => ({ categoryId: category.id, entries })),
     statements: own.flatMap(({ statements }) => statements),
-    cardChecks: own.flatMap(({ checks: some }) => some),
+    cardChecks: withOld(
+      own.flatMap(({ checks: some }) => some),
+      row.oldChecks,
+    ),
     // One between two cards is found from both sides, and is one entry.
     cardEntries: [
       ...new Map(own.flatMap(({ entries }) => entries).map((one) => [one.id, one])).values(),
@@ -389,19 +402,6 @@ function toStored([
 }
 
 type Reads = BatchResponse<ReturnType<typeof listReads>>
-type Asked = Reads[8][number]
-
-/** An old bill with what was assumed for it, or nothing. Most requests ask for none. */
-function takenAsPaid(
-  statement: Asked["oldBills"][number],
-  { oldPayments, oldLooks }: Pick<Asked, "oldPayments" | "oldLooks">,
-): OldBill[] {
-  const payment = oldPayments.find(({ date }) => date === statement.dueDate)
-  const ends = [statement.statementDate, endOfRow(statement)]
-  const looks = oldLooks.filter(({ date }) => ends.includes(date))
-  return payment === undefined ? [] : [{ statement, payment, looks }]
-}
-
 function toAsked(reads: Reads) {
   const [row] = reads[8]
   invariant(row !== undefined, "a database without its first rows")
@@ -409,6 +409,7 @@ function toAsked(reads: Reads) {
     entry: [entry],
     pays: [settlement = null],
     oldBills,
+    oldPayments,
     settled,
     paidBy,
   } = row
@@ -416,7 +417,10 @@ function toAsked(reads: Reads) {
   const [about = null] = settled
   return {
     ...{ entry: known, settlement: about, paidBy: paidBy[0] ?? null },
-    oldBills: oldBills.flatMap((statement) => takenAsPaid(statement, row)),
+    oldBills: oldBills.flatMap((statement) => {
+      const payment = oldPayments.find(({ date }) => date === statement.dueDate)
+      return payment === undefined ? [] : [{ statement, payment }]
+    }),
   }
 }
 
@@ -510,25 +514,15 @@ export function makeMoneyReader(database: Database): MoneyReader {
         .from(cardStatements)
         .where(and(eq(cardStatements.accountId, cardId), eq(cardStatements.dueDate, date)))
       if (statement === undefined) return null
-      const [first, last] = [statement.statementDate, endOfRow(statement)]
-      const [looks, transfers] = await database.batch([
-        database
-          .select()
-          .from(balanceChecks)
-          .where(
-            and(
-              ...[eq(balanceChecks.accountId, cardId), eq(balanceChecks.ofStatement, true)],
-              inArray(balanceChecks.date, [first, last]),
-            ),
-          ),
+      const days = between(transactions.date, statement.statementDate, endOfRow(statement))
+      const [checks, transfers] = await database.batch([
+        database.select().from(balanceChecks).where(eq(balanceChecks.accountId, cardId)),
         database
           .select()
           .from(transactions)
-          .where(
-            and(eq(transactions.toAccountId, cardId), between(transactions.date, first, last)),
-          ),
+          .where(and(eq(transactions.toAccountId, cardId), days)),
       ])
-      return { statement, looks, transfers }
+      return { statement, checks, transfers }
     },
     entriesIn: async (categoryIds) => {
       const rows = await database

@@ -82,12 +82,12 @@ export type ToCard = Pick<StoredEntry, "toAccountId" | "date"> | null
 export interface OldBill {
   statement: StoredStatement
   payment: StoredEntry
-  /** The real statements of its first and its last day, as far as there are any. */
-  looks: readonly StoredCheck[]
 }
 
-/** The same bill with every transfer to the card on its days, whatever each of them pays. */
-interface PaidBill extends Omit<OldBill, "payment"> {
+/** A bill with the checks of its card, and every transfer to it on its days, whatever each pays. */
+interface PaidBill {
+  statement: StoredStatement
+  checks: readonly StoredCheck[]
   transfers: readonly StoredEntry[]
 }
 
@@ -95,7 +95,8 @@ export interface MoneyReader {
   lists: (today: DateKey) => Promise<StoredLists>
   /**
    * The same, with one entry from the same moment. Null when it is not there. And the stored bills
-   * that were taken as paid, of the last two from before a transfer. `isInTimeOf` says which it is.
+   * that were taken as paid, of the last two from before a transfer. `oldBillOf` says which it is.
+   * Their real statements are among the checks of the cards.
    */
   listsAndEntry: (
     today: DateKey,

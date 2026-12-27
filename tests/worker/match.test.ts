@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import { cardBills, type EntryInput, openBill } from "../../src/modules/money/domain"
 import type { SaveItemInput } from "../../src/modules/timeline/domain"
-import type { DateKey } from "../../src/shared/date"
+import { addDays, type DateKey } from "../../src/shared/date"
 import { newId } from "../../src/shared/id"
 import {
   accountRow,
@@ -13,6 +13,7 @@ import {
   itemRow,
   startCategories,
   startTypes,
+  typeOf,
 } from "../fixtures/lists"
 import type { MoneyApp } from "../memory/money-app"
 import type { Start } from "../memory/world"
@@ -61,7 +62,7 @@ const transfer = (change: Partial<EntryInput> = {}): EntryInput =>
 
 describe.each(moneyWorlds)("an entry that may pay a bill, in %s", (_, open) => {
   let app: MoneyApp
-  const openAt = async (day: typeof now | "2027-01-04", change: Start = {}) => {
+  const openAt = async (day: DateKey, change: Start = {}) => {
     app = await open({ ...start, ...change })
     app.clock.today = day
   }
@@ -693,6 +694,82 @@ describe.each(moneyWorlds)("an entry that may pay a bill, in %s", (_, open) => {
           const assumed = await guesses()
           await undoneOn("2027-02-21", removed)
           expect([assumed, await held(), await guesses()]).toEqual([1, before, 0])
+        })
+
+        it("keeps the assumed one beside a part from before its statement, whose bank was put right", async () => {
+          await openAt(billed, {
+            accounts: [...(start.accounts ?? []), accountRow("Second bank", { position: 2 })],
+            balanceChecks: [...(start.balanceChecks ?? []), checkRow("Second bank", 9_000_00)],
+          })
+          const part = transfer({ amount: 100_00, date: billed })
+          await app.saveEntry(part)
+          await passTo("2026-12-21")
+          await confirm(billed, 2_900_00)
+          await passTo("2027-01-09")
+          for (const day of ["2027-01-20", "2027-02-20", "2027-03-20", "2027-04-20"] as const) {
+            await passTo(addDays(day, 1))
+            await confirm(day, 0)
+          }
+          await app.saveEntry({ ...part, version: 1, accountId: idOf("Second bank") })
+          const before = await held()
+          const [there, assumed] = [await app.account("Second bank"), await guesses()]
+          const removed = await app.removeEntry({ id: part.id, version: 2 })
+          await undoneOn("2027-04-21", removed)
+          expect([await held(), await guesses()]).toEqual([before, assumed])
+          expect((await app.account("Second bank")).balance).toBe(there.balance)
+        })
+
+        const days = { statementDay: 20, dueDay: 8 }
+        const about = {
+          ...{ id: card, name: "Everyday card", typeId: typeOf("Credit card").id },
+          ...{ behaviour: typeOf("Credit card").behaviour, colour: "ink" as const },
+        }
+        /** Adds the card on 25 December, with what its bill of the 20th was. */
+        const addCard = async () => {
+          await openAt("2026-12-25", {
+            accounts: [accountRow("Main bank"), accountRow("Second bank", { position: 1 })],
+            balanceChecks: [checkRow("Main bank", 20_000_00), checkRow("Second bank", 9_000_00)],
+            transactions: [],
+            items: [],
+          })
+          await app.saveAccount({
+            ...{ ...about, version: 0, opening: 3_000_00 },
+            details: { ...days, paidFromId: bank, billed: 3_000_00 },
+          })
+          app.clock.now += 1
+        }
+
+        it("does so also for the bill that the card was added with, whatever was changed since", async () => {
+          await addCard()
+          const real = transfer({ date: billed })
+          await app.saveEntry({ ...real, paysBill: billed })
+          await passTo(now)
+          await app.saveAccount({
+            ...{ ...about, version: 1, opening: null },
+            details: { ...days, paidFromId: idOf("Second bank") },
+          })
+          await passTo("2027-01-21")
+          await confirm(january, 3_000_00)
+          await passTo("2027-02-20")
+          const before = await held()
+          const removed = await app.removeEntry({ id: real.id, version: 1 })
+          await undoneOn("2027-02-21", removed)
+          expect(await held()).toEqual(before)
+        })
+
+        it("lets one of the day of that bill go to another day in its time, however old it is", async () => {
+          await addCard()
+          const part = transfer({ amount: 100_00, date: billed })
+          await app.saveEntry({ ...part, paysBill: null })
+          await passTo("2027-01-09")
+          for (const day of ["2027-01-20", "2027-02-20", "2027-03-20", "2027-04-20"] as const) {
+            await passTo(addDays(day, 1))
+            await confirm(day, 0)
+          }
+          await app.saveEntry({ ...part, version: 1, date: "2027-01-04" })
+          expect(await app.rows("transactions")).toContainEqual(
+            expect.objectContaining({ id: part.id, date: "2027-01-04" }),
+          )
         })
 
         it("gives one that is not for the bill back beside it", async () => {

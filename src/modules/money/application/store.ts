@@ -219,7 +219,7 @@ async function replacedBy(
     if (after.assumed && after.itemId === null) {
       const bill = await money.billPaidBy(after)
       if (bill === null) continue
-      const isIn = isInTimeOf(bill)
+      const isIn = isInTimeOf(bill.statement, bill.checks)
       const isPaid = bill.transfers.some(
         (row) => !known.has(row.id) && !row.notForBill && isIn(row),
       )
@@ -229,8 +229,8 @@ async function replacedBy(
         "A payment of this bill was recorded since, so it cannot be undone.",
       )
     }
-    const { oldBills } = await money.listsAndEntry(today, after.id, after)
-    const payment = oldBillOf(oldBills, after)?.payment
+    const near = await money.listsAndEntry(today, after.id, after)
+    const payment = oldBillOf(near, after)?.payment
     if (payment !== undefined) replaced.set(payment.id, payment)
   }
   return [...replaced.values()].map((before) => entryChange({ before, after: null }))

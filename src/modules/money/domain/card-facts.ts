@@ -51,7 +51,10 @@ const inOrder = (a: CardLook, b: CardLook) =>
   a.date === b.date ? a.checkedAt - b.checkedAt : a.date < b.date ? -1 : 1
 
 /** The real statements are looks at the card too, also the one that a card was added with. */
-function looksOf({ statements, checks }: CardRecord): readonly CardLook[] {
+export function looksOf({
+  statements,
+  checks,
+}: Pick<CardRecord, "statements" | "checks">): readonly CardLook[] {
   const looks = checks.map(({ amount, date, checkedAt, ofStatement }) => ({
     ...{ owed: 0 - amount, date, checkedAt, ofStatement },
   }))
