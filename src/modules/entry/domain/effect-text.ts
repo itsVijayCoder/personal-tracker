@@ -6,20 +6,15 @@ import {
   type SaveItemInput,
   withItem,
 } from "@/modules/timeline/domain"
-import type { DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 import { type Draft, mayPlan } from "./draft"
+import { letsGo } from "./let-go"
 import { openOn } from "./match-items"
 import { chosenIn, entryIn, isAsking, offersFor, withPaid } from "./offers"
 import { isPlanned, toItem } from "./planned"
+import type { Say } from "./say"
 
-type Write = (amount: Paise) => string
-
-/** How a screen writes an amount and a day. */
-export interface Say {
-  amount: Write
-  day: (date: DateKey) => string
-}
+type Write = Say["amount"]
 
 /** Who owes whom once it is stored. */
 function betweenYou(name: string, balance: Paise, write: Write): string {
@@ -92,8 +87,9 @@ const withPlan = (snapshot: MoneySnapshot, item: SaveItemInput) =>
 
 /**
  * What an entry will do, in a sentence or two, before it is saved: what it means, and what is safe
- * to spend then. Of an entry that is changed, only the change. Empty while something is missing,
- * or not known.
+ * to spend then. Of an entry that is changed, only the change. When it stops paying something, what
+ * is safe depends on what becomes of that, which is asked last. Empty while something is missing, or
+ * not known.
  */
 export function effectText(
   snapshot: MoneySnapshot,
@@ -124,6 +120,11 @@ export function effectText(
   const meaning = isAhead
     ? null
     : (ofBill(entry, [without, paid], say) ?? meaningOf(entry, after, write))
+  const stopped = letsGo(draft, snapshot, { isDeleted: false })
+  if (stopped !== null) {
+    const depends = `Safe to spend depends on what you say about ${stopped.name}.`
+    return meaning === null ? depends : `${meaning} ${depends}`
+  }
   const same = meaning === null ? "Safe to spend stays the same." : null
   const parts = [
     editing === null && !isAhead ? tooLittleIn(entry, [snapshot, after], write) : null,

@@ -4,9 +4,9 @@ import { invariant } from "@/shared/invariant"
 import { waitingText } from "./let-go"
 import { chosenIn, entryIn, offersFor } from "./offers"
 import type { Draft } from "./draft"
-import type { Say } from "./effect-text"
 import { amountOf } from "./keypad"
 import { isPlanned, toItem } from "./planned"
+import type { Say } from "./say"
 
 /** What became of an entry, once it is stored. */
 export function savedText(

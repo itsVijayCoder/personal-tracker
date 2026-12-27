@@ -25,7 +25,7 @@ export {
   toEntry,
   withDebt,
 } from "./draft"
-export { effectText, type Say } from "./effect-text"
+export { effectText } from "./effect-text"
 export { letsGo, waitingText } from "./let-go"
 export { isPlanned, toItem } from "./planned"
 export { isAsking, type Offer, offersFor } from "./offers"

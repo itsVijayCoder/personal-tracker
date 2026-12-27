@@ -366,6 +366,10 @@ describe("a bill that the app took as paid", () => {
     act(toCard)
     expect(letsGo(now, facts, { isDeleted: false })).toMatchObject({ name: "Saving" })
     expect(asked()).toEqual([[card, "yes"]])
+    // Skipped or still to go, the date of the saving makes two figures of it.
+    expect(effect()).toBe(
+      "Pays the bill due the 08.01. Safe to spend depends on what you say about Saving.",
+    )
   })
 
   it("is not asked about by something that lies ahead", () => {

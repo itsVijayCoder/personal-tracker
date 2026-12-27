@@ -2,8 +2,8 @@ import { type Entry, paysTheSame } from "@/modules/money/domain"
 import { type MoneySnapshot, withEntry } from "@/modules/timeline/domain"
 import type { DateKey } from "@/shared/date"
 import { type Draft, goalOf, kindOf } from "./draft"
-import type { Say } from "./effect-text"
 import { openOn } from "./match-items"
+import type { Say } from "./say"
 
 /**
  * The item that a stored entry stops paying, as it is deleted or becomes something else. Somebody
