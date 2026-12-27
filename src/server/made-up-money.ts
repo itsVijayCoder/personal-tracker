@@ -115,7 +115,7 @@ const stored: StoredLists = {
   },
 }
 
-const known = { stored, entry: { row: typed, settlement: null }, oldBill: null }
+const known = { stored, entry: { row: typed, settlement: null }, oldBills: [] }
 const money = {
   lists: () => Promise.resolve(stored),
   listsAndEntry: () => Promise.resolve(known),

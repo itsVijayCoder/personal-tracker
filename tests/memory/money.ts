@@ -139,35 +139,32 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
           accountId === statement.accountId && ofStatement && ends.includes(date),
       )
   }
-  const oldBill = (transfer: ToCard): OldBill | null => {
-    const [statement] = store
+  const oldBills = (transfer: ToCard): OldBill[] =>
+    store
       .rows("cardStatements")
       .filter(
-        (row) =>
-          transfer !== null &&
-          row.accountId === transfer.toAccountId &&
-          (row.statementDate < transfer.date ||
-            (row.statementDate === transfer.date && row.confirmed && !transfer.toBeforeCheck)),
+        (row) => row.accountId === transfer?.toAccountId && row.statementDate <= transfer.date,
       )
       .sort((a, b) => b.statementDate.localeCompare(a.statementDate))
-    const payment = store
-      .rows("transactions")
-      .find(
-        (row) =>
-          row.toAccountId === statement?.accountId &&
-          row.date === statement.dueDate &&
-          row.assumed &&
-          row.itemId === null,
-      )
-    if (statement === undefined || payment === undefined) return null
-    return { statement, payment, looks: looksOf(statement) }
-  }
+      .slice(0, 2)
+      .flatMap((statement) => {
+        const payment = store
+          .rows("transactions")
+          .find(
+            (row) =>
+              row.toAccountId === statement.accountId &&
+              row.date === statement.dueDate &&
+              row.assumed &&
+              row.itemId === null,
+          )
+        return payment === undefined ? [] : [{ statement, payment, looks: looksOf(statement) }]
+      })
   return {
     lists,
     listsAndEntry: async (today, entryId, transfer) => ({
       stored: await lists(today),
       entry: known(entryId),
-      oldBill: oldBill(transfer),
+      oldBills: oldBills(transfer),
     }),
     listsAndDate: async (today, { itemId, date }, entryId, transfer) => {
       const settlement =
@@ -176,9 +173,7 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
       const paidBy = known(settlement?.transactionId ?? null)?.row ?? null
       return {
         ...{ stored: await lists(today), entry: known(entryId), settlement, paidBy },
-        oldBill: oldBill(
-          transfer ?? { toAccountId: toAccountId ?? null, date, toBeforeCheck: false },
-        ),
+        oldBills: oldBills(transfer ?? { toAccountId: toAccountId ?? null, date }),
       }
     },
     entry: (id) => {

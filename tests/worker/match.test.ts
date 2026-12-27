@@ -681,6 +681,20 @@ describe.each(moneyWorlds)("an entry that may pay a bill, in %s", (_, open) => {
           expect([await held(), await guesses()]).toEqual([before, 0])
         })
 
+        it("does so also for one that reached the card before the next statement of its day", async () => {
+          const real = transfer({ date: january })
+          app.clock.today = january
+          await app.saveEntry({ ...real, paysBill: billed })
+          await passTo("2027-01-21")
+          await confirm(january, 0)
+          await passTo("2027-02-20")
+          const before = await held()
+          const removed = await app.removeEntry({ id: real.id, version: 1 })
+          const assumed = await guesses()
+          await undoneOn("2027-02-21", removed)
+          expect([assumed, await held(), await guesses()]).toEqual([1, before, 0])
+        })
+
         it("gives one that is not for the bill back beside it", async () => {
           const real = await settled({ amount: 500_00 })
           const before = await held()
@@ -688,10 +702,34 @@ describe.each(moneyWorlds)("an entry that may pay a bill, in %s", (_, open) => {
           expect([await held(), await guesses()]).toEqual([before, 1])
         })
 
+        const assumed = async () => {
+          const [guess] = (await app.rows("transactions")).filter((row) => row.assumed)
+          if (guess === undefined) throw new Error("nothing is assumed")
+          return guess
+        }
+
+        it.each(["deleted", "changed"] as const)(
+          "gives an assumed one that was %s back, beside one that is not for the bill",
+          async (what) => {
+            await settled({ amount: 500_00 })
+            await passTo("2027-02-21")
+            const before = await held()
+            const { id, version, date } = await assumed()
+            const done =
+              what === "deleted"
+                ? await app.removeEntry({ id, version })
+                : await app.saveEntry(transfer({ id, version, date, amount: 100_00 }))
+            expect(
+              (await app.rows("transactions")).some((row) => row.assumed && row.id === id),
+            ).toBe(false)
+            await undoneOn("2027-02-22", done)
+            expect([await held(), await guesses()]).toEqual([before, 1])
+          },
+        )
+
         it("does not bring the assumed one back beside a payment recorded since", async () => {
           await passTo("2027-02-21")
-          const [guess] = (await app.rows("transactions")).filter(({ assumed }) => assumed)
-          if (guess === undefined) throw new Error("nothing is assumed")
+          const guess = await assumed()
           const removed = await app.removeEntry({ id: guess.id, version: guess.version })
           await app.saveEntry(transfer({ date: "2027-01-06" }))
           const before = await held()

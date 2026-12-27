@@ -254,32 +254,26 @@ const due = sql.placeholder("due")
 const cardId = sql`coalesce(${sql.placeholder("cardId")}, (
   SELECT planned.to_account_id FROM ${items} AS planned WHERE planned.id = ${itemId}))`
 const paidOn = sql`coalesce(${sql.placeholder("paidOn")}, ${due})`
-/** The figure of the card held it already. */
-const isSeen = sql`coalesce(${sql.placeholder("isSeen")}, 0)`
-/**
- * The last bill that is stored from before it. What is typed after a statement about its own day was
- * not on it, so it comes after that one.
- */
-const oldBill = sql`(
+/** The last bills that are stored from before it. On the day of a statement it can be either one. */
+const oldBills = sql`(
   SELECT * FROM ${cardStatements} AS old
   WHERE old.account_id = ${cardId} AND old.statement_date <= ${paidOn}
-    AND (old.statement_date < ${paidOn} OR (old.confirmed AND NOT ${isSeen}))
-  ORDER BY old.statement_date DESC LIMIT 1
+  ORDER BY old.statement_date DESC LIMIT 2
 )`
 /** One entry and one date of an item, for what is about to be done with them. */
 const askedRows = {
   entry: rowsOf(transactions, sql`${transactions} AS one WHERE one.id = ${entryId}`),
   pays: rowsOf(settlements, sql`${settlements} AS one WHERE one.transaction_id = ${entryId}`),
-  oldBill: rowsOf(cardStatements, sql`${oldBill} AS one`),
-  oldPayment: rowsOf(
+  oldBills: rowsOf(cardStatements, sql`${oldBills} AS one`),
+  oldPayments: rowsOf(
     transactions,
-    sql`${oldBill} AS paid CROSS JOIN ${transactions} AS one
+    sql`${oldBills} AS paid CROSS JOIN ${transactions} AS one
       WHERE one.to_account_id = paid.account_id AND one.date = paid.due_date
-        AND one.assumed AND +one.item_id IS NULL LIMIT 1`,
+        AND one.assumed AND +one.item_id IS NULL`,
   ),
   oldLooks: rowsOf(
     balanceChecks,
-    sql`${oldBill} AS paid CROSS JOIN ${balanceChecks} AS one
+    sql`${oldBills} AS paid CROSS JOIN ${balanceChecks} AS one
       WHERE one.account_id = paid.account_id AND one.of_statement AND one.date IN (
         paid.statement_date, coalesce(paid.ends_on, date(paid.statement_date, '+1 month')))`,
   ),
@@ -300,16 +294,9 @@ const nothingAsked = {
   due: null,
   cardId: null,
   paidOn: null,
-  isSeen: null,
 }
 const askedFor = (transfer: ToCard) =>
-  transfer === null
-    ? {}
-    : {
-        cardId: transfer.toAccountId,
-        paidOn: transfer.date,
-        isSeen: Number(transfer.toBeforeCheck),
-      }
+  transfer === null ? {} : { cardId: transfer.toAccountId, paidOn: transfer.date }
 
 /** Every read behind the lists, for one batch. It needs values for `today` and what is asked. */
 const listReads = (database: Database) =>
@@ -408,9 +395,9 @@ function toAsked(reads: Reads) {
   const {
     entry: [entry],
     pays: [settlement = null],
-    oldBill: [statement],
-    oldPayment: [payment],
-    oldLooks: looks,
+    oldBills,
+    oldPayments,
+    oldLooks,
     settled,
     paidBy,
   } = row
@@ -418,7 +405,12 @@ function toAsked(reads: Reads) {
   const [about = null] = settled
   return {
     ...{ entry: known, settlement: about, paidBy: paidBy[0] ?? null },
-    oldBill: statement && payment ? { statement, payment, looks } : null,
+    oldBills: oldBills.flatMap((statement) => {
+      const payment = oldPayments.find(({ date }) => date === statement.dueDate)
+      const ends = [statement.statementDate, endOfRow(statement)]
+      const looks = oldLooks.filter(({ date }) => ends.includes(date))
+      return payment === undefined ? [] : [{ statement, payment, looks }]
+    }),
   }
 }
 
@@ -489,8 +481,8 @@ export function makeMoneyReader(database: Database): MoneyReader {
     lists: async (today) => toStored(await read({ ...nothingAsked, today })),
     listsAndEntry: async (today, entryId, transfer) => {
       const rows = await read({ ...nothingAsked, ...askedFor(transfer), today, entryId })
-      const { entry: found, oldBill } = toAsked(rows)
-      return { stored: toStored(rows), entry: found, oldBill }
+      const { entry: found, oldBills } = toAsked(rows)
+      return { stored: toStored(rows), entry: found, oldBills }
     },
     listsAndDate: async (today, { itemId, date: due }, entryId, transfer) => {
       const asked = { ...nothingAsked, ...askedFor(transfer) }

@@ -880,6 +880,16 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
           ])
         })
 
+        it("keeps that it has not gone out when that is found out a month later", async () => {
+          const paid = await clear()
+          app.clock.today = "2027-03-10"
+          await app.removeEntry({ ...paid, bill: "reopened" })
+          expect((await openUntil("2027-04-05")).toSorted()).toEqual([
+            ["2027-02-05", true],
+            ["2027-04-05", false],
+          ])
+        })
+
         it("goes on after it when it comes back later, also with other terms", async () => {
           await clear()
           const form = await edit("Bike loan")

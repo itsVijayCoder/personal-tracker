@@ -120,9 +120,9 @@ export const makeSaveItem =
     const {
       stored,
       entry: known,
-      oldBill,
+      oldBills,
     } = entry === undefined
-      ? { stored: await money.lists(today), entry: null, oldBill: null }
+      ? { stored: await money.lists(today), entry: null, oldBills: [] }
       : await money.listsAndEntry(today, entry.id, toCard(entry))
     const nothing = () =>
       nothingStored(stored, [known?.row.accountId, known?.row.toAccountId], today)
@@ -180,7 +180,7 @@ export const makeSaveItem =
       stored,
       {
         ...{ before: was ? [was] : [], after: typed.after },
-        ...{ paysBill: entry?.paysBill, oldBill },
+        ...{ paysBill: entry?.paysBill, oldBills },
       },
       today,
     )

@@ -83,7 +83,7 @@ export const makeSaveEntry =
 /** Stores what a form sends about an entry, with what it says of items and of the bills of cards. */
 export async function storeTyped(
   { commit }: Pick<MoneyPorts, "commit">,
-  { stored, entry: known, oldBill }: Awaited<ReturnType<MoneyReader["listsAndEntry"]>>,
+  { stored, entry: known, oldBills }: Awaited<ReturnType<MoneyReader["listsAndEntry"]>>,
   input: EntryInput,
   context: Context,
 ): Promise<EntrySaved> {
@@ -99,7 +99,7 @@ export async function storeTyped(
     stored,
     {
       ...{ before: typed.before ? [typed.before] : [], after: written },
-      ...{ paysBill: input.paysBill, oldBill },
+      ...{ paysBill: input.paysBill, oldBills },
     },
     today,
   )

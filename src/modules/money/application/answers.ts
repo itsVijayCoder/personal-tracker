@@ -29,11 +29,15 @@ interface Asked {
   before: readonly StoredEntry[]
   after: StoredEntry
   paysBill: EntryInput["paysBill"]
-  oldBill: OldBill | null
+  oldBills: readonly OldBill[]
 }
 
-export const toCard = ({ kind, toAccountId, date, toBeforeCheck }: EntryInput): ToCard =>
-  kind === "move" ? { toAccountId, date, toBeforeCheck } : null
+export const toCard = ({ kind, toAccountId, date }: EntryInput): ToCard =>
+  kind === "move" ? { toAccountId, date } : null
+
+/** The bill in whose time a transfer reached its card, if it is one of these. */
+export const oldBillOf = (oldBills: readonly OldBill[], row: StoredEntry): OldBill | undefined =>
+  oldBills.find((one) => isInTimeOf(one)(row))
 
 /** Whether a transfer reached its card in the time of a bill, however old that is. */
 export function isInTimeOf({
@@ -60,10 +64,11 @@ export function isInTimeOf({
 function refuseOld(
   stored: StoredLists,
   facts: CardFacts,
-  { before, after, oldBill }: Omit<Asked, "paysBill">,
+  { before, after, oldBills }: Omit<Asked, "paysBill">,
 ): void {
   const card = stored.accounts.find(({ id }) => id === facts.accountId)
-  if (oldBill === null || card === undefined) return
+  const oldBill = oldBillOf(oldBills, after)
+  if (oldBill === undefined || card === undefined) return
   if (billOfDay(facts.bills, entryOf(after), facts) !== undefined) return
   const isIn = isInTimeOf(oldBill)
   const { payment } = oldBill
@@ -72,7 +77,6 @@ function refuseOld(
     date === after.date &&
     toBeforeCheck === after.toBeforeCheck
   // One that was there already stays there, and the guess itself may be changed.
-  if (!isIn(after)) return
   if (before.some((row) => row.id === payment.id || isKept(row) || isIn(row))) return
   throw new AppError(
     "rule",
@@ -120,12 +124,12 @@ export function answered(stored: StoredLists, asked: Asked, today: DateKey): Ans
  */
 export function refuseTwice(
   stored: StoredLists,
-  { after, oldBill }: Pick<Asked, "after" | "oldBill">,
+  { after, oldBills }: Pick<Asked, "after" | "oldBills">,
   today: DateKey,
 ): void {
   const facts = cardsIn(stored, today).find(({ accountId }) => accountId === after.toAccountId)
   if (facts === undefined) return
-  refuseOld(stored, facts, { before: [], after, oldBill })
+  refuseOld(stored, facts, { before: [], after, oldBills })
   if (!isDoubtful(facts, after, today)) return
   const name = stored.accounts.find(({ id }) => id === facts.accountId)?.name ?? "the card"
   throw new AppError(

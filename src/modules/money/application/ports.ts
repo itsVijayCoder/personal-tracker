@@ -76,9 +76,9 @@ export interface KnownEntry {
 }
 
 /** A transfer to a card that somebody types, or null for any other entry. */
-export type ToCard = Pick<StoredEntry, "toAccountId" | "date" | "toBeforeCheck"> | null
+export type ToCard = Pick<StoredEntry, "toAccountId" | "date"> | null
 
-/** The bill of a card in whose time a transfer falls, if the app took it as paid. */
+/** A bill of a card that was taken as paid, however old, with what tells its days. */
 export interface OldBill {
   statement: StoredStatement
   payment: StoredEntry
@@ -94,17 +94,17 @@ export interface PaidBill extends Omit<OldBill, "payment"> {
 export interface MoneyReader {
   lists: (today: DateKey) => Promise<StoredLists>
   /**
-   * The same, with one entry from the same moment. Null when it is not there. And the bill in whose
-   * time a transfer falls, however old, when it is stored and was taken as paid.
+   * The same, with one entry from the same moment. Null when it is not there. And the stored bills
+   * that were taken as paid, of the last two from before a transfer. `isInTimeOf` says which it is.
    */
   listsAndEntry: (
     today: DateKey,
     entryId: string,
     transfer: ToCard,
-  ) => Promise<{ stored: StoredLists; entry: KnownEntry | null; oldBill: OldBill | null }>
+  ) => Promise<{ stored: StoredLists; entry: KnownEntry | null; oldBills: readonly OldBill[] }>
   /**
    * The same, with what is known of one date of an item, however long ago, and maybe an entry.
-   * Without a transfer, the old bill is that of the day itself.
+   * Without a transfer, the old bills are those before the day itself.
    */
   listsAndDate: (
     today: DateKey,
@@ -117,7 +117,7 @@ export interface MoneyReader {
     settlement: StoredSettlement | null
     /** The entry that paid it. */
     paidBy: StoredEntry | null
-    oldBill: OldBill | null
+    oldBills: readonly OldBill[]
   }>
   /** One entry, with the date of its item that it paid. */
   entry: (id: string) => Promise<{ row: StoredEntry; due: DateKey | null } | null>

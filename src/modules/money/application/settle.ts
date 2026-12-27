@@ -79,7 +79,7 @@ export const makeSettle =
       entry: known,
       settlement,
       paidBy,
-      oldBill,
+      oldBills,
     } = await money.listsAndDate(
       today,
       { itemId, date },
@@ -118,7 +118,7 @@ export const makeSettle =
       const on = date < today ? date : today
       const amount = amountNow(stored, item, today)
       const row = entryOfItem(itemOf(item), { amount, date: on, assumed: false, now })
-      refuseTwice(stored, { after: row, oldBill }, today)
+      refuseTwice(stored, { after: row, oldBills }, today)
       return store([entryChange({ before: null, after: row }), settled(row.id)])
     }
 
@@ -138,7 +138,7 @@ export const makeSettle =
       {
         before: [before, ...replaced.map((step) => step.before)].filter((row) => row !== null),
         after: { ...typed.after, itemId, assumed: false },
-        ...{ paysBill: input.paysBill, oldBill },
+        ...{ paysBill: input.paysBill, oldBills },
       },
       today,
     )

@@ -14,7 +14,7 @@ import {
   type StoredEntry,
 } from "../domain"
 import { entryChange, entrySteps, storedAfter } from "./after"
-import { isInTimeOf } from "./answers"
+import { isInTimeOf, oldBillOf } from "./answers"
 import { cardsIn, guessSteps, rowOfBill, upToDate } from "./cards"
 import { reopenLeftOver } from "./close-account"
 import { accountStates } from "./listed"
@@ -229,9 +229,9 @@ async function replacedBy(
         "A payment of this bill was recorded since, so it cannot be undone.",
       )
     }
-    const { oldBill } = await money.listsAndEntry(today, after.id, after)
-    if (oldBill === null || known.has(oldBill.payment.id) || !isInTimeOf(oldBill)(after)) continue
-    replaced.set(oldBill.payment.id, oldBill.payment)
+    const { oldBills } = await money.listsAndEntry(today, after.id, after)
+    const payment = oldBillOf(oldBills, after)?.payment
+    if (payment !== undefined) replaced.set(payment.id, payment)
   }
   return [...replaced.values()].map((before) => entryChange({ before, after: null }))
 }
