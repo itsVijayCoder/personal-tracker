@@ -229,6 +229,21 @@ describe.each(moneyWorlds)("what repeats, in %s", (_, open) => {
       ])
     })
 
+    it("keeps that a bill of today has not gone out yet, so time does not settle it", async () => {
+      app.clock.today = "2027-01-05"
+      await app.settle({ itemId: rent.id, date: "2027-01-05", result: "reopened" })
+      const saved = await app.saveItem({ ...formOf(rent, "2027-01-05"), amount: 23_000_00 })
+      app.clock.today = "2027-01-06"
+      expect(await app.assumeBills()).toEqual({ settled: 0 })
+      expect(await ahead("2027-02-05")).toEqual([
+        ["2027-01-05", 23_000_00],
+        ["2027-02-05", 23_000_00],
+      ])
+      await app.undo(saved)
+      expect(await app.assumeBills()).toEqual({ settled: 0 })
+      expect(await ahead("2027-01-05")).toEqual([["2027-01-05", 22_000_00]])
+    })
+
     it("cannot go back before a date that is settled", async () => {
       const early = settlementRow("Rent", "2027-01-05", { result: "skipped" })
       app = await open({ ...start, settlements: [...(start.settlements ?? []), early] })

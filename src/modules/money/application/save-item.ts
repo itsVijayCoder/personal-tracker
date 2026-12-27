@@ -89,9 +89,19 @@ function changesOf(
   const isNew = neverHappened(state, today)
   const wanted = { ...row, ...change, startsOn }
   const { changed, started } = changeItem(row, wanted, { next, isNew, id: newId() })
+  if (started === null) return [update(row, changed)]
+  // That a date has not gone out yet goes with it, or time would settle it after all.
+  const reopened = stored.settlements.filter(
+    ({ itemId, date, result }) =>
+      itemId === row.id && result === "reopened" && date >= started.startsOn,
+  )
   return [
     update(row, changed),
-    ...(started === null ? [] : [{ op: "insert", table: "items", row: started } as const]),
+    { op: "insert", table: "items", row: started },
+    ...reopened.map((before): Changes[number] => ({
+      ...{ op: "update", table: "settlements", before },
+      after: { ...before, itemId: started.id },
+    })),
   ]
 }
 
