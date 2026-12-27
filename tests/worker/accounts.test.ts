@@ -800,6 +800,41 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
             ]),
           )
 
+        /** With what each payment takes, as the terms of the loan can change. */
+        const opensWith = async (day: DateKey) =>
+          (await app.snapshot()).items.flatMap((state) =>
+            openOccurrences(state, app.clock.today, day).map(({ due }) => [due, state.item.amount]),
+          )
+        const change = async (details: AccountInput["details"]) => {
+          const form = await edit("Bike loan")
+          await app.saveAccount({ ...form, details: { ...form.details, ...details } })
+        }
+
+        it.each(["before", "after"] as const)(
+          "keeps that it has not gone out when the terms changed %s it was closed",
+          async (when) => {
+            const paid = await clear()
+            if (when === "before") {
+              await app.reopenAccount(await app.account("Bike loan"))
+              await change({ payment: 700_00 })
+              await close("Bike loan")
+            } else await change({ payment: 700_00 })
+            await app.removeEntry({ ...paid, bill: "reopened" })
+            expect((await opensWith("2027-03-05")).toSorted()).toEqual([
+              ["2027-02-05", 500_00],
+              ["2027-03-05", 700_00],
+            ])
+          },
+        )
+
+        it("does not happen twice in its month when its day changes while it is closed", async () => {
+          await clear()
+          await change({ paymentDay: 20 })
+          await change({ paymentDay: 25 })
+          await app.reopenAccount(await app.account("Bike loan"))
+          expect(await openUntil("2027-03-25")).toEqual([["2027-03-25", false]])
+        })
+
         it("does not pay it again when it comes back", async () => {
           await clear()
           await app.reopenAccount(await app.account("Bike loan"))
@@ -810,7 +845,7 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
           const paid = await clear()
           const saved = await app.removeEntry({ ...paid, bill: "reopened" })
           expect(saved.reopened).toEqual(["Bike loan"])
-          expect(await openUntil("2027-03-05")).toEqual([
+          expect((await openUntil("2027-03-05")).toSorted()).toEqual([
             ["2027-02-05", true],
             ["2027-03-05", false],
           ])

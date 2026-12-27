@@ -11,7 +11,7 @@ import {
   type StoredAccount,
 } from "../domain"
 import { toLists } from "./listed"
-import { paymentsOf, resumePayment } from "./loan-payment"
+import { endPayment, paymentsOf, resumePayment } from "./loan-payment"
 import type { MoneyPorts, MoneyRows, StoredLists } from "./ports"
 import { seen } from "./rows"
 
@@ -93,9 +93,7 @@ export const makeCloseAccount =
     if (account.used) {
       changes.push({ op: "update", table: "accounts", before, after: { ...before, closedAt: now } })
       for (const item of paymentsOf(stored, id).filter(({ status }) => status === "active")) {
-        const endsOn = item.endsOn !== null && item.endsOn < today ? item.endsOn : today
-        const after = { ...item, status: "ended", endsOn } as const
-        changes.push({ op: "update", table: "items", before: item, after })
+        changes.push(endPayment(stored, item, today))
       }
     } else {
       changes.push(...removeAll(stored, before))
@@ -119,7 +117,7 @@ function reopen(stored: StoredLists, before: StoredAccount, today: DateKey): Cha
   }
   return [
     { op: "update", table: "accounts", before, after: { ...before, closedAt: null } },
-    ...(payment === undefined ? [] : [resumePayment(stored, [payment, ...earlier], today)]),
+    ...(payment === undefined ? [] : resumePayment(stored, [payment, ...earlier], today)),
   ]
 }
 

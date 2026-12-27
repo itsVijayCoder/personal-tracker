@@ -102,6 +102,10 @@ export function storedAfter(
     one.table === "balanceChecks" && one.op !== "repoint" ? [stepOf(one)] : [],
   )
 
+  const settled = changes.flatMap((one) =>
+    one.table === "settlements" && one.op !== "repoint" ? [stepOf(one)] : [],
+  )
+
   const cards = new Set(accounts.flatMap((one) => (one.statementDay === null ? [] : [one.id])))
   const loans = new Set(
     accounts.flatMap(({ id, behaviour }) =>
@@ -149,6 +153,7 @@ export function storedAfter(
     ...stored,
     ...{ accounts, checks, sums, cardEntries },
     statements: rowsAfter(stored.statements, statements),
+    settlements: rowsAfter(stored.settlements, settled),
     cardChecks: allChecks.filter(({ accountId }) => cards.has(accountId)),
     loanEntries: touching(loans, stored.loanEntries),
   }
