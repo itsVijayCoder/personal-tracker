@@ -7,12 +7,12 @@ import { TransferSides } from "@/components/patterns/transfer-sides"
 import { dayText } from "@/components/text/day"
 import { Button } from "@/components/ui/button"
 import type { MoneyLists } from "@/modules/money/domain"
+import { repeatName } from "@/modules/timeline/ui"
 import type { DateKey } from "@/shared/date"
 import { mayPlan, type Shortcut, shortcutsIn } from "../../domain"
 import { Held } from "./held"
 import type { PanelState } from "./panels"
 import type { PartProps } from "./part"
-import { repeatName } from "./repeat"
 
 function sideOf(id: string | null, { accounts, people, types }: MoneyLists, isOld: boolean) {
   const account = accounts.find((one) => one.id === id)

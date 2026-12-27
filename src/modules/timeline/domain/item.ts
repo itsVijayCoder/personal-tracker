@@ -77,6 +77,15 @@ export interface StoredUse extends Stored {
   count: number
 }
 
+/** The uses of one week, as a screen gets them. */
+export type WeekOfUse = Pick<StoredUse, "weekOf" | "count" | "version">
+
+/** What a screen needs to change an item. No figure rests on it. */
+export interface ItemDetails extends Pick<StoredItem, "version" | "tracksUse" | "cancelUrl"> {
+  /** Those of the last weeks, whatever its price was then. The latest first. */
+  uses: readonly WeekOfUse[]
+}
+
 export interface ItemState {
   item: Item
   settlements: readonly Settlement[]

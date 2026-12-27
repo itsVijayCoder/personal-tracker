@@ -50,6 +50,11 @@ export const openEntryToChange = (entry: SeenEntry): void => {
   openOnce({ mode: entry.kind, draft: draftOf(entry) })
 }
 
+/** Opens it with something filled in, such as the bill that it pays. */
+export const openEntryWith = (draft: Draft): void => {
+  openOnce({ mode: draft.mode, draft })
+}
+
 /** Closes it for good. What was half-written is gone. */
 export const closeEntry = (): void => {
   useEntryScreen.setState(atRest)

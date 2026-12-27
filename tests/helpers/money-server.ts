@@ -40,6 +40,7 @@ export function moneyServer(app: MoneyApp) {
   server.on(timelineContracts.saveItem, answer(app.saveItem))
   server.on(timelineContracts.endItem, answer(app.endItem))
   server.on(timelineContracts.settle, answer(app.settle))
+  server.on(timelineContracts.logUse, answer(app.logUse))
   server.on(settingsContracts.undo, answer(app.undo))
   return server
 }

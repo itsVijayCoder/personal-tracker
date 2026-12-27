@@ -12,6 +12,7 @@ export { horizonSky, monthlyPrice } from "./horizon-sky"
 export {
   isLoanPayment,
   type Item,
+  type ItemDetails,
   type ItemState,
   type Rule,
   type Settlement,
@@ -41,7 +42,8 @@ export {
 } from "./open"
 export type { CardBillMove, Movement, PlannedMove } from "./movements"
 export { type DayProjection, project } from "./project"
-export { everyText } from "./rule-text"
+export { monthlyTotal, type Repeating, repeatingIn } from "./repeating"
+export { everyText, type Repeat, repeatOf, ruleFor } from "./rule-text"
 export { type SafeToSpend, safeToSpend, type SumLine } from "./safe-to-spend"
 export type { CardSetAside } from "./set-aside"
 export { type SettleInput, settleInput } from "./settle-input"
@@ -55,5 +57,6 @@ export {
   startSettings,
 } from "./snapshot"
 export { spentToday } from "./spent-today"
+export { mondayOf, type UseInput, usesIn } from "./uses"
 export { mainIncomeOf, type Window, windowOf } from "./window"
 export { accountsAfter, type EntryChange, withEntry, withItem } from "./with-entry"

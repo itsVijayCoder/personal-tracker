@@ -24,6 +24,9 @@ export const longestGap = (rule: Rule): number =>
 export const firstDate = ({ startsOn, trialEnds }: Dated): DateKey =>
   trialEnds !== null && trialEnds > startsOn ? trialEnds : startsOn
 
+/** Whether a day of the month that is meant, such as the 31st, comes to this day in its month. */
+export const fallsOn = (meant: number, date: DateKey): boolean => addMonths(date, 0, meant) === date
+
 /** The first date after so many steps, and all that follow it. */
 function datesFrom(first: DateKey, rule: Repeating, steps: number): Iterable<number> {
   if (rule.repeats === "week") {
@@ -32,7 +35,7 @@ function datesFrom(first: DateKey, rule: Repeating, steps: number): Iterable<num
   }
   const months = rule.every * (rule.repeats === "year" ? 12 : 1)
   // The meant day holds only if this is where it falls in the first month. A trial can end anywhere.
-  const isMeantDay = addMonths(first, 0, rule.day) === first
+  const isMeantDay = fallsOn(rule.day, first)
   const day = isMeantDay ? rule.day : Number(first.slice(8))
   return everyMonths(addMonths(first, steps * months), months, day)
 }

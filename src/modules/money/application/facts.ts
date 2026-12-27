@@ -41,6 +41,18 @@ export function billsIn(
   })
 }
 
+/** What a screen needs to change each item. The uses of a series are those of its first item. */
+const detailsOf = ({ items, uses }: StoredLists): MoneySnapshot["details"] =>
+  Object.fromEntries(
+    items
+      .filter(({ status }) => status === "active")
+      .map(({ id, seriesId, version, tracksUse, cancelUrl }) => {
+        const own = uses.filter(({ itemId }) => itemId === seriesId)
+        const weeks = own.map(({ weekOf, count, version }) => ({ weekOf, count, version }))
+        return [id, { version, tracksUse, cancelUrl, uses: weeks }]
+      }),
+  )
+
 /** Everything that the figures rest on, from the rows of one moment. */
 export function factsOf(stored: StoredLists, today: DateKey): MoneySnapshot {
   const accounts = accountStates(stored, today)
@@ -58,6 +70,7 @@ export function factsOf(stored: StoredLists, today: DateKey): MoneySnapshot {
     today,
     accounts,
     items,
+    details: detailsOf(stored),
     bills: billsIn(stored, accounts, today),
     assumed: [...stored.assumed, ...ofBills].map(entryOf),
     settings: startSettings,

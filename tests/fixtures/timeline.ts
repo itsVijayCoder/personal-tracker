@@ -94,6 +94,7 @@ export const snapshot = (change: Partial<MoneySnapshot> = {}): MoneySnapshot => 
   today,
   accounts: [holds(bank, 38_400_00)],
   items: [],
+  details: {},
   bills: [],
   assumed: [],
   settings: { cushion: 10_000_00, cardsPaidFrom: "now", monthStart: "payday" },
@@ -122,6 +123,7 @@ export function snapshotOf(history: History): MoneySnapshot {
     today,
     settings,
     items,
+    details: {},
     mainIncome: mainIncomeOf(items, today),
     accounts: accounts.flatMap((account): AccountState[] => {
       const last = latestCheck(checksOf(account.id))

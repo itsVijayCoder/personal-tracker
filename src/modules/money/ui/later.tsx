@@ -1,6 +1,7 @@
 "use client"
 
 import dynamic from "next/dynamic"
+import { RowsLoading } from "@/components/patterns/rows-loading"
 
 /* Opened by hand, so these are not part of what the page of a list loads. */
 
@@ -15,3 +16,22 @@ export const CategorySheet = dynamic(
   () => import("./category-sheet").then((file) => file.CategorySheet),
   { ssr: false },
 )
+
+/* What a page of its own shows. A page loads its frame first, so that no other page carries it. */
+
+export const AccountList = dynamic(
+  () => import("./account-list").then((file) => file.AccountList),
+  { ssr: false, loading: RowsLoading },
+)
+export const AllEntries = dynamic(() => import("./all-entries").then((file) => file.AllEntries), {
+  ssr: false,
+  loading: RowsLoading,
+})
+export const CategoryList = dynamic(
+  () => import("./category-list").then((file) => file.CategoryList),
+  { ssr: false, loading: RowsLoading },
+)
+export const TypeList = dynamic(() => import("./type-list").then((file) => file.TypeList), {
+  ssr: false,
+  loading: RowsLoading,
+})

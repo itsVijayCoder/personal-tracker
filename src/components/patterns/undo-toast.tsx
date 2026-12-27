@@ -1,6 +1,6 @@
 "use client"
 
-import { createToastManager, Toaster } from "@/components/ui/toast"
+import { createToastManager, Toaster, type ToastLink } from "@/components/ui/toast"
 
 const toasts = createToastManager()
 
@@ -15,6 +15,7 @@ interface Said {
   action: { label: string; run: () => void } | null
   /** How long it stays, if not the usual four seconds. */
   timeout?: number
+  data?: { link: ToastLink }
 }
 
 /** Whether what is shown now is only good news. */
@@ -41,10 +42,25 @@ function say({ message, action, ...stays }: Said): void {
   })
 }
 
-/** Says what changed, for four seconds. Without `onUndo` there is nothing to take back. */
-export const showUndo = ({ message, onUndo }: { message: string; onUndo: (() => void) | null }) => {
+/**
+ * Says what changed, for four seconds. Without `onUndo` there is nothing to take back. With a link
+ * it stays for ten, as there is something to read and to choose.
+ */
+export const showUndo = ({
+  message,
+  onUndo,
+  link,
+}: {
+  message: string
+  onUndo: (() => void) | null
+  link?: ToastLink
+}) => {
   isUndo = true
-  say({ message, action: onUndo && { label: "Undo", run: onUndo } })
+  say({
+    message,
+    action: onUndo && { label: "Undo", run: onUndo },
+    ...(link && { data: { link }, timeout: 10_000 }),
+  })
 }
 
 /** Says why something was not saved, for ten seconds, as nobody expects it. */

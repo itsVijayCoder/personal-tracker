@@ -38,6 +38,7 @@ import {
   makeGetEntry,
   makeGetLists,
   makeGetOftenBought,
+  makeLogUse,
   makePayBill,
   makeRemoveCategory,
   makeRemoveEntry,
@@ -159,6 +160,7 @@ export function makeContainer(env: Env, stores: Stores = makeStores(env)) {
       saveItem: makeSaveItem({ money, commit }),
       endItem: makeEndItem({ money, commit }),
       settle: makeSettle({ money, commit }),
+      logUse: makeLogUse({ money, commit }),
       /** For the scheduled job. No route leads to it. */
       assumeBills: makeAssumeBills({ money, commit }),
     },

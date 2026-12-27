@@ -29,6 +29,7 @@ const budgets = {
   "timeline/money-snapshot": 1.5,
   "timeline/settle": 1.5,
   "timeline/end-item": 1.6,
+  "timeline/log-use": 1.5,
 }
 
 /** @typedef {{ route: string, KB: number }} Row */
@@ -315,6 +316,19 @@ export async function measure({ bundle, migrations }) {
     },
   })
   await step("timeline/end-item", { id: itemId, version: 1 })
+  const filmsId = crypto.randomUUID()
+  await send(worker, "timeline/save-item", {
+    ...{ id: filmsId, version: 0, entryKind: "out", label: "subscription", name: "Films" },
+    ...{ accountId, toAccountId: null, amount: 649_00, categoryId: category?.id },
+    ...{ rule: { repeats: "month", every: 1, day: Number(today.slice(8)) }, startsOn: today },
+    ...{ isMainIncome: false, trialEnds: null, tracksUse: true, cancelUrl: null },
+  })
+  const daysSinceMonday = (new Date(today).getUTCDay() + 6) % 7
+  const monday = new Date(Date.parse(today) - daysSinceMonday * 86_400_000)
+  await count()
+  await step("timeline/log-use", {
+    ...{ itemId: filmsId, weekOf: monday.toISOString().slice(0, 10), count: 1, version: 0 },
+  })
   return rows
 }
 

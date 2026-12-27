@@ -1,4 +1,5 @@
 export { askedAbout } from "./before-check"
+export { billsToPay, type BillToPay, draftToPay } from "./bills-to-pay"
 export {
   categoryFor,
   categoryMeant,
@@ -21,7 +22,6 @@ export {
   mayPay,
   mayPlan,
   reduceDraft,
-  type Repeat,
   toEntry,
   withDebt,
 } from "./draft"

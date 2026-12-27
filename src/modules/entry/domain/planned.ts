@@ -4,6 +4,7 @@ import {
   longestGap,
   occurrences,
   type Rule,
+  ruleFor,
   type SaveItemInput,
 } from "@/modules/timeline/domain"
 import { addDays, type DateKey } from "@/shared/date"
@@ -13,14 +14,6 @@ import { type Draft, isForSubscription, linkOf, toEntry } from "./draft"
 /** Whether it repeats or lies ahead, so that something of it is still to come. */
 export const isPlanned = ({ repeat, date }: Draft, today: DateKey): boolean =>
   repeat !== null || date > today
-
-function ruleOf({ repeat, date }: Draft): Rule {
-  if (repeat === null) return { repeats: "once" }
-  const { unit, every } = repeat
-  return unit === "week"
-    ? { repeats: unit, every }
-    : { repeats: unit, every, day: Number(date.slice(-2)) }
-}
 
 /** The next time after its own day, today or later. */
 function nextAfter(date: DateKey, rule: Rule, today: DateKey): DateKey {
@@ -56,7 +49,7 @@ export function toItem(draft: Draft, lists: MoneyLists, today: DateKey): SaveIte
   invariant(kind !== "back" && entry.version === 0, "a refund or an old entry that is planned")
   const isSubscription = isForSubscription(draft, lists)
   const isAhead = date > today
-  const rule = ruleOf(draft)
+  const rule = ruleFor(draft.repeat, date)
   return {
     // Its first entry has the same one, in another table.
     ...{ id, version: 0, entryKind: kind, accountId, toAccountId, amount, rule },

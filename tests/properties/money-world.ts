@@ -206,6 +206,7 @@ function build(mode: Mode, drawn: typeof facts extends fc.Arbitrary<infer T> ? T
   const bare: MoneySnapshot = {
     today,
     items,
+    details: {},
     accounts: [
       holds(bank, balances.bank),
       holds(secondBank, balances.second),

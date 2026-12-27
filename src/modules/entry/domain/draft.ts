@@ -13,7 +13,7 @@ import {
   type OftenBought,
   type SeenEntry,
 } from "@/modules/money/domain"
-import { cancelLink, type MoneySnapshot } from "@/modules/timeline/domain"
+import { cancelLink, type MoneySnapshot, type Repeat } from "@/modules/timeline/domain"
 import type { Paise } from "@/shared/money"
 import { categoryMeant } from "./categories"
 import {
@@ -27,12 +27,6 @@ import {
 } from "./keypad"
 import { leftOnBill, type Match } from "./match-items"
 import type { Shortcut } from "./shortcuts"
-
-/** How often something comes again, counted from the day of the entry. */
-export interface Repeat {
-  unit: "week" | "month" | "year"
-  every: number
-}
 
 /** All that a card owes, or what is left on one of its bills. */
 interface PaysOff {
@@ -67,6 +61,7 @@ export interface Draft {
   toBeforeCheck: boolean
   /** Set when it is started. It does not move on at midnight. */
   date: DateKey
+  /** How often it comes again, counted from its day. */
   repeat: Repeat | null
   /** The item or card that somebody said it pays, and those that it does not. */
   pays: string | null

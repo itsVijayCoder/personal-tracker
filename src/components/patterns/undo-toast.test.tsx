@@ -72,6 +72,19 @@ it("gives ten seconds to read why something was not saved, and tries again once"
   await expect.element(again).not.toBeInTheDocument()
 })
 
+it("leads to a page outside the app beside Undo, and leaves time to choose", async () => {
+  await userEvent.hover(document.body, { position: { x: 5, y: 5 } })
+  const link = { label: "Open cancel page", href: "https://films.example/cancel" }
+  showUndo({ message: "Films ended here", onUndo: vi.fn(), link })
+  await vi.advanceTimersByTimeAsync(9000)
+  const shown = page.getByRole("link", { name: "Open cancel page" })
+  await expect.element(shown).toHaveAttribute("href", link.href)
+  await expect.element(shown).toHaveAttribute("rel", "noopener noreferrer")
+  await expect.element(undo).toBeVisible()
+  showUndo({ message: "Lunch deleted", onUndo: null })
+  await expect.element(shown).not.toBeInTheDocument()
+})
+
 it("can be taken away, as when the app is locked", async () => {
   showUndo({ message: "Gym cancelled", onUndo: vi.fn() })
   await expect.element(undo).toBeVisible()

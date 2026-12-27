@@ -22,6 +22,18 @@ export const undoToast: GalleryEntry = {
           <Button
             variant="secondary"
             onClick={() => {
+              showUndo({
+                message: "Films ended here. Cancel it with the provider too",
+                onUndo: () => undefined,
+                link: { label: "Open cancel page", href: "https://films.example" },
+              })
+            }}
+          >
+            Show one with a link
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => {
               showRefusal({ message: "Could not save just now.", onRetry: () => undefined })
             }}
           >

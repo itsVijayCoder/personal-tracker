@@ -1,0 +1,229 @@
+"use client"
+
+import { useState } from "react"
+import { useAnswer, useKept } from "@/client/use-answer"
+import { ButtonPair } from "@/components/patterns/button-pair"
+import { ListRow } from "@/components/patterns/list-row"
+import { ResponsiveSheet } from "@/components/patterns/responsive-sheet"
+import { SettingRow } from "@/components/patterns/setting-row"
+import type { Sheet } from "@/components/patterns/use-sheet"
+import { useWriteAmount } from "@/components/patterns/use-write-amount"
+import { dateText } from "@/components/text/day"
+import { Button } from "@/components/ui/button"
+import type { MoneyLists } from "@/modules/money/domain"
+import { useListsOfForm } from "@/modules/money/ui"
+import type { DateKey } from "@/shared/date"
+import {
+  everyText,
+  type MoneySnapshot,
+  monthlyPrice,
+  type Repeating,
+  repeatingIn,
+  timelineContracts,
+  usesIn,
+} from "../domain"
+import { ItemForm } from "./item-form"
+import type { NewKind } from "./item-draft"
+import { useEndItem, useLogUse, useSettleItem } from "./use-item-changes"
+import { dueWords, timesText, waitsText } from "./words"
+
+export type ItemAbout = Repeating | NewKind
+
+const titles = { bill: "New bill", subscription: "New subscription", income: "New income" }
+
+/** Adds a bill, a subscription or income, and changes one, ends it, or says what became of a date. */
+export function ItemSheet({ sheet }: { sheet: Sheet<ItemAbout> }) {
+  const { about, times, open, onOpenChange } = sheet
+  const lists = useListsOfForm()
+  const snapshot = useKept(useAnswer(timelineContracts.moneySnapshot, {}))
+  if (lists === undefined || snapshot === undefined || about === undefined) {
+    return (
+      <ResponsiveSheet open={false} onOpenChange={onOpenChange} title="">
+        {null}
+      </ResponsiveSheet>
+    )
+  }
+  return (
+    <ResponsiveSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title={typeof about === "string" ? titles[about] : about.next.item.name}
+    >
+      <Content
+        key={times}
+        {...{ about, lists, snapshot }}
+        onDone={() => {
+          onOpenChange(false)
+        }}
+      />
+    </ResponsiveSheet>
+  )
+}
+
+interface ContentProps {
+  about: ItemAbout
+  lists: MoneyLists
+  snapshot: MoneySnapshot
+  onDone: () => void
+}
+
+function Content({ about, lists, snapshot, onDone }: ContentProps) {
+  const { today, mainIncome } = snapshot
+  const form = { lists, today, onDone, hasMainIncome: mainIncome !== null }
+  if (typeof about === "string") return <ItemForm about={about} {...form} />
+  // As it is by now. Once it is over, as it was, while the sheet goes away.
+  const seriesOf = ({ item }: Repeating) => item.seriesId
+  const now = repeatingIn(snapshot).find((one) => seriesOf(one) === seriesOf(about)) ?? about
+  return <Known one={now} {...form} />
+}
+
+type KnownProps = Omit<ContentProps, "about" | "snapshot"> & {
+  one: Repeating
+  today: DateKey
+  hasMainIncome: boolean
+}
+
+function Known({ one, ...form }: KnownProps) {
+  const { today, onDone } = form
+  const [isChanging, setChanging] = useState(one.item.label !== "subscription")
+  const end = useEndItem(one, today)
+  const endAndClose = () => {
+    end()
+    onDone()
+  }
+  return (
+    <div className="grid gap-4">
+      {one.next.due <= today && <HasCome {...{ one, today, onDone }} />}
+      {!isChanging ? (
+        <Subscription
+          {...{ one, today, onDone }}
+          lists={form.lists}
+          onEnd={endAndClose}
+          onChange={() => {
+            setChanging(true)
+          }}
+        />
+      ) : (
+        one.changesOn !== null && (
+          <ItemForm about={one} {...form}>
+            {one.goesOn && (
+              <Button variant="destructive" size="wide" onClick={endAndClose}>
+                {one.item.label === "subscription" ? "Cancel it" : "End it"}
+              </Button>
+            )}
+          </ItemForm>
+        )
+      )}
+    </div>
+  )
+}
+
+/** A date that is here or past, and what became of it. */
+function HasCome({ one, today, onDone }: { one: Repeating; today: DateKey; onDone: () => void }) {
+  const write = useWriteAmount()
+  const { skip, pay } = useSettleItem(one, today)
+  const { item, due, waits } = one.next
+  const day = due === today ? "today" : dateText(due, today)
+  return (
+    <section aria-label="What is due">
+      <p className="font-semibold">{waits ? `${waitsText(one)}, due ${day}` : `Due ${day}`}</p>
+      <p className="mt-0.5 mb-2.5 text-sm text-muted-foreground">
+        {!waits && "Without an answer it counts as paid from the day after. "}
+        {dueWords[item.entryKind].yes} means {write(item.amount)} today. For another amount or day,
+        add an entry.
+      </p>
+      <ButtonPair>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            skip()
+            onDone()
+          }}
+        >
+          Skip this one
+        </Button>
+        <Button
+          onClick={() => {
+            pay()
+            onDone()
+          }}
+        >
+          {dueWords[item.entryKind].yes}
+        </Button>
+      </ButtonPair>
+    </section>
+  )
+}
+
+/** "₹649 a month, ₹7,788 a year" */
+function usePrice({ item }: Repeating): string {
+  const write = useWriteAmount()
+  const { amount, rule } = item
+  const month = monthlyPrice(item)
+  if (rule.repeats === "month" && rule.every === 1) {
+    return `${write(amount)} a month, ${write(amount * 12)} a year`
+  }
+  if (rule.repeats === "once") return write(amount)
+  return `${write(amount)} ${everyText(rule) ?? ""}, about ${write(month)} a month`
+}
+
+interface SubscriptionProps {
+  one: Repeating
+  today: DateKey
+  lists: MoneyLists
+  onDone: () => void
+  onEnd: () => void
+  onChange: () => void
+}
+
+/** Something about it that is only read. */
+const Fact = ({ about, value }: { about: string; value: string | undefined }) => (
+  <ListRow
+    title={<span className="font-normal text-muted-foreground">{about}</span>}
+    value={value}
+  />
+)
+
+/** What a subscription costs and how much it is used, and whether to keep it. */
+function Subscription({ one, today, lists, onDone, onEnd, onChange }: SubscriptionProps) {
+  const { item, details, next, goesOn } = one
+  const use = useLogUse(one, today)
+  const { count } = usesIn(details.uses, today)
+  const payer = lists.accounts.find(({ id }) => id === item.accountId)
+  const { trialEnds } = item
+  return (
+    <>
+      <div>
+        <p className="text-sm text-muted-foreground">{usePrice(one)}</p>
+        <div className="mt-1 divide-y divide-border">
+          <Fact
+            about={trialEnds !== null && trialEnds > today ? "Trial ends" : "Next charge"}
+            value={next.due === today ? "Today" : dateText(next.due, today)}
+          />
+          <Fact about="Paid with" value={payer?.name} />
+          {details.tracksUse && (
+            <Fact about="Used this week" value={count === 0 ? "Not yet" : timesText(count)} />
+          )}
+          <SettingRow
+            title="Change it"
+            note="Price, day, account, use and the link to cancel it"
+            onPress={onChange}
+          />
+        </div>
+      </div>
+      {details.tracksUse && (
+        <Button variant="secondary" size="wide" onClick={use}>
+          Used it today
+        </Button>
+      )}
+      {goesOn && (
+        <ButtonPair>
+          <Button variant="secondary" onClick={onEnd}>
+            Cancel it
+          </Button>
+          <Button onClick={onDone}>Keep it</Button>
+        </ButtonPair>
+      )}
+    </>
+  )
+}

@@ -5,6 +5,7 @@ import type { EntrySaved } from "@/modules/money/domain"
 import { saveItemInput } from "./item-input"
 import { settleInput } from "./settle-input"
 import type { MoneySnapshot } from "./snapshot"
+import { useInput } from "./uses"
 
 /** What was stored, for Undo. Null when there was nothing to do. */
 interface Saved {
@@ -36,5 +37,11 @@ export const timelineContracts = {
     path: "/api/timeline/settle",
     access: "unlocked",
     input: settleInput,
+  }),
+  logUse: contract<Saved>()({
+    method: "POST",
+    path: "/api/timeline/log-use",
+    access: "unlocked",
+    input: useInput,
   }),
 }

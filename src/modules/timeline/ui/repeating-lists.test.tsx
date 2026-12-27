@@ -1,0 +1,246 @@
+import { describe, expect, it } from "vitest"
+import { page, userEvent } from "vitest/browser"
+import { useNotice } from "@/client/stores/notice"
+import {
+  amountIs,
+  balance,
+  behind,
+  button,
+  field,
+  gone,
+  message,
+  open,
+  press,
+  putBehind,
+  screenForEach,
+  sheet,
+} from "../../../../tests/helpers/entry-screen"
+import {
+  accountRow,
+  cardRow,
+  categoryOf,
+  checkRow,
+  idOf,
+  itemRow,
+} from "../../../../tests/fixtures/lists"
+import { type ItemInput, timelineContracts } from "../domain"
+import { BillsAndSubscriptions } from "./repeating-lists"
+
+/* Christmas Day 2026, a Friday, on the lists of the Add screen. */
+
+const monthly = (day: number) => ({ repeats: "month", every: 1, day }) as const
+const rent = itemRow("Rent", {
+  ...{ amount: 22_000_00, categoryId: categoryOf("House").id },
+  ...{ rule: monthly(5), startsOn: "2027-01-05" },
+})
+const films = itemRow("Films", {
+  ...{ amount: 649_00, label: "subscription", categoryId: categoryOf("Subscriptions").id },
+  ...{ rule: monthly(9), startsOn: "2027-01-09", tracksUse: true },
+  cancelUrl: "https://films.example/cancel",
+})
+const paper = itemRow("Paper", {
+  ...{ amount: 1_200_00, label: "subscription", categoryId: categoryOf("Subscriptions").id },
+  rule: { repeats: "year", every: 1, day: 8 },
+  startsOn: "2027-08-08",
+})
+const salary = itemRow("Salary", {
+  ...{ amount: 80_000_00, entryKind: "in", label: "income", isMainIncome: true },
+  ...{ categoryId: categoryOf("Salary").id, rule: monthly(20), startsOn: "2026-12-20" },
+})
+
+screenForEach({ items: [rent, films, paper, salary] })
+
+const row = (name: string | RegExp) => page.getByRole("button", { name })
+const part = (name: string) => page.getByRole("region", { name })
+const says = (where: { query: () => Element | null }, words: string | RegExp) =>
+  expect.poll(() => where.query()?.textContent ?? "").toMatch(words)
+const show = async () => {
+  open(<BillsAndSubscriptions />)
+  await expect.element(part("Bills")).toBeVisible()
+}
+const saved = () => behind.server.asked(timelineContracts.saveItem) as ItemInput[]
+
+describe("the lists", () => {
+  it("say what each costs, when it comes next and what waits", async () => {
+    await show()
+    await says(part("Bills"), /5 Jan.*Rent.*Monthly.*₹22,000/)
+    await says(part("Subscriptions"), /9 Jan.*Films.*Monthly.*₹649/)
+    await says(part("Subscriptions"), /8 Aug.*Paper.*Yearly.*₹1,200/)
+    await says(part("Salary and other income"), /20 Dec.*Salary.*Not in yet.*\+₹80,000/)
+  })
+
+  it("count a yearly price as one twelfth in what they cost together", async () => {
+    await show()
+    await says(part("Subscriptions"), "₹749 a month")
+  })
+
+  it("say what they are good for while there is nothing in them", async () => {
+    await putBehind({})
+    await show()
+    await says(part("Bills"), /^BillsAdd billRent, electricity/)
+    expect(page.getByText("Together").elements()).toEqual([])
+  })
+})
+
+describe("a subscription", () => {
+  const openFilms = async () => {
+    await show()
+    await userEvent.click(row(/Films/))
+    await expect.element(sheet("Films")).toBeVisible()
+  }
+
+  it("counts each use of this week", async () => {
+    await openFilms()
+    await says(sheet("Films"), "₹649 a month, ₹7,788 a year")
+    await says(sheet("Films"), "Used this weekNot yet")
+    await press("Used it today")
+    await says(sheet("Films"), "Used this weekonce")
+    await press("Used it today")
+    await says(sheet("Films"), "Used this week2 times")
+    await expect.poll(message).toBe("Films used 2 times this week")
+    expect((await behind.app.snapshot()).details[films.id]?.uses).toMatchObject([
+      { weekOf: "2026-12-21", count: 2 },
+    ])
+    await press("Keep it")
+    await gone("Films")
+    await says(part("Subscriptions"), "Monthly, used 2 times this week")
+  })
+
+  it("ends here only, and leads to the page where it is cancelled", async () => {
+    await openFilms()
+    await press("Cancel it")
+    await gone("Films")
+    await expect.poll(message).toBe("Films ended here. Cancel it with the provider too")
+    const { notice } = useNotice.getState()
+    expect(notice).toMatchObject({
+      link: { label: "Open cancel page", href: "https://films.example/cancel" },
+    })
+    await expect.element(row(/Films/)).not.toBeInTheDocument()
+    if (notice?.kind === "stored") notice.onUndo?.()
+    await expect.element(row(/Films/)).toBeVisible()
+  })
+
+  it("is not counted any more once it is always on", async () => {
+    await openFilms()
+    await userEvent.click(row(/Change it/))
+    await userEvent.click(page.getByRole("switch", { name: "Track its use" }))
+    await press("Save changes")
+    await gone("Films")
+    await expect.poll(message).toBe("Films saved")
+    expect(saved()).toMatchObject([{ tracksUse: false, amount: 649_00, startsOn: "2027-01-09" }])
+    await userEvent.click(row(/Films/))
+    await expect.element(sheet("Films")).toBeVisible()
+    expect(button("Used it today").elements()).toEqual([])
+  })
+})
+
+describe("a bill", () => {
+  it("is added with its next day, a week ahead unless told otherwise", async () => {
+    await show()
+    await press("Add bill")
+    await expect.element(sheet("New bill")).toBeVisible()
+    await userEvent.click(sheet("New bill").getByRole("button", { name: "Add bill" }))
+    await expect.element(page.getByText("Give it a name.")).toBeVisible()
+    await userEvent.fill(field("Name"), "Electricity")
+    await userEvent.fill(field("Amount"), "1450")
+    await userEvent.click(sheet("New bill").getByRole("button", { name: "Add bill" }))
+    await gone("New bill")
+    await expect.poll(message).toBe("Electricity added")
+    expect(saved()).toMatchObject([
+      {
+        ...{ label: "bill", amount: 1_450_00, startsOn: "2027-01-01" },
+        ...{ rule: monthly(1), categoryId: categoryOf("Bills").id },
+        accountId: idOf("Everyday card"),
+      },
+    ])
+    await says(part("Bills"), /1 Jan.*Electricity.*5 Jan.*Rent/)
+  })
+
+  it("has another price from its next date on", async () => {
+    await show()
+    await userEvent.click(row(/Rent/))
+    await userEvent.fill(field("Amount"), "24000")
+    await press("Save changes")
+    await gone("Rent")
+    await says(part("Bills"), /5 Jan.*Rent.*₹24,000/)
+  })
+
+  it("ends, and is there again after Undo", async () => {
+    await show()
+    await userEvent.click(row(/Rent/))
+    await press("End it")
+    await expect.poll(message).toBe("Rent deleted")
+    await expect.element(row(/Rent/)).not.toBeInTheDocument()
+    const { notice } = useNotice.getState()
+    if (notice?.kind === "stored") notice.onUndo?.()
+    await expect.element(row(/Rent/)).toBeVisible()
+  })
+})
+
+describe("a salary that has not come", () => {
+  const openSalary = async () => {
+    await show()
+    await userEvent.click(row(/Salary/))
+    await says(sheet("Salary"), "Not in yet, due Sun, 20 Dec")
+  }
+
+  it("comes in today, not on the day it was due, as the bank was checked since", async () => {
+    const before = (await balance("Main bank")) ?? 0
+    await openSalary()
+    await press("It came in")
+    await gone("Salary")
+    await expect.poll(message).toBe("Salary came in")
+    expect(await balance("Main bank")).toBe(before + 80_000_00)
+    await says(part("Salary and other income"), /20 Jan.*Salary/)
+  })
+
+  it("is skipped, and the next one stays", async () => {
+    const before = await balance("Main bank")
+    await openSalary()
+    await press("Skip this one")
+    await expect.poll(message).toBe("Salary skipped for Sun, 20 Dec")
+    expect(await balance("Main bank")).toBe(before)
+    await says(part("Salary and other income"), /20 Jan.*Salary/)
+  })
+})
+
+describe("the bill of a card", () => {
+  const owing = {
+    accounts: [accountRow("Main bank"), cardRow("Everyday card", { position: 1 })],
+    balanceChecks: [
+      checkRow("Main bank", 31_221_00),
+      checkRow("Everyday card", -1_801_00, { date: "2026-12-10" }),
+    ],
+  }
+
+  it("is paid on the Add screen, all that is left of it", async () => {
+    await putBehind(owing)
+    await show()
+    await says(part("Card bills"), /8 Jan.*Everyday card.*Bill of Sun, 20 Dec.*₹1,801/)
+    await userEvent.click(row(/Everyday card/))
+    await amountIs("₹1,801")
+    await press("Save ₹1,801")
+    await gone()
+    expect(await balance("Everyday card")).toBe(0)
+    await expect.element(part("Card bills")).not.toBeInTheDocument()
+  })
+
+  it("waits when a payment was taken back, and an older one is paid first", async () => {
+    await putBehind({
+      ...owing,
+      cardStatements: [
+        {
+          ...{ id: idOf("old bill"), version: 1, updatedAt: 0, accountId: idOf("Everyday card") },
+          ...{ statementDate: "2026-11-20", dueDate: "2026-12-08", amount: 801_00 },
+          ...{ confirmed: true, reopened: true, transactionId: null },
+        },
+      ],
+    })
+    await show()
+    await says(
+      part("Card bills"),
+      /8 Dec.*Waits until you pay it.*₹801.*The bill due Tue, 8 Dec is paid first/,
+    )
+    expect(part("Card bills").getByRole("button").elements()).toHaveLength(1)
+  })
+})
