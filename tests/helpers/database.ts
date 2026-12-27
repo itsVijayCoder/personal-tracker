@@ -74,13 +74,15 @@ export async function emptyDatabase(state: string): Promise<void> {
   })
 }
 
+const ages = { hour: "-0 days", day: "-1 day", months: "-2 months" } as const
+
 /**
  * Makes every balance older. The clock of these tests stands still, and an entry only counts when it
  * was entered after its account was checked. On the day of the check the app also asks about that.
  */
-export async function ageChecks(state: string, by: "hour" | "day" = "day"): Promise<void> {
+export async function ageChecks(state: string, by: keyof typeof ages = "day"): Promise<void> {
   await change(state, (database) => {
     database.exec("UPDATE balance_checks SET checked_at = checked_at - 3600000")
-    if (by === "day") database.exec("UPDATE balance_checks SET date = date(date, '-1 day')")
+    database.exec(`UPDATE balance_checks SET date = date(date, '${ages[by]}')`)
   })
 }

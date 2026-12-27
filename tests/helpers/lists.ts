@@ -3,6 +3,7 @@ import type * as z from "zod"
 import {
   type AccountDetails,
   type AccountInput,
+  type AccountType,
   type MoneyLists,
   type StoredEntry,
   moneyContracts,
@@ -91,12 +92,12 @@ const send = <I extends z.ZodType>(
 /** Adds an account the short way. */
 export async function addAccount(
   page: Page,
-  lists: StartLists,
+  { types }: { types: readonly Pick<AccountType, "id" | "name" | "behaviour">[] },
   about: { name: string; type: string; colour: AccountInput["colour"]; opening: number },
   details: AccountDetails = {},
 ): Promise<string> {
   const { type, ...given } = about
-  const known = lists.types.find(({ name }) => name === type)
+  const known = types.find(({ name }) => name === type)
   if (known === undefined) throw new Error(`no type ${type}`)
   const { id: typeId, behaviour } = known
   const id = newId()

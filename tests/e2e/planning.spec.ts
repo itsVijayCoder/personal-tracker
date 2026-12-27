@@ -1,6 +1,13 @@
 import { add, balanceOf, button, choice, field, openAdd, type } from "../helpers/add-screen"
+import { entryRow } from "../fixtures/lists"
 import { ageChecks } from "../helpers/database"
-import { addAccounts, insertStartLists } from "../helpers/lists"
+import {
+  addAccount,
+  addAccounts,
+  insertEntries,
+  insertStartLists,
+  readLists,
+} from "../helpers/lists"
 import { expectNothingSideways, look } from "../helpers/look"
 import { expect, test } from "../helpers/story"
 
@@ -175,4 +182,60 @@ test("bills, a subscription and a salary are kept on one page", async ({ page, i
   await button(page, "It came in").click()
   await expect(page.getByText("Salary came in")).toBeVisible()
   await expect.poll(() => balanceOf(page, "Main bank")).toBe(before + 80_000_00)
+})
+
+test("a card bill that was taken as paid gives way to a person", async ({ page, isMobile }) => {
+  test.slow()
+  const lists = await readLists(page)
+  const { accounts, categories } = lists
+  const bank = accounts.find(({ name }) => name === "Main bank")?.id ?? ""
+  const terms = { statementDay: 20, dueDay: 8, paidFromId: bank, limit: null }
+  const travel = { name: "Travel card", type: "Credit card", colour: "blue", opening: 0 } as const
+  const card = await addAccount(page, lists, travel, terms)
+  await ageChecks(state, "months")
+  const bought = { accountId: card, categoryId: categories[0]?.id ?? null }
+  await insertEntries(state, [
+    entryRow("Shoes", { ...bought, note: "Shoes", amount: 2_450_00, date: "2026-11-10" }),
+    entryRow("Socks", { ...bought, note: "Socks", amount: 300_00, date: "2026-12-24" }),
+  ])
+  await page.reload()
+  const before = await balanceOf(page, "Main bank")
+  expect(await balanceOf(page, "Travel card")).toBe(-300_00)
+
+  await openAdd(page)
+  await choice(page, "Transfer").click()
+  await button(page, "Pay Travel card").click()
+  await expect(page.getByText("₹2,450 and not ₹300, taken as paid on Tue, 8 Dec")).toBeVisible()
+  await expect(button(page, "Say what it pays")).toBeDisabled()
+  await look(page, "card-bill-asked")
+  await expectNothingSideways(page, isMobile)
+  await choice(page, "No").click()
+  // Nothing is on the bill that is out since.
+  await expect(page.getByText("Pays the bill")).toHaveCount(0)
+  await look(page, "card-bill-other")
+  await choice(page, "Yes").click()
+  await look(page, "card-bill-this")
+  await button(page, "Save ₹2,450").click()
+  await expect(add(page)).toBeHidden()
+  // It took the place of the other one, so both hold what they held.
+  expect(await balanceOf(page, "Main bank")).toBe(before)
+  expect(await balanceOf(page, "Travel card")).toBe(-300_00)
+
+  await page.goto("/money/entries")
+  await button(page, /Travel card bill.*2,450/).click()
+  await button(page, "Delete").click()
+  await expect(page.getByText("Entry deleted")).toBeVisible()
+  await page.goto("/money")
+  await page.getByRole("link", { name: "Bills and subscriptions" }).click()
+  const bills = page.getByRole("region", { name: "Card bills" })
+  await expect(bills).toContainText("₹2,450")
+  await look(page, "card-bills")
+  await expectNothingSideways(page, isMobile)
+  await bills.getByRole("button", { name: /Travel card/ }).click()
+  await expect(button(page, "Save ₹2,450")).toBeVisible()
+  await look(page, "card-bill-open")
+  await button(page, "Save ₹2,450").click()
+  await expect(add(page)).toBeHidden()
+  await expect(bills).toHaveCount(0)
+  expect(await balanceOf(page, "Main bank")).toBe(before)
 })
