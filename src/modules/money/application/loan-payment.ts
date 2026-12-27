@@ -1,10 +1,16 @@
-import { changeAhead, isLoanPayment, type StoredItem } from "@/modules/timeline/domain"
+import {
+  changeAhead,
+  isLoanPayment,
+  openOccurrences,
+  type StoredItem,
+} from "@/modules/timeline/domain"
 import type { Change } from "@/shared/commit"
 import { addDays, addMonths, type DateKey } from "@/shared/date"
 import { newId } from "@/shared/id"
 import { invariant } from "@/shared/invariant"
 import type { Paise } from "@/shared/money"
 import { type Loan, nextOn } from "../domain"
+import { stateOf } from "./items"
 import type { MoneyRows, StoredLists } from "./ports"
 import { newRow } from "./rows"
 
@@ -179,25 +185,22 @@ export function endPayment({ settlements }: Settled, item: StoredItem, today: Da
 }
 
 /**
- * The payment of a loan that comes back, from its next day on. What has not gone out yet waits for a
- * person again.
+ * The payment of a loan that comes back, from its next day on. The days that passed while it was
+ * closed are left out. What was not due yet by then, and is not paid any more, waits for a person,
+ * as does what somebody opened again.
  */
 export function resumePayment(
-  { settlements }: Settled,
+  stored: Settled,
   payments: readonly [StoredItem, ...StoredItem[]],
-  today: DateKey,
+  { closedOn, today }: { closedOn: DateKey; today: DateKey },
 ): ItemChange[] {
   const [item] = payments
   const terms = termsIn(item)
-  const done = lastDone({ settlements }, payments, today)
-  const isWaiting = ({ id, startsOn, endsOn }: StoredItem) =>
-    settlements.some(
-      ({ itemId, result, date }) =>
-        itemId === id &&
-        result === "reopened" &&
-        date >= startsOn &&
-        endsOn !== null &&
-        date <= endsOn,
+  const done = lastDone(stored, payments, today)
+  const isWaiting = (one: StoredItem) =>
+    one.endsOn !== null &&
+    openOccurrences(stateOf(stored, one, today), today, later(today, one.endsOn)).some(
+      ({ due, reopened }) => reopened || due > closedOn,
     )
   const waiting = payments.filter(isWaiting).map((one) => update(one, { status: "active" }))
   if (!neverHeld(item)) {

@@ -181,7 +181,7 @@ export const nothingStored = (
 })
 
 const money: ReadonlySet<string> = new Set<keyof MoneyRows>([
-  ...(["accounts", "balanceChecks", "cardStatements", "transactions"] as const),
+  ...(["accounts", "balanceChecks", "cardStatements", "transactions", "settlements"] as const),
 ])
 const rowIn = (change: Exclude<Change<AnyRows>, { op: "repoint" }>): { id: string } =>
   change.op === "insert" ? change.row : change.before

@@ -1,5 +1,5 @@
 import type { Change } from "@/shared/commit"
-import type { DateKey } from "@/shared/date"
+import { type DateKey, todayIn } from "@/shared/date"
 import { AppError } from "@/shared/errors"
 import type { UseCase } from "@/shared/use-case"
 import {
@@ -125,9 +125,13 @@ function reopen(stored: StoredLists, before: StoredAccount, today: DateKey): Cha
   if (payer !== undefined && payer.closedAt !== null) {
     throw new AppError("rule", `${payer.name} pays it and is closed. Show that one first.`)
   }
+  const closedOn =
+    before.closedAt === null ? today : todayIn(before.closedAt, stored.settings.timeZone)
   return [
     { op: "update", table: "accounts", before, after: { ...before, closedAt: null } },
-    ...(payment === undefined ? [] : resumePayment(stored, [payment, ...earlier], today)),
+    ...(payment === undefined
+      ? []
+      : resumePayment(stored, [payment, ...earlier], { closedOn, today })),
   ]
 }
 

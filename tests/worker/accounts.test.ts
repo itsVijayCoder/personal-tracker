@@ -799,6 +799,7 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
     describe.each(["2027-01-05", "2027-02-05"] as const)(
       "whose payment of 5 February was made before that, since %s",
       (startsOn) => {
+        let early: { changeId: string | null }
         /** The last ₹500 are paid three days early, and that closes it. */
         const clear = async () => {
           app = await open({
@@ -815,7 +816,9 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
                 : [],
           })
           app.clock.today = "2027-02-02"
-          await app.settle({ itemId: idOf("Bike loan"), date: "2027-02-05", result: "paid" })
+          early = await app.settle({
+            ...{ itemId: idOf("Bike loan"), date: "2027-02-05", result: "paid" },
+          })
           await close("Bike loan")
           const [paid] = await app.rows("transactions")
           if (paid === undefined) throw new Error("not paid")
@@ -888,6 +891,29 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
             ["2027-02-05", true],
             ["2027-04-05", false],
           ])
+        })
+
+        it.each([
+          ["at once", "2027-02-02", null, 500_00],
+          ["at once, with other terms", "2027-02-02", 700_00, 700_00],
+          ["once its day is over", "2027-02-10", null, 500_00],
+          ["once its day is over, with other terms", "2027-02-10", 700_00, 700_00],
+        ] as const)("is open again when Undo takes it back %s", async (_, day, terms, then) => {
+          await clear()
+          if (terms !== null) await change({ payment: terms })
+          app.clock.today = day
+          await app.undo(early)
+          expect((await opensWith("2027-03-05")).toSorted()).toEqual([
+            ["2027-02-05", 500_00],
+            ["2027-03-05", then],
+          ])
+        })
+
+        it("does not open what was paid when it comes back after a year", async () => {
+          await clear()
+          app.clock.today = "2028-02-10"
+          await app.reopenAccount(await app.account("Bike loan"))
+          expect(await openUntil("2028-03-05")).toEqual([["2028-03-05", false]])
         })
 
         it("goes on after it when it comes back later, also with other terms", async () => {
