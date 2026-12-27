@@ -59,8 +59,10 @@ function refuseOld(
     const { date } = placeOf(entryOf(row), { accountId: card.id, looks })
     return row.toAccountId === card.id && billOn(time, date) !== undefined
   }
-  const isKept = ({ toAccountId, date }: StoredEntry) =>
-    toAccountId === after.toAccountId && date === after.date
+  const isKept = ({ toAccountId, date, toBeforeCheck }: StoredEntry) =>
+    toAccountId === after.toAccountId &&
+    date === after.date &&
+    toBeforeCheck === after.toBeforeCheck
   // One that was there already stays there, and the guess itself may be changed.
   if (!isIn(after)) return
   if (before.some((row) => row.id === payment.id || isKept(row) || isIn(row))) return

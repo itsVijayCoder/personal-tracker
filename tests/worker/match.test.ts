@@ -646,6 +646,18 @@ describe.each(moneyWorlds)("an entry that may pay a bill, in %s", (_, open) => {
         expect(await held()).toEqual(before)
       })
 
+      it("refuses one that the figure of its statement held once that is taken back", async () => {
+        await openAt("2027-01-04")
+        await confirm(billed, 3_000_00)
+        await passTo(now)
+        await passTo("2027-04-21")
+        const early = transfer({ date: billed })
+        await app.saveEntry({ ...early, toBeforeCheck: true })
+        const before = await held()
+        expect(await refusal(app.saveEntry({ ...early, version: 1 }))).toBe(taken)
+        expect(await held()).toEqual(before)
+      })
+
       it("refuses one of the days that the bill had, whatever days the card has since", async () => {
         await app.makeStatements()
         await passTo("2027-03-21")
