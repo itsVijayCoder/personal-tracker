@@ -442,7 +442,8 @@ describe.each(moneyWorlds)("an entry that may pay a bill, in %s", (_, open) => {
       expect(await took()).toEqual([])
       expect(await held()).toEqual(holds)
       expect(await left()).toEqual([rest, 0])
-      expect(await app.rows("cardStatements")).toEqual([])
+      const rows = await app.rows("cardStatements")
+      expect(rows.filter(({ reopened }) => reopened)).toEqual([])
       await app.undo(saved)
       expect(await took()).toEqual([3_000_00])
     })
@@ -655,6 +656,29 @@ describe.each(moneyWorlds)("an entry that may pay a bill, in %s", (_, open) => {
           details: { counts, limit, statementDay: 10, dueDay: 28, paidFromId: bank },
         })
         expect(await refusal(app.saveEntry(transfer({ date: "2027-01-15" })))).toBe(taken)
+      })
+
+      it("refuses one beside what was assumed on the last day that this could be", async () => {
+        await openAt(now, { transactions: [], items: [] })
+        await app.makeStatements()
+        await passTo("2027-02-20")
+        await app.saveEntry(bought(3_000_00, "2026-12-10"))
+        await passTo("2027-02-21")
+        expect(await held()).toEqual({ bank: 17_000_00, card: 0 })
+        expect(await refusal(app.saveEntry(transfer({ date: billDue })))).toBe(taken)
+      })
+
+      it("refuses one after the change that kept the days of the bill was undone", async () => {
+        const { version, name, typeId, behaviour, colour, counts, limit } =
+          await app.account("Everyday card")
+        const saved = await app.saveAccount({
+          ...{ id: card, version, name, typeId, behaviour, colour, opening: null },
+          details: { counts, limit, statementDay: 10, dueDay: 28, paidFromId: bank },
+        })
+        await app.assumeBills()
+        await app.undo(saved)
+        app.clock.today = "2027-02-21"
+        expect(await refusal(app.saveEntry(transfer({ date: billDue })))).toBe(taken)
       })
     })
 

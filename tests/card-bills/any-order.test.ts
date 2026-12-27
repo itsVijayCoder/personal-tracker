@@ -70,6 +70,9 @@ async function alwaysHolds(app: MoneyApp, now: Played) {
     )
     expect(isPaid && guesses.length > 0, "assumed beside a real payment").toBe(false)
   }
+  const dues = (await app.rows("cardStatements")).map(({ dueDate }) => dueDate)
+  const isKept = rows.every(({ assumed, date }) => !assumed || dues.includes(date))
+  expect(isKept, "the days of every bill that was taken as paid").toBe(true)
   expect(now.left === 0 || now.left <= 0 - now.card, "more left than is owed").toBe(true)
 }
 

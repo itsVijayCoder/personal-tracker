@@ -31,11 +31,15 @@ export function cardsIn(stored: StoredLists, today: DateKey): readonly CardFacts
 }
 
 /** What brings the assumed payments of all cards to what the facts say. */
-export function guessSteps(stored: StoredLists, today: DateKey): readonly EntryStep[] {
+export function guessSteps(
+  stored: StoredLists,
+  today: DateKey,
+  cards: readonly CardFacts[] = cardsIn(stored, today),
+): readonly EntryStep[] {
   const assumed = stored.cardEntries.filter((entry) => entry.assumed)
   const guesses = assumed.map(entryOf)
   const rowOf = (entry: Entry | undefined) => assumed.find(({ id }) => id === entry?.id) ?? null
-  return cardsIn(stored, today)
+  return cards
     .flatMap((facts) => followBills(facts, guesses, today))
     .map(({ before, after }) => {
       const row = rowOf(before)

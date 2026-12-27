@@ -438,7 +438,7 @@ describe.each(moneyWorlds)("the bill of a card, in %s", (_, open) => {
       await app.removeEntry({ id: real.id, version: 1 })
       expect(await payments()).toMatchObject([{ accountId: bank, date: due, assumed: true }])
       await app.undo(saved)
-      expect(await stored()).toBeUndefined()
+      expect(await stored()).toMatchObject({ dueDate: due, endsOn: null, paidFromId: null })
       expect(await payments()).toMatchObject([{ accountId: bank, date: due, assumed: true }])
     })
 
@@ -504,7 +504,7 @@ describe.each(moneyWorlds)("the bill of a card, in %s", (_, open) => {
 
       await app.undo(saved)
       expect(await payments()).toMatchObject([{ assumed: true }])
-      expect(await stored()).toBeUndefined()
+      expect(await stored()).toMatchObject({ reopened: false })
     })
 
     it("holds for one that was not assumed yet, and it can be paid later", async () => {

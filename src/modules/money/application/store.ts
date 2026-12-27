@@ -3,7 +3,14 @@ import type { DateKey } from "@/shared/date"
 import { newId } from "@/shared/id"
 import { invariant } from "@/shared/invariant"
 import type { Context } from "@/shared/use-case"
-import { type BillInput, type EntrySaved, letGoBy, type StoredEntry } from "../domain"
+import {
+  type BillInput,
+  cardBills,
+  type CardFacts,
+  type EntrySaved,
+  letGoBy,
+  type StoredEntry,
+} from "../domain"
 import { entryChange, entrySteps, storedAfter } from "./after"
 import { cardsIn, guessSteps, rowOfBill, upToDate } from "./cards"
 import { reopenLeftOver } from "./close-account"
@@ -38,12 +45,32 @@ const balancesOf = (
     .map(({ account, balance }) => ({ accountId: account.id, balance }))
 
 /**
- * What follows from some changes: the assumed payments of cards go where the facts are then. With
- * what the accounts hold that any of it touches.
+ * The days of each bill that is taken as paid, where they are not stored. Whoever pays it once it is
+ * not among the last ones any more is refused by them.
+ */
+const daysOf = (stored: StoredLists, cards: readonly CardFacts[], today: DateKey): Changes =>
+  cards
+    .flatMap((facts) => cardBills(facts, today))
+    .filter(({ taken }) => taken > 0)
+    .filter(
+      (bill) =>
+        !stored.statements.some(
+          (row) => row.accountId === bill.accountId && row.statementDate === bill.statementDate,
+        ),
+    )
+    .flatMap(({ accountId: cardId, statementDate }) => {
+      const row = rowOfBill(stored, { cardId, statementDate }, today)
+      return row === undefined ? [] : [{ op: "insert", table: "cardStatements", row } as const]
+    })
+
+/**
+ * What follows from some changes: the assumed payments of cards go where the facts are then, and the
+ * days of their bills are kept. With what the accounts hold that any of it touches.
  */
 export function followersOf(stored: StoredLists, changes: Changes, today: DateKey) {
   const after = storedAfter(stored, changes, today)
-  const guesses = guessSteps(after, today)
+  const cards = cardsIn(after, today)
+  const guesses = guessSteps(after, today, cards)
     .map((step) =>
       step.before === null && step.after !== null
         ? { before: null, after: { ...step.after, id: newId() } }
@@ -52,7 +79,7 @@ export function followersOf(stored: StoredLists, changes: Changes, today: DateKe
     .map(entryChange)
   const ids = accountsIn([...changes, ...guesses])
   const balances = balancesOf(storedAfter(after, guesses, today), ids, today)
-  return { after, guesses, balances }
+  return { after, following: [...guesses, ...daysOf(after, cards, today)], guesses, balances }
 }
 
 /** What an entry is called in the list of what was done last. */
@@ -114,7 +141,7 @@ export async function storeMoney(
 ): Promise<EntrySaved> {
   const { today } = context
   const own = [...given, ...reopenedBy(stored, given, reopens, today)]
-  const { after, guesses, balances } = followersOf(stored, own, today)
+  const { after, following, balances } = followersOf(stored, own, today)
   const leftOver = reopenLeftOver(after, balances, today)
   const last = entrySteps(given).at(-1)
   const entry = last?.after ?? last?.before
@@ -128,7 +155,7 @@ export async function storeMoney(
     {
       label: label ?? (entry ? labelOf(stored, entry) : "Entry"),
       undo: true,
-      following: guesses,
+      following,
     },
     context,
   )
@@ -177,10 +204,10 @@ export const makeFollow =
   ): Promise<readonly Change<AnyRows>[]> => {
     const own = changes.filter(isOfMoney)
     if (own.length === 0) return changes
-    const { after, guesses, balances } = followersOf(await money.lists(today), own, today)
+    const { after, following, balances } = followersOf(await money.lists(today), own, today)
     const leftOver = reopenLeftOver(after, balances, today)
     const all = new Map<string, Change<AnyRows>>()
-    for (const change of [...changes, ...leftOver.changes, ...guesses] as Change<AnyRows>[]) {
+    for (const change of [...changes, ...leftOver.changes, ...following] as Change<AnyRows>[]) {
       if (change.op === "repoint") {
         all.set(`${change.table} ${change.column} ${change.from} ${change.to}`, change)
         continue
