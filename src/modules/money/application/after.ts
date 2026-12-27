@@ -38,6 +38,12 @@ export const entrySteps = (changes: readonly Change<MoneyRows>[]): readonly Entr
     change.table === "transactions" && change.op !== "repoint" ? [stepOf(change)] : [],
   )
 
+/** What a list of changes says of the dates of items. */
+export const settlementSteps = (changes: readonly Change<MoneyRows>[]) =>
+  changes.flatMap((change) =>
+    change.table === "settlements" && change.op !== "repoint" ? [stepOf(change)] : [],
+  )
+
 /** The rows once some of them are changed, in the order that they had. */
 function rowsAfter<Row extends Stored>(rows: readonly Row[], steps: readonly Step<Row>[]): Row[] {
   if (steps.length === 0) return [...rows]
@@ -102,10 +108,6 @@ export function storedAfter(
     one.table === "balanceChecks" && one.op !== "repoint" ? [stepOf(one)] : [],
   )
 
-  const settled = changes.flatMap((one) =>
-    one.table === "settlements" && one.op !== "repoint" ? [stepOf(one)] : [],
-  )
-
   const cards = new Set(accounts.flatMap((one) => (one.statementDay === null ? [] : [one.id])))
   const loans = new Set(
     accounts.flatMap(({ id, behaviour }) =>
@@ -153,7 +155,7 @@ export function storedAfter(
     ...stored,
     ...{ accounts, checks, sums, cardEntries },
     statements: rowsAfter(stored.statements, statements),
-    settlements: rowsAfter(stored.settlements, settled),
+    settlements: rowsAfter(stored.settlements, settlementSteps(changes)),
     cardChecks: allChecks.filter(({ accountId }) => cards.has(accountId)),
     loanEntries: touching(loans, stored.loanEntries),
   }

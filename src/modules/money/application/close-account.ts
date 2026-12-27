@@ -1,5 +1,5 @@
 import type { Change } from "@/shared/commit"
-import { type DateKey, todayIn } from "@/shared/date"
+import type { DateKey } from "@/shared/date"
 import { AppError } from "@/shared/errors"
 import type { UseCase } from "@/shared/use-case"
 import {
@@ -11,8 +11,9 @@ import {
   type StoredAccount,
   type StoredStatement,
 } from "../domain"
+import { settlementSteps } from "./after"
 import { toLists } from "./listed"
-import { endPayment, paymentsOf, resumePayment } from "./loan-payment"
+import { endPayment, goOn, paymentsOf, resumePayment } from "./loan-payment"
 import type { MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
 import { seen } from "./rows"
 
@@ -113,7 +114,12 @@ export const makeCloseAccount =
   }
 
 /** What brings a closed account back, and the payment of a loan from its next day on. */
-function reopen(stored: StoredLists, before: StoredAccount, today: DateKey): Change<MoneyRows>[] {
+function reopen(
+  stored: StoredLists,
+  before: StoredAccount,
+  today: DateKey,
+  opened: ReadonlySet<string> = new Set(),
+): Change<MoneyRows>[] {
   const open = stored.accounts.filter(({ closedAt }) => closedAt === null)
   if (open.some((one) => one.holder === before.holder && one.nameKey === nameKey(before.name))) {
     throw new AppError("rule", "You already have an account with that name. Rename that one first.")
@@ -125,29 +131,49 @@ function reopen(stored: StoredLists, before: StoredAccount, today: DateKey): Cha
   if (payer !== undefined && payer.closedAt !== null) {
     throw new AppError("rule", `${payer.name} pays it and is closed. Show that one first.`)
   }
-  const closedOn =
-    before.closedAt === null ? today : todayIn(before.closedAt, stored.settings.timeZone)
   return [
     { op: "update", table: "accounts", before, after: { ...before, closedAt: null } },
     ...(payment === undefined
       ? []
-      : resumePayment(stored, [payment, ...earlier], { closedOn, today })),
+      : resumePayment(stored, [payment, ...earlier], { today, opened })),
   ]
 }
 
-/** Opens the closed accounts that are no longer at zero, and says which they were. */
+/** The payments of which a change takes back that a date is settled. */
+const openedBy = (changes: readonly Change<MoneyRows>[]): ReadonlySet<string> =>
+  new Set(
+    settlementSteps(changes).flatMap(({ before, after }) =>
+      before !== null && (after === null || after.result === "reopened") ? [before.itemId] : [],
+    ),
+  )
+
+/**
+ * Opens the closed accounts that are no longer at zero once some changes are stored, and says which
+ * they were. A loan that somebody brought back before takes up the payment of which a date is open
+ * again.
+ */
 export function reopenLeftOver(
   stored: StoredLists,
-  balances: EntrySaved["balances"],
+  {
+    changes,
+    balances,
+  }: { changes: readonly Change<MoneyRows>[]; balances: EntrySaved["balances"] },
   today: DateKey,
 ): { changes: Change<MoneyRows>[]; reopened: string[] } {
-  const closed = stored.accounts.filter(
-    ({ id, closedAt }) =>
-      closedAt !== null &&
-      balances.some(({ accountId, balance }) => accountId === id && balance !== 0),
-  )
+  const opened = openedBy(changes)
+  const [closed, others] = [
+    stored.accounts.filter(
+      ({ id, closedAt }) =>
+        closedAt !== null &&
+        balances.some(({ accountId, balance }) => accountId === id && balance !== 0),
+    ),
+    stored.accounts.filter(({ closedAt }) => closedAt === null),
+  ]
+  const back = others
+    .flatMap(({ id }) => paymentsOf(stored, id))
+    .filter(({ id, status }) => status === "ended" && opened.has(id))
   return {
-    changes: closed.flatMap((row) => reopen(stored, row, today)),
+    changes: [...closed.flatMap((row) => reopen(stored, row, today, opened)), ...back.map(goOn)],
     reopened: closed.map(({ name }) => name),
   }
 }

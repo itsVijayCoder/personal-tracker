@@ -186,26 +186,30 @@ export function endPayment({ settlements }: Settled, item: StoredItem, today: Da
 
 /**
  * The payment of a loan that comes back, from its next day on. The days that passed while it was
- * closed are left out. What was not due yet by then, and is not paid any more, waits for a person,
- * as does what somebody opened again.
+ * closed are left out. One that is not over yet waits for a person, as does one that somebody opened
+ * again. `opened` are the payments of which a date is no longer settled by what happens now.
  */
 export function resumePayment(
   stored: Settled,
   payments: readonly [StoredItem, ...StoredItem[]],
-  { closedOn, today }: { closedOn: DateKey; today: DateKey },
+  { today, opened }: { today: DateKey; opened: ReadonlySet<string> },
 ): ItemChange[] {
   const [item] = payments
   const terms = termsIn(item)
   const done = lastDone(stored, payments, today)
   const isWaiting = (one: StoredItem) =>
-    one.endsOn !== null &&
-    openOccurrences(stateOf(stored, one, today), today, later(today, one.endsOn)).some(
-      ({ due, reopened }) => reopened || due > closedOn,
-    )
-  const waiting = payments.filter(isWaiting).map((one) => update(one, { status: "active" }))
+    opened.has(one.id) ||
+    (one.endsOn !== null &&
+      openOccurrences(stateOf(stored, one, today), today, later(today, one.endsOn)).some(
+        ({ due, reopened }) => reopened || due >= today,
+      ))
+  const waiting = payments.filter(isWaiting).map(goOn)
   if (!neverHeld(item)) {
     return [...waiting, startPayment(item.seriesId, terms, later(done, item.endsOn ?? done))]
   }
   const startsOn = item.startsOn > done ? item.startsOn : nextOn(terms.day, done)
   return [...waiting, update(item, { startsOn, endsOn: null, status: "active" })]
 }
+
+/** A payment that has ended waits for a person again, on the days that it had. */
+export const goOn = (item: StoredItem): ItemChange => update(item, { status: "active" })

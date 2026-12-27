@@ -145,7 +145,7 @@ export async function storeMoney(
   const { today } = context
   const own = [...given, ...reopenedBy(stored, given, reopens, today)]
   const { after, following, balances } = followersOf(stored, own, today)
-  const leftOver = reopenLeftOver(after, balances, today)
+  const leftOver = reopenLeftOver(after, { changes: own, balances }, today)
   const last = entrySteps(given).at(-1)
   const entry = last?.after ?? last?.before
   const { changeId } = await commit.commit(
@@ -251,7 +251,7 @@ export const makeFollow =
     const stored = await money.lists(today)
     const replaced = await replacedBy(money, stored, own, today)
     const { after, following, balances } = followersOf(stored, [...own, ...replaced], today)
-    const leftOver = reopenLeftOver(after, balances, today)
+    const leftOver = reopenLeftOver(after, { changes: own, balances }, today)
     const all = new Map<string, Change<AnyRows>>()
     const then = [...replaced, ...leftOver.changes, ...following] as Change<AnyRows>[]
     for (const change of [...changes, ...then]) {

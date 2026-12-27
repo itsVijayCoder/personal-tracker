@@ -78,7 +78,7 @@ export const makeAssumeBills =
       }),
     ]
     const { after, following, guesses, balances } = followersOf(stored, changes, today)
-    const opened = openAgain(after, balances, today)
+    const opened = openAgain(after, { changes, balances }, today)
     const label = { label: "Bills", undo: false }
     await commit.commit([...changes, ...following, ...opened], label, context)
     return { settled: due.length + guesses.length }

@@ -801,7 +801,7 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
       (startsOn) => {
         let early: { changeId: string | null }
         /** The last ₹500 are paid three days early, and that closes it. */
-        const clear = async () => {
+        const clear = async (day: DateKey = "2027-02-02") => {
           app = await open({
             accountTypes: startTypes,
             accounts: [accountRow("Main bank"), loan],
@@ -815,7 +815,7 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
                 ? [settlementRow("Bike loan", "2027-01-05", { result: "skipped" })]
                 : [],
           })
-          app.clock.today = "2027-02-02"
+          app.clock.today = day
           early = await app.settle({
             ...{ itemId: idOf("Bike loan"), date: "2027-02-05", result: "paid" },
           })
@@ -907,6 +907,40 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
             ["2027-02-05", 500_00],
             ["2027-03-05", then],
           ])
+        })
+
+        it.each(["Undo takes it back", "it has not gone out"] as const)(
+          "is open again when %s after somebody brought the loan back",
+          async (how) => {
+            const paid = await clear()
+            await app.reopenAccount(await app.account("Bike loan"))
+            if (how === "Undo takes it back") await app.undo(early)
+            else await app.removeEntry({ ...paid, bill: "reopened" })
+            expect((await opensWith("2027-03-05")).toSorted()).toEqual([
+              ["2027-02-05", 500_00],
+              ["2027-03-05", 500_00],
+            ])
+          },
+        )
+
+        it("is open again when Undo takes it back on its own day, on which the loan was closed", async () => {
+          await clear("2027-02-05")
+          await app.undo(early)
+          expect(await openUntil("2027-03-05")).toHaveLength(2)
+        })
+
+        it("is still open on that day when the loan was cleared in another way", async () => {
+          await clear("2027-02-05")
+          await app.undo(early)
+          const other = await app.saveEntry({
+            ...{ id: idOf("Other way"), version: 0, kind: "move", accountId: idOf("Main bank") },
+            ...{ toAccountId: idOf("Bike loan"), amount: 500_00, date: "2027-02-05", note: "" },
+            ...{ categoryId: null, beforeCheck: false, toBeforeCheck: false },
+            notFor: [idOf("Bike loan")],
+          })
+          await close("Bike loan")
+          await app.undo(other)
+          expect(await openUntil("2027-03-05")).toHaveLength(2)
         })
 
         it("does not open what was paid when it comes back after a year", async () => {
