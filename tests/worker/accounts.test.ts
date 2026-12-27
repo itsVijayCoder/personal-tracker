@@ -587,6 +587,19 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
       expect(await app.rows("cardStatements")).toEqual([])
     })
 
+    it("closes a card whose bill is over, though nothing took it as paid yet", async () => {
+      await app.saveAccount(
+        newAccount("Card", "Credit card", { ...cardDetails, billed: 300_00 }, 300_00),
+      )
+      app.clock.today = "2027-01-31"
+      const before = await app.account("Main bank")
+      expect(await app.account("Card")).toMatchObject({ balance: 0, used: true })
+      expect(await close("Card")).toMatchObject({ deleted: false })
+      await app.assumeBills()
+      expect((await app.account("Main bank")).balance).toBe(before.balance)
+      expect(await app.rows("transactions")).toMatchObject([{ assumed: true, amount: 300_00 }])
+    })
+
     it("deletes an account that was never used, with its first check", async () => {
       await app.saveAccount(newAccount("Joint account", "Bank account", {}, 700_00))
       const gone = await close("Joint account")

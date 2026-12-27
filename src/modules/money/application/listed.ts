@@ -31,8 +31,10 @@ import { entryOf } from "./rows"
 /** The payment of a loan, the one that holds now or the last one there was. */
 const paymentOf = (stored: StoredLists, loanId: string) => paymentsOf(stored, loanId)[0] ?? null
 
-const touches = ({ accountId, toAccountId }: StoredItem, id: string): boolean =>
-  accountId === id || toAccountId === id
+const touches = (
+  { accountId, toAccountId }: Pick<StoredItem, "accountId" | "toAccountId">,
+  id: string,
+): boolean => accountId === id || toAccountId === id
 
 /** What rests on an account, and so may keep it from being closed. */
 function usesOf(
@@ -43,7 +45,7 @@ function usesOf(
   spendable: ReadonlySet<string>,
 ): AccountUses {
   const { id } = account
-  const { accounts, items, settings, usedIds } = stored
+  const { accounts, cardEntries, items, settings, usedIds } = stored
   const own = paymentsOf(stored, id)
   const others = items.filter((item) => touches(item, id) && !own.includes(item))
   const open = others.filter(
@@ -53,7 +55,13 @@ function usesOf(
   const loans = new Set(open.filter(isLoanPayment).map(({ toAccountId }) => toAccountId))
   return {
     balance,
-    used: usedIds.includes(id) || others.length > 0 || own.length > 1 || paidBy.length > 0,
+    used:
+      usedIds.includes(id) ||
+      others.length > 0 ||
+      own.length > 1 ||
+      paidBy.length > 0 ||
+      // What is assumed for a bill counts before the job has stored it.
+      cardEntries.some((entry) => touches(entry, id)),
     isUsual: settings.payAccountId === id,
     isForIncome: settings.incomeAccountId === id,
     anotherToSpend: [...spendable].some((other) => other !== id),
