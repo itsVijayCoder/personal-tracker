@@ -194,6 +194,15 @@ describe("a subscription", () => {
     expect(isForSubscription(draft("out", every("month")), lists)).toBe(false)
   })
 
+  it("is known by its category, whatever icon and name somebody gives that", () => {
+    const own = categoryOf("Subscriptions").id
+    const changed = lists.categories.map((one) =>
+      one.id === own ? { ...one, icon: "food" as const, name: "Clubs" } : one,
+    )
+    expect(isForSubscription(subscription(), { categories: changed })).toBe(true)
+    expect(isForSubscription(subscription(pick(music.id)), { categories: changed })).toBe(true)
+  })
+
   it("in a trial is paid for the first time when that ends, a month from now if nobody says", () => {
     const trial = subscription({ do: "trial", is: true, today })
     expect(trial.date).toBe("2027-01-25")

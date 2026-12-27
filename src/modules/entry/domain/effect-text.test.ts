@@ -159,7 +159,14 @@ describe("the effect of something planned", () => {
 
   it("says until when a trial is free", () => {
     const trial = { repeat: monthly, isTrial: true, date: "2027-01-03", categoryId: "tv" } as const
-    const tv = { id: "tv", name: "TV", parentId: null, icon: "subscription", kind: "out" }
+    const tv = {
+      id: "tv",
+      name: "TV",
+      parentId: null,
+      icon: "subscription",
+      starter: "subscriptions",
+      kind: "out",
+    }
     const known = { ...lists, categories: [tv] } as unknown as MoneyLists
     expect(effectText(facts(), draft(637, trial), known, say)).toBe(
       "Free until the 03.01, then every month. Safe to spend: ₹6,863.",

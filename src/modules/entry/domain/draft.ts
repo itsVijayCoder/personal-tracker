@@ -450,7 +450,7 @@ export function isForSubscription(
   if (mode !== "out" || repeat === null || payer !== null) return false
   const category = categories.find(({ id }) => id === categoryId)
   const main = categories.find(({ id }) => id === category?.parentId) ?? category
-  return main?.icon === "subscription"
+  return main?.starter === "subscriptions"
 }
 
 /** The link that was typed, null for none, and undefined for one that nobody should open. */
