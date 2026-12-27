@@ -51,6 +51,12 @@ export interface AccessStore {
   ) => Promise<boolean>
 }
 
+/** For the scheduled job alone. A small part of what is there each time, and the revision stays. */
+export interface ExpiredStore {
+  /** Devices and grants that ended by then, and the marks of what nobody can bring a second time. */
+  clear: (over: { endedBy: number; usedBy: number }) => Promise<void>
+}
+
 /** Every answer it refuses is refused with the same words, which say nothing about the reason. */
 export interface PasskeyChecker {
   startAdd: (challenge: string, known: readonly Passkey[]) => AddOptions

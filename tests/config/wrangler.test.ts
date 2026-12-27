@@ -19,6 +19,10 @@ it("runs code for /api only, and has no preview addresses", () => {
   expect(config.preview_urls).toBe(false)
 })
 
+it("looks after bills every half hour, as India is at a half hour of UTC", () => {
+  expect(config.triggers.crons).toEqual(["*/30 * * * *"])
+})
+
 it("knows the address of the app as an origin, which browsers send without a slash", () => {
   const { APP_ORIGIN: origin } = config.vars
   expect(origin).toBe(new URL(origin as string).origin)
@@ -33,7 +37,7 @@ it("keeps the test Worker apart from the real one, and otherwise the same", () =
   })
   expect(proof.vars.APP_ORIGIN).not.toBe(config.vars.APP_ORIGIN)
   expect({ ...proof.vars, APP_ORIGIN: "" }).toEqual({ ...config.vars, APP_ORIGIN: "" })
-  for (const key of ["secrets", "assets", "observability", "preview_urls"] as const) {
+  for (const key of ["secrets", "assets", "observability", "preview_urls", "triggers"] as const) {
     expect(proof[key]).toEqual(config[key])
   }
 })

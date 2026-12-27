@@ -705,6 +705,7 @@ D1 is SQLite. Drizzle defines the tables and writes the migrations. Ids are UUID
 | `passkeys` | credentialId, publicKey, signCount, transports, name, lastUsedAt | credentialId unique |
 | `devices` | tokenHash, name, expiresAt, unlockedAt?, lastReportAt, lastTouchAt, wrongPins | tokenHash unique |
 | `used_once` | kind (`grant`, `challenge`, `recovery`, `owner`), key (a hash or an id), usedAt | kind, key unique |
+| `quiet_jobs` | name, revision, day: when a scheduled job found nothing to do, so that it waits for a change or the next day | name unique |
 | `grants` | tokenHash, kind (`set-up`, `recovery`, `fresh`, `export`), deviceId?, recoveryCodeId?, expiresAt | tokenHash unique |
 | `pins` (one row) | hash, salt; `updatedAt` is when it was chosen | |
 | `recovery_codes` | hash; a used one is in `used_once` | hash unique |

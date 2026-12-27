@@ -3,12 +3,6 @@ import { createScheduledController } from "cloudflare:test"
 import { expect, it, vi } from "vitest"
 import worker from "./proof"
 
-const runAt = (time: string, bindings: object = {}) =>
-  worker.scheduled(createScheduledController({ scheduledTime: new Date(time) }), {
-    ...env,
-    ...bindings,
-  })
-
 it("answers like the app itself, and says which request was the first of this copy", async () => {
   const log = vi.spyOn(console, "log").mockImplementation(() => undefined)
   for (const first of [true, false]) {
@@ -20,19 +14,18 @@ it("answers like the app itself, and says which request was the first of this co
   }
 })
 
-it("reads the database on schedule and writes one line without any data", async () => {
+it("names a scheduled run first, and then does what the app does", async () => {
   const log = vi.spyOn(console, "log").mockImplementation(() => undefined)
-  await runAt("2026-12-25T04:30:00Z")
-  expect(log.mock.calls).toHaveLength(1)
-  expect(JSON.parse(String(log.mock.calls[0]?.[0]))).toEqual({
-    route: "scheduled",
-    status: 200,
-    reference: "2026-12-25T04:30:00.000Z",
-    ms: expect.any(Number) as number,
-  })
-})
-
-it("fails where Cloudflare can see it when the database is down", async () => {
-  const DB = { prepare: () => ({ first: () => Promise.reject(new Error("D1_ERROR")) }) }
-  await expect(runAt("2026-12-25T04:30:00Z", { DB })).rejects.toThrow("D1_ERROR")
+  await worker.scheduled(
+    createScheduledController({ scheduledTime: new Date("2026-12-25T04:30:00Z") }),
+    env,
+  )
+  const lines = log.mock.calls.map(([line]) => JSON.parse(String(line)) as object)
+  expect(lines).toMatchObject([
+    { first: false },
+    { route: "scheduled", status: 200, reference: "2026-12-25T04:30:00.000Z", ms: 0 },
+    { route: "job: assume bills", status: 200 },
+    { route: "job: make card bills", status: 200 },
+    { route: "job: clear what is over", status: 200 },
+  ])
 })

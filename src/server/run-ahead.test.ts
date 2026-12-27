@@ -42,5 +42,7 @@ it("pays the made-up bills in every way, so that nothing of it runs first in a r
   const commit = vi.fn().mockResolvedValue({ changeId: null })
   await runMoney({ commit })
   // An entry by itself, for a bill, for a card, and the real statement of that card.
-  expect(commit).toHaveBeenCalledTimes(4)
+  expect(commit).toHaveBeenCalledTimes(6)
+  // The two jobs, which find nothing to do.
+  expect(commit.mock.calls.slice(4).map(([changes]) => changes as unknown)).toEqual([[], []])
 })

@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm"
 import { check, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core"
 import type { AnyRows, Change, Once } from "@/shared/commit"
+import type { DateKey } from "@/shared/date"
 import { storedColumns } from "./columns"
 
 /** One row, which the migration writes. Every commit raises `revision` by one. */
@@ -35,6 +36,16 @@ export const commitGuard = sqliteTable(
     check("version_moved", sql`${table.sameVersions} = 1`),
   ],
 )
+
+/**
+ * The day and the revision at which a scheduled job found nothing to do. Until one of them is
+ * another it would find nothing again.
+ */
+export const quietJobs = sqliteTable("quiet_jobs", {
+  name: text().primaryKey(),
+  revision: integer().notNull(),
+  day: text().$type<DateKey>().notNull(),
+})
 
 /** What was used and may not be used again. `key` is a hash or an id, never a secret itself. */
 export const usedOnce = sqliteTable(

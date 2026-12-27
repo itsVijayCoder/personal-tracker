@@ -1,8 +1,10 @@
 import {
+  makeAssumeBills,
   makeConfirmStatement,
   makePayBill,
   makeSaveEntry,
   makeSettle,
+  makeStatements,
   type StoredLists,
 } from "@/modules/money/application"
 import type { EntryInput, StoredAccount, StoredCheck, StoredEntry } from "@/modules/money/domain"
@@ -120,7 +122,10 @@ interface Commit {
   commit: () => Promise<{ changeId: string | null }>
 }
 
-/** Runs what an entry does to bills once, for `runAhead`. Nothing of it is stored. */
+/**
+ * Runs what an entry and the scheduled job do to bills once, for `runAhead`. Nothing of it is stored.
+ * The job finds nothing to do, as what it would make needs a new id.
+ */
 export async function runMoney(
   commit: Commit = { commit: () => Promise.resolve({ changeId: null }) },
 ): Promise<void> {
@@ -136,4 +141,6 @@ export async function runMoney(
     { accountId: "card", statementDate: bill.statementDate, amount: 90, nextBill: [] },
     context,
   )
+  await makeAssumeBills(ports)({}, context)
+  await makeStatements(ports)({}, context)
 }

@@ -16,8 +16,8 @@ import { pathToFileURL } from "node:url"
 
 /** KB of code. A tenth to a quarter above what they were when this was written, and at least 1.5. */
 const budgets = {
-  "access/state": 27,
-  "access/unlock/start": 5,
+  "access/state": 20,
+  "access/unlock/start": 4.3,
   "access/unlock/finish": 8,
   "money/lists": 2.3,
   "money/save-account": 11,
@@ -30,6 +30,7 @@ const budgets = {
   "timeline/settle": 1.5,
   "timeline/end-item": 1.6,
   "timeline/log-use": 1.5,
+  "scheduled run": 8.1,
 }
 
 /** @typedef {{ route: string, KB: number }} Row */
@@ -88,7 +89,11 @@ function openDatabase(migrations) {
 
 const origin = "http://localhost:8787"
 
-/** @typedef {{ fetch: (request: Request, env: object) => Promise<Response> }} Worker */
+/**
+ * @typedef {object} Worker
+ * @property {(request: Request, env: object) => Promise<Response>} fetch
+ * @property {(controller: object, env: object) => Promise<void>} scheduled
+ */
 
 /**
  * What is read of an answer. Each route has only some of it.
@@ -329,6 +334,15 @@ export async function measure({ bundle, migrations }) {
   await step("timeline/log-use", {
     ...{ itemId: filmsId, weekOf: monday.toISOString().slice(0, 10), count: 1, version: 0 },
   })
+
+  // On a copy of its own, as the run is often the first thing that a new copy does. By then the
+  // subscription was due and the card has another bill.
+  const countJob = await startCounting(`${url}?job`)
+  const jobs = await start(`${url}?job`, env)
+  await countJob()
+  const later = new Date(Date.now() + 40 * 86_400_000).toISOString()
+  await jobs.scheduled({}, { ...env, ENVIRONMENT: "test", FIXED_NOW: later })
+  rows.push({ route: "scheduled run", KB: await countJob() })
   return rows
 }
 

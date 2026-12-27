@@ -113,7 +113,7 @@ Open the address of step 6 on your phone, and go through the list. Write down wh
 
 ## 9. Wait for the scheduled job
 
-It runs at every full and half hour. The first run can take up to 15 minutes longer after a deployment. **You see** the route `scheduled` on the page of step 7, with one request for each run. If none comes, first see that the page still counts a request of the app. Wait for two.
+It is the real one: it takes bills as paid whose day has passed, makes the bills of cards and throws away what is over. With no accounts in the test it finds next to nothing to do. It runs at every full and half hour. The first run can take up to 15 minutes longer after a deployment. **You see** the route `scheduled` on the page of step 7, with one request for each run. If none comes, first see that the page still counts a request of the app. Wait for two.
 
 ## 10. Write it down
 
@@ -166,7 +166,7 @@ pnpm exec wrangler d1 migrations apply personal-tracker-proof --local --env proo
 pnpm exec wrangler dev --env proof --port 8787 --var APP_ORIGIN:http://localhost:8787
 ```
 
-Open `http://localhost:8787`. The scheduled job runs when you ask for it, and prints its line:
+Open `http://localhost:8787`. The scheduled job runs when you ask for it, and prints a line for each thing it does:
 
 ```sh
 curl "http://localhost:8787/cdn-cgi/local/scheduled"

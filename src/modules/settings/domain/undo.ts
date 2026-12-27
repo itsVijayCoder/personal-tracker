@@ -18,10 +18,13 @@ export const turnRound = (list: readonly Change<AnyRows>[]): Change<AnyRows>[] =
     }
   })
 
+/** What was saved by then cannot be undone any more. */
+export const undoEndsBy = (now: number): number => now - oneDay
+
 /** Why something cannot be undone. A record is removed after a day, at the latest by the next job. */
 export function undoProblem(record: ChangeRecord | null, now: number): "late" | "done" | null {
   if (record === null) return "late"
   // Undoing sets the time of the record again, so this comes first.
   if (record.undone) return "done"
-  return now - record.updatedAt >= oneDay ? "late" : null
+  return record.updatedAt <= undoEndsBy(now) ? "late" : null
 }

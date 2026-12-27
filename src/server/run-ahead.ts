@@ -1,22 +1,10 @@
 import { toBase64Url } from "@/shared/bytes"
 import type { Change, AnyRows, Stored } from "@/shared/commit"
-import { dateKey } from "@/shared/date"
-import type { Context } from "@/shared/use-case"
 import { makeNowhere, nowhere } from "./container"
 import type { Route } from "./define-route"
 import { runMoney } from "./made-up-money"
 
 const bytesOf = (text: string) => new TextEncoder().encode(text)
-
-const context: Context = {
-  now: 0,
-  today: dateKey.parse("2026-01-01"),
-  timeZone: "UTC",
-  deviceId: null,
-  grant: null,
-  revision: 0,
-  generation: 0,
-}
 
 /** One change of each kind, of rows that are nowhere. */
 function madeUpChanges(): Change<AnyRows>[] {
@@ -65,15 +53,20 @@ async function madeUpAnswer() {
  */
 export async function runAhead(
   routes: readonly { input: Pick<Route["input"], "safeParse"> }[],
-  { passkeys, commit }: ReturnType<typeof makeNowhere> = makeNowhere(),
+  { passkeys, commit, use }: ReturnType<typeof makeNowhere> = makeNowhere(),
 ): Promise<void> {
   for (const { input } of routes) input.safeParse({})
+  const context = await use.readContext(0)
   await commit.commit(
     madeUpChanges(),
     { label: "", undo: false, once: [{ kind: "challenge", key: "" }] },
     context,
   )
   await runMoney()
+  await use.access.clearExpired({}, context)
+  await use.settings.clearUndo({}, context)
+  await use.quietJobs.has("", context)
+  await use.quietJobs.add("", context)
   const { answer, passkey } = await madeUpAnswer()
   await passkeys.finishUse(answer, "AA", passkey).catch(() => undefined)
 }

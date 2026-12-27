@@ -1,4 +1,5 @@
 export { makeAccessReader } from "./access-reader"
 export { makeAccessStore } from "./access-store"
+export { makeExpiredStore } from "./expired-store"
 export { makePasskeyChecker } from "./passkey-checker"
 export { makeSessionReader } from "./session-reader"

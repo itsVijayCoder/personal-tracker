@@ -1,3 +1,4 @@
+export { makeClearExpired } from "./clear-expired"
 export { type ChallengeFor, checkChallenge, makeChallenge } from "./challenges"
 export { makeFinishRecovery } from "./finish-recovery"
 export { makeFinishSetUp } from "./finish-set-up"
@@ -15,7 +16,7 @@ export {
   makeRemovePasskey,
   makeStartAddPasskey,
 } from "./passkeys"
-export type { AccessReader, AccessStore, PasskeyChecker } from "./ports"
+export type { AccessReader, AccessStore, ExpiredStore, PasskeyChecker } from "./ports"
 export { makeReportTouch } from "./report-touch"
 export { makeSetPin } from "./set-pin"
 export { makeSignOut, makeSignOutDevice } from "./sign-out"

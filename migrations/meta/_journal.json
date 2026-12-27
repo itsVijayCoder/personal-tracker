@@ -43,6 +43,13 @@
       "when": 1798289063867,
       "tag": "0005_repeating_money",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798354319271,
+      "tag": "0006_quiet_jobs",
+      "breakpoints": true
     }
   ]
 }

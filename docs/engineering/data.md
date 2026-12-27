@@ -48,10 +48,12 @@ D1 is SQLite. Drizzle defines the tables in `src/platform/database/schema/`, one
 Cloudflare starts a new copy of the Worker as it likes, often for a single request. In a new copy, JavaScript compiles each function when it first runs, and Drizzle and Zod build what they need. In version 0.7.0 that was most of the time of a request: `access/state` took 22 to 33 ms in a new copy and 5 to 6 ms in a warm one. The start of the Worker is counted apart, and has a limit of its own of one second. So what does not depend on a request belongs there:
 
 - `makeStores` writes every read as a prepared statement with placeholders, once. `prepareBatch` sends several of them together. A read that has a different shape each time, such as a page of entries, is still written in the request.
-- `runAhead` runs once what is slow the first time and rests on nothing: the check of each input, a commit that reaches no database, a container with made-up settings, a made-up bill that is paid in every way, and the passkey library with an answer that nobody can have signed.
+- `runAhead` runs once what is slow the first time and rests on nothing: the check of each input, a commit that reaches no database, a container with made-up settings, a made-up bill that is paid in every way, the scheduled jobs with nothing to do, and the passkey library with an answer that nobody can have signed.
 - `makeContainer` is made for each request. Whatever comes from a secret, from the address or from the clock belongs there and never into the start, as Cloudflare can change a secret while a copy goes on running.
 
 Cloudflare checks a new version without its bindings, and allows no random values and no requests while a Worker starts. A version that needs one of them is refused. Loading a large package only when it is needed makes it worse, as that moves its start into the request.
+
+A scheduled run has the same 10 ms, and nearly always meets a new copy. Reading all the money is most of its time, so a job that found nothing remembers the day and the revision and waits for another. Measured on a Mac in a new copy, without the time of the database, with ten years of entries: 4 ms for a run that waits, as nearly all of them do, and 16 to 28 ms for one that reads the money. When Cloudflare stops one in the middle, what it saved is whole, and the next goes on with the rest. The test Worker has not run this yet.
 
 Three things look at this, and none replaces another:
 
@@ -63,4 +65,4 @@ Three things look at this, and none replaces another:
 
 ## Ports and their twins
 
-Each port has a D1 version and an in-memory version in `tests/memory`. One contract test file runs against both, with random data where the port adds something up. Use case tests then run on the fast one.
+Each port has a D1 version and an in-memory version in `tests/memory`. One contract test file runs against both, with random data where the port adds something up. Use case tests then run on the fast one. What only the scheduled job uses, such as `ExpiredStore`, has no version in memory: its tests run on the database.

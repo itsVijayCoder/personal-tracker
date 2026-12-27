@@ -1,5 +1,6 @@
 import {
   makeAddPasskey,
+  makeClearExpired,
   makeCodesSaved,
   makeFinishFresh,
   makeFinishRecovery,
@@ -26,6 +27,7 @@ import {
 import {
   makeAccessReader,
   makeAccessStore,
+  makeExpiredStore,
   makePasskeyChecker,
   makeSessionReader,
 } from "@/modules/access/infrastructure"
@@ -57,13 +59,26 @@ import {
   makeStatements,
 } from "@/modules/money/application"
 import { makeMoneyReader } from "@/modules/money/infrastructure"
-import { makeGetSettings, makeSaveSetting, makeUndoChange } from "@/modules/settings/application"
-import { makeChangeReader, makeSettingsReader } from "@/modules/settings/infrastructure"
+import {
+  makeClearUndo,
+  makeGetSettings,
+  makeSaveSetting,
+  makeUndoChange,
+} from "@/modules/settings/application"
+import {
+  makeChangeCleaner,
+  makeChangeReader,
+  makeSettingsReader,
+} from "@/modules/settings/infrastructure"
 import { makeGetMoneySnapshot } from "@/modules/timeline/application"
 import { clockFor } from "@/platform/clock"
 import { makeSecrets } from "@/platform/crypto"
 import { makeCommitter, makeUndoCommitter } from "@/platform/database/commit"
 import { openDatabase } from "@/platform/database/open"
+import { makeQuietJobs } from "@/platform/database/quiet-jobs"
+import { readState } from "@/platform/database/state"
+import { todayIn } from "@/shared/date"
+import type { Context } from "@/shared/use-case"
 import { makeAccessCheck } from "./access"
 
 /**
@@ -73,12 +88,16 @@ import { makeAccessCheck } from "./access"
 export function makeStores(env: Pick<Env, "DB">) {
   const database = openDatabase(env)
   return {
+    readState: () => readState(database),
+    quietJobs: makeQuietJobs(database),
     readSession: makeSessionReader(database),
     access: makeAccessReader(database),
     store: makeAccessStore(database),
+    expired: makeExpiredStore(database),
     settings: makeSettingsReader(database),
     money: makeMoneyReader(database),
     changes: makeChangeReader(database),
+    oldChanges: makeChangeCleaner(database),
     commit: makeCommitter(database),
     commitUndo: makeUndoCommitter(database),
   }
@@ -99,6 +118,12 @@ export function makeContainer(env: Env, stores: Stores = makeStores(env)) {
     clock: clockFor(env),
     origin: env.APP_ORIGIN,
     checkAccess: makeAccessCheck({ hash: secrets.hash, read: stores.readSession }),
+    /** What the access check gives a request, for a scheduled job, which nobody sent. */
+    readContext: async (now: number): Promise<Context> => {
+      const state = await stores.readState()
+      return { ...state, now, today: todayIn(now, state.timeZone), deviceId: null, grant: null }
+    },
+    quietJobs: stores.quietJobs,
     /** The access check has read the database by then, so there is nothing left to ask. */
     checkHealth: () => Promise.resolve({ ok: true } as const),
     access: {
@@ -126,11 +151,15 @@ export function makeContainer(env: Env, stores: Stores = makeStores(env)) {
       removePasskey: makeRemovePasskey(access),
       newCodes: makeNewCodes(access),
       codesSaved: makeCodesSaved(access),
+      /** For the scheduled job. No route leads to it. */
+      clearExpired: makeClearExpired(stores),
     },
     settings: {
       get: makeGetSettings({ settings }),
       save: makeSaveSetting({ settings, commit }),
       undo: makeUndoChange({ changes: stores.changes, commit: stores.commitUndo }),
+      /** For the scheduled job. No route leads to it. */
+      clearUndo: makeClearUndo(stores),
     },
     money: {
       lists: makeGetLists({ money }),
@@ -170,19 +199,23 @@ export function makeContainer(env: Env, stores: Stores = makeStores(env)) {
 /** An address that belongs to nobody, by RFC 2606. */
 export const nowhere = "https://nowhere.example"
 
-/** The real container and `commit`, with nothing behind them, for `runAhead`. */
+/** The real container and `commit`, with nothing behind them but one made-up row, for `runAhead`. */
 export function makeNowhere() {
+  const statement = {
+    raw: () => Promise.resolve([[0, 0, "UTC"]]),
+    run: () => Promise.resolve({ results: [] }),
+  }
   const DB = {
-    prepare: () => ({ bind: () => ({}) }),
+    prepare: () => ({ bind: () => statement }),
     batch: () => Promise.resolve([]),
   } as unknown as D1Database
   // Every request makes all use cases, so what does that is run once before the first one.
   const stores = makeStores({ DB })
-  makeContainer(
+  const use = makeContainer(
     { DB, APP_ORIGIN: nowhere, HMAC_KEY: "", SET_UP_CODE: "", ENVIRONMENT: "production" },
     stores,
   )
-  return { passkeys: makePasskeyChecker(nowhere), commit: stores.commitUndo }
+  return { passkeys: makePasskeyChecker(nowhere), commit: stores.commitUndo, use }
 }
 
 export type Container = ReturnType<typeof makeContainer>

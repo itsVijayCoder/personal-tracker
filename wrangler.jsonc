@@ -6,6 +6,8 @@
   "send_metrics": false,
   // A preview address would keep an old version reachable.
   "preview_urls": false,
+  // Cloudflare's clock is UTC, and India is at a half hour of it. src/server/jobs says what it does.
+  "triggers": { "crons": ["*/30 * * * *"] },
   "assets": {
     "directory": "out",
     // Only these addresses run code. Everything else is a fixed file, which is free to serve.
@@ -41,7 +43,6 @@
       "name": "personal-tracker-proof",
       "main": "worker/proof.ts",
       "workers_dev": true,
-      "triggers": { "crons": ["*/30 * * * *"] },
       "d1_databases": [
         {
           "binding": "DB",

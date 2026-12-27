@@ -40,9 +40,12 @@ export const openD1 = async (start: Start): Promise<World> => {
     ...inOrder.toReversed().map((name) => database.delete(tables[name])),
   ])
   await env.DB.batch(
-    ["DELETE FROM used_once", "DELETE FROM changes", "UPDATE data_state SET revision = 0"].map(
-      (sql) => env.DB.prepare(sql),
-    ),
+    [
+      "DELETE FROM used_once",
+      "DELETE FROM changes",
+      "DELETE FROM quiet_jobs",
+      "UPDATE data_state SET revision = 0",
+    ].map((sql) => env.DB.prepare(sql)),
   )
   for (const name of inOrder) {
     const rows = start[name] ?? []

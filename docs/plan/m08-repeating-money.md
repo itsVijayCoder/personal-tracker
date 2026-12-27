@@ -15,8 +15,9 @@
 // confirmStatement({ accountId, statementDate, amount, nextBill }), payBill({ cardId, statementDate, entry, whole }), reopenBill,
 // and for the job, in this order: assumeBills, makeStatements
 // server/jobs/index.ts
-export interface Job { name: string; due(context: Context, state: JobState): boolean; run(use: UseCases, context: Context): Promise<void> }
-export const runJobs: (jobs: readonly Job[], use: UseCases, readContext: () => Promise<Context>) => Promise<void> // a fresh one for each job
+// Every job of M8 runs each time. M15 adds what says when a notice is due, together with its state.
+export interface Job { name: string; run(use: Container, context: Context): Promise<boolean> } // whether it found something to do
+export const runJobs: (jobs: readonly Job[], use: Container, readContext: () => Promise<Context>) => Promise<void> // a fresh one for each job
 // moneySnapshot now carries items, bills and everydayToday, in at most two batches
 ```
 
