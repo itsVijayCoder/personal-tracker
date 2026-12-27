@@ -156,6 +156,30 @@ describe.each(moneyWorlds)("an entry that may pay a bill, in %s", (_, open) => {
       expect(await held()).toEqual(both)
     })
 
+    it("by a transfer that paid something else, and goes to the card only now, counts once", async () => {
+      const saving = itemRow("Saving", {
+        ...({ entryKind: "move", label: "move", toAccountId: idOf("Savings") } as const),
+        ...{ amount: 3_000_00, startsOn: "2027-01-11", rule: { repeats: "once" } },
+      })
+      await openAt(now, {
+        accounts: [...(start.accounts ?? []), accountRow("Savings", { position: 2 })],
+        balanceChecks: [...(start.balanceChecks ?? []), checkRow("Savings", 0)],
+        items: [saving],
+      })
+      await app.assumeBills()
+      await app.assumeBills()
+      const typed = transfer({ toAccountId: idOf("Savings") })
+      await app.settle({ itemId: saving.id, date: "2027-01-11", result: "paid", entry: typed })
+      expect(await held()).toEqual({ bank: 14_000_00, card: 0 })
+
+      const changed = { ...typed, version: 1, toAccountId: card }
+      const why = "It paid Saving. Say whether that has not gone out yet, or is skipped."
+      expect(await refusal(app.saveEntry(changed))).toBe(why)
+      await unasked(app.saveEntry({ ...changed, bill: "skipped" }))
+      await pay({ ...changed, bill: "skipped" })
+      expect(await held()).toEqual({ bank: 17_000_00, card: 0 })
+    })
+
     it("by a transfer that goes to the card only now counts once", async () => {
       await openAt(now, {
         accounts: [...(start.accounts ?? []), accountRow("Second bank", { position: 2 })],

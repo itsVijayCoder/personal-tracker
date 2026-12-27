@@ -8,6 +8,7 @@ import {
   entryProblems,
   type EntrySaved,
   isStoredAs,
+  paysTheSame,
   type StoredEntry,
 } from "../domain"
 import { entryChange } from "./after"
@@ -52,7 +53,8 @@ export function entryToStore(
 
 /**
  * Adds an entry, or changes one in any way, also from one kind to another. One that paid a bill
- * goes on paying it, unless it is of another kind now: then somebody says what becomes of the bill.
+ * goes on paying it, unless it is of another kind or goes elsewhere now: then somebody says what
+ * becomes of the bill.
  * One that looks like something that is due is stored once somebody has said that it is not.
  */
 export const makeSaveEntry =
@@ -63,7 +65,7 @@ export const makeSaveEntry =
     const step = entryToStore(stored, known, input, context)
     if (step === null) return nothingStored(stored, [known?.row ?? null], today)
 
-    const isOther = step.before !== null && step.before.kind !== step.after.kind
+    const isOther = step.before !== null && !paysTheSame(step.before, step.after)
     const opened = isOther ? letGo(stored, known, input.bill, context) : []
     const after = opened.length > 0 ? { ...step.after, itemId: null } : step.after
     refuseDoubts(stored, { ...step, after }, { today, notFor: input.notFor })

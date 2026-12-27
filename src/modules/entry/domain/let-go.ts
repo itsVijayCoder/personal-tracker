@@ -1,7 +1,7 @@
-import type { Entry } from "@/modules/money/domain"
+import { type Entry, paysTheSame } from "@/modules/money/domain"
 import { type MoneySnapshot, withEntry } from "@/modules/timeline/domain"
 import type { DateKey } from "@/shared/date"
-import { type Draft, kindOf } from "./draft"
+import { type Draft, goalOf, kindOf } from "./draft"
 import type { Say } from "./effect-text"
 import { openOn } from "./match-items"
 
@@ -16,7 +16,8 @@ export function letsGo(
 ): { name: string; isIncome: boolean } | null {
   const { editing } = draft
   if (editing === null || editing.itemId === null) return null
-  if (!isDeleted && kindOf(draft) === editing.kind) return null
+  const after = { kind: kindOf(draft), toAccountId: goalOf(draft) }
+  if (!isDeleted && paysTheSame(editing, after)) return null
   // One that ended long ago is not among the facts any more.
   const name = items.find(({ item }) => item.id === editing.itemId)?.item.name ?? "what it paid"
   return { name, isIncome: editing.kind === "in" }

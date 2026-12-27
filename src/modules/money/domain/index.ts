@@ -84,6 +84,7 @@ export {
   entryProblems,
   isHidden,
   isStoredAs,
+  paysTheSame,
 } from "./entry-input"
 export { personCalled, type PersonInput, personInput } from "./person-input"
 export { inOrder, type ReorderInput } from "./reorder-input"

@@ -33,7 +33,7 @@ export const entryInput = z
     beforeCheck: z.boolean(),
     /** The same for `toAccountId`. */
     toBeforeCheck: z.boolean(),
-    /** Asked when an entry that paid a bill becomes one of another kind. */
+    /** Asked when an entry that paid a bill is of another kind now, or goes to another account. */
     bill: billAnswer.optional(),
     /** The items and cards that somebody was asked about, and that it does not pay. */
     notFor: z.array(id).max(20).optional(),
@@ -107,6 +107,12 @@ export const isStoredAs = (stored: Entry, input: EntryInput): boolean =>
   stored.id === input.id &&
   stored.note === note.parse(input.note) &&
   sentFields.every((field) => stored[field] === input[field])
+
+/** Whether an entry can go on paying what it paid: it is of that kind still, and goes there. */
+export const paysTheSame = (
+  before: Pick<Entry, "kind" | "toAccountId">,
+  after: Pick<Entry, "kind" | "toAccountId">,
+): boolean => before.kind === after.kind && before.toAccountId === after.toAccountId
 
 type Lists = Pick<MoneyLists, "accounts" | "people" | "categories">
 

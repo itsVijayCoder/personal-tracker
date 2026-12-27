@@ -13,6 +13,7 @@ import {
   itemRow,
   startCategories,
   startTypes,
+  typeOf,
 } from "../../../../tests/fixtures/lists"
 import { settingsRow } from "../../../../tests/fixtures/settings"
 import { type MoneyApp, openMoney } from "../../../../tests/memory/money-app"
@@ -24,6 +25,7 @@ import {
   effectText,
   isAsking,
   keypadOf,
+  letsGo,
   newDraft,
   offersFor,
   reduceDraft,
@@ -52,10 +54,15 @@ let now: Draft
 async function openOn(today: DateKey, mode: Draft["mode"] = "out", items = [rent]) {
   app = await openMoney({
     accountTypes: startTypes,
-    accounts: [accountRow("Main bank"), cardRow("Everyday card", { position: 1 })],
+    accounts: [
+      accountRow("Main bank"),
+      cardRow("Everyday card", { position: 1 }),
+      accountRow("Savings", { position: 2, typeId: typeOf("Savings").id }),
+    ],
     balanceChecks: [
       checkRow("Main bank", 50_000_00),
       checkRow("Everyday card", 0, { date: "2026-12-01" }),
+      checkRow("Savings", 0),
     ],
     categories: startCategories,
     settings: [settingsRow({ payAccountId: bank, incomeAccountId: bank })],
@@ -276,6 +283,25 @@ describe("a bill that the app took as paid", () => {
     expect(asked()).toEqual([[card, "yes"]])
     expect(await send()).toMatchObject({ as: "pay-bill", input: { entry: { version: 1 } } })
     expect(await held()).toEqual({ bank: 45_000_00, card: -400_00 })
+  })
+
+  it("is asked about when a transfer that paid something else goes to the card instead", async () => {
+    const saving = itemRow("Saving", {
+      ...({ entryKind: "move", label: "move", toAccountId: idOf("Savings") } as const),
+      ...{ amount: 3_000_00, startsOn: "2027-01-12", rule: { repeats: "once" } },
+    })
+    await openOn("2027-01-12", "move", [saving])
+    act({ do: "to", accountId: idOf("Savings") })
+    typed(3_000_00)
+    expect((await send()).as).toBe("settle")
+    await look()
+    const { entry } = await app.entry({ id: now.id })
+    if (entry === null) throw new Error("not stored")
+    now = draftOf(entry)
+    expect(letsGo(now, facts, { isDeleted: false })).toBeNull()
+    act(toCard)
+    expect(letsGo(now, facts, { isDeleted: false })).toMatchObject({ name: "Saving" })
+    expect(asked()).toEqual([[card, "yes"]])
   })
 
   it("is not asked about by something that lies ahead", () => {

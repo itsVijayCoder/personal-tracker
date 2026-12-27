@@ -1,6 +1,5 @@
-import type { Entry } from "@/modules/money/domain"
+import { type Entry, entryFrom, paysTheSame } from "@/modules/money/domain"
 import { type MoneySnapshot, withEntry } from "@/modules/timeline/domain"
-import { entryFrom } from "@/modules/money/domain"
 import { invariant } from "@/shared/invariant"
 import { knownFrom } from "./before-check"
 import { type Draft, toEntry } from "./draft"
@@ -22,7 +21,7 @@ export function entryIn(draft: Draft, snapshot: MoneySnapshot): Entry | null {
   if (mode === "out" && payer?.personId === null) return null
   const entry = entryFrom(toEntry(draft), editing, knownFrom(snapshot))
   // One that becomes something else pays no more what it paid.
-  const itemId = entry.kind === editing?.kind ? entry.itemId : null
+  const itemId = editing !== null && paysTheSame(editing, entry) ? entry.itemId : null
   return { ...entry, itemId, goalId: editing?.goalId ?? null }
 }
 
