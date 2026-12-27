@@ -1,0 +1,241 @@
+import * as fc from "fast-check"
+import { describe, expect, it } from "vitest"
+import { addDays, type DateKey } from "../../src/shared/date"
+import { AppError } from "../../src/shared/errors"
+import { type MoneyApp, openMoney } from "../memory/money-app"
+import { cases, time } from "../properties/check-rows"
+import { factsOf } from "./facts-of"
+import { plainCard } from "./plain-card"
+import { type Played, runJob, shown, startOf, teller } from "./play"
+import type { Step } from "./stories"
+
+/*
+ * Anything that people and the job can do with a card, in any order. What comes out has to be what
+ * the plain version makes of the facts alone, as if each had been typed once and right away.
+ */
+
+const card = "Everyday card"
+const rupees = fc.integer({ min: 1, max: 40 }).map((some) => some * 100)
+const back = fc.oneof(fc.nat(8), fc.nat(30))
+const names = ["shoes", "one", "two", "three", "four", "five", "six"] as const
+const which = fc.nat(5)
+
+const anyAct = fc.oneof(
+  {
+    weight: 3,
+    arbitrary: fc.record({ act: fc.constant("on"), later: fc.integer({ min: 1, max: 14 }) }),
+  },
+  { weight: 2, arbitrary: fc.record({ act: fc.constant("job") }) },
+  {
+    weight: 5,
+    arbitrary: fc.record({
+      ...{ act: fc.constant("type"), type: fc.constantFrom("buy", "refund", "pay", "other") },
+      ...{ amount: rupees, back },
+    }),
+  },
+  {
+    weight: 4,
+    arbitrary: fc.record({
+      ...{ act: fc.constant("fix"), which, amount: rupees, back: fc.option(back) },
+      forBill: fc.option(fc.boolean(), { nil: undefined }),
+    }),
+  },
+  { weight: 2, arbitrary: fc.record({ act: fc.constant("remove"), which }) },
+  { weight: 1, arbitrary: fc.record({ act: fc.constant("not out"), bill: fc.nat(1) }) },
+  {
+    weight: 1,
+    arbitrary: fc.record({ act: fc.constant("statement"), bill: fc.nat(1), amount: rupees }),
+  },
+  // What somebody does to an assumed payment.
+  { weight: 2, arbitrary: fc.record({ act: fc.constant("remove guess") }) },
+  { weight: 2, arbitrary: fc.record({ act: fc.constant("correct guess"), amount: rupees }) },
+  { weight: 2, arbitrary: fc.record({ act: fc.constant("undo") }) },
+)
+type Act = typeof anyAct extends fc.Arbitrary<infer T> ? T : never
+
+/** The last day keeps the bill of 20 December among the last two. */
+const lastDay: DateKey = "2027-02-20"
+const firstDay: DateKey = "2026-12-22"
+
+/** What is always so, whatever anybody did. */
+async function alwaysHolds(app: MoneyApp, now: Played) {
+  const rows = (await app.rows("transactions")).filter(({ kind }) => kind === "move")
+  const { cards } = await app.snapshot()
+  for (const { statementDate, dueDate, endsOn } of cards[0]?.bills ?? []) {
+    const guesses = rows.filter(({ assumed, date }) => assumed && date === dueDate)
+    expect(guesses.length, "one assumed payment for a bill").toBeLessThanOrEqual(1)
+    const isPaid = rows.some(
+      ({ assumed, notForBill, date }) =>
+        !assumed && !notForBill && date > statementDate && date <= endsOn,
+    )
+    expect(isPaid && guesses.length > 0, "assumed beside a real payment").toBe(false)
+  }
+  expect(now.left === 0 || now.left <= 0 - now.card, "more left than is owed").toBe(true)
+}
+
+/** Does what somebody drew, and says which facts it leaves. Null when it cannot be done. */
+function actorFor(app: MoneyApp) {
+  const tell = teller(app)
+  let today: DateKey = "2027-01-04"
+  let typed = 0
+  const present = new Set<string>(["shoes"])
+  const undo: { changeId: string; without: readonly Step[]; were: ReadonlySet<string> }[] = []
+  const dayBack = (days: number) => {
+    const day = addDays(today, -days)
+    return day < firstDay ? firstDay : day
+  }
+  /** An older one had nothing on it. What was assumed for it would be a fact by the end. */
+  const bills = async () =>
+    ((await app.snapshot()).cards[0]?.bills ?? []).filter(
+      ({ statementDate }) => statementDate >= "2026-12-20",
+    )
+  const guess = async () => {
+    const dues = (await bills()).map(({ dueDate }) => dueDate)
+    return (await app.rows("transactions")).findLast(
+      ({ assumed, date }) => assumed && dues.includes(date),
+    )
+  }
+
+  async function stepFor(act: Act): Promise<Step | null> {
+    switch (act.act) {
+      case "on": {
+        const day = addDays(today, act.later)
+        if (day > lastDay) return null
+        today = day
+        return { on: day }
+      }
+      case "job":
+        return { job: true }
+      case "type": {
+        const name = names[++typed]
+        if (name === undefined) return null
+        return { type: act.type, name, amount: act.amount, date: dayBack(act.back) }
+      }
+      case "fix": {
+        const name = [...present][act.which]
+        if (name === undefined) return null
+        const { amount, back: days, forBill } = act
+        const row = (await app.rows("transactions")).find(({ id }) => id === tell.idOf(name))
+        return {
+          ...{ fix: name, amount },
+          ...(days !== null && { date: dayBack(days) }),
+          ...(row?.kind === "move" && forBill !== undefined && { forBill }),
+        }
+      }
+      case "remove": {
+        const name = [...present][act.which]
+        return name === undefined ? null : { remove: name }
+      }
+      case "not out": {
+        const bill = (await bills()).at(act.bill)
+        return bill === undefined ? null : { notOut: bill.statementDate }
+      }
+      case "statement": {
+        const bill = (await bills()).at(act.bill)
+        return bill === undefined ? null : { statement: bill.statementDate, amount: act.amount }
+      }
+      // These are no steps of a story, and are done elsewhere.
+      case "correct guess":
+      case "remove guess":
+      case "undo":
+        return null
+    }
+  }
+
+  /** What somebody does to an assumed payment, and the fact that it is then. */
+  async function touchGuess(act: Act): Promise<{ step: Step; changeId: string | null } | null> {
+    const row = await guess()
+    if (row === undefined) return null
+    const bill = (await bills()).find(({ dueDate }) => dueDate === row.date)
+    if (bill === undefined) return null
+    const { id, version, kind, accountId, toAccountId, date, note, categoryId } = row
+    if (act.act === "remove guess") {
+      const { changeId } = await app.removeEntry({ id, version })
+      return { step: { notOut: bill.statementDate }, changeId }
+    }
+    const name = names[++typed]
+    if (act.act !== "correct guess" || name === undefined) return null
+    const { changeId } = await app.saveEntry({
+      ...{ id, version, kind, accountId, toAccountId, date, note, categoryId },
+      ...{ amount: act.amount * 100, beforeCheck: false, toBeforeCheck: false },
+    })
+    // Saved as it was, it is still what the app assumed.
+    if (changeId === null) return null
+    tell.call(name, id)
+    return { step: { type: "pay", name, amount: act.amount, date }, changeId }
+  }
+
+  return async (act: Act, steps: readonly Step[]): Promise<readonly Step[] | null> => {
+    if (act.act === "undo") {
+      const last = undo.pop()
+      if (last === undefined) return null
+      // What was done before one that cannot be taken back stays too.
+      const older = undo.splice(0)
+      await app.undo(last)
+      undo.push(...older)
+      present.clear()
+      for (const name of last.were) present.add(name)
+      return last.without
+    }
+    const were = new Set(present)
+    const isGuess = act.act === "remove guess" || act.act === "correct guess"
+    const step = isGuess ? null : await stepFor(act)
+    const done = isGuess
+      ? await touchGuess(act)
+      : step && { step, changeId: (await tell(step)).changeId }
+    if (done === null) return null
+    if ("type" in done.step) present.add(done.step.name)
+    if ("remove" in done.step) present.delete(done.step.remove)
+    if (done.changeId !== null) undo.push({ changeId: done.changeId, without: steps, were })
+    // Time goes on, and what was done before it can still be taken back.
+    if ("on" in done.step) for (const one of undo) one.without = [...one.without, done.step]
+    return [...steps, done.step]
+  }
+}
+
+describe("a card after anything that people and the job do", () => {
+  it("is what the plain version makes of the facts", time, async ({ annotate }) => {
+    const kinds = ["type", "fix", "remove", "not out", "statement", "remove guess", "undo"]
+    const seen = new Map<string, number>()
+    const count = (what: string) => seen.set(what, (seen.get(what) ?? 0) + 1)
+    await fc.assert(
+      fc.property(fc.array(anyAct, { minLength: 6, maxLength: 16, size: "max" }), async (acts) => {
+        const begins: Step = { on: "2027-01-04" }
+        const story = { steps: [begins] as readonly Step[] }
+        const app = await openMoney(startOf(story))
+        const act = actorFor(app)
+        let steps = story.steps
+        await teller(app)(begins)
+        for (const one of acts) {
+          try {
+            const now = await act(one, steps)
+            if (now === null) continue
+            steps = now
+            count(one.act)
+          } catch (error) {
+            // Nothing was stored, so it is no fact.
+            if (!(error instanceof AppError)) throw error
+            count(`refused ${one.act}: ${error.message}`)
+            continue
+          }
+          const { bank, card: held, assumed, left } = plainCard(factsOf({ steps }))
+          const wanted = { bank, card: held, assumed: assumed.map(({ amount }) => amount), left }
+          const now = shown(await app.snapshot())
+          expect(now, JSON.stringify(steps)).toEqual(wanted)
+          if (one.act !== "on") await alwaysHolds(app, now)
+        }
+        await runJob(app)
+        const revision = await app.revision()
+        await runJob(app)
+        expect(await app.revision()).toBe(revision)
+        const { bank, card: held } = plainCard(factsOf({ steps }))
+        expect((await app.account("Main bank")).balance).toBe(bank * 100)
+        expect((await app.account(card)).balance).toBe(held * 100)
+      }),
+      { numRuns: Math.ceil(cases / 20) },
+    )
+    await annotate(JSON.stringify(Object.fromEntries(seen)))
+    // Each kind has to come up, or the comparison says little.
+    expect(kinds.filter((kind) => (seen.get(kind) ?? 0) === 0)).toEqual([])
+  })
+})
