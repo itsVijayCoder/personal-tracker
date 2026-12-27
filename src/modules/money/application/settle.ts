@@ -51,6 +51,10 @@ function refuseOther(item: StoredItem, entry: EntryInput): void {
   }
 }
 
+/** Somebody has recorded the payment. It is changed or deleted as the entry that it is. */
+const paidAlready = () =>
+  new AppError("conflict", "This was paid already. You will find it under All entries.")
+
 /**
  * Settles one date of an item: paid, with the entry for it, skipped, or not yet. A payment that
  * was only assumed gives way to the real one, and to both other answers. The entry and what is said
@@ -88,6 +92,7 @@ export const makeSettle =
       // It is open anyway, and time does nothing about it before its day.
       if (isSaid || (settlement === null && result === "reopened" && date > today)) return nothing()
       if (paidBy === null) return store([], [settled(null)])
+      if (!paidBy.assumed) throw paidAlready()
       const step = { before: paidBy, after: null }
       return store([step], [settled(null), entryChange(step)])
     }
@@ -110,7 +115,7 @@ export const makeSettle =
     refuseOther(item, input)
     const opened = isItsOwn ? [] : turned(stored, known, input, context)
     if (paidBy !== null && !isItsOwn && !paidBy.assumed) {
-      throw new AppError("conflict", "This was paid already. You will find it under All entries.")
+      throw paidAlready()
     }
     const before = step?.before ?? known?.row ?? null
     const written = step?.after ?? known?.row

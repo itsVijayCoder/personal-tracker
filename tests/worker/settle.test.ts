@@ -266,6 +266,18 @@ describe.each(moneyWorlds)("settling a date, in %s", (_, open) => {
       expect(await entries()).toEqual([])
     })
 
+    it.each(["skipped", "reopened"] as const)(
+      "is refused, as %s, by a device that has not seen the real payment",
+      async (result) => {
+        await pay(entryFor())
+        expect(await refusal(say(result))).toBe(
+          "This was paid already. You will find it under All entries.",
+        )
+        expect(await held()).toBe(19_488_00)
+        expect(await settled(due)).toMatchObject([{ result: "paid" }])
+      },
+    )
+
     it("takes away the payment that was assumed", async () => {
       await app.assumeBills()
       expect(await held()).toBe(19_500_00)
