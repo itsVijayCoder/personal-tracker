@@ -278,9 +278,9 @@ const askedRows = {
   ),
   oldLooks: rowsOf(
     balanceChecks,
-    sql`${oldBill} AS seen CROSS JOIN ${balanceChecks} AS one
-      WHERE one.account_id = seen.account_id AND one.of_statement AND one.date IN (
-        seen.statement_date, coalesce(seen.ends_on, date(seen.statement_date, '+1 month')))`,
+    sql`${oldBill} AS paid CROSS JOIN ${balanceChecks} AS one
+      WHERE one.account_id = paid.account_id AND one.of_statement AND one.date IN (
+        paid.statement_date, coalesce(paid.ends_on, date(paid.statement_date, '+1 month')))`,
   ),
   settled: rowsOf(
     settlements,
