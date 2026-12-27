@@ -164,12 +164,13 @@ export const makeSaveAccount =
         const changed =
           payment === undefined
             ? [startPayment(id, terms, today)]
-            : changePayment([payment, ...earlier], terms, today)
+            : changePayment(stored, [payment, ...earlier], terms, today)
         changes.push(...changed)
         for (const one of changed) {
-          if (one.op === "insert" && payment !== undefined) {
-            changes.push(...reopenedWith(stored, payment, one.row))
-          }
+          if (payment === undefined || (one.op !== "insert" && one.op !== "update")) continue
+          const next = one.op === "insert" ? one.row : one.after
+          const isMoved = one.op === "insert" || one.before.startsOn !== next.startsOn
+          if (isMoved) changes.push(...reopenedWith(stored, payment, next))
         }
       }
     }

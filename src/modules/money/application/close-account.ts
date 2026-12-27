@@ -111,7 +111,7 @@ function reopen(stored: StoredLists, before: StoredAccount, today: DateKey): Cha
     throw new AppError("rule", "You already have an account with that name. Rename that one first.")
   }
 
-  const [payment] = paymentsOf(stored, before.id)
+  const [payment, ...earlier] = paymentsOf(stored, before.id)
   const payerId = payment?.accountId ?? before.paidFromId
   const payer = stored.accounts.find(({ id }) => id === payerId)
   if (payer !== undefined && payer.closedAt !== null) {
@@ -119,7 +119,7 @@ function reopen(stored: StoredLists, before: StoredAccount, today: DateKey): Cha
   }
   return [
     { op: "update", table: "accounts", before, after: { ...before, closedAt: null } },
-    ...(payment === undefined ? [] : [resumePayment(payment, today)]),
+    ...(payment === undefined ? [] : [resumePayment(stored, [payment, ...earlier], today)]),
   ]
 }
 

@@ -65,8 +65,21 @@ const update = (before: StoredItem, change: Partial<StoredItem>): ItemChange => 
   after: { ...before, ...change },
 })
 
-/** A payment that is on its next day after today for the first time. */
-export function newPayment(loanId: string, terms: Terms, today: DateKey): StoredItem {
+type Settled = Pick<StoredLists, "settlements">
+
+/** The last day that is over for a loan: today, or a later one whose payment was made already. */
+const lastDone = (
+  { settlements }: Settled,
+  payments: readonly StoredItem[],
+  today: DateKey,
+): DateKey =>
+  settlements
+    .filter(({ result }) => result !== "reopened")
+    .filter(({ itemId }) => payments.some(({ id }) => id === itemId))
+    .reduce((last, { date }) => (date > last ? date : last), today)
+
+/** A payment that is on its next day after a date for the first time. */
+export function newPayment(loanId: string, terms: Terms, after: DateKey): StoredItem {
   return {
     ...newRow(),
     seriesId: loanId,
@@ -74,7 +87,7 @@ export function newPayment(loanId: string, terms: Terms, today: DateKey): Stored
     label: "loan",
     toAccountId: loanId,
     categoryId: null,
-    startsOn: nextOn(terms.day, today),
+    startsOn: nextOn(terms.day, after),
     endsOn: null,
     isMainIncome: false,
     trialEnds: null,
@@ -89,9 +102,9 @@ export const startPayment = (...given: Parameters<typeof newPayment>): ItemChang
   insert(newPayment(...given))
 
 /** The first day of new terms: in the month of the next payment, or a month later if it is over. */
-function firstDay(next: DateKey, day: number, today: DateKey): DateKey {
+function firstDay(next: DateKey, day: number, after: DateKey): DateKey {
   const sameMonth = addMonths(next, 0, day)
-  return sameMonth > today ? sameMonth : nextOn(day, today)
+  return sameMonth > after ? sameMonth : nextOn(day, after)
 }
 
 /**
@@ -99,10 +112,13 @@ function firstDay(next: DateKey, day: number, today: DateKey): DateKey {
  * figures, so the payment that held until then ends, and another one follows it.
  */
 export function changePayment(
-  [item, previous]: readonly [StoredItem, ...StoredItem[]],
+  stored: Settled,
+  payments: readonly [StoredItem, ...StoredItem[]],
   terms: Terms,
   today: DateKey,
 ): ItemChange[] {
+  const [item, previous] = payments
+  const done = lastDone(stored, payments, today)
   const old = termsIn(item)
   const isSame =
     old.amount === terms.amount &&
@@ -115,21 +131,21 @@ export function changePayment(
   if (item.status === "ended") {
     if (neverHeld(item)) {
       return [
-        update(item, { ...columnsOf(terms), startsOn: nextOn(terms.day, today), endsOn: today }),
+        update(item, { ...columnsOf(terms), startsOn: nextOn(terms.day, done), endsOn: today }),
       ]
     }
-    const waiting = newPayment(item.seriesId, terms, today)
+    const waiting = newPayment(item.seriesId, terms, done)
     return [insert({ ...waiting, status: "ended", endsOn: today })]
   }
 
   // One that has never happened has no past to keep. It stands for the date that the one before it
   // would have had next.
-  if (item.startsOn > today) {
+  if (item.startsOn > done) {
     if (previous === undefined || previous.endsOn === null) {
-      return [update(item, { ...columnsOf(terms), startsOn: nextOn(terms.day, today) })]
+      return [update(item, { ...columnsOf(terms), startsOn: nextOn(terms.day, done) })]
     }
     const next = nextOn(dayOf(previous), previous.endsOn)
-    const startsOn = firstDay(next, terms.day, today)
+    const startsOn = firstDay(next, terms.day, done)
     const endsOn = addDays(startsOn, -1)
     return [
       ...(endsOn < previous.endsOn ? [update(previous, { endsOn })] : []),
@@ -137,17 +153,33 @@ export function changePayment(
     ]
   }
 
-  const next = nextOn(old.day, today)
-  const startsOn = firstDay(next, terms.day, today)
+  const next = nextOn(old.day, done)
+  const startsOn = firstDay(next, terms.day, done)
   const change = { ...newRow(), ...columnsOf(terms), startsOn }
   const { ended, started } = changeAhead(item, startsOn < next ? startsOn : next, newId(), change)
   return [update(item, ended), insert(started)]
 }
 
-/** The payment of a loan that comes back, from its next day on. */
-export function resumePayment(item: StoredItem, today: DateKey): ItemChange {
+/**
+ * The payment of a loan that comes back, from its next day on. When something was said of a day after
+ * its end, as it was paid before that, it goes on instead, unless another day has passed since.
+ */
+export function resumePayment(
+  stored: Settled,
+  payments: readonly [StoredItem, ...StoredItem[]],
+  today: DateKey,
+): ItemChange {
+  const [item] = payments
+  const { id, endsOn } = item
   const terms = termsIn(item)
-  if (!neverHeld(item)) return startPayment(item.seriesId, terms, today)
-  const startsOn = item.startsOn > today ? item.startsOn : nextOn(terms.day, today)
-  return update(item, { startsOn, endsOn: null, status: "active" })
+  const again = { endsOn: null, status: "active" } as const
+  const goesOn = stored.settlements.some(
+    ({ itemId, date }) =>
+      itemId === id && endsOn !== null && date > endsOn && nextOn(terms.day, date) > today,
+  )
+  if (goesOn) return update(item, again)
+  const done = lastDone(stored, payments, today)
+  if (!neverHeld(item)) return startPayment(item.seriesId, terms, done)
+  const startsOn = item.startsOn > done ? item.startsOn : nextOn(terms.day, done)
+  return update(item, { ...again, startsOn })
 }

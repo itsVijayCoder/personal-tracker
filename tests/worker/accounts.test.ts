@@ -8,8 +8,8 @@ import {
   nextBill,
   openBill,
 } from "../../src/modules/money/domain"
-import { occurrences } from "../../src/modules/timeline/domain"
-import { addDays } from "../../src/shared/date"
+import { occurrences, openOccurrences } from "../../src/modules/timeline/domain"
+import { addDays, type DateKey } from "../../src/shared/date"
 import { newId } from "../../src/shared/id"
 import {
   accountRow,
@@ -408,6 +408,46 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
       expect(await app.assumeBills()).toEqual({ settled: 0 })
     })
 
+    describe("that was made before its day", () => {
+      /** Pays the first date of the loan that is open, some days early. */
+      const payEarly = async (date: DateKey) => {
+        const [item] = (await app.rows("items")).filter(({ status }) => status === "active")
+        if (item === undefined) throw new Error("no payment")
+        await app.settle({ itemId: item.id, date, result: "paid" })
+        const today = app.clock.today
+        const [entry] = (await app.rows("transactions")).filter((one) => one.date === today)
+        if (entry === undefined) throw new Error("not paid")
+        return { id: entry.id, version: entry.version }
+      }
+
+      it("is not made again when the terms change", async () => {
+        app.clock.today = "2027-01-10"
+        await app.assumeBills()
+        app.clock.today = "2027-02-02"
+        await payEarly("2027-02-05")
+        await change({ payment: 3_000_00 })
+        expect(await payments()).toEqual(["2000 2027-01-05 2027-03-04", "3000 2027-03-05 null"])
+        await change({ paymentDay: 20 })
+        expect(await payments()).toEqual(["2000 2027-01-05 2027-03-04", "3000 2027-03-20 null"])
+      })
+
+      it("is not made again when it was the first and its day changes", async () => {
+        app.clock.today = "2027-01-02"
+        await payEarly("2027-01-05")
+        await change({ paymentDay: 20 })
+        expect(await payments()).toEqual(["2000 2027-01-05 2027-02-04", "2000 2027-02-20 null"])
+      })
+
+      it("comes on an earlier day too once it has not gone out", async () => {
+        app.clock.today = "2027-01-02"
+        await app.removeEntry({ ...(await payEarly("2027-01-05")), bill: "reopened" })
+        await change({ paymentDay: 4 })
+        app.clock.today = "2027-01-05"
+        expect(await app.assumeBills()).toEqual({ settled: 1 })
+        expect((await app.rows("transactions")).map(({ date }) => date)).toEqual(["2027-01-04"])
+      })
+    })
+
     it("happens once in the month in which its day changes", async () => {
       app.clock.today = "2027-02-10"
       await change({ paymentDay: 20 })
@@ -708,6 +748,72 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
       await app.reopenAccount(await app.account("Bike loan"))
       expect(await items()).toEqual([past, [800_00, "2027-01-09", null, "active"]])
     })
+
+    describe.each(["2027-01-05", "2027-02-05"] as const)(
+      "whose payment of 5 February was made before that, since %s",
+      (startsOn) => {
+        /** The last ₹500 are paid three days early, and that closes it. */
+        const clear = async () => {
+          app = await open({
+            accountTypes: startTypes,
+            accounts: [accountRow("Main bank"), loan],
+            balanceChecks: [
+              checkRow("Main bank", 5_000_00, { date: "2027-02-01" }),
+              checkRow("Bike loan", -500_00, { date: "2027-02-01" }),
+            ],
+            items: [itemRow("Bike loan", { ...payment, startsOn })],
+            settlements:
+              startsOn === "2027-01-05"
+                ? [settlementRow("Bike loan", "2027-01-05", { result: "skipped" })]
+                : [],
+          })
+          app.clock.today = "2027-02-02"
+          await app.settle({ itemId: idOf("Bike loan"), date: "2027-02-05", result: "paid" })
+          await close("Bike loan")
+          const [paid] = await app.rows("transactions")
+          if (paid === undefined) throw new Error("not paid")
+          return { id: paid.id, version: paid.version }
+        }
+        const openUntil = async (day: DateKey) =>
+          (await app.snapshot()).items.flatMap((state) =>
+            openOccurrences(state, app.clock.today, day).map(({ due, reopened }) => [
+              due,
+              reopened,
+            ]),
+          )
+
+        it("does not pay it again when it comes back", async () => {
+          await clear()
+          await app.reopenAccount(await app.account("Bike loan"))
+          expect(await openUntil("2027-03-05")).toEqual([["2027-03-05", false]])
+        })
+
+        it("keeps that it has not gone out, as that brings the loan back", async () => {
+          const paid = await clear()
+          const saved = await app.removeEntry({ ...paid, bill: "reopened" })
+          expect(saved.reopened).toEqual(["Bike loan"])
+          expect(await openUntil("2027-03-05")).toEqual([
+            ["2027-02-05", true],
+            ["2027-03-05", false],
+          ])
+        })
+
+        it("goes on after it when it comes back later, also with other terms", async () => {
+          await clear()
+          const form = await edit("Bike loan")
+          await app.saveAccount({ ...form, details: { ...form.details, payment: 700_00 } })
+          await app.reopenAccount(await app.account("Bike loan"))
+          expect(await openUntil("2027-03-05")).toEqual([["2027-03-05", false]])
+        })
+
+        it("leaves out the days that passed while it was closed", async () => {
+          await clear()
+          app.clock.today = "2027-03-10"
+          await app.reopenAccount(await app.account("Bike loan"))
+          expect(await openUntil("2027-04-05")).toEqual([["2027-04-05", false]])
+        })
+      },
+    )
 
     it("has one payment when it comes back before the first", async () => {
       await start("2027-01-05")
