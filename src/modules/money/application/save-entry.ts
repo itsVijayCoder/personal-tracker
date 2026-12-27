@@ -1,3 +1,4 @@
+import type { StoredItem } from "@/modules/timeline/domain"
 import type { Change, Stored } from "@/shared/commit"
 import { AppError } from "@/shared/errors"
 import type { UseCase } from "@/shared/use-case"
@@ -31,6 +32,8 @@ export function entryToStore(
   known: KnownEntry | null,
   input: EntryInput,
   { today, now }: { today: EntryInput["date"]; now: number },
+  /** What it pays, when that is an item. */
+  item?: Pick<StoredItem, "categoryId">,
 ): { before: StoredEntry | null; after: StoredEntry } | null {
   if (known !== null && isStoredAs(entryOf(known.row), input)) return null
   const { before, isRepeated } = rowToSave(known === null ? [] : [known.row], input)
@@ -40,7 +43,12 @@ export function entryToStore(
       "This was saved already, and was changed since. You will find it under All entries.",
     )
   }
-  refuseProblems(entryProblems(input, toLists(stored, today), { before, today }))
+  refuseProblems(
+    entryProblems(input, toLists(stored, today), {
+      ...{ before, today },
+      ofItem: item?.categoryId ?? null,
+    }),
+  )
   const after: StoredEntry = {
     ...(before ?? { ...newRow(), clientId: null }),
     ...entryFrom(input, before, {

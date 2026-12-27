@@ -127,6 +127,19 @@ describe.each(moneyWorlds)("settling a date, in %s", (_, open) => {
       expect(await app.rows("items")).toMatchObject([{ amount: 500_00, version: 1 }])
     })
 
+    it("keeps its category, though nobody can pick that any more", async () => {
+      app = await open({
+        ...start,
+        categories: startCategories.map((one) =>
+          one.id === bills ? { ...one, hidden: true } : one,
+        ),
+      })
+      await pay(entryFor())
+      expect(await entries()).toMatchObject([{ categoryId: bills }])
+      const other = entryFor({ date: "2026-12-24", notFor: [internet.id] })
+      expect(await refusal(app.saveEntry(other))).toBe("Bills is hidden now. Pick another one.")
+    })
+
     it("can be undone, the entry and the date together", async () => {
       const saved = await pay(entryFor())
       await app.undo(saved)

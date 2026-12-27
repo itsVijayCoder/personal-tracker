@@ -110,7 +110,7 @@ export const makeSettle =
     }
 
     const isItsOwn = known !== null && known.row.id === paidBy?.id
-    const step = entryToStore(stored, known, input, context)
+    const step = entryToStore(stored, known, input, context, item)
     if (step === null && isItsOwn) return nothing()
     refuseOther(item, input)
     const opened = isItsOwn ? [] : turned(stored, known, input, context)

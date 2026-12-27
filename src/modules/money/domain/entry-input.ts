@@ -134,7 +134,8 @@ export const isHidden = (category: ListedCategory, categories: readonly ListedCa
 function categoryProblem(
   { kind, categoryId }: Pick<EntryInput, "kind" | "categoryId">,
   { categories }: Lists,
-  before: Before,
+  /** Those that may stay, though nobody can pick them any more. */
+  kept: readonly (string | null | undefined)[],
 ) {
   // A transfer has one only to remember what somebody will pay back.
   if (categoryId === null) return kind === "move" ? undefined : "Pick a category."
@@ -144,7 +145,7 @@ function categoryProblem(
     const holds = category.kind === "in" ? "income" : "expenses"
     return `${category.name} is for ${holds}. Pick another one.`
   }
-  return categoryId !== before?.categoryId && isHidden(category, categories)
+  return !kept.includes(categoryId) && isHidden(category, categories)
     ? `${category.name} is hidden now. Pick another one.`
     : undefined
 }
@@ -163,13 +164,22 @@ type Placed = Pick<EntryInput, "kind" | "accountId" | "toAccountId" | "categoryI
 export function entryProblems(
   input: Placed,
   lists: Lists,
-  { before, today }: { before: Before; today: DateKey },
+  {
+    before,
+    today,
+    ofItem = null,
+  }: {
+    before: Before
+    today: DateKey
+    /** The category of what it pays. */
+    ofItem?: string | null
+  },
 ): Partial<Record<EntryField, string>> {
   const problems = {
     date: input.date > today ? "This day is still to come." : undefined,
     accountId: accountProblem(input.accountId, lists, before),
     toAccountId: targetProblem(input, lists, before),
-    categoryId: categoryProblem(input, lists, before),
+    categoryId: categoryProblem(input, lists, [before?.categoryId, ofItem]),
   }
   return Object.fromEntries(Object.entries(problems).filter(([, problem]) => problem !== undefined))
 }
