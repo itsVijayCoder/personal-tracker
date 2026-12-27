@@ -9,6 +9,7 @@ import {
   moneyContracts,
   startLists,
 } from "../../src/modules/money/domain"
+import { type ItemInput, timelineContracts } from "../../src/modules/timeline/domain"
 import type { Contract } from "../../src/shared/contract"
 import { newId } from "../../src/shared/id"
 import { insertRows } from "./database"
@@ -111,6 +112,10 @@ export async function addAccount(
   })
   return id
 }
+
+/** Adds something that repeats or lies ahead. */
+export const addItem = (page: Page, input: Omit<ItemInput, "id" | "version">): Promise<void> =>
+  send(page, timelineContracts.saveItem, { ...input, id: newId(), version: 0 })
 
 /** Accounts of every sort, as in the prototype. */
 export async function addAccounts(page: Page, lists: StartLists) {

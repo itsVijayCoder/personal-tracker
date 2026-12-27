@@ -1,9 +1,11 @@
+import type { Page } from "@playwright/test"
 import { add, balanceOf, button, choice, field, openAdd, type } from "../helpers/add-screen"
 import { entryRow } from "../fixtures/lists"
 import { ageChecks } from "../helpers/database"
 import {
   addAccount,
   addAccounts,
+  addItem,
   insertEntries,
   insertStartLists,
   readLists,
@@ -184,8 +186,8 @@ test("bills, a subscription and a salary are kept on one page", async ({ page, i
   await expect.poll(() => balanceOf(page, "Main bank")).toBe(before + 80_000_00)
 })
 
-test("a card bill that was taken as paid gives way to a person", async ({ page, isMobile }) => {
-  test.slow()
+/** A card that the main bank pays, checked months ago. */
+async function addTravelCard(page: Page) {
   const lists = await readLists(page)
   const { accounts, categories } = lists
   const bank = accounts.find(({ name }) => name === "Main bank")?.id ?? ""
@@ -193,6 +195,12 @@ test("a card bill that was taken as paid gives way to a person", async ({ page, 
   const travel = { name: "Travel card", type: "Credit card", colour: "blue", opening: 0 } as const
   const card = await addAccount(page, lists, travel, terms)
   await ageChecks(state, "months")
+  return { bank, card, categories }
+}
+
+test("a card bill that was taken as paid gives way to a person", async ({ page, isMobile }) => {
+  test.slow()
+  const { card, categories } = await addTravelCard(page)
   const bought = { accountId: card, categoryId: categories[0]?.id ?? null }
   await insertEntries(state, [
     entryRow("Shoes", { ...bought, note: "Shoes", amount: 2_450_00, date: "2026-11-10" }),
@@ -237,5 +245,36 @@ test("a card bill that was taken as paid gives way to a person", async ({ page, 
   await button(page, "Save ₹2,450").click()
   await expect(add(page)).toBeHidden()
   await expect(bills).toHaveCount(0)
+  expect(await balanceOf(page, "Main bank")).toBe(before)
+})
+
+test("a planned transfer to a card says which bill it pays", async ({ page, isMobile }) => {
+  const { bank, card, categories } = await addTravelCard(page)
+  await insertEntries(state, [
+    entryRow("Shoes", {
+      ...{ accountId: card, categoryId: categories[0]?.id ?? null },
+      ...{ note: "Shoes", amount: 2_450_00, date: "2026-11-10" },
+    }),
+  ])
+  await addItem(page, {
+    ...{ entryKind: "move", label: "move", accountId: bank, toAccountId: card, categoryId: null },
+    ...{ name: "Card payment", amount: 2_450_00, startsOn: "2026-12-25" },
+    ...{ rule: { repeats: "once" }, isMainIncome: false },
+    ...{ trialEnds: null, tracksUse: false, cancelUrl: null },
+  })
+  await page.goto("/money/bills")
+  const before = await balanceOf(page, "Main bank")
+  await button(page, /Card payment/).click()
+  await expect(button(page, "Say what it pays")).toBeDisabled()
+  await look(page, "planned-card-asked")
+  await expectNothingSideways(page, isMobile)
+  await page
+    .getByRole("radiogroup", { name: "This pays the bill of Travel card" })
+    .getByRole("radio", { name: "Yes" })
+    .click()
+  await look(page, "planned-card-this")
+  await button(page, "It is done").click()
+  await expect(page.getByText("Card payment is done")).toBeVisible()
+  await expect.poll(() => balanceOf(page, "Travel card")).toBe(0)
   expect(await balanceOf(page, "Main bank")).toBe(before)
 })
