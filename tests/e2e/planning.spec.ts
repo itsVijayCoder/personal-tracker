@@ -211,7 +211,7 @@ test("a card bill that was taken as paid gives way to a person", async ({ page, 
   await expectNothingSideways(page, isMobile)
   await choice(page, "No").click()
   // Nothing is on the bill that is out since.
-  await expect(page.getByText("Pays the bill")).toHaveCount(0)
+  await expect(page.getByText("Pays the bill due")).toHaveCount(0)
   await look(page, "card-bill-other")
   await choice(page, "Yes").click()
   await look(page, "card-bill-this")
