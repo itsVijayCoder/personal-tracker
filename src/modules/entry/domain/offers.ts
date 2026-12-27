@@ -78,7 +78,7 @@ export function askedOf(draft: Draft, snapshot: MoneySnapshot): Asked {
   }
   const match = offers.find(({ answer }) => answer === "yes")?.match ?? null
   const typed = { entry, before: replacedBy(draft.editing, match) }
-  const bills = billOffersFor(draft, typed, snapshot)
+  const bills = billOffersFor(draft.bills, typed, snapshot)
   const isAsking = bills.some(({ answer }) => answer === null)
   return { offers, bills, isAsking, match, paysBill: billPaid(bills, typed, snapshot) }
 }

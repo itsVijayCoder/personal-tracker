@@ -16,19 +16,18 @@ const facts = (change: Given = {}): MoneySnapshot =>
 const move = (change: Partial<Entry> = {}) =>
   entry({ kind: "move", toAccountId: "card", date: today, amount: 3_000_00, ...change })
 
-const nothingSaid = { bills: {}, repeat: null, paysOff: null }
 interface Asking {
   before?: readonly Entry[]
-  said?: Partial<Parameters<typeof billOffersFor>[0]>
+  said?: Parameters<typeof billOffersFor>[0]
 }
 const offers = (one: Entry, world = facts(), { before = [], said = {} }: Asking = {}) =>
-  billOffersFor({ ...nothingSaid, ...said }, { entry: one, before }, world)
+  billOffersFor(said, { entry: one, before }, world)
 const paid = (one: Entry, world = facts(), { before = [], said = {} }: Asking = {}) =>
   billPaid(offers(one, world, { before, said }), { entry: one, before }, world)
 const answers = (...given: Parameters<typeof offers>) =>
   offers(...given).map(({ bill: { statementDate }, answer }) => [statementDate, answer])
 const says = (statementDate: Entry["date"], is: boolean) => ({
-  bills: { [billKey("card", statementDate)]: is },
+  [billKey("card", statementDate)]: is,
 })
 
 describe("a transfer to a card with an open bill", () => {
@@ -107,17 +106,10 @@ describe("a transfer to a card whose bill the app took as paid", () => {
 
   it("is asked about by its day, however late, and needs an answer", () => {
     expect(offers(early, world)).toMatchObject([
-      { bill: { statementDate: "2026-11-20" }, amount: 3_000_00, answer: "yes" },
+      { bill: { statementDate: "2026-11-20" }, amount: 3_000_00, answer: null },
     ])
     expect(answers({ ...early, amount: 100_00 }, world)).toEqual([["2026-11-20", null]])
-    expect(paid({ ...early, amount: 100_00 }, world)).toBeUndefined()
-  })
-
-  it("needs one too when it repeats or pays all that is owed, however alike", () => {
-    const repeat = { unit: "month", every: 1 } as const
-    expect(answers(early, world, { said: { repeat } })).toEqual([["2026-11-20", null]])
-    const paysOff = { cardId: "card", statementDate: null }
-    expect(answers(early, world, { said: { paysOff } })).toEqual([["2026-11-20", null]])
+    expect(paid(early, world)).toBeUndefined()
   })
 
   it("is asked about the older bill first, then about the open one", () => {

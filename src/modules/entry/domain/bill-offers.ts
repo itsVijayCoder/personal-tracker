@@ -46,10 +46,10 @@ function factsFor({ entry, before }: Typed, snapshot: MoneySnapshot): CardFacts 
 /**
  * The bills of a card that a transfer may pay, one after the other: the next one is asked about once
  * the one before is said to be another. An open bill is what a transfer to the card pays unless
- * somebody says no. One that the app took as paid needs an answer.
+ * somebody says no. One that the app took as paid needs an answer, whatever the amount is.
  */
 export function billOffersFor(
-  draft: Pick<Draft, "bills" | "repeat" | "paysOff">,
+  said: Draft["bills"],
   typed: Typed,
   snapshot: MoneySnapshot,
 ): readonly BillOffer[] {
@@ -63,16 +63,12 @@ export function billOffersFor(
 
   const offers: BillOffer[] = []
   for (const { bill, mustAnswer } of billsAsked(facts, entry, snapshot.today)) {
-    const isOwn = bill.statementDate === own
-    if (kept !== undefined && !isOwn) continue
+    if (kept !== undefined && bill.statementDate !== own) continue
     const amount = toPay(bill)
-    const isClose = isAlike(entry.amount, amount)
-    const said = draft.bills[billKey(cardId, bill.statementDate)]
-    const isLikely = isOwn && isClose && draft.repeat === null && draft.paysOff === null
-    const usual = kept === undefined ? !mustAnswer || isLikely || null : !kept.notForBill
-    const is = said ?? usual
+    const usual = kept === undefined ? !mustAnswer || null : !kept.notForBill
+    const is = said[billKey(cardId, bill.statementDate)] ?? usual
     const answer = is === null ? null : is ? "yes" : "no"
-    offers.push({ cardId, name, bill, amount, isAlike: isClose, answer })
+    offers.push({ cardId, name, bill, amount, isAlike: isAlike(entry.amount, amount), answer })
     if (answer !== "no") break
   }
   return offers

@@ -339,7 +339,9 @@ describe("a bill that the app took as paid", () => {
   it("gives way to the transfer, so that both accounts stay as they were", async () => {
     act(toCard)
     typed(3_000_00)
-    expect(asked()).toEqual([["2026-12-20", "yes"]])
+    // The same amount can still be for something else.
+    expect(asked()).toEqual([["2026-12-20", null]])
+    sayOfBill(true)
     expect(effect()).toBe("Pays the bill due the 08.01.")
     expect(await send()).toMatchObject({ as: "entry", input: { paysBill: "2026-12-20" } })
     expect(await held()).toEqual({ bank: 45_000_00, card: -400_00 })
@@ -420,7 +422,8 @@ describe("a bill that the app took as paid", () => {
     now = draftOf(entry)
     expect(asked()).toEqual([])
     act({ do: "mode", mode: "move" }, toCard)
-    expect(asked()).toEqual([["2026-12-20", "yes"]])
+    expect(asked()).toEqual([["2026-12-20", null]])
+    sayOfBill(true)
     expect(await send()).toMatchObject({ as: "entry", input: { version: 1 } })
     expect(await held()).toEqual({ bank: 45_000_00, card: -400_00 })
   })
@@ -441,7 +444,8 @@ describe("a bill that the app took as paid", () => {
     expect(letsGo(now, facts, { isDeleted: false })).toBeNull()
     act(toCard)
     expect(letsGo(now, facts, { isDeleted: false })).toMatchObject({ name: "Saving" })
-    expect(asked()).toEqual([["2026-12-20", "yes"]])
+    expect(asked()).toEqual([["2026-12-20", null]])
+    sayOfBill(true)
     // Skipped or still to go, the date of the saving makes two figures of it.
     expect(effect()).toBe(
       "Pays the bill due the 08.01. Safe to spend depends on what you say about Saving.",
