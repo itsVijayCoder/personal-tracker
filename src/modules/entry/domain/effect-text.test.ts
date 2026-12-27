@@ -128,6 +128,32 @@ describe("the effect of a transfer", () => {
   })
 })
 
+describe("the effect on a loan that was closed", () => {
+  const closed = { ...lists, accounts: [{ ...loan, closed: true }] } as unknown as MoneyLists
+  const paid = {
+    ...entry({ kind: "move", toAccountId: loan.id, amount: 500_00, date: today }),
+    version: 1,
+  }
+  const cleared = facts({
+    accounts: [
+      holds(bank, 20_000_00),
+      { ...holds(loan, -500_00, "2026-12-20"), balance: 0, entries: [paid] },
+    ],
+  })
+  const change = (amount: number) =>
+    effectText(cleared, { ...draftOf(paid), keypad: rupees(amount) }, closed, say)
+
+  it("names no figure when the loan is open again, as its payment comes back too", () => {
+    expect(change(400)).toBe(
+      "₹100 left to pay. Personal loan is open again. Safe to spend depends on its next payment.",
+    )
+  })
+
+  it("is like any other while nothing is owed on it", () => {
+    expect(change(500)).not.toContain("open again")
+  })
+})
+
 describe("the effect of something planned", () => {
   const monthly = { unit: "month", every: 1 } as const
 

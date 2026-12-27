@@ -75,6 +75,18 @@ function whenAhead({ rule, startsOn, trialEnds }: SaveItemInput, day: Say["day"]
     : `Free until ${day(startsOn)}, then ${every}.`
 }
 
+/**
+ * A loan that was closed, and that a change of an entry opens again as something is owed on it. Its
+ * payment comes back with it, from a day that only the server knows.
+ */
+const loanBack = ({ accounts }: MoneyLists, after: MoneySnapshot) =>
+  accounts.find(
+    ({ id, closed, loan }) =>
+      closed &&
+      loan !== null &&
+      after.accounts.some(({ account, balance }) => account.id === id && balance !== 0),
+  )
+
 /** The snapshot with what an item will do, as if nothing else came of it. */
 const withPlan = (snapshot: MoneySnapshot, item: SaveItemInput) =>
   withItem(snapshot, { ...item, seriesId: item.id, goalId: null, endsOn: null })
@@ -82,7 +94,8 @@ const withPlan = (snapshot: MoneySnapshot, item: SaveItemInput) =>
 /**
  * What an entry will do, in a sentence or two, before it is saved: what it means, and what is safe
  * to spend then. Of an entry that is changed, only the change. When it stops paying something, what
- * is safe depends on what becomes of that, which is asked last. Empty while something is missing, or
+ * is safe depends on what becomes of that, which is asked last. The same when it opens a loan again
+ * that was closed. Empty while something is missing, or
  * not known.
  */
 export function effectText(
@@ -117,6 +130,11 @@ export function effectText(
   const stopped = letsGo(draft, snapshot, { isDeleted: false })
   if (stopped !== null) {
     const depends = `Safe to spend depends on what you say about ${stopped.name}.`
+    return meaning === null ? depends : `${meaning} ${depends}`
+  }
+  const back = loanBack(lists, after)
+  if (back !== undefined) {
+    const depends = `${back.name} is open again. Safe to spend depends on its next payment.`
     return meaning === null ? depends : `${meaning} ${depends}`
   }
   const same = meaning === null ? "Safe to spend stays the same." : null
