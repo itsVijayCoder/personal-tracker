@@ -291,3 +291,38 @@ describe("the bill of a card", () => {
     expect(await balance("Everyday card")).toBe(0)
   })
 })
+
+describe("a planned transfer to a card", () => {
+  const plan = itemRow("Card payment", {
+    ...({ entryKind: "move", label: "move", toAccountId: idOf("Everyday card") } as const),
+    ...{ amount: 801_00, startsOn: "2026-12-25", rule: { repeats: "once" } },
+  })
+  const question = page.getByRole("radiogroup", { name: "This pays the bill of Everyday card" })
+
+  it.each([
+    ["Yes", "2026-12-01", 0],
+    ["No", null, 801_00],
+  ])("says what it pays when its bill was taken as paid: %s", async (answer, paysBill, left) => {
+    // The bill of 1 December was due on the 10th.
+    await putBehind({
+      items: [plan],
+      accounts: [
+        accountRow("Main bank"),
+        cardRow("Everyday card", { position: 1, statementDay: 1, dueDay: 10 }),
+      ],
+      balanceChecks: [
+        checkRow("Main bank", 31_221_00),
+        checkRow("Everyday card", -801_00, { date: "2026-11-30" }),
+      ],
+    })
+    await show()
+    await userEvent.click(row(/Card payment/))
+    await expect.element(button("Say what it pays")).toBeDisabled()
+    await userEvent.click(question.getByRole("radio", { name: answer }))
+    await press("It is done")
+    await gone("Card payment")
+    await expect.poll(message).toBe("Card payment is done")
+    expect(behind.server.asked(timelineContracts.settle)).toMatchObject([{ entry: { paysBill } }])
+    expect(await balance("Everyday card")).toBe(left)
+  })
+})

@@ -10,7 +10,8 @@ import type { Sheet } from "@/components/patterns/use-sheet"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
 import { dateText } from "@/components/text/day"
 import { Button } from "@/components/ui/button"
-import type { MoneyLists } from "@/modules/money/domain"
+import { billKey, billOffersFor, billPaid } from "@/modules/entry/domain"
+import { entryFrom, type MoneyLists } from "@/modules/money/domain"
 import { BeforeCheckRow, useListsOfForm } from "@/modules/money/ui"
 import type { DateKey } from "@/shared/date"
 import { newId } from "@/shared/id"
@@ -18,6 +19,7 @@ import {
   type AccountState,
   everyText,
   isAskedOf,
+  knownFrom,
   type MoneySnapshot,
   monthlyPrice,
   type Repeating,
@@ -27,6 +29,7 @@ import {
 } from "../domain"
 import { ItemForm } from "./item-form"
 import type { NewKind } from "./item-draft"
+import { BillRows } from "./pays-rows"
 import { useEndItem, useLogUse, useSettleItem } from "./use-item-changes"
 import { dueWords, timesText, waitsText } from "./words"
 
@@ -131,6 +134,7 @@ function HasCome({
   const write = useWriteAmount()
   const [id] = useState(newId)
   const [held, setHeld] = useState({ beforeCheck: false, toBeforeCheck: false })
+  const [said, setSaid] = useState<Record<string, boolean>>({})
   const { skip, pay } = useSettleItem(one, today)
   const { item, due, waits } = one.next
   const day = due === today ? "today" : dateText(due, today)
@@ -140,6 +144,13 @@ function HasCome({
     ...{ id, version: 0, kind, accountId, toAccountId, amount, categoryId },
     ...{ date: today, note: item.name, ...held },
   }
+  const typed = {
+    entry: { ...entryFrom(entry, null, knownFrom(snapshot)), goalId: null },
+    before: [],
+  }
+  const bills = billOffersFor(said, typed, snapshot)
+  const paysBill = billPaid(bills, typed, snapshot)
+  const isWaiting = bills.some(({ answer }) => answer === null)
   const isAsked = ({ account, check }: AccountState) =>
     [accountId, toAccountId].includes(account.id) && isAskedOf(check, entry, null, snapshot)
   return (
@@ -162,6 +173,13 @@ function HasCome({
           />
         )
       })}
+      <BillRows
+        {...{ bills, today }}
+        typed={amount}
+        onAnswer={({ cardId, bill }, is) => {
+          setSaid((before) => ({ ...before, [billKey(cardId, bill.statementDate)]: is }))
+        }}
+      />
       <ButtonPair>
         <Button
           variant="secondary"
@@ -173,12 +191,13 @@ function HasCome({
           Skip this one
         </Button>
         <Button
+          disabled={isWaiting}
           onClick={() => {
-            pay(entry)
+            pay({ ...entry, ...(paysBill !== undefined && { paysBill }) })
             onDone()
           }}
         >
-          {dueWords[kind].yes}
+          {isWaiting ? "Say what it pays" : dueWords[kind].yes}
         </Button>
       </ButtonPair>
     </section>
