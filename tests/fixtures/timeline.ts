@@ -95,6 +95,7 @@ export const snapshot = (change: Partial<MoneySnapshot> = {}): MoneySnapshot => 
   accounts: [holds(bank, 38_400_00)],
   items: [],
   bills: [],
+  assumed: [],
   settings: { cushion: 10_000_00, cardsPaidFrom: "now", monthStart: "payday" },
   everydayToday: {},
   mainIncome: null,
@@ -135,5 +136,6 @@ export function snapshotOf(history: History): MoneySnapshot {
       return cardBills({ account, checks: checksOf(account.id), entries, statements: own }, today)
     }),
   } as const
-  return { ...facts, everydayToday: spentToday(entries, today) }
+  const assumed = entries.filter((entry) => entry.assumed)
+  return { ...facts, assumed, everydayToday: spentToday(entries, today) }
 }

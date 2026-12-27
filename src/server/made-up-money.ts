@@ -1,0 +1,139 @@
+import {
+  makeConfirmStatement,
+  makePayBill,
+  makeSaveEntry,
+  makeSettle,
+  type StoredLists,
+} from "@/modules/money/application"
+import type { EntryInput, StoredAccount, StoredCheck, StoredEntry } from "@/modules/money/domain"
+import type { StoredItem, StoredSettlement } from "@/modules/timeline/domain"
+import type { DateKey } from "@/shared/date"
+import type { Context } from "@/shared/use-case"
+
+/*
+ * Rows that belong to nobody: a bank that pays a card and a rent, both taken as paid, and an entry
+ * that turns out to be the real payment. What is changed is there already, as nothing new can be
+ * given an id while a Worker starts.
+ */
+
+const today: DateKey = "2026-01-12"
+const context: Context = {
+  ...{ now: 0, today, timeZone: "UTC", deviceId: null, grant: null },
+  ...{ revision: 0, generation: 0 },
+}
+const row = (id: string) => ({ id, version: 1, updatedAt: 0 })
+const named = (name: string) => ({ ...row(name), name, nameKey: name, position: 0 })
+
+const account = (name: string, change: Partial<StoredAccount>): StoredAccount => ({
+  ...{ ...named(name), holder: "me", typeId: "spend", behaviour: "spend", colour: "ink" },
+  ...{ counts: true, closedAt: null, statementDay: null, dueDay: null, limit: null },
+  ...{ paidFromId: null, ...change },
+})
+const entry = (id: string, change: Partial<StoredEntry>): StoredEntry => ({
+  ...{ ...row(id), kind: "out", accountId: "bank", toAccountId: null, amount: 100, date: today },
+  ...{ enteredAt: 0, note: "", categoryId: "house", itemId: null, assumed: false },
+  ...{ beforeCheck: false, toBeforeCheck: false, nextBill: false, clientId: null },
+  ...change,
+})
+const check = (accountId: string, change: Partial<StoredCheck> = {}): StoredCheck => ({
+  ...{ ...row(`check of ${accountId}`), accountId, amount: 0, date: "2025-12-20" },
+  ...{ checkedAt: 0, gap: 0, ofStatement: false, ...change },
+})
+
+const toCard = { kind: "move", toAccountId: "card", categoryId: null } as const
+const typed = entry("typed", {})
+const paidCard = entry("card paid", { ...toCard, date: "2026-01-08", assumed: true })
+const paidRent = entry("rent paid", { date: "2026-01-05", itemId: "rent", assumed: true })
+const bought = entry("bought", { accountId: "card", date: "2025-12-19" })
+const rent: StoredItem = {
+  ...{ ...row("rent"), seriesId: "rent", entryKind: "out", label: "bill", accountId: "bank" },
+  ...{ toAccountId: null, name: "rent", amount: 100, categoryId: "house" },
+  ...{ rule: { repeats: "month", every: 1, day: 5 }, startsOn: "2026-01-05", endsOn: null },
+  ...{ isMainIncome: false, trialEnds: null, status: "active", tracksUse: false },
+  ...{ cancelUrl: null, rateBps: null, clientId: null },
+}
+const settled: StoredSettlement = {
+  ...{ ...row("settled"), itemId: "rent", date: "2026-01-05", result: "paid" },
+  ...{ transactionId: paidRent.id, pastSettled: false },
+}
+const checks = [check("bank"), check("card", { ofStatement: true, amount: -100 })]
+
+const stored: StoredLists = {
+  types: [
+    { ...named("spend"), icon: "bank", behaviour: "spend", cash: false },
+    { ...named("card type"), icon: "card", behaviour: "card", cash: false },
+  ],
+  accounts: [
+    account("bank", {}),
+    account("card", {
+      ...{ typeId: "card type", behaviour: "card", statementDay: 20, dueDay: 8 },
+      paidFromId: "bank",
+    }),
+  ],
+  categories: [
+    { ...named("house"), kind: "out", parentId: null, icon: "home", hidden: false, starter: null },
+  ],
+  checks,
+  statements: [
+    {
+      ...{ ...row("billed"), accountId: "card", statementDate: "2025-12-20" },
+      ...{ dueDate: "2026-01-08", amount: 100, confirmed: false, reopened: false },
+      transactionId: paidCard.id,
+    },
+  ],
+  cardChecks: [check("card", { id: "before", date: "2025-12-01" }), ...checks.slice(1)],
+  cardEntries: [bought, paidCard],
+  sums: [
+    { ...paidRent, countedFor: "bank" },
+    { ...paidCard, countedFor: "bank" },
+    { ...paidCard, countedFor: "card" },
+  ],
+  loanEntries: [],
+  entryUses: [],
+  usedIds: [],
+  items: [rent],
+  settlements: [settled],
+  assumed: [paidRent],
+  uses: [],
+  spentToday: [typed],
+  words: [],
+  settings: {
+    ...{ ...row("settings"), timeZone: "UTC", payAccountId: "bank", incomeAccountId: "bank" },
+    ...{ look: {}, layout: {} },
+    lockAfter: 5,
+  },
+}
+
+const known = { stored, entry: { row: typed, settlement: null }, paidBills: [] }
+const money = {
+  lists: () => Promise.resolve(stored),
+  listsAndEntry: () => Promise.resolve(known),
+  listsAndDate: () => Promise.resolve({ ...known, settlement: settled, paidBy: paidRent }),
+}
+const input = (change: Partial<EntryInput>): EntryInput => ({
+  ...{ id: typed.id, version: 1, kind: "out", accountId: "bank", toAccountId: null },
+  ...{ amount: 100, date: today, note: "rent", categoryId: "house" },
+  ...{ beforeCheck: false, toBeforeCheck: false, ...change },
+})
+
+interface Commit {
+  commit: () => Promise<{ changeId: string | null }>
+}
+
+/** Runs what an entry does to bills once, for `runAhead`. Nothing of it is stored. */
+export async function runMoney(
+  commit: Commit = { commit: () => Promise.resolve({ changeId: null }) },
+): Promise<void> {
+  const ports = { money, commit }
+  const bill = { cardId: "card", statementDate: "2025-12-20" } as const
+  await makeSaveEntry(ports)(input({ ...toCard, notFor: ["card"] }), context)
+  await makePayBill(ports)({ ...bill, entry: input(toCard), whole: true }, context)
+  await makeSettle(ports)(
+    { itemId: "rent", date: "2026-01-05", result: "paid", entry: input({}) },
+    context,
+  )
+  await makeConfirmStatement(ports)(
+    { accountId: "card", statementDate: bill.statementDate, amount: 90, nextBill: [] },
+    context,
+  )
+}

@@ -10,6 +10,8 @@ import {
   isStoredAs,
   type StoredEntry,
 } from "../domain"
+import { entryChange } from "./after"
+import { refuseDoubts } from "./doubts"
 import { teach } from "./learned-words"
 import { entryOf, toLists } from "./listed"
 import type { KnownEntry, MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
@@ -48,20 +50,10 @@ export function entryToStore(
   return { before, after }
 }
 
-export const entryChange = ({
-  before,
-  after,
-}: {
-  before: StoredEntry | null
-  after: StoredEntry
-}): Change<MoneyRows> =>
-  before === null
-    ? { op: "insert", table: "transactions", row: after }
-    : { op: "update", table: "transactions", before, after }
-
 /**
  * Adds an entry, or changes one in any way, also from one kind to another. One that paid a bill
  * goes on paying it, unless it is of another kind now: then somebody says what becomes of the bill.
+ * One that looks like something that is due is stored once somebody has said that it is not.
  */
 export const makeSaveEntry =
   ({ money, commit }: Ports): UseCase<EntryInput, EntrySaved> =>
@@ -74,6 +66,7 @@ export const makeSaveEntry =
     const isOther = step.before !== null && step.before.kind !== step.after.kind
     const opened = isOther ? letGo(stored, known, input.bill, context) : []
     const after = opened.length > 0 ? { ...step.after, itemId: null } : step.after
+    refuseDoubts(stored, { ...step, after }, { today, notFor: input.notFor })
     const changes = [
       ...opened,
       entryChange({ before: step.before, after }),
@@ -102,7 +95,7 @@ export const makeRemoveEntry =
     const before = seen([known.row], given)
     const changes: Change<MoneyRows>[] = [
       ...letGo(stored, known, bill, context),
-      { op: "delete", table: "transactions", before },
+      entryChange({ before, after: null }),
     ]
     return storeEntries(
       { commit },

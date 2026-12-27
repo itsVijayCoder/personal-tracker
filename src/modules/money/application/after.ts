@@ -1,5 +1,7 @@
 import { type AccountState, accountsAfter } from "@/modules/timeline/domain"
+import type { Change } from "@/shared/commit"
 import type { DateKey } from "@/shared/date"
+import { invariant } from "@/shared/invariant"
 import type { Paise } from "@/shared/money"
 import {
   type CardAccount,
@@ -10,12 +12,23 @@ import {
 } from "../domain"
 import { billsIn } from "./facts"
 import { accountStates, entryOf } from "./listed"
-import type { StoredLists } from "./ports"
+import type { MoneyRows, StoredLists } from "./ports"
 
 /** An entry before and after a change. Null where there is none. */
 export interface EntryStep {
   before: StoredEntry | null
   after: StoredEntry | null
+}
+
+/** What is stored for it. */
+export function entryChange({ before, after }: EntryStep): Change<MoneyRows> {
+  if (before === null) {
+    invariant(after !== null, "a change of an entry that is nowhere")
+    return { op: "insert", table: "transactions", row: after }
+  }
+  return after === null
+    ? { op: "delete", table: "transactions", before }
+    : { op: "update", table: "transactions", before, after }
 }
 
 /** The accounts once some entries are changed. */

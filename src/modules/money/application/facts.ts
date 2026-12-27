@@ -52,11 +52,14 @@ export function factsOf(stored: StoredLists, today: DateKey): MoneySnapshot {
     .filter(
       (state) => stillHappens(state, today) || state.settlements.some(({ date }) => date >= recent),
     )
+  // Those of card bills are among the entries of the cards.
+  const ofBills = stored.cardEntries.filter(({ assumed, itemId }) => assumed && itemId === null)
   return {
     today,
     accounts,
     items,
     bills: billsIn(stored, accounts, today),
+    assumed: [...stored.assumed, ...ofBills].map(entryOf),
     settings: startSettings,
     everydayToday: spentToday(stored.spentToday.map(entryOf), today),
     mainIncome: mainIncomeOf(items, today),

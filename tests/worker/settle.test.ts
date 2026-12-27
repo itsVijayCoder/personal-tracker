@@ -179,7 +179,7 @@ describe.each(moneyWorlds)("settling a date, in %s", (_, open) => {
 
     it("links an entry that is there already", async () => {
       const entry = entryFor()
-      await app.saveEntry(entry)
+      await app.saveEntry({ ...entry, notFor: [internet.id] })
       await pay({ ...entry, version: 1, amount: 520_00 })
       expect(await entries()).toMatchObject([{ id: entry.id, amount: 520_00, itemId: internet.id }])
       expect(await held()).toBe(19_480_00)

@@ -1,27 +1,15 @@
 import { AppError } from "@/shared/errors"
 import type { UseCase } from "@/shared/use-case"
-import type { BillInput, CardBill, EntrySaved, PayBillInput, StoredEntry } from "../domain"
-import { type CardAfter, cardsAfter } from "./after"
-import type { MoneyPorts, MoneyReader, StoredLists } from "./ports"
-import { entryChange, entryToStore } from "./save-entry"
+import type { BillInput, EntrySaved, PayBillInput, StoredEntry } from "../domain"
+import { type CardAfter, cardsAfter, entryChange } from "./after"
+import { assumedFor } from "./assumed-payments"
+import { refuseDoubts } from "./doubts"
+import type { MoneyPorts, MoneyReader } from "./ports"
+import { entryToStore } from "./save-entry"
+import { turned } from "./settlements"
 import { nothingStored, storeEntries } from "./store-entries"
 
-/** The payments of a bill that the app made up itself. They give way to what a person says. */
-const assumedFor = (
-  { cardEntries }: StoredLists,
-  { accountId, dueDate }: CardBill,
-): readonly StoredEntry[] =>
-  cardEntries.filter(
-    ({ assumed, kind, toAccountId, itemId, date }) =>
-      assumed &&
-      kind === "move" &&
-      toAccountId === accountId &&
-      itemId === null &&
-      date === dueDate,
-  )
-
 const taken = (before: StoredEntry) => ({ before, after: null })
-const deletion = (before: StoredEntry) => ({ op: "delete", table: "transactions", before }) as const
 
 /** One bill of a card, and all bills of that card from the same moment. */
 export function billIn(
@@ -59,10 +47,13 @@ export const makePayBill =
     }
     const step = entryToStore(stored, known, input, context)
     const before = step?.before ?? (step === null ? (known?.row ?? null) : null)
-    const after = step?.after ?? before
+    const written = step?.after ?? before
     // The same request again. What was assumed since is about the rest.
     if (step === null && input.version === 0) return nothingStored(stored, [before], today)
-    if (known?.settlement) throw new AppError("rule", "This entry pays something else already.")
+    const opened = turned(stored, known, input, context)
+    const after = written && opened.length > 0 ? { ...written, itemId: null } : written
+    // A planned transfer that it may be would be left open, and taken as paid as well.
+    refuseDoubts(stored, { before, after }, { today, notFor: input.notFor, of: "item" })
 
     const assumed = assumedFor(stored, billIn(cardsAfter(stored, [], today), asked).bill)
     const others = assumed.filter(({ id }) => id !== before?.id).map(taken)
@@ -86,8 +77,9 @@ export const makePayBill =
     }
     const steps = [...others, { before, after }]
     const changes = [
-      ...(step === null ? [] : [entryChange(step)]),
-      ...others.map(({ before: guess }) => deletion(guess)),
+      ...opened,
+      ...(step === null ? [] : [entryChange({ before, after })]),
+      ...others.map(entryChange),
     ]
     return storeEntries({ commit }, stored, { steps, paidBills, changes }, context)
   }
@@ -104,7 +96,7 @@ export const makeReopenBill =
       if (bill.left === 0) throw paidAlready()
       if (bill.reopened) return nothingStored(stored, [], today)
     }
-    const changes = steps.map(({ before }) => deletion(before))
+    const changes = steps.map(entryChange)
     const about = { steps, changes, paidBills: [], reopened: asked, label: card.account.name }
     return storeEntries({ commit }, stored, about, context)
   }

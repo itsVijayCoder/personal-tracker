@@ -14,21 +14,21 @@ import { join, resolve } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { pathToFileURL } from "node:url"
 
-/** KB of code. A tenth to a quarter above what they were when this was written. */
+/** KB of code. A tenth to a quarter above what they were when this was written, and at least 1.5. */
 const budgets = {
   "access/state": 27,
   "access/unlock/start": 5,
   "access/unlock/finish": 8,
-  "money/lists": 6,
-  "money/save-account": 13,
-  "money/save-entry": 18,
-  "money/confirm-statement": 8,
-  "money/reopen-bill": 2.6,
-  "money/pay-bill": 4.2,
-  "timeline/save-item": 7.5,
-  "timeline/money-snapshot": 8,
-  "timeline/settle": 5.5,
-  "timeline/end-item": 3,
+  "money/lists": 2.3,
+  "money/save-account": 11,
+  "money/save-entry": 1.5,
+  "money/confirm-statement": 1.5,
+  "money/reopen-bill": 1.5,
+  "money/pay-bill": 1.5,
+  "timeline/save-item": 7,
+  "timeline/money-snapshot": 1.5,
+  "timeline/settle": 1.5,
+  "timeline/end-item": 1.6,
 }
 
 /** @typedef {{ route: string, KB: number }} Row */

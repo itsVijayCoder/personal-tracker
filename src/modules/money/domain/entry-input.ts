@@ -35,6 +35,8 @@ export const entryInput = z
     toBeforeCheck: z.boolean(),
     /** Asked when an entry that paid a bill becomes one of another kind. */
     bill: billAnswer.optional(),
+    /** The items and cards that somebody was asked about, and that it does not pay. */
+    notFor: z.array(id).max(20).optional(),
   })
   .refine(({ kind, toAccountId }) => kind === "move" || toAccountId === null, {
     path: ["toAccountId"],

@@ -89,7 +89,10 @@ describe.each(moneyWorlds)("the facts of the figures in %s", (_, open) => {
     ["an income", { kind: "in", accountId: bank, categoryId: categoryOf("Salary").id }],
     ["a refund", { kind: "back" }],
     ["a card payment", { kind: "move", accountId: bank, toAccountId: card, categoryId: null }],
-    ["a loan payment", { kind: "move", accountId: bank, toAccountId: loan, categoryId: null }],
+    [
+      "more for a loan",
+      { kind: "move", accountId: bank, toAccountId: loan, categoryId: null, notFor: [loan] },
+    ],
     ["a share", { kind: "move", accountId: card, toAccountId: ravi }],
   ])("become after %s what the screen said before it was saved", async (_kind, change) => {
     const input = newEntry(change)

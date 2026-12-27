@@ -1,0 +1,317 @@
+import { beforeEach, describe, expect, it } from "vitest"
+import type { MoneyLists } from "@/modules/money/domain"
+import { type MoneySnapshot, safeToSpend } from "@/modules/timeline/domain"
+import type { DateKey } from "@/shared/date"
+import { formatAmount } from "@/shared/money"
+import {
+  accountRow,
+  cardRow,
+  categoryOf,
+  checkRow,
+  entryRow,
+  idOf,
+  itemRow,
+  startCategories,
+  startTypes,
+} from "../../../../tests/fixtures/lists"
+import { settingsRow } from "../../../../tests/fixtures/settings"
+import { type MoneyApp, openMoney } from "../../../../tests/memory/money-app"
+import {
+  amountOf,
+  type Draft,
+  type DraftAction,
+  draftOf,
+  effectText,
+  isAsking,
+  keypadOf,
+  newDraft,
+  offersFor,
+  reduceDraft,
+  savedText,
+  sendingOf,
+  shortcutsIn,
+  withDebt,
+} from "."
+
+/*
+ * ₹3,000 of shoes were bought with the everyday card on 10 December, so its bill of the 20th is
+ * ₹3,000, due on 8 January, and ₹400 more on the 21st. Rent of ₹2,000 is due on the 5th. The main
+ * bank held ₹50,000 on 20 December.
+ */
+const [bank, card] = [idOf("Main bank"), idOf("Everyday card")]
+const [house, food] = [categoryOf("House").id, categoryOf("Food").id]
+const monthly = { rule: { repeats: "month", every: 1, day: 5 }, categoryId: house } as const
+const rent = itemRow("Rent", { ...monthly, amount: 2_000_00, startsOn: "2027-01-05" })
+
+let app: MoneyApp
+let lists: MoneyLists
+let facts: MoneySnapshot
+let now: Draft
+
+/** Opens the Add screen on a day, once the job has done its work. */
+async function openOn(today: DateKey, mode: Draft["mode"] = "out", items = [rent]) {
+  app = await openMoney({
+    accountTypes: startTypes,
+    accounts: [accountRow("Main bank"), cardRow("Everyday card", { position: 1 })],
+    balanceChecks: [
+      checkRow("Main bank", 50_000_00),
+      checkRow("Everyday card", 0, { date: "2026-12-01" }),
+    ],
+    categories: startCategories,
+    settings: [settingsRow({ payAccountId: bank, incomeAccountId: bank })],
+    transactions: [
+      entryRow("Shoes", { accountId: card, amount: 3_000_00, date: "2026-12-10" }),
+      entryRow("Socks", { accountId: card, amount: 400_00, date: "2026-12-21" }),
+    ],
+    items,
+  })
+  app.clock.today = today
+  await app.assumeBills()
+  await app.assumeBills()
+  await look()
+  now = newDraft({ id: idOf("new"), mode, today }, lists)
+}
+async function look() {
+  lists = await app.lists()
+  facts = await app.snapshot()
+}
+const act = (...actions: DraftAction[]) => {
+  for (const action of actions) now = reduceDraft(shown(), action, lists)
+}
+/** As the screen draws it, with the amount that stands for a debt. */
+const shown = () => withDebt(now, { lists, snapshot: facts })
+const typed = (amount: number) => {
+  now = { ...now, keypad: keypadOf(amount), filled: false, paysOff: null }
+}
+const asked = () => offersFor(shown(), facts).map(({ match, answer }) => [match.id, answer])
+const say = (is: boolean, place = 0) => {
+  const offer = offersFor(shown(), facts)[place]
+  if (offer === undefined) throw new Error("nothing is asked")
+  act({ do: "pays", match: offer.match, is })
+}
+const held = async () => ({
+  bank: (await app.account("Main bank")).balance,
+  card: (await app.account("Everyday card")).balance,
+})
+const words = {
+  amount: (amount: number) => formatAmount(amount, { sign: "₹", grouping: "indian" }),
+  day: (date: string) => `the ${date.slice(8)}.${date.slice(5, 7)}`,
+}
+const effect = () => effectText(facts, shown(), lists, words)
+async function send() {
+  const sent = sendingOf(shown(), lists, facts)
+  if (sent.as === "entry") await app.saveEntry(sent.input)
+  else if (sent.as === "plan") await app.saveItem(sent.input)
+  else if (sent.as === "settle") await app.settle(sent.input)
+  else await app.payBill(sent.input)
+  return sent
+}
+
+const forHouse: DraftAction = { do: "category", categoryId: house }
+const toCard: DraftAction = { do: "to", accountId: card }
+const payCard = () => {
+  const shortcut = shortcutsIn(lists).find(({ kind }) => kind === "pay")
+  if (shortcut === undefined) throw new Error("no card to pay")
+  act({ do: "shortcut", shortcut })
+}
+
+describe("a bill that is due", () => {
+  beforeEach(async () => {
+    await openOn("2027-01-04")
+  })
+
+  it("is offered once the amount and the category are there, and is on when they are alike", () => {
+    act(forHouse)
+    expect(asked()).toEqual([])
+    typed(1_900_00)
+    expect(asked()).toEqual([[rent.id, "yes"]])
+    typed(300_00)
+    expect(asked()).toEqual([[rent.id, "no"]])
+    act({ do: "category", categoryId: food })
+    expect(asked()).toEqual([])
+  })
+
+  it("is settled with what was really paid", async () => {
+    act(forHouse)
+    typed(1_900_00)
+    // ₹2,000 was kept for it.
+    expect(effect()).toBe(`Safe to spend: ${words.amount(safeToSpend(facts).amount + 100_00)}.`)
+    expect(savedText(shown(), lists, { ...words, snapshot: facts })).toBe("₹1,900 paid for Rent")
+    const { as } = await send()
+    expect(as).toBe("settle")
+    const before = facts
+    await look()
+    expect(safeToSpend(facts).raw).toBe(safeToSpend(before).raw + 100_00)
+    expect(await app.rows("settlements")).toMatchObject([{ date: "2027-01-05", result: "paid" }])
+  })
+
+  it("stays due when somebody says that it is something else", async () => {
+    act(forHouse)
+    typed(1_900_00)
+    say(false)
+    expect(asked()).toEqual([[rent.id, "no"]])
+    const { as, input } = await send()
+    expect([as, input]).toMatchObject(["entry", { notFor: [rent.id] }])
+    expect(await app.rows("settlements")).toEqual([])
+  })
+
+  it("can be paid with quite another amount, once somebody says so", async () => {
+    act(forHouse)
+    typed(300_00)
+    say(true)
+    expect(asked()).toEqual([[rent.id, "yes"]])
+    expect((await send()).as).toBe("settle")
+    expect((await held()).bank).toBe(49_700_00)
+  })
+
+  it("is asked about when the entry is to repeat, as it seems to do so already", async () => {
+    act(forHouse, { do: "repeat", repeat: { unit: "month", every: 1 } })
+    typed(2_000_00)
+    expect(asked()).toEqual([[rent.id, null]])
+    expect(isAsking(offersFor(now, facts))).toBe(true)
+    expect(effect()).toBe("")
+    say(true)
+    // It is that one, so nothing new repeats.
+    expect(now.repeat).toBeNull()
+    say(false)
+    act({ do: "repeat", repeat: { unit: "month", every: 1 } })
+    expect((await send()).as).toBe("plan")
+    expect(await app.rows("items")).toHaveLength(2)
+  })
+
+  it("is asked one after another when there is more than one", async () => {
+    const garage = itemRow("Garage", { ...monthly, amount: 2_100_00, startsOn: "2027-01-05" })
+    await openOn("2027-01-04", "out", [rent, garage])
+    act(forHouse, { do: "note", note: "rent" })
+    typed(2_000_00)
+    expect(asked()).toEqual([[rent.id, "yes"]])
+    say(false)
+    expect(asked()).toEqual([
+      [rent.id, "no"],
+      [garage.id, null],
+    ])
+    say(true, 1)
+    expect(asked().at(-1)).toEqual([garage.id, "yes"])
+    expect(await send()).toMatchObject({ as: "settle", input: { itemId: garage.id } })
+  })
+
+  it("of a card is lowered by any transfer to it, which is said and not asked", async () => {
+    await openOn("2027-01-04", "move")
+    act(toCard)
+    typed(1_000_00)
+    expect(asked()).toEqual([])
+    expect(effect()).toBe("₹2,000 is left on the bill due the 08.01.")
+    typed(3_000_00)
+    expect(effect()).toBe("Pays the bill due the 08.01.")
+    expect((await send()).as).toBe("entry")
+    await look()
+    typed(200_00)
+    expect(effect()).toBe("Not new spending.")
+  })
+})
+
+describe("a bill that the app took as paid", () => {
+  beforeEach(async () => {
+    await openOn("2027-01-12", "move")
+    expect(await held()).toEqual({ bank: 45_000_00, card: -400_00 })
+  })
+
+  it("is asked about by a transfer to its card, whatever the amount is", async () => {
+    act(toCard)
+    typed(500_00)
+    expect(asked()).toEqual([[card, null]])
+    say(false)
+    expect(effect()).toMatch(/^Not new spending\. /)
+    await send()
+    expect(await held()).toEqual({ bank: 44_500_00, card: 100_00 })
+  })
+
+  it("gives way to the transfer, so that both accounts stay as they were", async () => {
+    act(toCard)
+    typed(3_000_00)
+    expect(asked()).toEqual([[card, "yes"]])
+    expect(effect()).toBe("Pays the bill due the 08.01.")
+    expect(await send()).toMatchObject({ as: "pay-bill", input: { whole: false } })
+    expect(await held()).toEqual({ bank: 45_000_00, card: -400_00 })
+  })
+
+  it("is asked about by Pay card, which then pays what was on the bill", async () => {
+    payCard()
+    expect(amountOf(shown().keypad).amount).toBe(400_00)
+    expect(asked()).toEqual([[card, null]])
+    say(true)
+    expect(amountOf(shown().keypad).amount).toBe(3_000_00)
+    expect(asked()).toEqual([[card, "yes"]])
+    say(false)
+    expect(amountOf(shown().keypad).amount).toBe(400_00)
+    say(true)
+    expect(await send()).toMatchObject({ as: "pay-bill", input: { whole: true } })
+    expect(await held()).toEqual({ bank: 45_000_00, card: -400_00 })
+  })
+
+  it("has no amount to fill in while the figures are being read again", () => {
+    payCard()
+    say(true)
+    expect(amountOf(withDebt(now, null).keypad).amount).toBeNull()
+  })
+
+  it("gives way to an expense that was dated back", async () => {
+    act({ do: "mode", mode: "out" }, forHouse, { do: "date", date: "2027-01-06" })
+    typed(2_200_00)
+    expect(asked()).toEqual([[rent.id, "yes"]])
+    await send()
+    expect((await held()).bank).toBe(44_800_00)
+  })
+
+  it("is asked about when an entry is changed into a transfer to the card", async () => {
+    act({ do: "mode", mode: "out" }, { do: "category", categoryId: food })
+    typed(3_000_00)
+    await send()
+    await look()
+    const { entry } = await app.entry({ id: now.id })
+    if (entry === null) throw new Error("not stored")
+    now = draftOf(entry)
+    expect(asked()).toEqual([])
+    act({ do: "mode", mode: "move" }, toCard)
+    expect(asked()).toEqual([[card, "yes"]])
+    expect(await send()).toMatchObject({ as: "pay-bill", input: { entry: { version: 1 } } })
+    expect(await held()).toEqual({ bank: 45_000_00, card: -400_00 })
+  })
+
+  it("is not asked about by something that lies ahead", () => {
+    act(toCard, { do: "date", date: "2027-01-20" })
+    typed(3_000_00)
+    expect(asked()).toEqual([])
+  })
+})
+
+it("one that was said to be something else can still be linked when it is opened", async () => {
+  await openOn("2027-01-04")
+  act(forHouse)
+  typed(2_000_00)
+  say(false)
+  await send()
+  await look()
+  const { entry } = await app.entry({ id: now.id })
+  if (entry === null) throw new Error("not stored")
+  now = draftOf(entry)
+  expect(asked()).toEqual([[rent.id, "no"]])
+  say(true)
+  await send()
+  expect(await app.rows("settlements")).toHaveLength(1)
+  expect((await held()).bank).toBe(48_000_00)
+})
+
+it("the salary arrives with its real amount", async () => {
+  const salary = itemRow("Salary", {
+    ...{ entryKind: "in", label: "income", amount: 80_000_00, isMainIncome: true },
+    ...{ startsOn: "2026-12-31", categoryId: categoryOf("Salary").id },
+    rule: { repeats: "month", every: 1, day: 31 },
+  })
+  await openOn("2027-01-04", "in", [salary])
+  act({ do: "category", categoryId: categoryOf("Salary").id })
+  typed(82_000_00)
+  expect(asked()).toEqual([[salary.id, "yes"]])
+  await send()
+  expect(await app.rows("settlements")).toMatchObject([{ date: "2026-12-31", result: "paid" }])
+})

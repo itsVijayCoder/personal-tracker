@@ -1,6 +1,7 @@
 import { expect, it } from "vitest"
 import type { MoneyLists } from "@/modules/money/domain"
 import { formatAmount } from "@/shared/money"
+import { snapshot } from "../../../../tests/fixtures/timeline"
 import { emptyKeypad, keypadOf, savedText } from "."
 
 const lists = {
@@ -38,6 +39,8 @@ const draft = {
   toBeforeCheck: false,
   date: "2026-12-25",
   repeat: null,
+  pays: null,
+  notFor: [],
   isTrial: false,
   cancelUrl: "",
   editing: null,
@@ -45,7 +48,7 @@ const draft = {
 const says = (change: object) =>
   savedText({ ...draft, keypad: keypadOf(570_00), ...change }, lists, {
     ...say,
-    today: "2026-12-25",
+    snapshot: snapshot(),
   })
 
 it("says what became of an entry", () => {

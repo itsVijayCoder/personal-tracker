@@ -11,13 +11,14 @@ import { invariant } from "@/shared/invariant"
 import type { Paise } from "@/shared/money"
 import type { UseCase } from "@/shared/use-case"
 import { type EntryInput, type EntrySaved, loanPayment, type StoredEntry } from "../domain"
-import { type EntryStep } from "./after"
+import { entryChange, type EntryStep } from "./after"
+import { refuseTwice } from "./doubts"
 import { itemOf } from "./items"
 import { accountStates } from "./listed"
 import type { MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
 import { gone, newEntry } from "./rows"
-import { entryChange, entryToStore } from "./save-entry"
-import { settlementChange } from "./settlements"
+import { entryToStore } from "./save-entry"
+import { settlementChange, turned } from "./settlements"
 import { nothingStored, storeEntries } from "./store-entries"
 
 /** The entry that a date makes by itself, with what is known of the item. */
@@ -87,8 +88,8 @@ export const makeSettle =
       // It is open anyway, and time does nothing about it before its day.
       if (isSaid || (settlement === null && result === "reopened" && date > today)) return nothing()
       if (paidBy === null) return store([], [settled(null)])
-      const change = { op: "delete", table: "transactions", before: paidBy } as const
-      return store([{ before: paidBy, after: null }], [settled(null), change])
+      const step = { before: paidBy, after: null }
+      return store([step], [settled(null), entryChange(step)])
     }
 
     if (input === undefined) {
@@ -96,6 +97,7 @@ export const makeSettle =
       const on = date < today ? date : today
       const amount = amountNow(stored, item, today)
       const row = entryOfItem(itemOf(item), { amount, date: on, assumed: false, now })
+      refuseTwice(stored, { before: null, after: row }, today)
       return store(
         [{ before: null, after: row }],
         [entryChange({ before: null, after: row }), settled(row.id)],
@@ -106,9 +108,7 @@ export const makeSettle =
     const step = entryToStore(stored, known, input, context)
     if (step === null && isItsOwn) return nothing()
     refuseOther(item, input)
-    if (known?.settlement && !isItsOwn) {
-      throw new AppError("rule", "This entry pays something else already.")
-    }
+    const opened = isItsOwn ? [] : turned(stored, known, input, context)
     if (paidBy !== null && !isItsOwn && !paidBy.assumed) {
       throw new AppError("conflict", "This was paid already. You will find it under All entries.")
     }
@@ -116,15 +116,10 @@ export const makeSettle =
     const written = step?.after ?? known?.row
     invariant(written !== undefined, "an entry that is neither new nor there")
     const after = { ...written, itemId, assumed: false }
-    const replaced = isItsOwn ? null : paidBy
+    if (!isItsOwn) refuseTwice(stored, { before, after }, today)
+    const replaced = isItsOwn || paidBy === null ? [] : [{ before: paidBy, after: null }]
     return store(
-      [...(replaced === null ? [] : [{ before: replaced, after: null }]), { before, after }],
-      [
-        entryChange({ before, after }),
-        settled(after.id),
-        ...(replaced === null
-          ? []
-          : [{ op: "delete", table: "transactions", before: replaced } as const]),
-      ],
+      [...replaced, { before, after }],
+      [...opened, entryChange({ before, after }), settled(after.id), ...replaced.map(entryChange)],
     )
   }

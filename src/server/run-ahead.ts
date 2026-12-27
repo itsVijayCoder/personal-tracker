@@ -4,6 +4,7 @@ import { dateKey } from "@/shared/date"
 import type { Context } from "@/shared/use-case"
 import { makeNowhere, nowhere } from "./container"
 import type { Route } from "./define-route"
+import { runMoney } from "./made-up-money"
 
 const bytesOf = (text: string) => new TextEncoder().encode(text)
 
@@ -72,6 +73,7 @@ export async function runAhead(
     { label: "", undo: false, once: [{ kind: "challenge", key: "" }] },
     context,
   )
+  await runMoney()
   const { answer, passkey } = await madeUpAnswer()
   await passkeys.finishUse(answer, "AA", passkey).catch(() => undefined)
 }

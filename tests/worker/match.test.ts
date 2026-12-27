@@ -1,0 +1,363 @@
+import { beforeEach, describe, expect, it } from "vitest"
+import type { EntryInput } from "../../src/modules/money/domain"
+import type { SaveItemInput } from "../../src/modules/timeline/domain"
+import type { DateKey } from "../../src/shared/date"
+import { newId } from "../../src/shared/id"
+import {
+  accountRow,
+  cardRow,
+  categoryOf,
+  checkRow,
+  entryRow,
+  idOf,
+  itemRow,
+  startCategories,
+  startTypes,
+} from "../fixtures/lists"
+import type { MoneyApp } from "../memory/money-app"
+import type { Start } from "../memory/world"
+import { moneyWorlds, refusal } from "./money-worlds"
+
+/*
+ * ₹3,000 of shoes were bought with the everyday card on 10 December, so its bill of the 20th is
+ * ₹3,000, due on 8 January. Rent of ₹2,000 is due on 5 January. The main bank held ₹20,000 on
+ * 20 December and pays both. It is 12 January, and the app took both as paid.
+ */
+
+const [bank, card] = [idOf("Main bank"), idOf("Everyday card")]
+const house = categoryOf("House").id
+const food = categoryOf("Food").id
+const billed: DateKey = "2026-12-20"
+const billDue = "2027-01-08"
+const rentDue = "2027-01-05"
+const now = "2027-01-12"
+const rent = itemRow("Rent", {
+  ...{ amount: 2_000_00, categoryId: house, startsOn: rentDue },
+  rule: { repeats: "month", every: 1, day: 5 },
+})
+const start: Start = {
+  accountTypes: startTypes,
+  accounts: [accountRow("Main bank"), cardRow("Everyday card", { position: 1 })],
+  balanceChecks: [
+    checkRow("Main bank", 20_000_00),
+    checkRow("Everyday card", 0, { date: "2026-12-01" }),
+  ],
+  categories: startCategories,
+  transactions: [entryRow("Shoes", { accountId: card, amount: 3_000_00, date: "2026-12-10" })],
+  items: [rent],
+}
+
+const expense = (change: Partial<EntryInput> = {}): EntryInput => ({
+  ...{ id: newId(), version: 0, kind: "out", accountId: bank, toAccountId: null },
+  ...{ amount: 2_000_00, date: now, note: "Rent", categoryId: house },
+  ...{ beforeCheck: false, toBeforeCheck: false },
+  ...change,
+})
+const transfer = (change: Partial<EntryInput> = {}): EntryInput =>
+  expense({
+    ...{ kind: "move", toAccountId: card, amount: 3_000_00, note: "", categoryId: null },
+    ...change,
+  })
+
+describe.each(moneyWorlds)("an entry that may pay a bill, in %s", (_, open) => {
+  let app: MoneyApp
+  const openAt = async (day: typeof now | "2027-01-04", change: Start = {}) => {
+    app = await open({ ...start, ...change })
+    app.clock.today = day
+  }
+  const held = async () => ({
+    bank: (await app.account("Main bank")).balance,
+    card: (await app.account("Everyday card")).balance,
+  })
+  const guesses = async () =>
+    (await app.rows("transactions")).filter(({ assumed }) => assumed).length
+  const pay = (entry: EntryInput, whole = false) =>
+    app.payBill({ cardId: card, statementDate: billed, entry, whole })
+  const settle = (entry: EntryInput) =>
+    app.settle({ itemId: rent.id, date: rentDue, result: "paid", entry })
+  const both = { bank: 15_000_00, card: 0 }
+
+  describe("that was taken as paid", () => {
+    beforeEach(async () => {
+      await openAt(now)
+      await app.assumeBills()
+      await app.assumeBills()
+      expect(await held()).toEqual(both)
+      expect(await guesses()).toBe(2)
+    })
+    const unasked = async (running: Promise<unknown>) => {
+      const rows = await app.rows("transactions")
+      expect(await refusal(running)).toMatch(/^This may be .+ Say whether it is\.$/)
+      expect(await app.rows("transactions")).toEqual(rows)
+    }
+
+    it("is in the facts of a screen, so that the screen can ask", async () => {
+      const { assumed } = await app.snapshot()
+      expect(assumed.map(({ itemId, date }) => [itemId, date])).toEqual(
+        expect.arrayContaining([
+          [rent.id, rentDue],
+          [null, billDue],
+        ]),
+      )
+      expect(assumed).toHaveLength(2)
+    })
+
+    it.each<[string, Partial<EntryInput>]>([
+      ["today", {}],
+      ["dated back", { date: "2027-01-06" }],
+      ["of another amount", { amount: 500_00 }],
+      ["from another account", { accountId: idOf("Second bank") }],
+    ])(
+      "by a transfer to the card is refused until somebody says what it is: %s",
+      async (_, one) => {
+        await openAt(now, {
+          accounts: [...(start.accounts ?? []), accountRow("Second bank", { position: 2 })],
+          balanceChecks: [...(start.balanceChecks ?? []), checkRow("Second bank", 9_000_00)],
+        })
+        await app.assumeBills()
+        await app.assumeBills()
+        await unasked(app.saveEntry(transfer(one)))
+      },
+    )
+
+    it("by a transfer to the card counts once", async () => {
+      await pay(transfer())
+      expect(await held()).toEqual(both)
+      expect(await guesses()).toBe(1)
+    })
+
+    it("by a transfer dated back counts once", async () => {
+      await pay(transfer({ date: "2027-01-06" }))
+      expect(await held()).toEqual(both)
+    })
+
+    it("by an entry that is changed into a transfer to the card counts once", async () => {
+      const typed = expense({ amount: 3_000_00, note: "Card", categoryId: food })
+      await app.saveEntry(typed)
+      const changed = transfer({ id: typed.id, version: 1 })
+      await unasked(app.saveEntry(changed))
+      await pay(changed)
+      expect(await held()).toEqual(both)
+    })
+
+    it("by an entry that paid something else says what becomes of that first", async () => {
+      const typed = expense({ amount: 2_000_00, date: "2027-01-05" })
+      await settle(typed)
+      const changed = transfer({ id: typed.id, version: 1 })
+      expect(await refusal(pay(changed))).toBe(
+        "It paid Rent. Say whether that has not gone out yet, or is skipped.",
+      )
+      const saved = await pay({ ...changed, bill: "reopened" })
+      expect(await held()).toEqual({ bank: 17_000_00, card: 0 })
+      expect(await app.rows("settlements")).toMatchObject([
+        { itemId: rent.id, result: "reopened", transactionId: null },
+      ])
+      await app.undo(saved)
+      expect(await held()).toEqual(both)
+    })
+
+    it("by a transfer that goes to the card only now counts once", async () => {
+      await openAt(now, {
+        accounts: [...(start.accounts ?? []), accountRow("Second bank", { position: 2 })],
+        balanceChecks: [...(start.balanceChecks ?? []), checkRow("Second bank", 0)],
+      })
+      await app.assumeBills()
+      await app.assumeBills()
+      const typed = transfer({ toAccountId: idOf("Second bank") })
+      await app.saveEntry(typed)
+      const changed = { ...typed, version: 1, toAccountId: card }
+      await unasked(app.saveEntry(changed))
+      await pay(changed)
+      expect(await held()).toEqual(both)
+    })
+
+    it("stands beside the transfer when somebody says that it is another one", async () => {
+      const typed = transfer({ notFor: [card] })
+      const saved = await app.saveEntry(typed)
+      expect(await held()).toEqual({ bank: 12_000_00, card: 3_000_00 })
+      // The same request once more, and a change of its words, are not asked about again.
+      expect(await app.saveEntry(typed)).toMatchObject({ changeId: null })
+      await app.saveEntry(transfer({ id: typed.id, version: 1, note: "Ahead" }))
+      expect(saved.changeId).not.toBeNull()
+    })
+
+    const plan: SaveItemInput = {
+      ...{ id: newId(), version: 0, entryKind: "move", label: "move", name: "Card" },
+      ...{ accountId: bank, toAccountId: card, amount: 3_000_00, categoryId: null },
+      ...{ rule: { repeats: "month", every: 1, day: 12 }, startsOn: "2027-02-12" },
+      ...{ isMainIncome: false, trialEnds: null, tracksUse: false, cancelUrl: null },
+    }
+
+    it("is asked about by a transfer that is to repeat too", async () => {
+      const entry = transfer({ id: plan.id })
+      await unasked(app.saveItem({ ...plan, entry }))
+      expect(await app.rows("items")).toHaveLength(1)
+      await app.saveItem({ ...plan, entry: { ...entry, notFor: [card] } })
+      expect(await app.rows("items")).toHaveLength(2)
+    })
+
+    it("is not paid by a planned transfer too", async () => {
+      await app.saveItem({ ...plan, startsOn: now })
+      const paid = { itemId: plan.id, date: now, result: "paid" } as const
+      const why =
+        "The bill of Everyday card was taken as paid already. Say first that it has not gone out yet."
+      expect(await refusal(app.settle(paid))).toBe(why)
+      expect(await refusal(app.settle({ ...paid, entry: transfer() }))).toBe(why)
+      // The bill cannot take what the plan is about either, before somebody says so.
+      await unasked(pay(transfer()))
+
+      await app.reopenBill({ cardId: card, statementDate: billed })
+      await app.settle(paid)
+      expect(await held()).toEqual(both)
+    })
+
+    it("by an expense gives way to it", async () => {
+      await unasked(app.saveEntry(expense()))
+      await settle(expense({ amount: 2_100_00, date: "2027-01-07" }))
+      expect(await held()).toEqual({ ...both, bank: 14_900_00 })
+      expect(await guesses()).toBe(1)
+    })
+
+    it("is not asked about by an expense that is far too small for it", async () => {
+      await app.saveEntry(expense({ amount: 100_00, note: "Rent of a bike" }))
+      expect(await held()).toEqual({ ...both, bank: 14_900_00 })
+    })
+  })
+
+  describe("that is still open", () => {
+    beforeEach(async () => {
+      await openAt("2027-01-04")
+    })
+    const today = "2027-01-04"
+
+    it("is settled with the real amount and day, and is no everyday spending", async () => {
+      const entry = expense({ amount: 1_900_00, date: today })
+      expect(await refusal(app.saveEntry(entry))).toBe("This may be Rent. Say whether it is.")
+      await settle(entry)
+      expect((await held()).bank).toBe(18_100_00)
+      expect(await app.rows("settlements")).toMatchObject([
+        { itemId: rent.id, date: rentDue, result: "paid", transactionId: entry.id },
+      ])
+      expect((await app.snapshot()).everydayToday).toEqual({})
+      app.clock.today = now
+      await app.assumeBills()
+      expect((await app.rows("transactions")).filter(({ itemId }) => itemId)).toHaveLength(1)
+    })
+
+    it("stays open when somebody says that the expense is something else", async () => {
+      await app.saveEntry(expense({ date: today, notFor: [rent.id] }))
+      expect(await app.rows("settlements")).toEqual([])
+      expect((await app.snapshot()).everydayToday).toEqual({ [bank]: 2_000_00 })
+    })
+
+    it("is lowered by a transfer to its card just as when it is paid as a bill", async () => {
+      const entry = transfer({ date: today, amount: 1_000_00 })
+      const outcomeOf = async (run: () => Promise<unknown>) => {
+        await openAt(today)
+        await run()
+        const { bills } = await app.snapshot()
+        const rows = await app.rows("cardStatements")
+        return {
+          held: await held(),
+          bills: bills.map(({ amount, paid, reopened }) => ({ amount, paid, reopened })),
+          rows: rows.map(({ statementDate, transactionId }) => [statementDate, transactionId]),
+        }
+      }
+      for (const amount of [1_000_00, 3_000_00]) {
+        const paid = await outcomeOf(() => pay({ ...entry, amount }))
+        expect(await outcomeOf(() => app.saveEntry({ ...entry, amount }))).toEqual(paid)
+        expect(paid.held.card).toBe(amount - 3_000_00)
+      }
+    })
+  })
+
+  describe("in part, or of a bill that is corrected,", () => {
+    const [shoes] = start.transactions ?? []
+    const corrected = (amount: number) =>
+      expense({
+        ...{ id: shoes?.id ?? "", version: 1, accountId: card, amount, date: "2026-12-10" },
+        ...{ note: "Shoes", categoryId: food },
+      })
+    const took = async () =>
+      (await app.rows("transactions")).filter(({ assumed }) => assumed).map(({ amount }) => amount)
+    beforeEach(async () => {
+      await openAt(now, { items: [] })
+    })
+
+    it("lowers what was assumed with it, and Undo brings it back", async () => {
+      await app.assumeBills()
+      const saved = await app.saveEntry(corrected(2_500_00))
+      expect(await held()).toEqual({ bank: 17_500_00, card: 0 })
+      expect(saved.balances).toEqual(
+        expect.arrayContaining([
+          { accountId: bank, balance: 17_500_00 },
+          { accountId: card, balance: 0 },
+        ]),
+      )
+      expect(await took()).toEqual([2_500_00])
+      expect(await app.assumeBills()).toEqual({ settled: 0 })
+      await app.undo(saved)
+      expect(await held()).toEqual({ bank: 17_000_00, card: 0 })
+    })
+
+    it("takes it away when nothing is left on the bill", async () => {
+      await app.assumeBills()
+      await app.removeEntry({ id: shoes?.id ?? "", version: 1 })
+      expect(await held()).toEqual({ bank: 20_000_00, card: 0 })
+      expect(await took()).toEqual([])
+      expect(await app.assumeBills()).toEqual({ settled: 0 })
+    })
+
+    it("has only the rest assumed when the bill turns out higher", async () => {
+      await app.assumeBills()
+      await app.saveEntry(corrected(3_500_00))
+      expect(await app.assumeBills()).toEqual({ settled: 1 })
+      expect(await held()).toEqual({ bank: 16_500_00, card: 0 })
+      // Lower again, and both together go down with it.
+      await app.saveEntry({ ...corrected(2_800_00), version: 2 })
+      expect(await held()).toEqual({ bank: 17_200_00, card: 0 })
+      expect((await took()).reduce((sum, amount) => sum + amount, 0)).toBe(2_800_00)
+    })
+
+    it.each([
+      [1_500_00, [1_500_00]],
+      [3_000_00, []],
+      [1_000_00, [2_000_00]],
+    ])("goes on as the rest when the part becomes %i", async (amount, left) => {
+      const part = transfer({ amount: 1_000_00, date: "2027-01-02" })
+      await app.saveEntry(part)
+      await app.assumeBills()
+      expect(await took()).toEqual([2_000_00])
+      await app.saveEntry({ ...part, version: 1, amount, note: "Early" })
+      expect(await took()).toEqual(left)
+      expect(await held()).toEqual({ bank: 17_000_00, card: 0 })
+    })
+
+    it("follows the real statement too", async () => {
+      await app.assumeBills()
+      const about = { accountId: card, statementDate: billed, nextBill: [] }
+      const saved = await app.confirmStatement({ ...about, amount: 2_600_00 })
+      expect(await held()).toEqual({ bank: 17_400_00, card: 0 })
+      expect(saved.balances).toEqual(
+        expect.arrayContaining([
+          { accountId: bank, balance: 17_400_00 },
+          { accountId: card, balance: 0 },
+        ]),
+      )
+      await app.undo(saved)
+      expect(await held()).toEqual({ bank: 17_000_00, card: 0 })
+      await app.confirmStatement({ ...about, amount: 0 })
+      expect(await held()).toEqual({ bank: 20_000_00, card: 0 })
+      expect(await took()).toEqual([])
+    })
+
+    it("does not follow what a real statement has settled already", async () => {
+      await app.confirmStatement({
+        ...{ accountId: card, statementDate: billed, nextBill: [], amount: 3_000_00 },
+      })
+      await app.assumeBills()
+      await app.saveEntry(corrected(2_500_00))
+      expect(await took()).toEqual([3_000_00])
+    })
+  })
+})

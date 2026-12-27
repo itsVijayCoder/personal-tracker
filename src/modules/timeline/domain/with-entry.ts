@@ -39,9 +39,11 @@ export function accountsAfter(
 }
 
 function apply(snapshot: MoneySnapshot, entry: Entry, sign: 1 | -1): MoneySnapshot {
-  const { today, bills, everydayToday } = snapshot
+  const { today, bills, assumed, everydayToday } = snapshot
+  const others = assumed.filter(({ id }) => id !== entry.id)
   return {
     ...snapshot,
+    assumed: sign === 1 && entry.assumed ? [...others, entry] : others,
     bills: bills.map((bill) => withEntryOnBill(bill, entry, sign, today)),
     everydayToday: withSpending(everydayToday, entry, sign, today),
   }

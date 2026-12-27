@@ -97,7 +97,7 @@ describe("a shortcut", () => {
     await start("move")
     await press("Pay Everyday card")
     await amountIs("₹1,801")
-    await expect.element(effect()).toHaveTextContent("Not new spending.")
+    await expect.element(effect()).toHaveTextContent("Pays the bill due Fri, 8 Jan.")
     await press("Save ₹1,801")
     await gone()
     expect(await balance("Everyday card")).toBe(0)

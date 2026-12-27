@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest"
 import { makeNowhere } from "./container"
+import { runMoney } from "./made-up-money"
 import { runAhead } from "./run-ahead"
 
 const run = () => {
@@ -35,4 +36,11 @@ it("builds what checks the input of each route", async () => {
   const input = { safeParse: vi.fn() }
   await runAhead([{ input }], makeNowhere())
   expect(input.safeParse).toHaveBeenCalledOnce()
+})
+
+it("pays the made-up bills in every way, so that nothing of it runs first in a request", async () => {
+  const commit = vi.fn().mockResolvedValue({ changeId: null })
+  await runMoney({ commit })
+  // An entry by itself, for a bill, for a card, and the real statement of that card.
+  expect(commit).toHaveBeenCalledTimes(4)
 })

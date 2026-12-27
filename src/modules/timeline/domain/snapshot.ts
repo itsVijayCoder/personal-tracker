@@ -43,6 +43,11 @@ export interface MoneySnapshot {
   items: readonly ItemState[]
   /** The bills of each card, oldest first, as `cardBills` gives them. */
   bills: readonly CardBill[]
+  /**
+   * The payments of the last weeks that the app took for made, of items and of card bills. The real
+   * one takes the place of its guess.
+   */
+  assumed: readonly Entry[]
   settings: MoneySettings
   /** What each account paid today, without bills and subscriptions. Refunds are not taken off. */
   everydayToday: Readonly<Record<string, Paise>>

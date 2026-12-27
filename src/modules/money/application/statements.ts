@@ -11,13 +11,13 @@ import {
   type StoredCheck,
   workedOutBill,
 } from "../domain"
-import { cardsAfter } from "./after"
+import { cardsAfter, entryChange, statesAfter } from "./after"
+import { assumedFor, lowered, paidBeyond } from "./assumed-payments"
 import { billChange, rowOfBill } from "./bill-changes"
-import { entryOf } from "./listed"
+import { accountStates, entryOf } from "./listed"
 import { billIn } from "./pay-bill"
 import type { MoneyPorts, StoredLists } from "./ports"
 import { newRow } from "./rows"
-import { entryChange } from "./save-entry"
 
 const isOpen = ({ accounts }: StoredLists, id: string) =>
   accounts.some((one) => one.id === id && one.closedAt === null)
@@ -94,21 +94,34 @@ export const makeConfirmStatement =
     const all = [...others, check]
     const own = stored.statements.filter((one) => one.accountId === accountId && one.id !== row.id)
     const statements = [...own, { ...row, amount, confirmed: true }]
-    const balance = balanceOf(account, latestCheck(all) ?? check, record.entries, today)
-    const open = openBills(cardBills({ ...record, statements, checks: all }, today), -balance)
+    const read = { ...record, statements, checks: all }
+    const billNow = cardBills(read, today).find((one) => one.statementDate === statementDate)
+    // What was assumed for it is never more than what the statement says.
+    const over = billNow === undefined ? 0 : Math.max(0, paidBeyond(billNow) - paidBeyond(bill))
+    const less = lowered(assumedFor({ cardEntries: entries }, bill), over)
+    const byId = new Map(less.map((step) => [step.before?.id, step]))
+    const paid = entries.flatMap(
+      (entry) => byId.get(entry.id)?.after ?? (byId.has(entry.id) ? [] : entry),
+    )
+    const known = { ...read, entries: paid.map(entryOf) }
+    const balance = balanceOf(account, latestCheck(all) ?? check, known.entries, today)
+    const open = openBills(cardBills(known, today), -balance)
     // What is owed moves, so this can open another bill again as well.
     const bills = statements.flatMap((after) => {
       const isLeft = open.some((one) => one.statementDate === after.statementDate)
-      const transactionId = isLeft ? null : after.transactionId
-      const known = after.id === row.id ? row : after
-      return known === row || transactionId !== known.transactionId
-        ? [billChange(known, { ...after, transactionId })]
+      const isGone = byId.get(after.transactionId ?? undefined)?.after === null
+      const transactionId = isLeft || isGone ? null : after.transactionId
+      const seen = after.id === row.id ? row : after
+      return seen === row || transactionId !== seen.transactionId
+        ? [billChange(seen, { ...after, transactionId })]
         : []
     })
     const { changeId } = await commit.commit(
       [
         ...moved.map(entryChange),
         ...bills,
+        // Nothing points to one that is taken away any more by then.
+        ...less.map(entryChange),
         before === undefined
           ? { op: "insert", table: "balanceChecks", row: check }
           : { op: "update", table: "balanceChecks", before, after: check },
@@ -116,5 +129,8 @@ export const makeConfirmStatement =
       { label: account.name, undo: true },
       context,
     )
-    return { changeId, balances: [{ accountId, balance }], reopened: [] }
+    const payers = statesAfter(accountStates(stored, today), less, today)
+      .filter((state) => less.some(({ before }) => before?.accountId === state.account.id))
+      .map((state) => ({ accountId: state.account.id, balance: state.balance }))
+    return { changeId, balances: [{ accountId, balance }, ...payers], reopened: [] }
   }

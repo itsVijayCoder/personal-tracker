@@ -65,7 +65,7 @@ export function billChanges(
   // Most entries have nothing to do with a card.
   if (touched.size === 0) return []
 
-  const isByPerson = steps.every(({ after }) => !after?.assumed)
+  const isByPerson = !steps.every(({ before, after }) => before === null && after?.assumed)
   const leftBefore = new Map(
     cardsAfter(stored, [], today).map(({ account, bills }) => [
       account.id,

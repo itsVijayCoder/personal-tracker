@@ -4,7 +4,8 @@ import { Choices } from "@/components/ui/choices"
 import { Icon, type IconName } from "./icon"
 
 interface ChoiceRowProps<Value extends string> {
-  value: Value
+  /** `null` until something is chosen. */
+  value: Value | null
   onChange: (value: Value) => void
   options: readonly { value: Value; label: string; icon?: IconName }[]
   label: string

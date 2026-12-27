@@ -8,11 +8,12 @@ import { ChoiceRow } from "@/components/patterns/choice-row"
 import { LineInput } from "@/components/patterns/line-input"
 import { RowsLoading } from "@/components/patterns/rows-loading"
 import { TryAgain } from "@/components/patterns/try-again"
+import { useSheet } from "@/components/patterns/use-sheet"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
 import { dateText } from "@/components/text/day"
 import { usePreferences } from "@/components/preferences/preferences"
 import { Button } from "@/components/ui/button"
-import { moneyContracts, type MoneyLists } from "@/modules/money/domain"
+import { type BillAnswer, moneyContracts, type MoneyLists } from "@/modules/money/domain"
 import { useLists } from "@/modules/money/ui"
 import { type MoneySnapshot, timelineContracts } from "@/modules/timeline/domain"
 import { newId } from "@/shared/id"
@@ -22,8 +23,11 @@ import {
   type Draft,
   type DraftAction,
   effectText,
+  isAsking,
+  letsGo,
   missing,
   newDraft,
+  offersFor,
   reduceDraft,
   withDebt,
 } from "../../domain"
@@ -31,7 +35,9 @@ import { kinds } from "../kinds"
 import { useSendEntry } from "../use-send-entry"
 import { BeforeCheck } from "./before-check"
 import { Categories } from "./categories"
+import { LetGoSheet } from "./let-go-sheet"
 import { Panels, type PanelState } from "./panels"
+import { Pays } from "./pays"
 import { Transfer } from "./transfer"
 
 /** Adds money that was spent, came in or was moved, or changes it, on one screen. */
@@ -41,7 +47,8 @@ export function MoneyForm() {
     useAnswer(timelineContracts.moneySnapshot, {}),
   ] as const
   const lists = useKept(listsNow)
-  const mayChange = useMayChange(moneyContracts.lists, {})
+  const listsMayChange = useMayChange(moneyContracts.lists, {})
+  const figuresMayChange = useMayChange(timelineContracts.moneySnapshot, {})
   // Which day it is stays known when the figures cannot be read again, and what was checked today.
   const kept = useKept(snapshotNow)
   if (lists === undefined || kept === undefined) {
@@ -56,7 +63,7 @@ export function MoneyForm() {
     <Money
       lists={lists}
       isOld={listsNow.is === "failed"}
-      mayChange={mayChange}
+      mayChange={listsMayChange || figuresMayChange}
       snapshot={kept}
       isUnknown={snapshotNow.is === "failed"}
     />
@@ -80,7 +87,9 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
   const [id] = useState(newId)
   // What was sent stays as it was until an answer says what became of it.
   const withDebtNow = (draft: Draft) =>
-    saving || unanswered !== null ? draft : withDebt(draft, isOld || mayChange ? null : lists)
+    saving || unanswered !== null
+      ? draft
+      : withDebt(draft, isOld || mayChange || isUnknown ? null : { lists, snapshot })
   // While the sheet goes away, it still shows what was on it.
   const [last, setLast] = useState({ of: now, shown: now })
   const followed = now && withDebtNow(now)
@@ -119,13 +128,39 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
 
   // A day that is half-typed would be saved as the one before it.
   const isDayOpen = open?.id === "when" && typedDay !== undefined
-  const need = missing(draft, lists, today) ?? (isDayOpen ? "Choose a day" : null)
+  const offers = offersFor(draft, snapshot)
+  const need =
+    missing(draft, lists, today) ??
+    (isDayOpen ? "Choose a day" : isAsking(offers) ? "Say what it pays" : null)
   const isReady = need === null && !saving
+  const letGo = useSheet<{ name: string; isIncome: boolean; go: (bill: BillAnswer) => void }>()
+  const about = { lists, snapshot }
   const send = (then: "close" | "next") => {
     // Two taps can come before the next drawing.
     if (!isReady || useEntryScreen.getState().saving) return
-    save(draft, { lists, today, then })
+    const paid = letsGo(draft, snapshot, { isDeleted: false })
+    if (paid !== null)
+      letGo.show({
+        ...paid,
+        go: (bill) => {
+          save(draft, { ...about, then, bill })
+        },
+      })
+    else save(draft, { ...about, then })
     if (then === "next") focusAmount()
+  }
+
+  const erase = () => {
+    if (useEntryScreen.getState().saving) return
+    const paid = letsGo(draft, snapshot, { isDeleted: true })
+    if (paid !== null)
+      letGo.show({
+        ...paid,
+        go: (bill) => {
+          remove(draft, { ...about, bill })
+        },
+      })
+    else remove(draft, about)
   }
 
   const { amount } = amountOf(draft.keypad)
@@ -195,6 +230,8 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
         <Categories key={draft.mode === "out" ? "out" : "in"} {...{ draft, lists, change }} />
       )}
       <Right>
+        {/* What was sent is not known to be open any more. */}
+        {unanswered === null && <Pays {...{ offers, amount, today, change }} />}
         <BeforeCheck {...{ draft, lists, snapshot, change }} />
         <Panels {...{ draft, lists, isOld, change, today, panel }} />
       </Right>
@@ -205,7 +242,7 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
           disabled={draft.editing === null ? !isReady : saving}
           onClick={() => {
             if (draft.editing === null) send("next")
-            else if (!useEntryScreen.getState().saving) remove(draft)
+            else erase()
           }}
         >
           {draft.editing === null ? "Save and next" : "Delete"}
@@ -220,6 +257,7 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
           }}
         />
       </Right>
+      <LetGoSheet sheet={letGo} />
     </div>
   )
 }

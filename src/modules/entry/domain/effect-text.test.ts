@@ -34,6 +34,8 @@ const draft = (amount: number, change: Partial<Draft> = {}): Draft => ({
   toBeforeCheck: false,
   date: today,
   repeat: null,
+  pays: null,
+  notFor: [],
   isTrial: false,
   cancelUrl: "",
   editing: null,

@@ -12,8 +12,9 @@ import {
   manyUses,
   spentIn,
 } from "../../src/modules/money/domain"
-import { settledState } from "../../src/modules/timeline/domain"
+import { settledDays, settledState } from "../../src/modules/timeline/domain"
 import type { Rows } from "../../src/platform/database/tables"
+import { addDays } from "../../src/shared/date"
 import { invariant } from "../../src/shared/invariant"
 import type { MemoryStore } from "./store"
 
@@ -86,6 +87,14 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
         const own = settlements.filter(({ itemId }) => itemId === item.id)
         return settledState({ ...item, goalId: null }, own, today).settlements
       }),
+      assumed: entries.filter(
+        ({ id, assumed }) =>
+          assumed &&
+          settlements.some(
+            ({ transactionId, date }) =>
+              transactionId === id && date >= addDays(today, -settledDays),
+          ),
+      ),
       uses: store
         .rows("usage")
         .sort((a, b) => b.weekOf.localeCompare(a.weekOf))

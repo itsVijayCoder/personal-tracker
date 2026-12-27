@@ -115,6 +115,12 @@ const settlementsOfItem = rowsOf(
     WHERE back.item_id = ${ownItem} AND back.result = 'reopened' AND back.date < ${settledFrom}
   ) AS one`,
 )
+const assumedForItem = rowsOf(
+  transactions,
+  sql`${settlements} AS known CROSS JOIN ${transactions} AS one
+    WHERE known.item_id = ${ownItem} AND known.date >= date(${today}, ${`-${String(settledDays)} days`})
+      AND one.id = known.transaction_id AND one.assumed`,
+)
 /** This week, the four before it, and one more. */
 const weeksOfUse = 6
 const usesOfItem = rowsOf(
@@ -283,7 +289,12 @@ const listReads = (database: Database) =>
     // One between two loans is found from both sides, and is one entry.
     union(loanEntriesOf(database, "accountId"), loanEntriesOf(database, "toAccountId")),
     database
-      .select({ item: items, settlements: settlementsOfItem, uses: usesOfItem })
+      .select({
+        item: items,
+        settlements: settlementsOfItem,
+        assumed: assumedForItem,
+        uses: usesOfItem,
+      })
       .from(items)
       .orderBy(desc(items.startsOn), items.id),
     database
@@ -332,6 +343,7 @@ function toStored([
     usedIds: own.filter((one) => one.isUsed).map(({ account }) => account.id),
     items: planned.map(({ item }) => item),
     settlements: planned.flatMap(({ settlements: some }) => some),
+    assumed: planned.flatMap(({ assumed }) => assumed),
     uses: planned.flatMap(({ uses }) => uses),
     spentToday,
     words: all

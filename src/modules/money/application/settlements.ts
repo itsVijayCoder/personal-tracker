@@ -8,7 +8,7 @@ import type { Change } from "@/shared/commit"
 import { AppError } from "@/shared/errors"
 import { invariant } from "@/shared/invariant"
 import type { Context } from "@/shared/use-case"
-import type { BillAnswer } from "../domain"
+import type { BillAnswer, EntryInput } from "../domain"
 import { stateOf } from "./items"
 import type { KnownEntry, MoneyRows, StoredLists } from "./ports"
 import { newRow } from "./rows"
@@ -53,4 +53,20 @@ export function letGo(
   }
   const settled = { date: settlement.date, result: bill, transactionId: null }
   return [settlementChange(stored, item, settlement, settled, when)]
+}
+
+/**
+ * The same for an entry that is to pay something else. One of the same kind goes on paying what it
+ * paid, so it is refused.
+ */
+export function turned(
+  stored: StoredLists,
+  known: KnownEntry | null,
+  { kind, bill }: Pick<EntryInput, "kind" | "bill">,
+  when: When,
+): Change<MoneyRows>[] {
+  if (known?.settlement && known.row.kind === kind) {
+    throw new AppError("rule", "This entry pays something else already.")
+  }
+  return letGo(stored, known, bill, when)
 }

@@ -2,7 +2,8 @@ import type { Change } from "@/shared/commit"
 import type { DateKey } from "@/shared/date"
 import type { Context } from "@/shared/use-case"
 import type { EntrySaved, StoredAccount, StoredEntry } from "../domain"
-import { type EntryStep, statesAfter } from "./after"
+import { entryChange, type EntryStep, statesAfter } from "./after"
+import { assumedLess } from "./assumed-payments"
 import { billChanges, type BillsTouched } from "./bill-changes"
 import { reopen } from "./close-account"
 import { accountStates } from "./listed"
@@ -40,7 +41,7 @@ const takesEntry = ({ op, table }: Change<MoneyRows>) => op === "delete" && tabl
 
 /**
  * Stores changes of entries with what they do to the bills of cards, and opens a closed account
- * that is no longer at zero with them.
+ * that is no longer at zero with them. What was assumed for a bill follows it.
  */
 export async function storeEntries(
   { commit }: Pick<MoneyPorts, "commit">,
@@ -49,7 +50,9 @@ export async function storeEntries(
   context: Context,
 ): Promise<EntrySaved> {
   const { today } = context
-  const { steps } = touched
+  const less = assumedLess(stored, touched.steps, today)
+  const steps = [...touched.steps, ...less]
+  const all = [...own, ...less.map(entryChange)]
   const entries = steps.flatMap(({ before, after }) => [before, after])
   const balances = balancesAfter(stored, entries, steps, today)
   const isLeftOver = ({ id, closedAt }: StoredAccount) =>
@@ -57,13 +60,13 @@ export async function storeEntries(
     balances.some(({ accountId, balance }) => accountId === id && balance !== 0)
   const reopened = stored.accounts.filter(isLeftOver)
   const changes = [
-    ...own.filter((change) => !takesEntry(change)),
-    ...billChanges(stored, touched, today),
+    ...all.filter((change) => !takesEntry(change)),
+    ...billChanges(stored, { ...touched, steps }, today),
     // Nothing points to it any more by then.
-    ...own.filter(takesEntry),
+    ...all.filter(takesEntry),
     ...reopened.flatMap((row) => reopen(stored, row, today)),
   ]
-  const last = steps.at(-1)
+  const last = touched.steps.at(-1)
   const entry = last?.after ?? last?.before
   const about = { label: entry ? labelOf(stored, entry) : label, undo: true }
   const { changeId } = await commit.commit(changes, about, context)

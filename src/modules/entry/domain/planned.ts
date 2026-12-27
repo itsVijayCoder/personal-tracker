@@ -1,10 +1,4 @@
-import {
-  type EntryInput,
-  type MoneyLists,
-  nameKey,
-  shortName,
-  transferName,
-} from "@/modules/money/domain"
+import { type MoneyLists, nameKey, shortName, transferName } from "@/modules/money/domain"
 import {
   type Item,
   longestGap,
@@ -78,11 +72,3 @@ export function toItem(draft: Draft, lists: MoneyLists, today: DateKey): SaveIte
     ...(!isAhead && { entry }),
   }
 }
-
-/** What goes to the server for a draft: an entry, or something planned with its first one. */
-export type Sending = { as: "entry"; input: EntryInput } | { as: "plan"; input: SaveItemInput }
-
-export const sendingOf = (draft: Draft, lists: MoneyLists, today: DateKey): Sending =>
-  isPlanned(draft, today)
-    ? { as: "plan", input: toItem(draft, lists, today) }
-    : { as: "entry", input: toEntry(draft) }

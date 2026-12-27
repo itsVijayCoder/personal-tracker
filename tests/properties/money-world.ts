@@ -219,6 +219,7 @@ function build(mode: Mode, drawn: typeof facts extends fc.Arbitrary<infer T> ? T
     ],
     bills: [...subject.bills, ...second.bills],
     settings: { cushion, cardsPaidFrom: mode, monthStart: "payday" },
+    assumed: [],
     everydayToday: {},
     mainIncome: mainIncomeOf(items, today),
   }

@@ -185,8 +185,11 @@ describe.each(moneyWorlds)("entries in %s", (_, open) => {
         { [bank]: 4_330_00, [card]: -430_00 },
       ],
       [
-        "a loan payment",
-        { kind: "move", accountId: bank, toAccountId: loan, categoryId: null },
+        "more for a loan",
+        {
+          ...{ kind: "move", accountId: bank, toAccountId: loan, categoryId: null },
+          notFor: [idOf("Bike loan")],
+        },
         { [bank]: 4_330_00, [loan]: -59_430_00 },
       ],
       [

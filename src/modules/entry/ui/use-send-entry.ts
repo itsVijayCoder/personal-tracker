@@ -8,14 +8,20 @@ import { useNotice } from "@/client/stores/notice"
 import { type Asker, useChange } from "@/client/use-change"
 import { dateText } from "@/components/text/day"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
-import { type EntrySaved, moneyContracts, type MoneyLists } from "@/modules/money/domain"
-import { timelineContracts } from "@/modules/timeline/domain"
+import {
+  type BillAnswer,
+  type EntrySaved,
+  moneyContracts,
+  type MoneyLists,
+} from "@/modules/money/domain"
+import { type MoneySnapshot, timelineContracts } from "@/modules/timeline/domain"
 import type { DateKey } from "@/shared/date"
 import { newId } from "@/shared/id"
 import {
   afterNoAnswer,
   type Draft,
   draftOf,
+  entrySent,
   isPlanned,
   isWritten,
   reduceDraft,
@@ -23,9 +29,28 @@ import {
   type Sending,
   sendingOf,
   toEntry,
+  waitingText,
 } from "../domain"
 
 const { getState, setState } = useEntryScreen
+
+/** The figures that the screen showed, and what somebody said of a bill that it pays no more. */
+interface About {
+  snapshot: MoneySnapshot
+  bill?: BillAnswer
+}
+
+const idOf = (sent: Sending) => (sent.as === "plan" ? sent.input : entrySent(sent)).id
+
+/** Only an entry that is there already pays something no more, so nothing planned has an answer. */
+function withBill(sent: Sending, bill: BillAnswer | undefined): Sending {
+  if (bill === undefined || sent.as === "plan") return sent
+  const entry = { ...entrySent(sent), bill }
+  if (sent.as === "entry") return { as: "entry", input: entry }
+  return sent.as === "settle"
+    ? { as: "settle", input: { ...sent.input, entry } }
+    : { as: "pay-bill", input: { ...sent.input, entry } }
+}
 
 /** It is on the screen again, to be looked at and saved once more. */
 const notSent = { open: true, saving: false, next: null }
@@ -48,6 +73,8 @@ export function useSendEntry() {
   const client = useQueryClient()
   const { mutate: saveEntry } = useChange(moneyContracts.saveEntry, quiet)
   const { mutate: saveItem } = useChange(timelineContracts.saveItem, quiet)
+  const { mutate: settleItem } = useChange(timelineContracts.settle, quiet)
+  const { mutate: payBill } = useChange(moneyContracts.payBill, quiet)
   const { mutate: removeEntry } = useChange(moneyContracts.removeEntry, quiet)
 
   /** What the screen does with an answer. `words` say what was done. */
@@ -102,7 +129,7 @@ export function useSendEntry() {
     const isStillAsked = () => getState().saving && getState().draft === draft
     // Also something that was only looked at so far stays on the screen until the answer.
     setState({ draft, saving: true, said: null })
-    if (unanswered?.input.id !== draft.id) {
+    if (unanswered === null || idOf(unanswered) !== draft.id) {
       go(draft, false)
       return
     }
@@ -128,7 +155,7 @@ export function useSendEntry() {
       }, failed)
       return
     }
-    const { input } = unanswered
+    const input = entrySent(unanswered)
     call(moneyContracts.entry, { id: draft.id }).then(({ entry }) => {
       // A lock can have come in between.
       if (!isStillAsked()) return
@@ -140,8 +167,10 @@ export function useSendEntry() {
   return {
     save: (
       given: Draft,
-      { lists, today, then }: { lists: MoneyLists; today: DateKey; then: "close" | "next" },
+      { lists, snapshot, then, bill }: About & { lists: MoneyLists; then: "close" | "next" },
     ) => {
+      const { today } = snapshot
+      const day = (date: DateKey) => dateText(date, today)
       settle(
         given,
         (draft) => {
@@ -155,24 +184,26 @@ export function useSendEntry() {
             giveBack("The last try was saved. You will find it under All entries.")
             return
           }
-          const sent = sendingOf(draft, lists, today)
-          const day = (date: DateKey) => dateText(date, today)
-          const words = savedText(draft, lists, { amount: write, day, today })
+          const sent = withBill(sendingOf(draft, lists, snapshot), bill)
+          const words = savedText(draft, lists, { amount: write, day, snapshot })
           const next = () => reduceDraft(draft, { do: "next", id: newId(), today }, lists)
           const asker = asking(draft, { sent, words, ...(then === "next" && { stayFor: next }) })
           if (sent.as === "plan") saveItem(sent.input, asker)
+          else if (sent.as === "settle") settleItem(sent.input, asker)
+          else if (sent.as === "pay-bill") payBill(sent.input, asker)
           else saveEntry(sent.input, asker)
         },
-        (sent, draft) => JSON.stringify(sent) === JSON.stringify(sendingOf(draft, lists, today)),
+        (sent, draft) => JSON.stringify(sent) === JSON.stringify(sendingOf(draft, lists, snapshot)),
       )
     },
-    remove: (given: Draft) => {
+    remove: (given: Draft, { snapshot, bill }: About) => {
       settle(
         given,
         (draft, isGone) => {
           const { editing } = draft
           if (editing === null) return
-          const deleted = "Entry deleted"
+          const day = (date: DateKey) => dateText(date, snapshot.today)
+          const deleted = `Entry deleted${waitingText(snapshot, editing, null, { day })}`
           if (isGone) {
             // The last try did it.
             finishEntry()
@@ -183,7 +214,10 @@ export function useSendEntry() {
           // What was typed since need not be complete, and is there again if this is refused.
           const { id, version } = editing
           const sent = { as: "entry", input: toEntry(draftOf(editing)) } as const
-          removeEntry({ id, version }, asking(draft, { sent, words: deleted }))
+          removeEntry(
+            { id, version, ...(bill && { bill }) },
+            asking(draft, { sent, words: deleted }),
+          )
         },
         () => false,
       )

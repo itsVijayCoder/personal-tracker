@@ -1,17 +1,16 @@
-import { behaviourOf, type Entry, entryFrom, type MoneyLists } from "@/modules/money/domain"
+import { behaviourOf, type Entry, type MoneyLists } from "@/modules/money/domain"
 import {
   everyText,
   type MoneySnapshot,
   safeToSpend,
   type SaveItemInput,
-  withEntry,
   withItem,
 } from "@/modules/timeline/domain"
 import type { DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
-import { knownFrom } from "./before-check"
-import { type Draft, mayPlan, toEntry } from "./draft"
-import { amountOf } from "./keypad"
+import { type Draft, mayPlan } from "./draft"
+import { openOn } from "./match-items"
+import { chosenIn, entryIn, isAsking, offersFor, withPaid } from "./offers"
 import { isPlanned, toItem } from "./planned"
 
 type Write = (amount: Paise) => string
@@ -22,22 +21,32 @@ export interface Say {
   day: (date: DateKey) => string
 }
 
-function entryOf(draft: Draft, snapshot: MoneySnapshot): Entry | null {
-  const { mode, keypad, categoryId, accountId, toAccountId, payer, editing } = draft
-  const { amount, problem } = amountOf(keypad)
-  if (amount === null || problem !== null || accountId === null) return null
-  if (mode === "move" ? toAccountId === null : categoryId === null) return null
-  if (mode === "out" && payer?.personId === null) return null
-  const goalId = editing?.goalId ?? null
-  return { ...entryFrom(toEntry(draft), editing, knownFrom(snapshot)), goalId }
-}
-
 /** Who owes whom once it is stored. */
 function betweenYou(name: string, balance: Paise, write: Write): string {
   if (balance === 0) return `This settles it with ${name}.`
   return balance > 0
     ? `${name} will owe you ${write(balance)}.`
     : `You will owe ${name} ${write(-balance)}.`
+}
+
+/**
+ * What a transfer does to the bills of the card that it goes to. It lowers the oldest first, also
+ * when nobody thought of a bill.
+ */
+function ofBill(
+  { toAccountId }: Entry,
+  [without, after]: readonly [MoneySnapshot, MoneySnapshot],
+  { amount: write, day }: Say,
+): string | null {
+  if (toAccountId === null) return null
+  const now = openOn(after, toAccountId)
+  for (const { statementDate, dueDate, left: before } of openOn(without, toAccountId)) {
+    const left = now.find((bill) => bill.statementDate === statementDate)?.left ?? 0
+    if (left === before) continue
+    const which = `the bill due ${day(dueDate)}`
+    return left === 0 ? `Pays ${which}.` : `${write(left)} is left on ${which}.`
+  }
+  return null
 }
 
 /** What a transfer means, from what its two sides hold afterwards. */
@@ -90,9 +99,10 @@ export function effectText(
   snapshot: MoneySnapshot,
   draft: Draft,
   lists: MoneyLists,
-  { amount: write, day }: Say,
+  say: Say,
 ): string {
-  const entry = entryOf(draft, snapshot)
+  const { amount: write, day } = say
+  const entry = entryIn(draft, snapshot)
   if (entry === null) return ""
   // One that was just made is not in the facts before it is stored.
   const known = new Set(snapshot.accounts.map(({ account }) => account.id))
@@ -101,13 +111,19 @@ export function effectText(
   const isAhead = date > snapshot.today
   if (isAhead && !mayPlan(draft)) return ""
 
+  const offers = offersFor(draft, snapshot)
+  // What it does depends on the answer.
+  if (isAsking(offers)) return ""
+
   const item = isPlanned(draft, snapshot.today) ? toItem(draft, lists, snapshot.today) : null
-  const paid = isAhead
-    ? snapshot
-    : withEntry(snapshot, { ...(editing && { before: editing }), after: entry })
+  const match = chosenIn(offers)
+  const paid = isAhead ? snapshot : withPaid(snapshot, { entry, before: editing, match })
   const after = item === null ? paid : withPlan(paid, item)
   const [before, now] = [safeToSpend(snapshot), safeToSpend(after)]
-  const meaning = isAhead ? null : meaningOf(entry, after, write)
+  const without = withPaid(snapshot, { entry: null, before: editing, match })
+  const meaning = isAhead
+    ? null
+    : (ofBill(entry, [without, paid], say) ?? meaningOf(entry, after, write))
   const same = meaning === null ? "Safe to spend stays the same." : null
   const parts = [
     editing === null && !isAhead ? tooLittleIn(entry, [snapshot, after], write) : null,

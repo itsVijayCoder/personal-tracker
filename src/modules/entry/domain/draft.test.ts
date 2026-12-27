@@ -14,6 +14,7 @@ import {
 } from "../../../../tests/fixtures/lists"
 import { entry } from "../../../../tests/fixtures/money"
 import { settingsRow } from "../../../../tests/fixtures/settings"
+import { snapshot } from "../../../../tests/fixtures/timeline"
 import { openMoney } from "../../../../tests/memory/money-app"
 import {
   type Draft,
@@ -336,7 +337,10 @@ describe("the shortcuts of a transfer", () => {
     return found
   }
   const press = (draft: Draft, label: string) =>
-    withDebt(after(draft, { do: "shortcut", shortcut: take(label) }), owe())
+    withDebt(after(draft, { do: "shortcut", shortcut: take(label) }), {
+      lists: owe(),
+      snapshot: snapshot(),
+    })
 
   it("are the cards with a balance, cash, savings and lending", () => {
     expect(labels(lists)).toEqual(["Save", "Lend"])
@@ -389,7 +393,10 @@ describe("the shortcuts of a transfer", () => {
 
 describe("an amount that was filled in", () => {
   const owing = (balance: MoneyLists["accounts"][number]["balance"]) => ({
-    accounts: lists.accounts.map((one) => (one.id === card ? { ...one, balance } : one)),
+    lists: {
+      accounts: lists.accounts.map((one) => (one.id === card ? { ...one, balance } : one)),
+    },
+    snapshot: snapshot(),
   })
   const paying: DraftAction = {
     do: "shortcut",
@@ -400,7 +407,12 @@ describe("an amount that was filled in", () => {
   it("is what is owed now, and nothing when that is not known or nothing is owed", () => {
     expect(toEntry(filled()).amount).toBe(1_801_00)
     expect(toEntry(withDebt(filled(), owing(-801_00))).amount).toBe(801_00)
-    for (const nothing of [null, owing(0), owing(20_00), { accounts: [] }]) {
+    for (const nothing of [
+      null,
+      owing(0),
+      owing(20_00),
+      { ...owing(0), lists: { accounts: [] } },
+    ]) {
       const draft = withDebt(filled(), nothing)
       expect(draft).toMatchObject({ keypad: { written: "" }, filled: false })
       expect(missing(draft, lists, today)).toBe("Enter an amount")

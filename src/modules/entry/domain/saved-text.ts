@@ -1,7 +1,8 @@
 import { type MoneyLists, transferName } from "@/modules/money/domain"
-import { everyText } from "@/modules/timeline/domain"
+import { everyText, type MoneySnapshot } from "@/modules/timeline/domain"
 import { invariant } from "@/shared/invariant"
-import type { DateKey } from "@/shared/date"
+import { waitingText } from "./let-go"
+import { chosenIn, entryIn, offersFor } from "./offers"
 import type { Draft } from "./draft"
 import type { Say } from "./effect-text"
 import { amountOf } from "./keypad"
@@ -11,10 +12,20 @@ import { isPlanned, toItem } from "./planned"
 export function savedText(
   draft: Draft,
   lists: MoneyLists,
-  { amount, day, today }: Say & { today: DateKey },
+  { amount, day, snapshot }: Say & { snapshot: MoneySnapshot },
 ): string {
-  if (draft.editing !== null) return "Entry changed"
-  if (!isPlanned(draft, today)) return ofEntry(draft, lists, amount)
+  if (draft.editing !== null) {
+    const waits = waitingText(snapshot, draft.editing, entryIn(draft, snapshot), { day })
+    return `Entry changed${waits}`
+  }
+  const { today } = snapshot
+  if (!isPlanned(draft, today)) {
+    const match = chosenIn(offersFor(draft, snapshot))
+    const { amount: paid } = amountOf(draft.keypad)
+    return match?.of === "item" && match.item.entryKind === "out" && paid !== null
+      ? `${amount(paid)} paid for ${match.item.name}`
+      : ofEntry(draft, lists, amount)
+  }
   const { name, rule, startsOn, entry } = toItem(draft, lists, today)
   const every = everyText(rule)
   if (entry !== undefined) return `${ofEntry(draft, lists, amount)}. Repeats ${every ?? ""}`

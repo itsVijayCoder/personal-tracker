@@ -13,7 +13,8 @@ import {
   type OftenBought,
   type SeenEntry,
 } from "@/modules/money/domain"
-import { cancelLink } from "@/modules/timeline/domain"
+import { cancelLink, type MoneySnapshot } from "@/modules/timeline/domain"
+import type { Paise } from "@/shared/money"
 import { categoryMeant } from "./categories"
 import {
   amountOf,
@@ -24,12 +25,19 @@ import {
   type SumKey,
   type SumResult,
 } from "./keypad"
+import { leftOnBill, type Match } from "./match-items"
 import type { Shortcut } from "./shortcuts"
 
 /** How often something comes again, counted from the day of the entry. */
 export interface Repeat {
   unit: "week" | "month" | "year"
   every: number
+}
+
+/** All that a card owes, or what is left on one of its bills. */
+interface PaysOff {
+  cardId: string
+  statementDate: DateKey | null
 }
 
 /** An entry while it is written, new or changed. */
@@ -40,8 +48,8 @@ export interface Draft {
   keypad: KeypadState
   /** The amount came from what is stored, and not from the keys. */
   filled: boolean
-  /** The card whose debt the amount is. It follows the balance until somebody types another. */
-  paysOff: string | null
+  /** The debt that the amount is. It follows the figures until somebody types another. */
+  paysOff: PaysOff | null
   note: string
   /** The category came from a word in the note, and changes with it until a person picks one. */
   noteChoseCategory: boolean
@@ -60,6 +68,9 @@ export interface Draft {
   /** Set when it is started. It does not move on at midnight. */
   date: DateKey
   repeat: Repeat | null
+  /** The item or card that somebody said it pays, and those that it does not. */
+  pays: string | null
+  notFor: readonly string[]
   /** Nothing is charged before `date`. Of a subscription, like the link where it is cancelled. */
   isTrial: boolean
   cancelUrl: string
@@ -80,6 +91,8 @@ export type DraftAction =
   | { do: "payer"; payer: Draft["payer"] }
   | { do: "date"; date: DateKey }
   | { do: "repeat"; repeat: Repeat | null }
+  /** The answer to "This is your rent". */
+  | { do: "pays"; match: Match; is: boolean }
   /** A trial ends a month from now, unless a day to come was chosen already. */
   | { do: "trial"; is: boolean; today: DateKey }
   | { do: "cancelUrl"; text: string }
@@ -188,13 +201,13 @@ function withSide(draft: Draft, side: "from" | "to", id: string | null): Draft {
 
 function withShortcut(draft: Draft, { kind, fromId, toId }: Shortcut): Draft {
   const { keypad, filled, accountId, editing } = draft
-  const paysOff = kind === "pay" ? toId : null
+  const paysOff = kind === "pay" && toId !== null ? { cardId: toId, statementDate: null } : null
   // An entry that is changed keeps its amount: the balance holds it already, so what would be owed
   // without it is not known. The same shortcut again leaves the amount that it stands for.
   const isFree =
     editing === null &&
     (filled || keypad.written === "") &&
-    (paysOff === null || paysOff !== draft.paysOff)
+    (paysOff === null || paysOff.cardId !== draft.paysOff?.cardId)
   return {
     ...draft,
     accountId: fromId ?? (accountId === toId ? null : accountId),
@@ -204,16 +217,39 @@ function withShortcut(draft: Draft, { kind, fromId, toId }: Shortcut): Draft {
   }
 }
 
+interface Figures {
+  lists: Pick<MoneyLists, "accounts">
+  snapshot: MoneySnapshot
+}
+
 /**
- * Fills in what is owed now, where the amount stands for that. Gets no lists while the balances may
- * have changed since they were read, and then there is no amount.
+ * Fills in what is owed now, where the amount stands for that. Gets no figures while they may have
+ * changed since they were read, and then there is no amount.
  */
-export function withDebt(draft: Draft, lists: Pick<MoneyLists, "accounts"> | null): Draft {
+export function withDebt(draft: Draft, figures: Figures | null): Draft {
   const { paysOff } = draft
   if (paysOff === null) return draft
-  const balance = lists?.accounts.find(({ id }) => id === paysOff)?.balance ?? 0
-  const isOwed = balance < 0
-  return { ...draft, keypad: isOwed ? keypadOf(-balance) : emptyKeypad, filled: isOwed }
+  const owed = figures === null ? 0 : debtOf(paysOff, figures)
+  return { ...draft, keypad: owed > 0 ? keypadOf(owed) : emptyKeypad, filled: owed > 0 }
+}
+
+function debtOf({ cardId, statementDate }: PaysOff, { lists, snapshot }: Figures): Paise {
+  if (statementDate !== null) return leftOnBill(snapshot, cardId, statementDate)
+  return 0 - (lists.accounts.find(({ id }) => id === cardId)?.balance ?? 0)
+}
+
+/** A yes takes the place of any other answer. What somebody plans anew is not what they pay. */
+function withAnswer(draft: Draft, { id, ...match }: Match, is: boolean): Draft {
+  const { pays, paysOff } = draft
+  const notFor = draft.notFor.filter((one) => one !== id)
+  const isBill = paysOff?.cardId === id && match.of === "card-bill"
+  const statementDate = is && isBill ? match.statementDate : null
+  return {
+    ...draft,
+    ...(is ? { pays: id, notFor, repeat: null } : { notFor: [...notFor, id] }),
+    ...(!is && pays === id && { pays: null }),
+    ...(isBill && { paysOff: { cardId: id, statementDate } }),
+  }
 }
 
 export function newDraft(
@@ -236,7 +272,7 @@ export function newDraft(
     beforeCheck: false,
     toBeforeCheck: false,
     date: today,
-    ...{ repeat: null, isTrial: false, cancelUrl: "" },
+    ...{ repeat: null, pays: null, notFor: [], isTrial: false, cancelUrl: "" },
     editing: null,
   }
 }
@@ -263,7 +299,7 @@ export function draftOf(entry: SeenEntry): Draft {
     beforeCheck,
     toBeforeCheck,
     date,
-    ...{ repeat: null, isTrial: false, cancelUrl: "" },
+    ...{ repeat: null, pays: null, notFor: [], isTrial: false, cancelUrl: "" },
     editing: entry,
   }
 }
@@ -335,6 +371,8 @@ function reduce(draft: Draft, action: DraftAction, lists: MoneyLists): Draft {
       return { ...draft, date: action.date }
     case "repeat":
       return { ...draft, repeat: action.repeat }
+    case "pays":
+      return withAnswer(draft, action.match, action.is)
     case "trial": {
       const isAhead = draft.date > action.today
       const date = action.is && !isAhead ? addMonths(action.today, 1) : draft.date
@@ -426,17 +464,21 @@ export function linkOf({ cancelUrl }: Pick<Draft, "cancelUrl">): string | null |
   return text === "" ? null : cancelLink.safeParse(text).data
 }
 
+/** What it is stored as. What somebody pays back is money lent to them. */
+export const kindOf = ({ mode, payer }: Pick<Draft, "mode" | "payer">): EntryKind =>
+  mode === "out" && payer !== null ? "move" : mode
+
 /** What is sent to be stored. Only for a draft that nothing is missing from. */
 export function toEntry(draft: Draft): EntryInput {
   const { id, mode, keypad, note, categoryId, accountId, toAccountId, payer, date, editing } = draft
-  const { beforeCheck, toBeforeCheck } = draft
+  const { beforeCheck, toBeforeCheck, notFor } = draft
   const { amount } = amountOf(keypad)
   invariant(amount !== null && accountId !== null, "an entry that is saved before it is complete")
   const isOwed = mode === "out" && payer !== null
   return {
     id,
     version: editing?.version ?? 0,
-    kind: isOwed ? "move" : mode,
+    kind: kindOf(draft),
     accountId,
     toAccountId: isOwed ? payer.personId : mode === "move" ? toAccountId : null,
     amount,
@@ -445,6 +487,7 @@ export function toEntry(draft: Draft): EntryInput {
     categoryId: mode === "move" ? null : categoryId,
     beforeCheck,
     toBeforeCheck,
+    ...(notFor.length > 0 && { notFor: [...notFor] }),
   }
 }
 

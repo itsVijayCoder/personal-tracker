@@ -26,7 +26,10 @@ export {
   withDebt,
 } from "./draft"
 export { effectText, type Say } from "./effect-text"
-export { isPlanned, type Sending, sendingOf, toItem } from "./planned"
+export { letsGo, waitingText } from "./let-go"
+export { isPlanned, toItem } from "./planned"
+export { isAsking, type Offer, offersFor } from "./offers"
+export { entrySent, type Sending, sendingOf } from "./sending"
 export { savedText } from "./saved-text"
 export { type Shortcut, shortcutsIn } from "./shortcuts"
 export {
@@ -38,4 +41,4 @@ export {
   type SumKey,
   type SumResult,
 } from "./keypad"
-export { type Match, type MatchDraft, type MatchFacts, matchItems } from "./match-items"
+export { doubtsAbout, type Match, matchesOf } from "./match-items"

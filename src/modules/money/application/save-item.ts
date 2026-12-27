@@ -17,12 +17,14 @@ import { AppError } from "@/shared/errors"
 import { newId } from "@/shared/id"
 import type { UseCase } from "@/shared/use-case"
 import type { EntrySaved } from "../domain"
+import { entryChange } from "./after"
+import { refuseDoubts } from "./doubts"
 import { itemOf, stateOf } from "./items"
 import { toLists } from "./listed"
 import { teach } from "./learned-words"
 import type { MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
 import { newRow, refuseProblems, rowToSave, seen } from "./rows"
-import { entryChange, entryToStore } from "./save-entry"
+import { entryToStore } from "./save-entry"
 import { nothingStored, storeEntries } from "./store-entries"
 
 type Changes = Change<MoneyRows>[]
@@ -168,6 +170,7 @@ export const makeSaveItem =
       const { changeId } = await commit.commit(changes, { label: input.name, undo: true }, context)
       return { ...nothing(), changeId }
     }
+    refuseDoubts(stored, step, { today, notFor: entry?.notFor })
     const first = [entryChange(step), ...teach(stored, step.before, step.after)]
     return storeEntries(
       { commit },
