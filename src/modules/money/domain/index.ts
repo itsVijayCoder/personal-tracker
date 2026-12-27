@@ -75,7 +75,7 @@ export {
 } from "./entry-page"
 export { digitsOf, isFound, searchFor, type SearchWord } from "./entry-search"
 export { interestAddedUpTo } from "./interest"
-export { followLoan } from "./loan-ahead"
+export { followLoan, leastOwed, type LoanMove } from "./loan-ahead"
 export { amountAdvice, amountInput, amountLimits } from "./limits"
 export { loanPayment, type LoanState, type Payoff, payoff, payoffTogether } from "./loans"
 export { type EntryFound, type EntrySaved, moneyContracts } from "./contracts"

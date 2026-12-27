@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest"
 import type { DateKey } from "@/shared/date"
 import { rupees } from "@/shared/money"
+import { balanceOf, type Entry } from "@/modules/money/domain"
 import {
   bank,
   card,
   cash,
+  check,
+  entry,
   loan,
   savings,
   secondBank,
@@ -21,7 +24,7 @@ import {
   snapshot as facts,
   today,
 } from "../../../../tests/fixtures/timeline"
-import { type Item, mainIncomeOf, type SafeToSpend, safeToSpend } from "."
+import { assumedPayments, type Item, mainIncomeOf, type SafeToSpend, safeToSpend } from "."
 
 /** A snapshot whose main income follows from its items. */
 const given = (change: Given) => {
@@ -490,5 +493,55 @@ describe("when money is short", () => {
     const found = safeToSpend(given({ accounts: [holds(bank, 10_000_00)] }))
     expect(found).toMatchObject({ amount: 0, raw: 0, short: null })
     expect(found.lines.at(-1)?.of).toBe("cushion")
+  })
+})
+
+describe("a payment of a loan whose day has passed", () => {
+  const checked: DateKey = "2026-08-01"
+  const monthly = item({
+    ...{ id: "pay", entryKind: "move", toAccountId: "loan", amount: 500_00 },
+    ...{ startsOn: "2026-10-05", rule: { repeats: "month", every: 1, day: 5 } },
+  })
+  const free = { ...loan, loan: { rateBps: null, paymentDay: 5, since: null, earlier: [] } }
+  /** What two dates take, when ₹1,000 was owed on the check and these entries came since. */
+  const taken = (entries: readonly Entry[], owed = 1_000_00) => {
+    const before = check({ accountId: "loan", amount: -owed, date: checked, checkedAt: 0 })
+    const state = {
+      ...{ account: free, check: before, entries },
+      balance: balanceOf(free, before, entries, today),
+    }
+    const accounts = [holds(bank, 38_400_00), state]
+    return assumedPayments(facts({ accounts, items: open(monthly) })).map(
+      ({ due, amount }) => [due, amount] as const,
+    )
+  }
+  const paid = (date: DateKey, amount: number) =>
+    entry({ id: `paid ${date}`, kind: "move", toAccountId: "loan", amount, date })
+  const borrowed = (date: DateKey, amount: number) =>
+    entry({
+      ...{ id: `borrowed ${date}`, kind: "move", accountId: "loan", toAccountId: "bank" },
+      ...{ amount, date },
+    })
+
+  it("takes no more than was owed from its day on", () => {
+    expect(taken([])).toEqual([
+      ["2026-10-05", 500_00],
+      ["2026-11-05", 500_00],
+    ])
+    expect(taken([paid("2026-09-01", 1_000_00), borrowed("2026-10-20", 2_000_00)])).toEqual([
+      ["2026-11-05", 500_00],
+      ["2026-12-05", 500_00],
+    ])
+    // It was cleared after the first of these days, so nothing was missing then.
+    expect(taken([paid("2026-10-10", 1_000_00), borrowed("2026-11-20", 300_00)])).toEqual([
+      ["2026-12-05", 300_00],
+    ])
+  })
+
+  it("counts what the dates before it take", () => {
+    expect(taken([borrowed("2026-12-10", 2_000_00)], 700_00)).toEqual([
+      ["2026-10-05", 500_00],
+      ["2026-11-05", 200_00],
+    ])
   })
 })

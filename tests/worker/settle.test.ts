@@ -493,6 +493,45 @@ describe.each(moneyWorlds)("settling a date, in %s", (_, open) => {
       expect(await app.assumeBills()).toEqual({ settled: 0 })
     })
 
+    /** Borrows from it again on a day. */
+    const borrow = (amount: number, date: EntryInput["date"]) =>
+      app.saveEntry(
+        entryFor({
+          ...{ kind: "move", accountId: loan, toAccountId: bank, categoryId: null },
+          ...{ amount, date },
+        }),
+      )
+
+    it("takes nothing for the days on which nothing was owed, once it is borrowed from again", async () => {
+      app = await open(owing(1_500_00))
+      for (const day of ["2026-12-23", "2027-01-23", "2027-02-23"] as const) {
+        app.clock.today = day
+        await app.assumeBills()
+      }
+      app.clock.today = "2027-03-10"
+      await borrow(1_000_00, "2027-03-10")
+      expect(await app.assumeBills()).toEqual({ settled: 0 })
+      expect(await held("Bike loan")).toBe(-1_000_00)
+      app.clock.today = "2027-03-23"
+      expect(await app.assumeBills()).toEqual({ settled: 1 })
+      expect((await entries()).filter(({ assumed }) => assumed)).toMatchObject([
+        { date: due, amount: 1_500_00 },
+        { date: "2027-03-22", amount: 1_000_00 },
+      ])
+    })
+
+    it("takes what was owed on such a day after all, as somebody says later", async () => {
+      app = await open(owing(1_500_00))
+      await app.assumeBills()
+      app.clock.today = "2027-02-23"
+      await borrow(1_000_00, "2027-01-25")
+      expect(await app.assumeBills()).toEqual({ settled: 1 })
+      expect((await entries()).filter(({ assumed }) => assumed)).toMatchObject([
+        { date: due, amount: 1_500_00 },
+        { date: "2027-02-22", amount: 1_000_00 },
+      ])
+    })
+
     it("that is cleared cannot be paid without an entry", async () => {
       app = await open(owing(0))
       const paid = { itemId: payment.id, date: due, result: "paid" } as const

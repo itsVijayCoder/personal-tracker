@@ -5,11 +5,15 @@ import {
   type BillAhead,
   billsAhead,
   type CardAccount,
+  changeOf,
+  countsAfter,
   type Effect,
   effect,
   followLoan,
   interestAddedUpTo,
   isCounted,
+  leastOwed,
+  type LoanMove,
 } from "@/modules/money/domain"
 import type { Item } from "./item"
 import { mustBeConfirmed, openOccurrences } from "./open"
@@ -52,12 +56,25 @@ export const cardsIn = ({ accounts }: Pick<MoneySnapshot, "accounts">) =>
       : [],
   )
 
+/** Follows each loan through what is planned for it, and through the dates that have passed. */
 const followLoans = (accounts: readonly AccountState[], today: DateKey) =>
   new Map(
-    accounts.flatMap(({ account, balance, check }) => {
+    accounts.flatMap(({ account, balance, check, entries }) => {
       const terms = account.holder === "me" ? account.loan : null
       if (terms === null) return []
-      return [[account.id, followLoan(terms, balance, interestAddedUpTo(terms, check.date, today))]]
+      const take = followLoan(terms, balance, interestAddedUpTo(terms, check.date, today))
+      const moves: LoanMove[] = entries
+        .filter((entry) => entry.date <= today && countsAfter(check, entry))
+        .map((entry) => ({ on: entry.date, change: changeOf(entry, account.id) }))
+      /** What a date takes. One that was missed never takes more than was missing since its day. */
+      const takes = ({ due, on }: Pick<PlannedMove, "due" | "on">, change: Paise): Paise => {
+        const isLate = due < today && due >= check.date
+        const most = isLate && change > 0 ? leastOwed(terms, check, moves, due) : change
+        const taken = take(on, Math.min(change, most))
+        if (isLate) moves.push({ on: due, change: taken })
+        return taken
+      }
+      return [[account.id, takes] as const]
     }),
   )
 
@@ -85,8 +102,8 @@ export function plannedUntil(snapshot: MoneySnapshot, until: DateKey): readonly 
       let { amount } = date.item
       if (!date.awaited) {
         const paid = toAccountId === null ? undefined : loans.get(toAccountId)
-        amount = paid?.(date.on, amount) ?? amount
-        loans.get(accountId)?.(date.on, -amount)
+        amount = paid?.(date, amount) ?? amount
+        loans.get(accountId)?.(date, -amount)
       }
       if (amount === 0) return []
       return [
