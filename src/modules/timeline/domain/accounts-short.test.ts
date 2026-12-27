@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { bank, card, cash, loan, savings, secondBank } from "../../../../tests/fixtures/money"
 import {
+  type Given,
   bill,
   holds,
   once,
@@ -9,9 +10,9 @@ import {
   snapshot as facts,
   today,
 } from "../../../../tests/fixtures/timeline"
-import { accountsShort, mainIncomeOf, type MoneySnapshot } from "."
+import { accountsShort, mainIncomeOf } from "."
 
-const short = (change: Partial<MoneySnapshot>) => {
+const short = (change: Given) => {
   const all = facts(change)
   return accountsShort({ ...all, mainIncome: mainIncomeOf(all.items, all.today) })
 }

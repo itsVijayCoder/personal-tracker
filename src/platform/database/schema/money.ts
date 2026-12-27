@@ -213,7 +213,7 @@ export const transactions = sqliteTable(
     beforeCheck: flag("before_check"),
     toBeforeCheck: flag("to_before_check"),
     nextBill: flag("next_bill"),
-    paysAfter: date("pays_after"),
+    notForBill: flag("not_for_bill").default(false),
     clientId: text("client_id").unique(),
   },
   (table) => [
@@ -281,7 +281,10 @@ export const usage = sqliteTable(
   ],
 )
 
-/** A bill of a card. `amount` is what was owed, so above zero. */
+/**
+ * What must not move any more of a bill of a card. `amount` is what was owed, so above zero. It ends
+ * on another day than its terms say, or another account paid it, once those have changed since.
+ */
 export const cardStatements = sqliteTable(
   "card_statements",
   {
@@ -291,6 +294,8 @@ export const cardStatements = sqliteTable(
       .references(() => accounts.id),
     statementDate: date("statement_date").notNull(),
     dueDate: date("due_date").notNull(),
+    endsOn: date("ends_on"),
+    paidFromId: text("paid_from_id").references(() => accounts.id),
     amount: integer().notNull(),
     confirmed: flag("confirmed"),
     reopened: flag("reopened"),
@@ -299,5 +304,8 @@ export const cardStatements = sqliteTable(
   (table) => [
     uniqueIndex("card_statements_day").on(table.accountId, table.statementDate),
     index("card_statements_transaction").on(table.transactionId),
+    index("card_statements_paid_from")
+      .on(table.paidFromId)
+      .where(sql`${table.paidFromId} IS NOT NULL`),
   ],
 )

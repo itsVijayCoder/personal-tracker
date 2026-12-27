@@ -11,6 +11,7 @@ import {
   secondCard,
 } from "../../../../tests/fixtures/money"
 import {
+  type Given,
   bill,
   holds,
   item,
@@ -20,15 +21,15 @@ import {
   snapshot,
   today,
 } from "../../../../tests/fixtures/timeline"
-import { type Item, type MoneySnapshot, project } from "."
+import { type Item, project } from "."
 
 /** The balance at the end of some days. */
-function balances(given: Partial<MoneySnapshot>, ...dates: DateKey[]) {
+function balances(given: Given, ...dates: DateKey[]) {
   const days = project(snapshot(given), 60)
   return dates.map((date) => days.find((day) => day.date === date)?.balance)
 }
 /** The steps of the line: each day on which the balance is another than the day before. */
-function steps(given: Partial<MoneySnapshot>, days?: number) {
+function steps(given: Given, days?: number) {
   const { accounts } = snapshot(given)
   let before = accounts
     .filter(({ account }) => account.holder === "me" && ["bank", "second"].includes(account.id))

@@ -165,7 +165,7 @@ describe.each(moneyWorlds)("the lists in %s", (_, open) => {
     expect(lists.people).toMatchObject([{ id: ravi, balance: 40_00 }])
   })
 
-  it("add to a check of a statement what was moved to the next bill, of that month only", async () => {
+  it("add to a check of a statement what was moved to the next bill, of its last days only", async () => {
     const onCard = { accountId: idOf("Everyday card"), nextBill: true, amount: 1_00 }
     const lists = await read({
       accountTypes: startTypes,
@@ -175,8 +175,8 @@ describe.each(moneyWorlds)("the lists in %s", (_, open) => {
         checkRow("Everyday card", -500_00, { ofStatement: true, checkedAt: 9 }),
       ],
       transactions: [
-        entryRow("Of the bill before", { ...onCard, date: "2026-11-20" }),
-        entryRow("First day", { ...onCard, date: "2026-11-21" }),
+        entryRow("Too long before", { ...onCard, date: "2026-12-14" }),
+        entryRow("First day", { ...onCard, date: "2026-12-15" }),
         entryRow("Last day", { ...onCard, date: "2026-12-20" }),
         entryRow("At the same moment", {
           ...onCard,

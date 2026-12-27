@@ -1,7 +1,7 @@
 import type { EntryInput, MoneyLists, PayBillInput } from "@/modules/money/domain"
 import type { MoneySnapshot, SaveItemInput, SettleInput } from "@/modules/timeline/domain"
 import { type Draft, toEntry } from "./draft"
-import { chosenIn, offersFor } from "./offers"
+import { askedOf } from "./offers"
 import { isPlanned, toItem } from "./planned"
 
 /** What goes to the server for a draft: an entry, by itself or with what it plans or pays. */
@@ -13,21 +13,22 @@ export type Sending =
 
 /** Only for a draft that nothing is missing from, and with every question answered. */
 export function sendingOf(draft: Draft, lists: MoneyLists, snapshot: MoneySnapshot): Sending {
+  const { match, paysBill } = askedOf(draft, snapshot)
+  const said = paysBill === undefined ? {} : { paysBill }
   if (isPlanned(draft, snapshot.today)) {
-    return { as: "plan", input: toItem(draft, lists, snapshot.today) }
+    const item = toItem(draft, lists, snapshot.today)
+    const { entry } = item
+    return { as: "plan", input: { ...item, ...(entry && { entry: { ...entry, ...said } }) } }
   }
-  const entry = toEntry(draft)
-  const { paysOff } = draft
-  const match = chosenIn(offersFor(draft, snapshot))
-  if (match?.of === "item") {
+  const entry = { ...toEntry(draft), ...said }
+  if (match !== null) {
     return { as: "settle", input: { itemId: match.id, date: match.due, result: "paid", entry } }
   }
-  const statementDate = match?.statementDate ?? paysOff?.statementDate ?? null
-  const cardId = match?.id ?? paysOff?.cardId
-  if (statementDate === null || cardId === undefined) return { as: "entry", input: entry }
   // An amount that was filled in is all that is left. One that was typed is what was paid.
-  const whole = paysOff !== null
-  return { as: "pay-bill", input: { cardId, statementDate, entry, whole } }
+  const { paysOff } = draft
+  return paysOff !== null && paysOff.statementDate === paysBill && typeof paysBill === "string"
+    ? { as: "pay-bill", input: { cardId: paysOff.cardId, statementDate: paysBill, entry } }
+    : { as: "entry", input: entry }
 }
 
 /** The entry that goes with it. Something planned need not have one yet. */

@@ -36,6 +36,7 @@ import {
   makeCloseAccount,
   makeConfirmStatement,
   makeEndItem,
+  makeFollow,
   makeGetEntries,
   makeGetEntry,
   makeGetLists,
@@ -157,7 +158,10 @@ export function makeContainer(env: Env, stores: Stores = makeStores(env)) {
     settings: {
       get: makeGetSettings({ settings }),
       save: makeSaveSetting({ settings, commit }),
-      undo: makeUndoChange({ changes: stores.changes, commit: stores.commitUndo }),
+      undo: makeUndoChange({
+        ...{ changes: stores.changes, commit: stores.commitUndo },
+        follow: makeFollow({ money }),
+      }),
       /** For the scheduled job. No route leads to it. */
       clearUndo: makeClearUndo(stores),
     },

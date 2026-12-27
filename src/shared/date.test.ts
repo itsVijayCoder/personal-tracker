@@ -10,6 +10,7 @@ import {
   everyDays,
   everyMonths,
   minutesInto,
+  startOf,
   numberOf,
   timeZone,
   todayIn,
@@ -193,6 +194,29 @@ describe("todayIn", () => {
 
   it("is already today at 5 in the morning, when it is still yesterday in UTC", () => {
     expect(todayIn(Date.UTC(2026, 11, 25, 23, 30), india)).toBe("2026-12-26")
+  })
+})
+
+describe("startOf", () => {
+  it("is midnight on the wall", () => {
+    expect(startOf("2026-12-26", india)).toBe(Date.UTC(2026, 11, 25, 18, 30))
+    expect(startOf("2026-12-26", "UTC")).toBe(Date.UTC(2026, 11, 26))
+    expect(startOf("2026-12-26", "Pacific/Auckland")).toBe(Date.UTC(2026, 11, 25, 11))
+    expect(startOf("2026-12-26", "America/New_York")).toBe(Date.UTC(2026, 11, 26, 5))
+  })
+
+  it.each([
+    // The clocks of Cairo go from 0:00 to 1:00 on this day, and from 24:00 back to 23:00 on that one.
+    ["Africa/Cairo", "2026-04-24"],
+    ["Africa/Cairo", "2026-10-30"],
+    // Those of Havana go from 1:00 back to 0:00, so there is a second midnight.
+    ["America/Havana", "2026-11-01"],
+    ["America/New_York", "2026-03-08"],
+    ["America/New_York", "2026-11-01"],
+  ] as const)("is the first moment in %s on %s", (zone, day) => {
+    const start = startOf(day, zone)
+    expect(todayIn(start, zone)).toBe(day)
+    expect(todayIn(start - 1, zone)).toBe(addDays(day, -1))
   })
 })
 

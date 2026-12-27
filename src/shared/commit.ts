@@ -41,17 +41,22 @@ export interface Once {
   key: string
 }
 
-interface About {
+interface About<OneChange> {
   /** Says in words what changed. */
   label: string
   undo: boolean
   once?: readonly Once[]
+  /**
+   * Changes that the rules make of the others, stored after them. Undo leaves them out: it takes
+   * back the others, and the rules follow again.
+   */
+  following?: readonly OneChange[]
 }
 
 interface CommitterOf<OneChange> {
   commit: (
     changes: readonly OneChange[],
-    about: About,
+    about: About<OneChange>,
     context: Context,
   ) => Promise<{ changeId: string | null }>
 }
@@ -65,7 +70,7 @@ interface CommitterOf<OneChange> {
  */
 export type Committer<R> = CommitterOf<Change<R>>
 
-/** What is kept to undo a commit: its list, as it was stored. */
+/** What is kept to undo a commit: its list, as it was stored, without what followed from it. */
 export interface ChangeRecord extends Stored {
   label: string
   list: readonly Change<AnyRows>[]

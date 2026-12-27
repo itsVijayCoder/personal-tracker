@@ -20,14 +20,13 @@ import { newId } from "@/shared/id"
 import { formatAmount } from "@/shared/money"
 import {
   amountOf,
+  askedOf,
   type Draft,
   type DraftAction,
   effectText,
-  isAsking,
   letsGo,
   missing,
   newDraft,
-  offersFor,
   reduceDraft,
   withDebt,
 } from "../../domain"
@@ -128,10 +127,10 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
 
   // A day that is half-typed would be saved as the one before it.
   const isDayOpen = open?.id === "when" && typedDay !== undefined
-  const offers = offersFor(draft, snapshot)
+  const asked = askedOf(draft, snapshot)
   const need =
     missing(draft, lists, today) ??
-    (isDayOpen ? "Choose a day" : isAsking(offers) ? "Say what it pays" : null)
+    (isDayOpen ? "Choose a day" : asked.isAsking ? "Say what it pays" : null)
   const isReady = need === null && !saving
   const letGo = useSheet<{ name: string; isIncome: boolean; go: (bill: BillAnswer) => void }>()
   const about = { lists, snapshot }
@@ -231,7 +230,7 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
       )}
       <Right>
         {/* What was sent is not known to be open any more. */}
-        {unanswered === null && <Pays {...{ offers, amount, today, change }} />}
+        {unanswered === null && <Pays {...{ asked, amount, today, change }} />}
         <BeforeCheck {...{ draft, lists, snapshot, change }} />
         <Panels {...{ draft, lists, isOld, change, today, panel }} />
       </Right>

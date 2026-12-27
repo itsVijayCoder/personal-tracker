@@ -7,19 +7,24 @@ import {
 import type { Change } from "@/shared/commit"
 import type { DateKey } from "@/shared/date"
 import { AppError } from "@/shared/errors"
-import { invariant } from "@/shared/invariant"
 import type { Paise } from "@/shared/money"
 import type { UseCase } from "@/shared/use-case"
-import { type EntryInput, type EntrySaved, loanPayment, type StoredEntry } from "../domain"
-import { besideAssumed, entryChange, type EntryStep } from "./after"
-import { refuseTwice } from "./doubts"
+import {
+  type BillInput,
+  type EntryInput,
+  type EntrySaved,
+  loanPayment,
+  type StoredEntry,
+} from "../domain"
+import { entryChange, type EntryStep } from "./after"
+import { answered, refuseTwice, toCard } from "./answers"
 import { itemOf } from "./items"
 import { accountStates } from "./listed"
 import type { MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
 import { gone, newEntry } from "./rows"
 import { entryToStore } from "./save-entry"
 import { settlementChange, turned } from "./settlements"
-import { nothingStored, storeEntries } from "./store-entries"
+import { nothingStored, storeMoney } from "./store"
 
 /** The entry that a date makes by itself, with what is known of the item. */
 export const entryOfItem = (
@@ -69,15 +74,27 @@ export const makeSettle =
   }): UseCase<SettleInput, EntrySaved> =>
   async ({ itemId, date, result, entry: input }, context) => {
     const { today, now } = context
-    const about = await money.listsAndDate(today, { itemId, date }, input?.id ?? null)
-    const { stored, entry: known, settlement, paidBy, paidBills } = about
+    const {
+      stored,
+      entry: known,
+      settlement,
+      paidBy,
+      oldBill,
+    } = await money.listsAndDate(
+      today,
+      { itemId, date },
+      input?.id ?? null,
+      input ? toCard(input) : null,
+    )
     const item = stored.items.find(({ id }) => id === itemId)
     if (item === undefined) throw gone()
-    const nothing = () => nothingStored(stored, [paidBy], today)
+    const nothing = () => nothingStored(stored, [paidBy?.accountId, paidBy?.toAccountId], today)
     const settled = (transactionId: string | null) =>
       settlementChange(stored, item, settlement, { date, result, transactionId }, context)
-    const store = (steps: readonly EntryStep[], changes: readonly Change<MoneyRows>[]) =>
-      storeEntries({ commit }, stored, { steps, changes, paidBills, label: item.name }, context)
+    const store = (
+      changes: readonly Change<MoneyRows>[],
+      about: { reopens?: readonly BillInput[]; label?: string } = {},
+    ) => storeMoney({ commit }, stored, { changes, ...about }, context)
 
     if (settlement === null) {
       const isOpen = item.status === "active" && occurrences(itemOf(item), date, date).length > 0
@@ -91,42 +108,42 @@ export const makeSettle =
       const isSaid = settlement?.result === result
       // It is open anyway, and time does nothing about it before its day.
       if (isSaid || (settlement === null && result === "reopened" && date > today)) return nothing()
-      if (paidBy === null) return store([], [settled(null)])
+      if (paidBy === null) return store([settled(null)], { label: item.name })
       if (!paidBy.assumed) throw paidAlready()
-      const step = { before: paidBy, after: null }
-      return store([step], [settled(null), entryChange(step)])
+      return store([settled(null), entryChange({ before: paidBy, after: null })])
     }
 
     if (input === undefined) {
       if (paidBy !== null) return nothing()
       const on = date < today ? date : today
       const amount = amountNow(stored, item, today)
-      const made = entryOfItem(itemOf(item), { amount, date: on, assumed: false, now })
-      const row = besideAssumed(stored, { before: null, after: made }, today)
-      refuseTwice(stored, { before: null, after: row }, today)
-      return store(
-        [{ before: null, after: row }],
-        [entryChange({ before: null, after: row }), settled(row.id)],
-      )
+      const row = entryOfItem(itemOf(item), { amount, date: on, assumed: false, now })
+      refuseTwice(stored, { after: row, oldBill }, today)
+      return store([entryChange({ before: null, after: row }), settled(row.id)])
     }
 
     const isItsOwn = known !== null && known.row.id === paidBy?.id
-    const step = entryToStore(stored, known, input, context, item)
-    if (step === null && isItsOwn) return nothing()
+    const typed = entryToStore(stored, known, input, context, item)
+    if (typed.isStored && isItsOwn) return nothing()
     refuseOther(item, input)
     const opened = isItsOwn ? [] : turned(stored, known, input, context)
     if (paidBy !== null && !isItsOwn && !paidBy.assumed) {
       throw paidAlready()
     }
-    const before = step?.before ?? known?.row ?? null
-    const written = step?.after ?? known?.row
-    invariant(written !== undefined, "an entry that is neither new nor there")
-    const paid = { before, after: { ...written, itemId, assumed: false } }
-    const after = besideAssumed(stored, paid, today)
-    if (!isItsOwn) refuseTwice(stored, { before, after }, today)
-    const replaced = isItsOwn || paidBy === null ? [] : [{ before: paidBy, after: null }]
+    const { before } = typed
+    const replaced: EntryStep[] =
+      isItsOwn || paidBy === null ? [] : [{ before: paidBy, after: null }]
+    const { after, reopens } = answered(
+      stored,
+      {
+        before: [before, ...replaced.map((step) => step.before)].filter((row) => row !== null),
+        after: { ...typed.after, itemId, assumed: false },
+        ...{ paysBill: input.paysBill, oldBill },
+      },
+      today,
+    )
     return store(
-      [...replaced, { before, after }],
       [...opened, entryChange({ before, after }), settled(after.id), ...replaced.map(entryChange)],
+      { reopens },
     )
   }

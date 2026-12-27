@@ -1,5 +1,5 @@
 import * as fc from "fast-check"
-import type { CardAccount, CardBill, OwnAccount } from "@/modules/money/domain"
+import type { CardAccount, CardFacts, OwnAccount } from "@/modules/money/domain"
 import {
   type Item,
   mainIncomeOf,
@@ -10,7 +10,7 @@ import {
 import { addDays, addMonths, type DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 import { bank, card, cash, loan, ravi, savings, secondBank, secondCard } from "../fixtures/money"
-import { holds, item, open, salary, today } from "../fixtures/timeline"
+import { bill, holds, item, open, salary, snapshot, today } from "../fixtures/timeline"
 
 export type Mode = MoneySettings["cardsPaidFrom"]
 
@@ -61,7 +61,6 @@ const aCard = fc.record({
   payer: fc.constantFrom(...counted, ...counted, ...others),
   /** The open bill in hundredths of what is owed, more after a refund, and what was paid of it. */
   billed: fc.constantFrom(null, 100, 60, 25, 140),
-  older: fc.boolean(),
   paid: fc.constantFrom(0, 0, 500_00),
   charges: fc.array(fc.record({ day, amount }), { maxLength: 2 }),
 })
@@ -127,25 +126,23 @@ export function nextOn(day: number, after: DateKey): DateKey {
   return same > after ? same : addMonths(after, 1, day)
 }
 
-function cardOf(like: CardAccount, drawn: CardDraw): { account: CardAccount; bills: CardBill[] } {
-  const { statementDay, dueDay, payer, balance, billed, older, paid } = drawn
+/**
+ * The cards were looked at the evening before. On the day itself, what is bought would count with
+ * what a look says of that day.
+ */
+const yesterday = addDays(today, -1)
+
+function cardOf(like: CardAccount, drawn: CardDraw): { account: CardAccount; bills: CardFacts[] } {
+  const { statementDay, dueDay, payer, balance, billed, paid } = drawn
   const account = { ...like, card: { statementDay, dueDay, paidFromId: payer } }
-  const last = addMonths(nextOn(statementDay, addDays(today, -1)), -1)
-  const billOf = (statementDate: DateKey, part: number): CardBill => ({
-    accountId: like.id,
-    statementDate,
-    dueDate: nextOn(dueDay, statementDate),
-    amount: Math.floor((Math.max(0, -balance) * part) / 100),
-    confirmed: true,
-    reopened: false,
-    payments: paid === 0 ? [] : [{ id: "paid", amount: paid, date: today }],
-    countedFrom: null,
-    refundedLate: 0,
-    checkedSince: [],
-    atDue: null,
-  })
-  const before = older ? [billOf(addMonths(last, -1), 20)] : []
-  return { account, bills: billed === null ? [] : [...before, billOf(last, billed)] }
+  if (billed === null) return { account, bills: [] }
+  const statementDate = addMonths(nextOn(statementDay, addDays(today, -1)), -1)
+  const amount = Math.floor((Math.max(0, -balance) * billed) / 100)
+  const dueDate = nextOn(dueDay, statementDate)
+  // One that is past its day is open only because somebody said that it has not gone out yet.
+  const reopened = dueDate < today
+  const drawnBill = { accountId: like.id, statementDate, dueDate, amount, reopened }
+  return { account, bills: [bill({ ...drawnBill, paid, paidOn: yesterday })] }
 }
 
 const charge = (accountId: string, { day, amount }: { day: number; amount: Paise }, id: string) =>
@@ -205,10 +202,8 @@ function build(mode: Mode, drawn: typeof facts extends fc.Arbitrary<infer T> ? T
     ...drawn.subject.charges.map((one, index) => charge(card.id, one, `charge ${index}`)),
     ...drawn.second.charges.map((one, index) => charge(secondCard.id, one, `second ${index}`)),
   )
-  const bare: MoneySnapshot = {
-    today,
+  const bare = snapshot({
     items,
-    details: {},
     accounts: [
       holds(bank, balances.bank),
       holds(secondBank, balances.second),
@@ -217,15 +212,13 @@ function build(mode: Mode, drawn: typeof facts extends fc.Arbitrary<infer T> ? T
       holds(ravi, 800_00),
       // Large enough that no payment here is ever its last.
       holds(loan, -9_00_000_00),
-      holds(subject.account, drawn.subject.balance),
-      holds(second.account, drawn.second.balance),
+      holds(subject.account, drawn.subject.balance, yesterday),
+      holds(second.account, drawn.second.balance, yesterday),
     ],
     bills: [...subject.bills, ...second.bills],
     settings: { cushion, cardsPaidFrom: mode, monthStart: "payday" },
-    assumed: [],
-    everydayToday: {},
     mainIncome: mainIncomeOf(items, today),
-  }
+  })
   const { setAside, window } = safeToSpend(bare)
   const need = setAside.find(({ cardId }) => cardId === card.id)?.amount ?? 0
   const planned = {
@@ -244,7 +237,7 @@ function build(mode: Mode, drawn: typeof facts extends fc.Arbitrary<infer T> ? T
     { amount: planned - first, date: inWindow(plan.days[1]), from: plan.payers[1] },
     ...noise.map(({ amount, day, from }) => ({ amount, date: addDays(today, day), from })),
   ]
-  const snapshot = withItems(
+  const whole = withItems(
     bare,
     ...plans
       .filter(({ amount }) => amount > 0)
@@ -253,7 +246,7 @@ function build(mode: Mode, drawn: typeof facts extends fc.Arbitrary<infer T> ? T
       ),
   )
   const owed = Math.max(0, -drawn.subject.balance)
-  return { snapshot, subject: subject.account, owed, need, planned }
+  return { snapshot: whole, subject: subject.account, owed, need, planned }
 }
 
 export const aWorld = (mode: Mode): fc.Arbitrary<{ world: World; draw: Draw }> =>

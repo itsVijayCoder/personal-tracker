@@ -61,8 +61,15 @@ export interface PlainAnswer {
   left: number
 }
 
-const next = (day: Day, by = 1): Day =>
-  new Date(Date.parse(day) + by * 86_400_000).toISOString().slice(0, 10) as Day
+const known = new Map<string, Day>()
+function next(day: Day, by = 1): Day {
+  const key = `${day} ${String(by)}`
+  const found = known.get(key)
+  if (found !== undefined) return found
+  const date = new Date(Date.parse(day) + by * 86_400_000).toISOString().slice(0, 10) as Day
+  known.set(key, date)
+  return date
+}
 const dayOfMonth = (day: Day) => Number(day.slice(8))
 const later = (one: Day, other: Day) => (one > other ? one : other)
 

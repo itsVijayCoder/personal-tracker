@@ -182,17 +182,21 @@ export function committerFor(
   }
 
   return {
-    async commit(given, { label, undo, once = [] }, context) {
-      if (given.length === 0 && once.length === 0) return { changeId: null }
+    async commit(given, { label, undo, once = [], following = [] }, context) {
+      if (given.length + once.length + following.length === 0) return { changeId: null }
 
-      const list = stampAll(given, context)
+      const list = stampAll([...given, ...following], context)
+      const own = list.slice(0, given.length)
       const read = Object.groupBy(
         list.filter((change) => change.op === "update" || change.op === "delete"),
         ({ table }) => table,
       )
       const record: ChangeRecord | null =
-        undo && list.length > 0
-          ? stamp({ id: newId(), version: 0, updatedAt: 0, label, list, undone: false }, context)
+        undo && own.length > 0
+          ? stamp(
+              { id: newId(), version: 0, updatedAt: 0, label, list: own, undone: false },
+              context,
+            )
           : null
 
       try {

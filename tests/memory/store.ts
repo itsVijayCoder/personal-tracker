@@ -46,9 +46,10 @@ export function memoryStore<R>(start: { [T in keyof R & string]: readonly (R[T] 
   let used = new Set<string>()
 
   const commitNow = (...[given, about, context]: Parameters<Committer<AnyRows>["commit"]>) => {
-    const { label, undo, once = [] } = about
-    if (given.length === 0 && once.length === 0) return { changeId: null }
-    const list = stampAll(given, context)
+    const { label, undo, once = [], following = [] } = about
+    if (given.length + once.length + following.length === 0) return { changeId: null }
+    const list = stampAll([...given, ...following], context)
+    const own = list.slice(0, given.length)
     if (context.revision !== revision) throw busy()
 
     // Everything happens to copies, which take the place of the tables at the very end.
@@ -71,9 +72,9 @@ export function memoryStore<R>(start: { [T in keyof R & string]: readonly (R[T] 
     }
     for (const change of list) apply(tableOf(change.table), change, context.now)
 
-    const changeId = undo && list.length > 0 ? newId() : null
+    const changeId = undo && own.length > 0 ? newId() : null
     if (changeId !== null) {
-      const record = { id: changeId, version: 0, updatedAt: 0, label, list, undone: false }
+      const record = { id: changeId, version: 0, updatedAt: 0, label, list: own, undone: false }
       const row = stamp(record, context)
       apply(tableOf("changes"), { op: "insert", table: "changes", row }, context.now)
     }

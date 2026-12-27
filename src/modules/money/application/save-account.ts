@@ -10,10 +10,13 @@ import {
   type Behaviour,
   behaviourOf,
   billAtStart,
+  cardBills,
+  keptBills,
   signedOpening,
   type StoredAccount,
   usualIn,
 } from "../domain"
+import { cardsIn, rowOfBill } from "./cards"
 import { toLists } from "./listed"
 import { changePayment, paymentsOf, startPayment, type Terms } from "./loan-payment"
 import type { MoneyPorts, MoneyRows, StoredLists } from "./ports"
@@ -42,6 +45,35 @@ function firstBill(row: StoredAccount, billed: Paise, today: DateKey): Change<Mo
       row: { ...newRow(), accountId: id, transactionId: null, ...bill },
     },
   ]
+}
+
+/** What the last bills of a card keep of the terms that held until today. */
+function billsKept(
+  stored: StoredLists,
+  before: StoredAccount,
+  { statementDay, dueDay, paidFromId }: StoredAccount,
+  today: DateKey,
+): Change<MoneyRows>[] {
+  const isSame =
+    before.statementDay === statementDay &&
+    before.dueDay === dueDay &&
+    before.paidFromId === paidFromId
+  const facts = cardsIn(stored, today).find(({ accountId }) => accountId === before.id)
+  if (isSame || !facts || statementDay === null || dueDay === null || paidFromId === null) return []
+  const known = new Set(cardBills(facts, today).map((bill) => bill.statementDate))
+  return keptBills(facts.bills, { statementDay, dueDay, paidFromId }, today)
+    .filter((bill) => known.has(bill.statementDate))
+    .flatMap((kept): Change<MoneyRows>[] => {
+      const { statementDate } = kept
+      const row = rowOfBill(stored, { cardId: before.id, statementDate }, today)
+      if (row === undefined) return []
+      const after = { ...row, ...kept }
+      return [
+        row.version === 0
+          ? { op: "insert", table: "cardStatements", row: after }
+          : { op: "update", table: "cardStatements", before: row, after },
+      ]
+    })
 }
 
 /** Keeps an account chosen for paying and for income that can be spent from, if there is one. */
@@ -121,7 +153,10 @@ export const makeSaveAccount =
         ...(terms === null ? [] : [startPayment(id, terms, today)]),
       )
     } else {
-      changes.push({ op: "update", table: "accounts", before, after: row })
+      changes.push(
+        { op: "update", table: "accounts", before, after: row },
+        ...billsKept(stored, before, row, today),
+      )
       const [payment, ...earlier] = paymentsOf(stored, id)
       if (terms !== null) {
         changes.push(

@@ -1,4 +1,5 @@
 import type { DateKey } from "@/shared/date"
+import { invariant } from "@/shared/invariant"
 import type { Paise } from "@/shared/money"
 import {
   type BillAhead,
@@ -97,15 +98,16 @@ export function plannedUntil(snapshot: MoneySnapshot, until: DateKey): readonly 
 /** The bills of one card up to a day, with the charges that are planned for it. */
 export function billsOf(
   { account, balance }: ReturnType<typeof cardsIn>[number],
-  { bills, today }: MoneySnapshot,
+  { cards, today }: MoneySnapshot,
   planned: readonly PlannedMove[],
   until: DateKey,
 ): readonly BillAhead[] {
   const charges = planned.flatMap(({ on, item, amount, awaited }) =>
     item.accountId === account.id && item.entryKind !== "in" && !awaited ? [{ on, amount }] : [],
   )
-  const own = bills.filter(({ accountId }) => accountId === account.id)
-  return billsAhead(account, balance, own, charges, today, until)
+  const facts = cards.find(({ accountId }) => accountId === account.id)
+  invariant(facts !== undefined, "a card without its facts")
+  return billsAhead(account, balance, facts, charges, today, until)
 }
 
 /** A transfer that is planned to a card takes the place of that much of its next bills. */

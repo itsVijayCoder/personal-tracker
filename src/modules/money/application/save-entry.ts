@@ -1,7 +1,7 @@
 import type { StoredItem } from "@/modules/timeline/domain"
 import type { Change, Stored } from "@/shared/commit"
 import { AppError } from "@/shared/errors"
-import type { UseCase } from "@/shared/use-case"
+import type { Context, UseCase } from "@/shared/use-case"
 import {
   type BillAnswer,
   entryFrom,
@@ -12,30 +12,44 @@ import {
   paysTheSame,
   type StoredEntry,
 } from "../domain"
-import { besideAssumed, entryChange } from "./after"
+import { entryChange, type EntryStep } from "./after"
+import { answered, toCard } from "./answers"
 import { refuseDoubts } from "./doubts"
 import { teach } from "./learned-words"
-import { entryOf, toLists } from "./listed"
+import { toLists } from "./listed"
 import type { KnownEntry, MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
-import { gone, newRow, refuseProblems, rowToSave, seen } from "./rows"
+import { entryOf, gone, newRow, refuseProblems, rowToSave, seen } from "./rows"
 import { letGo } from "./settlements"
-import { nothingStored, storeEntries } from "./store-entries"
+import { nothingStored, storeMoney } from "./store"
 
-type Ports = Pick<MoneyPorts, "commit"> & { money: Pick<MoneyReader, "listsAndEntry"> }
+export type EntryPorts = Pick<MoneyPorts, "commit"> & {
+  money: Pick<MoneyReader, "listsAndEntry">
+}
 
-/**
- * The row for what a form sends about an entry that is there, or a new one. Null when it is stored
- * just like that, as the answer to the same request was lost.
- */
+export interface Typed extends EntryStep {
+  after: StoredEntry
+  /** It is there just like that, as the answer to the same request was lost or nothing changed. */
+  isStored: boolean
+}
+
+/** The row for what a form sends about an entry that is there, or a new one. */
 export function entryToStore(
   stored: StoredLists,
   known: KnownEntry | null,
   input: EntryInput,
-  { today, now }: { today: EntryInput["date"]; now: number },
+  { today, now }: Pick<Context, "today" | "now">,
   /** What it pays, when that is an item. */
   item?: Pick<StoredItem, "categoryId">,
-): { before: StoredEntry | null; after: StoredEntry } | null {
-  if (known !== null && isStoredAs(entryOf(known.row), input)) return null
+): Typed {
+  const checkOf = (id: string) => stored.checks.find(({ accountId }) => accountId === id)
+  const rowFor = (before: StoredEntry | null): StoredEntry => ({
+    ...(before ?? { ...newRow(), clientId: null }),
+    ...entryFrom(input, before, { now, checkOf }),
+  })
+  if (known !== null && isStoredAs(entryOf(known.row), input)) {
+    const before = { ...known.row, version: input.version || known.row.version }
+    return { before, after: rowFor(before), isStored: true }
+  }
   const { before, isRepeated } = rowToSave(known === null ? [] : [known.row], input)
   if (isRepeated) {
     throw new AppError(
@@ -49,14 +63,7 @@ export function entryToStore(
       ofItem: item?.categoryId ?? null,
     }),
   )
-  const after: StoredEntry = {
-    ...(before ?? { ...newRow(), clientId: null }),
-    ...entryFrom(input, before, {
-      now,
-      checkOf: (id) => stored.checks.find(({ accountId }) => accountId === id),
-    }),
-  }
-  return { before, after }
+  return { before, after: rowFor(before), isStored: false }
 }
 
 /**
@@ -66,52 +73,59 @@ export function entryToStore(
  * One that looks like something that is due is stored once somebody has said that it is not.
  */
 export const makeSaveEntry =
-  ({ money, commit }: Ports): UseCase<EntryInput, EntrySaved> =>
+  ({ money, commit }: EntryPorts): UseCase<EntryInput, EntrySaved> =>
   async (input, context) => {
-    const { today } = context
-    const { stored, entry: known, paidBills } = await money.listsAndEntry(today, input.id)
-    const step = entryToStore(stored, known, input, context)
-    if (step === null) return nothingStored(stored, [known?.row ?? null], today)
-
-    const isOther = step.before !== null && !paysTheSame(step.before, step.after)
-    const opened = isOther ? letGo(stored, known, input.bill, context) : []
-    const written = opened.length > 0 ? { ...step.after, itemId: null } : step.after
-    const after = besideAssumed(stored, { ...step, after: written }, today)
-    refuseDoubts(stored, { ...step, after }, { today, notFor: input.notFor })
-    const changes = [
-      ...opened,
-      entryChange({ before: step.before, after }),
-      ...teach(stored, step.before, after),
-    ]
-    return storeEntries(
-      { commit },
-      stored,
-      { steps: [{ ...step, after }], paidBills, changes },
-      context,
-    )
+    const asked = await money.listsAndEntry(context.today, input.id, toCard(input))
+    return storeTyped({ commit }, asked, input, context)
   }
+
+/** Stores what a form sends about an entry, with what it says of items and of the bills of cards. */
+export async function storeTyped(
+  { commit }: Pick<MoneyPorts, "commit">,
+  { stored, entry: known, oldBill }: Awaited<ReturnType<MoneyReader["listsAndEntry"]>>,
+  input: EntryInput,
+  context: Context,
+): Promise<EntrySaved> {
+  const { today } = context
+  const { isStored, ...typed } = entryToStore(stored, known, input, context)
+  const nothing = () => nothingStored(stored, [known?.row.accountId, known?.row.toAccountId], today)
+  if (isStored && input.version === 0) return nothing()
+
+  const isOther = typed.before !== null && !paysTheSame(typed.before, typed.after)
+  const opened = isOther ? letGo(stored, known, input.bill, context) : []
+  const written = opened.length > 0 ? { ...typed.after, itemId: null } : typed.after
+  const { after, reopens } = answered(
+    stored,
+    {
+      ...{ before: typed.before ? [typed.before] : [], after: written },
+      ...{ paysBill: input.paysBill, oldBill },
+    },
+    today,
+  )
+  const step = { before: typed.before, after }
+  const isSame = isStored && after.notForBill === step.before?.notForBill && reopens.length === 0
+  if (isSame) return nothing()
+  refuseDoubts(stored, step, { today, notFor: input.notFor })
+  const changes = [...opened, entryChange(step), ...teach(stored, step.before, after)]
+  return storeMoney({ commit }, stored, { changes, reopens }, context)
+}
 
 /** Deletes an entry. Undo brings it back. If it paid a bill, somebody says what becomes of that. */
 export const makeRemoveEntry =
   ({
     money,
     commit,
-  }: Ports): UseCase<
+  }: EntryPorts): UseCase<
     Pick<Stored, "id" | "version"> & { bill?: BillAnswer | undefined },
     EntrySaved
   > =>
   async ({ bill, ...given }, context) => {
-    const { stored, entry: known, paidBills } = await money.listsAndEntry(context.today, given.id)
+    const { stored, entry: known } = await money.listsAndEntry(context.today, given.id, null)
     if (known === null) throw gone()
     const before = seen([known.row], given)
     const changes: Change<MoneyRows>[] = [
       ...letGo(stored, known, bill, context),
       entryChange({ before, after: null }),
     ]
-    return storeEntries(
-      { commit },
-      stored,
-      { steps: [{ before, after: null }], paidBills, changes },
-      context,
-    )
+    return storeMoney({ commit }, stored, { changes }, context)
   }

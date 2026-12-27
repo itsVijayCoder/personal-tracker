@@ -103,7 +103,7 @@ const origin = "http://localhost:8787"
  * @property {string} today
  * @property {{ id: string, name: string, behaviour: string }[]} types
  * @property {{ id: string, kind: string }[]} categories
- * @property {{ statementDate: string }[]} bills
+ * @property {{ bills: { statementDate: string }[] }[]} cards
  */
 
 /**
@@ -305,15 +305,15 @@ export async function measure({ bundle, migrations }) {
     ...{ typeId: cards?.id, behaviour: "card" },
     details: { statementDay: 20, dueDay: 8, paidFromId: accountId, limit: null, billed: 3_000_00 },
   })
-  const { bills } = await send(worker, "timeline/money-snapshot")
-  const bill = { cardId, statementDate: bills[0]?.statementDate }
+  const { cards: known } = await send(worker, "timeline/money-snapshot")
+  const bill = { cardId, statementDate: known[0]?.bills.at(-1)?.statementDate }
   await count()
   await step("money/confirm-statement", {
     ...{ accountId: cardId, statementDate: bill.statementDate, amount: 3_100_00, nextBill: [] },
   })
   await step("money/reopen-bill", bill)
   await step("money/pay-bill", {
-    ...{ ...bill, whole: true },
+    ...bill,
     entry: {
       ...{ id: crypto.randomUUID(), version: 0, kind: "move", amount: 3_000_00, date: today },
       ...{ accountId, toAccountId: cardId, note: "", categoryId: null },

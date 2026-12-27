@@ -1,8 +1,13 @@
 import { env } from "cloudflare:workers"
-import * as fc from "fast-check"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { type EntryInput, nextBill, openBills } from "../../src/modules/money/domain"
-import { addDays, type DateKey } from "../../src/shared/date"
+import {
+  type AccountInput,
+  cardBills,
+  type EntryInput,
+  nextBill,
+  openBill,
+} from "../../src/modules/money/domain"
+import type { DateKey } from "../../src/shared/date"
 import { AppError } from "../../src/shared/errors"
 import { newId } from "../../src/shared/id"
 import {
@@ -17,7 +22,7 @@ import {
   startCategories,
   startTypes,
 } from "../fixtures/lists"
-import { type MoneyApp, openMoney } from "../memory/money-app"
+import type { MoneyApp } from "../memory/money-app"
 import type { Start } from "../memory/world"
 import { moneyWorlds, refusal } from "./money-worlds"
 
@@ -80,24 +85,29 @@ describe.each(moneyWorlds)("the bill of a card, in %s", (_, open) => {
     app = await open(start)
   })
   const held = async (name = "Everyday card") => (await app.account(name)).balance
-  /** What is left on each bill, and what the one that is still growing has on it. */
+  /** What is left on the bill that is open, and what the one that is still growing has on it. */
   const left = async () => {
-    const { bills, accounts, today } = await app.snapshot()
+    const { cards, accounts, today } = await app.snapshot()
     const state = accounts.find(({ account }) => account.id === card)
-    if (state?.account.holder !== "me" || state.account.card === null) throw new Error("no card")
-    const all = openBills(bills, -state.balance)
-    const account = { ...state.account, card: state.account.card }
+    const facts = cards.find(({ accountId }) => accountId === card)
+    if (state?.account.holder !== "me" || state.account.card === null || !facts) {
+      throw new Error("no card")
+    }
+    const bill = openBill(cardBills(facts, today))
+    const known = { owed: 0 - state.balance, left: bill?.left ?? 0 }
     return {
-      open: Object.fromEntries(all.map((bill) => [bill.statementDate, bill.left])),
-      next: nextBill(account, all, -state.balance, today).amount,
+      open: bill ? { [bill.statementDate]: bill.left } : {},
+      next: nextBill({ card: state.account.card }, facts, known, today).amount,
     }
   }
   const payments = async () =>
     (await app.rows("transactions")).filter(({ toAccountId }) => toAccountId === card)
   const stored = async (day = billed) =>
     (await app.rows("cardStatements")).find(({ statementDate }) => statementDate === day)
-  const pay = (entry: EntryInput, whole = true) =>
-    app.payBill({ cardId: card, statementDate: billed, entry, whole })
+  const pay = (entry: EntryInput, statementDate: DateKey = billed) =>
+    app.payBill({ cardId: card, statementDate, entry })
+  /** A payment of an amount that somebody typed. */
+  const payPart = (entry: EntryInput) => app.saveEntry({ ...entry, paysBill: billed })
   const reopen = () => app.reopenBill({ cardId: card, statementDate: billed })
   const confirm = (amount: number, nextBill: string[] = []) =>
     app.confirmStatement({ accountId: card, statementDate: billed, amount, nextBill })
@@ -114,8 +124,17 @@ describe.each(moneyWorlds)("the bill of a card, in %s", (_, open) => {
         { accountId: card, statementDate: billed, dueDate: due, amount: 3_240_00 },
       ])
       expect(await stored()).toMatchObject({
-        ...{ confirmed: false, reopened: false, transactionId: null },
+        ...{ confirmed: false, reopened: false, endsOn: null, paidFromId: null },
       })
+    })
+
+    it("together with the one before it when a run was missed", async () => {
+      app = await open(withRows({ transactions: [charge("Books", 700_00, "2027-01-05")] }))
+      app.clock.today = "2027-01-22"
+      expect(await app.makeStatements()).toEqual({ made: 2 })
+      expect((await app.rows("cardStatements")).map((row) => row.statementDate).sort()).toEqual([
+        ...[billed, "2027-01-20"],
+      ])
     })
 
     it("and follows an old entry that is corrected, until somebody has confirmed it", async () => {
@@ -162,28 +181,27 @@ describe.each(moneyWorlds)("the bill of a card, in %s", (_, open) => {
       ])
       expect(await payments()).toMatchObject([{ id: entry.id, assumed: false, itemId: null }])
       expect(await left()).toEqual({ open: {}, next: 0 })
-      expect(await stored()).toMatchObject({ transactionId: entry.id, reopened: false })
+      expect(await app.rows("cardStatements")).toEqual([])
       expect((await app.snapshot()).everydayToday).toEqual({})
       app.clock.today = "2027-01-09"
       expect(await app.assumeBills()).toEqual({ settled: 0 })
     })
 
-    it("in part, which leaves the rest due, and only that is assumed later", async () => {
-      await pay(transfer({ amount: 1_000_00 }), false)
+    it("in part, which leaves the rest open for a person", async () => {
+      await payPart(transfer({ amount: 1_000_00 }))
       expect(await left()).toEqual({ open: { [billed]: 2_000_00 }, next: 0 })
       app.clock.today = "2027-01-09"
-      expect(await app.assumeBills()).toEqual({ settled: 1 })
-      expect((await payments()).map(({ amount }) => amount).sort()).toEqual([1_000_00, 2_000_00])
-      expect(await held()).toBe(0)
-      expect(await held("Main bank")).toBe(17_000_00)
+      expect(await app.assumeBills()).toEqual({ settled: 0 })
+      expect(await held("Main bank")).toBe(19_000_00)
+      await pay(transfer({ amount: 2_000_00, date: "2027-01-09" }))
+      expect(await left()).toEqual({ open: {}, next: 0 })
     })
 
-    it("and can be undone, the transfer and the bill together", async () => {
+    it("and can be undone", async () => {
       await app.makeStatements()
       const saved = await pay(transfer())
       await app.undo(saved)
       expect(await payments()).toEqual([])
-      expect(await stored()).toMatchObject({ transactionId: null })
       expect(await left()).toEqual({ open: { [billed]: 3_000_00 }, next: 0 })
     })
 
@@ -197,8 +215,6 @@ describe.each(moneyWorlds)("the bill of a card, in %s", (_, open) => {
         "stored",
       ])
       expect(await payments()).toHaveLength(1)
-      // Nor in part.
-      expect(await refusal(pay(transfer({ amount: 500_00 }), false))).toMatch(/^This bill is paid/)
       expect(await held()).toBe(0)
     })
 
@@ -237,7 +253,7 @@ describe.each(moneyWorlds)("the bill of a card, in %s", (_, open) => {
     })
 
     it("not when there is no such bill", async () => {
-      const none = { cardId: card, statementDate: "2026-12-19", whole: false } as const
+      const none = { cardId: card, statementDate: "2026-12-19" } as const
       expect(await refusal(app.payBill({ ...none, entry: transfer() }))).toBe(
         "This bill is not there any more.",
       )
@@ -253,7 +269,7 @@ describe.each(moneyWorlds)("the bill of a card, in %s", (_, open) => {
           transactions: [charge("Dinner", 500_00, "2026-12-22")],
         }),
       )
-      await pay(transfer({ date: "2026-12-24", toBeforeCheck: true }), false)
+      await payPart(transfer({ date: "2026-12-24", toBeforeCheck: true }))
       expect(await held()).toBe(-500_00)
       expect(await held("Main bank")).toBe(17_000_00)
       expect(await left()).toEqual({ open: {}, next: 500_00 })
@@ -287,28 +303,47 @@ describe.each(moneyWorlds)("the bill of a card, in %s", (_, open) => {
         ...{ kind: "move", accountId: bank, amount: 3_000_00, date: due, assumed: true },
         ...{ itemId: null, categoryId: null },
       })
-      expect(await stored()).toMatchObject({ transactionId: guess?.id })
+      // Made when that day was over in India, whenever the job came.
+      expect(guess?.enteredAt).toBe(Date.parse("2027-01-08T18:30:00Z"))
       expect(await held()).toBe(0)
       expect(await held("Main bank")).toBe(17_000_00)
       expect(await left()).toEqual({ open: {}, next: 0 })
     })
 
-    it("comes after what repeats, in the next run", async () => {
+    it("comes together with what repeats", async () => {
       const on5th = { startsOn: "2027-01-05" } as const
       app = await open({ ...start, items: [itemRow("Internet", on5th)] })
       app.clock.today = "2027-01-09"
-      expect(await app.assumeBills()).toEqual({ settled: 1 })
-      expect(await payments()).toEqual([])
-      expect(await app.assumeBills()).toEqual({ settled: 1 })
+      expect(await app.assumeBills()).toEqual({ settled: 2 })
       expect(await payments()).toHaveLength(1)
+      expect(await app.assumeBills()).toEqual({ settled: 0 })
     })
 
-    it("waits for a person when the card was checked since, and still owed it", async () => {
+    it("is shown as paid before the job has come", async () => {
+      expect(await held()).toBe(0)
+      expect(await held("Main bank")).toBe(17_000_00)
+      expect(await left()).toEqual({ open: {}, next: 0 })
+      expect(await payments()).toEqual([])
+      // Whatever somebody saves on the card stores it too.
+      const categoryId = startCategories[0]?.id ?? null
+      const bought = { kind: "out", accountId: card, toAccountId: null, categoryId } as const
+      const saved = await app.saveEntry(transfer({ ...bought, amount: 100_00, date: "2027-01-09" }))
+      expect(await payments()).toMatchObject([{ assumed: true, amount: 3_000_00 }])
+      // And Undo takes back only what a person did.
+      await app.undo(saved)
+      expect(await payments()).toMatchObject([{ assumed: true, amount: 3_000_00 }])
+    })
+
+    it("stands also when the card was checked since and still owed it", async () => {
       app = await open(
         withRows({ balanceChecks: [checkRow("Everyday card", -3_000_00, { date: "2027-01-09" })] }),
       )
       app.clock.today = "2027-01-10"
-      expect(await app.assumeBills()).toEqual({ settled: 0 })
+      expect(await app.assumeBills()).toEqual({ settled: 1 })
+      // It errs towards less money, and is one tap away from right.
+      expect(await held("Main bank")).toBe(17_000_00)
+      await reopen()
+      expect(await held("Main bank")).toBe(20_000_00)
       expect(await left()).toEqual({ open: { [billed]: 3_000_00 }, next: 0 })
     })
 
@@ -320,123 +355,133 @@ describe.each(moneyWorlds)("the bill of a card, in %s", (_, open) => {
       const entry = transfer({ date })
       const saved = await pay(entry)
       expect(await payments()).toMatchObject([{ id: entry.id, assumed: false, date }])
-      expect(await stored()).toMatchObject({ transactionId: entry.id })
       expect(await held()).toBe(0)
       expect(await held("Main bank")).toBe(17_000_00)
 
       await app.undo(saved)
       expect(await payments()).toMatchObject([{ assumed: true }])
-      expect(await stored()).toMatchObject({ transactionId: (await payments())[0]?.id })
     })
 
     it("gives way to a part, and the rest is not assumed again", async () => {
       await app.assumeBills()
-      await pay(transfer({ amount: 1_000_00, date: "2027-01-08" }), false)
+      const part = transfer({ amount: 1_000_00, date: "2027-01-08" })
+      await payPart(part)
       expect(await payments()).toHaveLength(1)
       expect(await left()).toEqual({ open: { [billed]: 2_000_00 }, next: 0 })
-      expect(await stored()).toMatchObject({ transactionId: null, reopened: true })
       expect(await app.assumeBills()).toEqual({ settled: 0 })
+      // Sent again, as the answer to it was lost.
+      expect(await payPart(part)).toMatchObject({ changeId: null })
+      expect(await payments()).toHaveLength(1)
+    })
+  })
+
+  describe("once the next one is out", () => {
+    const january = "2027-01-20"
+    const books = withRows({ transactions: [charge("Books", 700_00, "2027-01-05")] })
+
+    it("is on it with what it still lacked, and only that one can be paid", async () => {
+      app = await open(books)
+      app.clock.today = "2027-01-15"
+      await reopen()
+      app.clock.today = "2027-01-22"
+      await app.makeStatements()
+      expect(await left()).toEqual({ open: { [january]: 3_700_00 }, next: 0 })
+      expect(await refusal(pay(transfer({ date: "2027-01-22" })))).toBe(
+        "This bill is paid already. You will find the payment under All entries.",
+      )
+      await pay(transfer({ amount: 3_700_00, date: "2027-01-22" }), january)
+      expect(await held()).toBe(0)
+      expect(await left()).toEqual({ open: {}, next: 0 })
     })
 
-    it("stays when the first part is sent again, as the answer to it was lost", async () => {
-      app.clock.today = "2026-12-25"
-      const part = transfer({ amount: 1_000_00 })
-      await pay(part, false)
-      app.clock.today = "2027-01-09"
-      await app.assumeBills()
-      expect(await pay(part, false)).toMatchObject({ changeId: null })
+    it("leaves only the newer one open when it was taken as paid", async () => {
+      app = await open(books)
+      app.clock.today = "2027-01-22"
+      expect(await app.assumeBills()).toEqual({ settled: 1 })
+      expect(await left()).toEqual({ open: { [january]: 700_00 }, next: 0 })
+      await pay(transfer({ amount: 700_00, date: "2027-01-22" }), january)
       expect(await payments()).toHaveLength(2)
       expect(await held()).toBe(0)
     })
-
-    it("gives way to a transfer that was there already", async () => {
-      const move = { kind: "move", toAccountId: card, amount: 3_000_00 } as const
-      app = await open(
-        withRows({
-          transactions: [
-            entryRow("Guess", { ...move, date: due, assumed: true }),
-            entryRow("Real", { ...move, date: "2027-01-07" }),
-          ],
-          cardStatements: [
-            billRow("Everyday card", { confirmed: false, transactionId: idOf("Guess") }),
-          ],
-        }),
-      )
-      app.clock.today = "2027-01-09"
-      expect(await held()).toBe(3_000_00)
-      await pay(transfer({ id: idOf("Real"), version: 1, date: "2027-01-07" }))
-      expect(await payments()).toMatchObject([{ id: idOf("Real") }])
-      expect(await stored()).toMatchObject({ transactionId: idOf("Real") })
-      expect(await held()).toBe(0)
-    })
   })
 
-  describe("that is paid after the next one was made", () => {
-    const january = "2027-01-20"
-    beforeEach(async () => {
-      app = await open(withRows({ transactions: [charge("Books", 700_00, "2027-01-05")] }))
-      app.clock.today = "2027-01-22"
+  describe("when the terms of the card change", () => {
+    /** The form of the card, with something else in it. */
+    const change = async (details: Partial<AccountInput["details"]>) => {
+      const found = await app.account("Everyday card")
+      const { id, version, name, typeId, behaviour, colour, counts, limit } = found
+      return app.saveAccount({
+        ...{ id, version, name, typeId, behaviour, colour, opening: null },
+        details: { counts, limit, ...found.card, ...details },
+      })
+    }
+
+    it("keeps its days and who paid it, and Undo forgets them", async () => {
+      app = await open({
+        ...start,
+        accounts: [...(start.accounts ?? []), accountRow("Second bank", { position: 2 })],
+        balanceChecks: [...(start.balanceChecks ?? []), checkRow("Second bank", 9_000_00)],
+      })
+      app.clock.today = "2027-01-12"
+      await app.assumeBills()
+      const saved = await change({
+        ...{ statementDay: 10, dueDay: 28, paidFromId: idOf("Second bank") },
+      })
+      expect(await stored()).toMatchObject({
+        ...{ dueDate: due, endsOn: "2027-02-10", paidFromId: bank },
+      })
+      const [guess] = await payments()
+      expect(guess).toMatchObject({ accountId: bank, date: due, amount: 3_000_00 })
+      // It leaves the same account when it goes and comes back.
+      const real = transfer({ amount: 100_00, date: "2027-01-12" })
+      await payPart(real)
+      await app.removeEntry({ id: real.id, version: 1 })
+      expect(await payments()).toMatchObject([{ accountId: bank, date: due, assumed: true }])
+      await app.undo(saved)
+      expect(await stored()).toBeUndefined()
+      expect(await payments()).toMatchObject([{ accountId: bank, date: due, assumed: true }])
     })
 
     it.each([
-      ["before the new one", "2027-01-10"],
-      ["after the new one", "2027-01-22"],
-    ] as const)("on a day %s, is on neither of them", async (_when, date) => {
-      await app.makeStatements()
-      expect(await left()).toEqual({ open: { [january]: 3_700_00 }, next: 0 })
-      app = await open(
-        withRows({
-          transactions: [charge("Books", 700_00, "2027-01-05")],
-          cardStatements: [billRow("Everyday card", { confirmed: false })],
-        }),
-      )
-      app.clock.today = "2027-01-22"
-      await app.makeStatements()
-      expect(await left()).toEqual({ open: { [billed]: 3_000_00, [january]: 700_00 }, next: 0 })
-      await pay(transfer({ date }))
-      expect(await left()).toEqual({ open: { [january]: 700_00 }, next: 0 })
-      expect(await held()).toBe(-700_00)
-      expect(await stored()).toMatchObject({ transactionId: (await payments())[0]?.id })
-      expect(await stored(january)).toMatchObject({ transactionId: null })
-    })
-
-    it("and was assumed, gives way to it, and only the new one is left", async () => {
-      app = await open(
-        withRows({
-          transactions: [charge("Books", 700_00, "2027-01-05")],
-          cardStatements: [billRow("Everyday card", { confirmed: false })],
-        }),
-      )
-      app.clock.today = "2027-01-22"
+      ["opens it again when the job finds what it paid", "Old bank", false],
+      ["leaves it closed when its name is taken", "Main bank", true],
+    ])("had a payer that is closed: %s", async (__, name, closed) => {
+      const paidFromId = idOf("Second bank")
+      app = await open({
+        ...start,
+        accounts: [
+          accountRow("Main bank", { closedAt: 1 }),
+          cardRow("Everyday card", { position: 1, paidFromId }),
+          { ...accountRow(name, { position: 2 }), id: paidFromId },
+        ],
+        balanceChecks: [
+          checkRow("Main bank", 0),
+          checkRow("Second bank", 9_000_00),
+          checkRow("Everyday card", 0, { date: "2026-12-01" }),
+        ],
+        cardStatements: [
+          billRow("Everyday card", { confirmed: false, endsOn: "2027-01-20", paidFromId: bank }),
+        ],
+      })
+      app.clock.today = "2027-01-09"
       expect(await app.assumeBills()).toEqual({ settled: 1 })
-      await app.makeStatements()
-      expect(await stored(january)).toMatchObject({ amount: 700_00 })
-      await pay(transfer({ date: "2027-01-22" }))
-      expect(await payments()).toHaveLength(1)
-      expect(await left()).toEqual({ open: { [january]: 700_00 }, next: 0 })
-      expect(await held()).toBe(-700_00)
+      expect(await payments()).toMatchObject([{ accountId: bank, amount: 3_000_00 }])
+      const old = (await app.rows("accounts")).find(({ id }) => id === bank)
+      expect(old?.closedAt !== null).toBe(closed)
     })
-  })
 
-  it("waits for an older one that is not paid yet, as every payment lowers that first", async () => {
-    app = await open(
-      withRows({
-        transactions: [charge("Books", 700_00, "2027-01-05")],
-        cardStatements: [billRow("Everyday card", { confirmed: false, reopened: true })],
-      }),
-    )
-    app.clock.today = "2027-02-09"
-    const january = "2027-01-20"
-    expect(await left()).toEqual({ open: { [billed]: 3_000_00, [january]: 700_00 }, next: 0 })
-    expect(await app.assumeBills()).toEqual({ settled: 0 })
-    const entry = transfer({ amount: 700_00, date: "2027-02-08" })
-    const newer = { cardId: card, statementDate: january, entry, whole: true } as const
-    expect(await refusal(app.payBill(newer))).toBe(
-      "An older bill of this card is still open. Pay that one first.",
-    )
-    await pay(transfer({ date: "2027-02-08" }))
-    expect(await app.assumeBills()).toEqual({ settled: 1 })
-    expect(await left()).toEqual({ open: {}, next: 0 })
+    it("is paid by the new account when it was not due yet", async () => {
+      app = await open({
+        ...start,
+        accounts: [...(start.accounts ?? []), accountRow("Second bank", { position: 2 })],
+        balanceChecks: [...(start.balanceChecks ?? []), checkRow("Second bank", 9_000_00)],
+      })
+      await change({ paidFromId: idOf("Second bank") })
+      expect(await stored()).toMatchObject({ paidFromId: null, endsOn: "2027-01-20" })
+      app.clock.today = "2027-01-09"
+      await app.assumeBills()
+      expect(await payments()).toMatchObject([{ accountId: idOf("Second bank") }])
+    })
   })
 
   describe("as not paid yet", () => {
@@ -452,14 +497,14 @@ describe.each(moneyWorlds)("the bill of a card, in %s", (_, open) => {
         { accountId: card, balance: -3_000_00 },
       ])
       expect(await payments()).toEqual([])
-      expect(await stored()).toMatchObject({ reopened: true, transactionId: null })
+      expect(await stored()).toMatchObject({ reopened: true })
       expect(await app.assumeBills()).toEqual({ settled: 0 })
       expect(await left()).toEqual({ open: { [billed]: 3_000_00 }, next: 0 })
       expect(await reopen()).toMatchObject({ changeId: null })
 
       await app.undo(saved)
       expect(await payments()).toMatchObject([{ assumed: true }])
-      expect(await stored()).toMatchObject({ reopened: false })
+      expect(await stored()).toBeUndefined()
     })
 
     it("holds for one that was not assumed yet, and it can be paid later", async () => {
@@ -477,71 +522,6 @@ describe.each(moneyWorlds)("the bill of a card, in %s", (_, open) => {
     })
   })
 
-  describe("whose payment is changed", () => {
-    let entry: EntryInput
-    const seen = () => ({ id: entry.id, version: 1 })
-    beforeEach(async () => {
-      entry = transfer()
-      await pay(entry)
-    })
-
-    it("before it is due, is due again and assumed on its day", async () => {
-      await app.removeEntry(seen())
-      expect(await left()).toEqual({ open: { [billed]: 3_000_00 }, next: 0 })
-      expect(await stored()).toMatchObject({ transactionId: null, reopened: false })
-      app.clock.today = "2027-01-09"
-      expect(await app.assumeBills()).toEqual({ settled: 1 })
-    })
-
-    it("after it was due, by deleting it, is open and never assumed again", async () => {
-      app.clock.today = "2027-01-09"
-      const saved = await app.removeEntry(seen())
-      expect(await stored()).toMatchObject({ transactionId: null, reopened: true })
-      expect(await app.assumeBills()).toEqual({ settled: 0 })
-      await app.undo(saved)
-      expect(await stored()).toMatchObject({ transactionId: entry.id, reopened: false })
-    })
-
-    it("after it was due, to less, has the rest open", async () => {
-      app.clock.today = "2027-01-09"
-      await app.saveEntry({ ...entry, version: 1, amount: 1_000_00 })
-      expect(await left()).toEqual({ open: { [billed]: 2_000_00 }, next: 0 })
-      expect(await stored()).toMatchObject({ transactionId: null, reopened: true })
-      await app.saveEntry({ ...entry, version: 2 })
-      expect(await stored()).toMatchObject({ transactionId: entry.id })
-      expect(await left()).toEqual({ open: {}, next: 0 })
-    })
-
-    it("in its note only, stays paid by it", async () => {
-      await app.saveEntry({ ...entry, version: 1, note: "From the bank's app" })
-      expect(await stored()).toMatchObject({ transactionId: entry.id, version: 1 })
-    })
-  })
-
-  it("from long ago lets go of a payment that is deleted", async () => {
-    const months = ["2026-09-20", "2026-10-20", "2026-11-20"] as const
-    app = await open(
-      withRows({
-        transactions: [
-          entryRow("Old payment", {
-            ...{ kind: "move", toAccountId: card, amount: 900_00, date: "2026-10-05" },
-          }),
-        ],
-        cardStatements: months.map((statementDate) =>
-          billRow("Everyday card", {
-            ...{ statementDate, dueDate: "2026-10-08", amount: 900_00 },
-            transactionId: statementDate === months[0] ? idOf("Old payment") : null,
-          }),
-        ),
-      }),
-    )
-    const saved = await app.removeEntry({ id: idOf("Old payment"), version: 1 })
-    expect(await payments()).toEqual([])
-    expect(await stored(months[0])).toMatchObject({ transactionId: null })
-    await app.undo(saved)
-    expect(await stored(months[0])).toMatchObject({ transactionId: idOf("Old payment") })
-  })
-
   it("lets go of the payment of an item that is not made after all", async () => {
     const repeating = itemRow("Card payment", {
       ...{ entryKind: "move", label: "move", toAccountId: card, amount: 3_000_00 },
@@ -550,10 +530,9 @@ describe.each(moneyWorlds)("the bill of a card, in %s", (_, open) => {
     app = await open({ ...start, items: [repeating] })
     app.clock.today = "2027-01-06"
     expect(await app.assumeBills()).toEqual({ settled: 1 })
-    expect(await stored()).toMatchObject({ transactionId: (await payments())[0]?.id })
+    expect(await left()).toEqual({ open: {}, next: 0 })
     await app.settle({ itemId: repeating.id, date: "2027-01-05", result: "skipped" })
     expect(await payments()).toEqual([])
-    expect(await stored()).toMatchObject({ transactionId: null })
     expect(await left()).toEqual({ open: { [billed]: 3_000_00 }, next: 0 })
   })
 
@@ -641,32 +620,6 @@ describe.each(moneyWorlds)("the bill of a card, in %s", (_, open) => {
       )
     })
 
-    it("that says more than the one after it knew, opens that one again too", async () => {
-      const january = "2027-01-20"
-      app = await open(
-        withRows({
-          transactions: [
-            charge("Books", 700_00, "2027-01-05"),
-            entryRow("Paid", {
-              ...{ kind: "move", toAccountId: card, amount: 3_700_00, date: "2027-01-21" },
-            }),
-          ],
-          cardStatements: [
-            billRow("Everyday card", { confirmed: false }),
-            billRow("Everyday card", {
-              ...{ statementDate: january, dueDate: "2027-02-08", amount: 3_700_00 },
-              ...{ confirmed: false, transactionId: idOf("Paid") },
-            }),
-          ],
-        }),
-      )
-      app.clock.today = "2027-01-22"
-      expect(await left()).toEqual({ open: {}, next: 0 })
-      await confirm(3_200_00)
-      expect(await left()).toEqual({ open: { [january]: 200_00 }, next: 0 })
-      expect(await stored(january)).toMatchObject({ transactionId: null })
-    })
-
     it("that says less than was assumed, shows the closed account again that paid it", async () => {
       const paidFromId = idOf("Second bank")
       app = await open({
@@ -688,6 +641,10 @@ describe.each(moneyWorlds)("the bill of a card, in %s", (_, open) => {
             assumed: true,
           }),
         ],
+        // The card has been paid from another account since.
+        cardStatements: [
+          billRow("Everyday card", { confirmed: false, endsOn: "2027-01-20", paidFromId: bank }),
+        ],
       })
       app.clock.today = "2027-01-09"
       const saved = await confirm(2_000_00)
@@ -697,18 +654,15 @@ describe.each(moneyWorlds)("the bill of a card, in %s", (_, open) => {
       expect(await app.account("Main bank")).toMatchObject({ closed: true, balance: 0 })
     })
 
-    it("that says more than was assumed, leaves only the difference to assume", async () => {
+    it("that says more than was assumed, moves that up with it", async () => {
       app.clock.today = "2027-01-09"
       await app.assumeBills()
       await confirm(3_200_00)
-      expect(await left()).toEqual({ open: { [billed]: 200_00 }, next: 0 })
-      expect(await stored()).toMatchObject({ transactionId: null, reopened: false })
-      expect(await app.assumeBills()).toEqual({ settled: 1 })
+      expect(await left()).toEqual({ open: {}, next: 0 })
+      expect(await payments()).toMatchObject([{ amount: 3_200_00, assumed: true }])
       expect(await held()).toBe(0)
-      expect((await payments()).map(({ amount }) => amount).sort()).toEqual([200_00, 3_000_00])
-      // The real payment takes the place of both.
       await pay(transfer({ amount: 3_200_00, date: "2027-01-08" }))
-      expect(await payments()).toHaveLength(1)
+      expect(await payments()).toMatchObject([{ amount: 3_200_00, assumed: false }])
       expect(await held()).toBe(0)
     })
   })
@@ -741,99 +695,9 @@ it("the real payment for an assumed one stays within the statements of one reque
   expect(await app.assumeBills()).toEqual({ settled: 1 })
   const batch = vi.spyOn(env.DB, "batch")
   const entry = transfer({ date: "2027-01-08" })
-  await app.payBill({ cardId: card, statementDate: billed, entry, whole: true })
+  await app.payBill({ cardId: card, statementDate: billed, entry })
   const sent = batch.mock.calls.reduce((sum, [statements]) => sum + statements.length, 0)
   batch.mockRestore()
   // The access check takes two more.
   expect(sent).toBeLessThanOrEqual(18)
 })
-
-/** What people and the job do, in any order. What is not possible at that moment is refused. */
-const anyAct = fc.record({
-  act: fc.constantFrom("pay", "part", "charge", "remove", "reopen", "confirm", "job", "job"),
-  later: fc.nat(16),
-  amount: fc.integer({ min: 1, max: 4_000 }).map((rupees) => rupees * 100),
-  back: fc.nat(12),
-  which: fc.nat(5),
-})
-
-// In parts, so that none comes near its time on a slow computer.
-it.each([1, 2, 3])(
-  "no order of what is done loses money or leaves time behind, part %i",
-  async () => {
-    await fc.assert(
-      fc.property(fc.array(anyAct, { minLength: 4, maxLength: 14 }), async (acts) => {
-        const app = await openMoney(start)
-        const bills = async () => {
-          const { bills: all, accounts } = await app.snapshot()
-          const owed = -(accounts.find(({ account }) => account.id === card)?.balance ?? 0)
-          return { all, owed, open: openBills(all, owed) }
-        }
-        for (const { act, later, amount, back, which } of acts) {
-          app.clock.today = addDays(app.clock.today, later)
-          const { today } = app.clock
-          const { all, open } = await bills()
-          const { statementDate = billed } = all[which % Math.max(1, all.length)] ?? {}
-          const bill = { cardId: card, statementDate }
-          const date = addDays(today, -back)
-          const entries = await app.rows("transactions")
-          const run = {
-            pay: () => {
-              const left = open.find((one) => one.statementDate === statementDate)?.left ?? amount
-              return app.payBill({ ...bill, entry: transfer({ amount: left, date }), whole: true })
-            },
-            part: () => app.payBill({ ...bill, entry: transfer({ amount, date }), whole: false }),
-            charge: () => {
-              const categoryId = startCategories[0]?.id ?? null
-              const about = { kind: "out", accountId: card, toAccountId: null, categoryId } as const
-              return app.saveEntry(transfer({ ...about, amount, date }))
-            },
-            remove: () => {
-              const { id, version } = entries[which % entries.length] ?? { id: newId(), version: 1 }
-              return app.removeEntry({ id, version })
-            },
-            reopen: () => app.reopenBill(bill),
-            confirm: () =>
-              app.confirmStatement({ accountId: card, statementDate, amount, nextBill: [] }),
-            job: async () => {
-              // A new bill can make the next one the oldest, so the job comes a second time.
-              for (let time = 0; time < 2; time++) {
-                let runs = 0
-                while ((await app.assumeBills()).settled > 0) expect(++runs).toBeLessThan(5)
-                await app.makeStatements()
-              }
-            },
-          }[act]
-          const saved = await run().catch((error: unknown) => {
-            if (!(error instanceof AppError)) throw error
-          })
-          if (saved !== undefined && "balances" in saved) {
-            for (const { accountId, balance } of saved.balances) {
-              const { accounts } = await app.snapshot()
-              expect(accounts.find(({ account }) => account.id === accountId)?.balance).toBe(
-                balance,
-              )
-            }
-          }
-
-          const after = await bills()
-          const stillLeft = new Map(after.open.map((one) => [one.statementDate, one]))
-          const kept = new Set((await app.rows("transactions")).map(({ id }) => id))
-          for (const row of await app.rows("cardStatements")) {
-            if (row.transactionId === null) continue
-            expect(kept).toContain(row.transactionId)
-            expect(stillLeft.has(row.statementDate)).toBe(false)
-          }
-          // After the job only what somebody said, or a check, keeps an overdue bill open.
-          const [oldest] = after.open
-          if (act === "job" && oldest !== undefined && oldest.dueDate < today) {
-            const checks = (await app.rows("balanceChecks")).filter((one) => one.accountId === card)
-            const isChecked = checks.some(({ date: on }) => on > oldest.dueDate)
-            expect(oldest.reopened || isChecked).toBe(true)
-          }
-        }
-      }),
-      { numRuns: 50 },
-    )
-  },
-)

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "f9c45f6f-06af-42c6-8a2d-c2edb1745993",
+  "id": "7b8ae4fb-c1ef-4646-aba9-8ef1cc4e84d0",
   "prevId": "9cca4755-69d3-4a2e-baa7-f5e82847ae6e",
   "tables": {
     "settings": {
@@ -1198,6 +1198,20 @@
           "notNull": true,
           "autoincrement": false
         },
+        "ends_on": {
+          "name": "ends_on",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "paid_from_id": {
+          "name": "paid_from_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "amount": {
           "name": "amount",
           "type": "integer",
@@ -1242,6 +1256,14 @@
             "transaction_id"
           ],
           "isUnique": false
+        },
+        "card_statements_paid_from": {
+          "name": "card_statements_paid_from",
+          "columns": [
+            "paid_from_id"
+          ],
+          "isUnique": false,
+          "where": "\"card_statements\".\"paid_from_id\" IS NOT NULL"
         }
       },
       "foreignKeys": {
@@ -1251,6 +1273,19 @@
           "tableTo": "accounts",
           "columnsFrom": [
             "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "card_statements_paid_from_id_accounts_id_fk": {
+          "name": "card_statements_paid_from_id_accounts_id_fk",
+          "tableFrom": "card_statements",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "paid_from_id"
           ],
           "columnsTo": [
             "id"
@@ -2037,12 +2072,13 @@
           "notNull": true,
           "autoincrement": false
         },
-        "pays_after": {
-          "name": "pays_after",
-          "type": "text",
+        "not_for_bill": {
+          "name": "not_for_bill",
+          "type": "integer",
           "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
         },
         "client_id": {
           "name": "client_id",

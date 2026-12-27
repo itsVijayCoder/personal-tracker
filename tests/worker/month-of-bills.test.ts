@@ -121,13 +121,13 @@ const does: Partial<Record<DateKey, () => Promise<unknown>>> = {
       amount: 4_399_00,
     }),
   "2027-01-15": () =>
-    send(moneyContracts.payBill, {
-      ...{ ...bill, whole: false },
-      entry: entry({ ...toCard, amount: 2_000_00, date: "2027-01-15" }),
+    send(moneyContracts.saveEntry, {
+      ...entry({ ...toCard, amount: 2_000_00, date: "2027-01-15" }),
+      paysBill: bill.statementDate,
     }),
   "2027-01-22": () =>
     send(moneyContracts.payBill, {
-      ...{ ...bill, whole: true },
+      ...bill,
       entry: entry({ ...toCard, amount: 2_399_00, date: "2027-01-22" }),
     }),
 }
@@ -181,9 +181,8 @@ const late = [23 * 60 + 30]
 const storedBills = async () =>
   (
     await env.DB.prepare(
-      `SELECT statement_date, due_date, bill.amount / 100 AS amount, confirmed, reopened,
-         paid.amount / 100 AS last_payment, paid.assumed
-       FROM card_statements AS bill LEFT JOIN transactions AS paid ON paid.id = bill.transaction_id`,
+      `SELECT statement_date, due_date, amount / 100 AS amount, confirmed, reopened
+       FROM card_statements ORDER BY statement_date`,
     ).all()
   ).results
 const saved = () => env.DB.prepare("SELECT revision FROM data_state").first()
@@ -258,7 +257,7 @@ it("ends the month with each bill settled once", async () => {
   expect(await storedBills()).toEqual([
     {
       ...{ statement_date: "2027-01-05", due_date: "2027-01-25", amount: 4_399, confirmed: 1 },
-      ...{ reopened: 0, last_payment: 2_399, assumed: 0 },
+      reopened: 0,
     },
   ])
   // Lunch, groceries, dinner, the salary, two payments of the card, and three that were assumed.

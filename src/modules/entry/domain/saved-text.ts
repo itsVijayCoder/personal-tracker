@@ -1,8 +1,8 @@
 import { type MoneyLists, transferName } from "@/modules/money/domain"
 import { everyText, type MoneySnapshot } from "@/modules/timeline/domain"
 import { invariant } from "@/shared/invariant"
-import { waitingText } from "./let-go"
-import { chosenIn, entryIn, offersFor } from "./offers"
+import { billAfter } from "./let-go"
+import { askedOf, entryIn, withPaid } from "./offers"
 import type { Draft } from "./draft"
 import { amountOf } from "./keypad"
 import { isPlanned, toItem } from "./planned"
@@ -15,14 +15,17 @@ export function savedText(
   { amount, day, snapshot }: Say & { snapshot: MoneySnapshot },
 ): string {
   if (draft.editing !== null) {
-    const waits = waitingText(snapshot, draft.editing, entryIn(draft, snapshot), { day })
-    return `Entry changed${waits}`
+    const { editing: before } = draft
+    const entry = entryIn(draft, snapshot)
+    const after = withPaid(snapshot, { ...askedOf(draft, snapshot), entry, before })
+    const bill = billAfter([snapshot, after], before, { day })
+    return bill === "" ? "Entry changed" : `Entry changed. ${bill}`
   }
   const { today } = snapshot
   if (!isPlanned(draft, today)) {
-    const match = chosenIn(offersFor(draft, snapshot))
+    const { match } = askedOf(draft, snapshot)
     const { amount: paid } = amountOf(draft.keypad)
-    return match?.of === "item" && match.item.entryKind === "out" && paid !== null
+    return match?.item.entryKind === "out" && paid !== null
       ? `${amount(paid)} paid for ${match.item.name}`
       : ofEntry(draft, lists, amount)
   }

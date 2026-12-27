@@ -19,6 +19,7 @@ import type { DateKey } from "@/shared/date"
 import { newId } from "@/shared/id"
 import {
   afterNoAnswer,
+  deletedText,
   type Draft,
   draftOf,
   entrySent,
@@ -29,7 +30,6 @@ import {
   type Sending,
   sendingOf,
   toEntry,
-  waitingText,
 } from "../domain"
 
 const { getState, setState } = useEntryScreen
@@ -203,7 +203,7 @@ export function useSendEntry() {
           const { editing } = draft
           if (editing === null) return
           const day = (date: DateKey) => dateText(date, snapshot.today)
-          const deleted = `Entry deleted${waitingText(snapshot, editing, null, { day })}`
+          const deleted = deletedText(snapshot, editing, { day })
           if (isGone) {
             // The last try did it.
             finishEntry()

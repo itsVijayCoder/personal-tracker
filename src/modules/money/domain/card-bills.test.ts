@@ -2,15 +2,18 @@ import * as fc from "fast-check"
 import { describe, expect, it } from "vitest"
 import { addDays, type DateKey } from "@/shared/date"
 import { at, card, check, entry, secondCard } from "../../../../tests/fixtures/money"
+import { overAt } from "../../../../tests/fixtures/timeline"
 import {
   balanceOf,
   type CardAccount,
   cardBills,
+  cardFacts,
   type CardStatement,
+  changeOf,
   chargedLate,
   type Entry,
   nextBill,
-  openBills,
+  openBill,
 } from "."
 
 const today = "2026-12-25"
@@ -25,13 +28,19 @@ const statement = (change: Partial<CardStatement> = {}): CardStatement => ({
   accountId: "card",
   statementDate: "2026-12-20",
   dueDate: "2027-01-08",
+  ...{ endsOn: null, paidFromId: null },
   amount: 3_000_00,
   confirmed: true,
   reopened: false,
   ...change,
 })
 
-/** What the app shows of the card: each open bill with what is left on it, and the next one. */
+const isOf =
+  ({ id }: CardAccount) =>
+  (one: Entry) =>
+    changeOf(one, id) !== 0
+
+/** What the app shows of the card: the open bill with what is left on it, and the next one. */
 function shown(
   entries: readonly Entry[],
   {
@@ -48,10 +57,15 @@ function shown(
 ) {
   const latest = checks.at(-1) ?? start
   const owed = -balanceOf(account, latest, entries, on)
-  const open = openBills(cardBills({ account, statements, checks, entries }, on), owed)
+  const facts = cardFacts(
+    { account, statements, checks, entries: entries.filter(isOf(account)) },
+    on,
+    overAt,
+  )
+  const open = openBill(cardBills(facts, on))
   return {
-    open: open.map(({ statementDate, dueDate, left }) => [statementDate, dueDate, left]),
-    next: nextBill(account, open, owed, on),
+    open: open === undefined ? [] : [[open.statementDate, open.dueDate, open.left]],
+    next: nextBill(account, facts, { owed, left: open?.left ?? 0 }, on),
   }
 }
 const lunch = charge("2026-12-10", 3_000_00)
@@ -228,17 +242,16 @@ describe("the figure of a bill", () => {
     expect(twice.open).toEqual([])
   })
 
-  it("is the stored one when nothing older than the statement is known", () => {
+  it("is not known when nobody had looked at the card before the statement", () => {
     const later = check({ ...start, amount: -5_000_00, date: "2026-12-23", checkedAt: at(23, 9) })
-    const statements = [statement({ confirmed: false })]
-    expect(shown([], { statements, checks: [later] }).open).toEqual([
-      ["2026-12-20", "2027-01-08", 3_000_00],
-    ])
+    const known = { checks: [later], statements: [statement({ confirmed: false })] }
+    expect(shown([], known)).toMatchObject({ open: [], next: { amount: 5_000_00 } })
   })
 
   it("is a plain zero for a card that owes nothing, not one below zero", () => {
     const record = { account: card, statements: [], checks: [start], entries: [] }
-    expect(cardBills(record, today).map(({ amount }) => amount)).toEqual([0])
+    const bills = cardBills(cardFacts(record, today, overAt), today)
+    expect(bills.map(({ amount }) => amount)).toEqual([0])
   })
 
   it("a new card that owes ₹5,000, of which ₹3,000 is billed, has both", () => {
@@ -287,8 +300,6 @@ describe("entries that the shop sent late", () => {
       open: [["2026-12-20", "2027-01-08", 3_000_00]],
       next,
     })
-    // The same without the statement's own figure.
-    expect(shown(moved)).toEqual({ open: [["2026-12-20", "2027-01-08", 3_000_00]], next })
     // A month later it is part of the bill it was moved to.
     const paid = payment("2027-01-08", 3_000_00)
     expect(shown([...moved, paid], { ...confirmed, on: "2027-01-21" }).open).toEqual([
@@ -298,31 +309,22 @@ describe("entries that the shop sent late", () => {
 })
 
 describe("a bill that was not paid before the next one", () => {
-  const statements = [
-    statement({ statementDate: "2026-11-20", dueDate: "2026-12-08", amount: 2_000_00 }),
-    statement({ amount: 5_000_00 }),
+  const old = { statementDate: "2026-11-20", dueDate: "2026-12-08", amount: 2_000_00 } as const
+  const checks = [
+    check({ ...start, amount: -2_000_00, date: "2026-11-20" }),
+    check({ ...start, amount: -5_000_00, date: "2026-12-20" }),
   ]
-  const checks = [check({ ...start, amount: -5_000_00, date: "2026-12-20" })]
-  const open = (...entries: Entry[]) => shown(entries, { statements, checks }).open
 
-  it("is not counted a second time in the new one", () => {
-    expect(open()).toEqual([
-      ["2026-11-20", "2026-12-08", 2_000_00],
-      ["2026-12-20", "2027-01-08", 3_000_00],
-    ])
-  })
-
-  it("is paid first", () => {
-    expect(open(payment("2026-12-22", 1_500_00))).toEqual([
-      ["2026-11-20", "2026-12-08", 500_00],
-      ["2026-12-20", "2027-01-08", 3_000_00],
-    ])
+  it("is on the new one, which is the only one to pay", () => {
+    const statements = [statement({ ...old, reopened: true }), statement({ amount: 5_000_00 })]
+    const open = (...entries: Entry[]) => shown(entries, { statements, checks }).open
+    expect(open()).toEqual([["2026-12-20", "2027-01-08", 5_000_00]])
     expect(open(payment("2026-12-22", 2_500_00))).toEqual([["2026-12-20", "2027-01-08", 2_500_00]])
   })
 
-  it("comes first, however the bills are ordered", () => {
-    const reversed = shown([], { statements: [...statements].reverse(), checks })
-    expect(reversed.open).toEqual(open())
+  it("comes to the same, however the bills are ordered", () => {
+    const statements = [statement({ amount: 5_000_00 }), statement({ ...old, reopened: true })]
+    expect(shown([], { statements, checks }).open).toEqual([["2026-12-20", "2027-01-08", 5_000_00]])
   })
 })
 

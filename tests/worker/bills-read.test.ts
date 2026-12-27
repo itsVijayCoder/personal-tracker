@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { CardBill } from "../../src/modules/money/domain"
+import { cardBills } from "../../src/modules/money/domain"
 import { openOccurrences } from "../../src/modules/timeline/domain"
 import {
   accountRow,
@@ -18,22 +18,6 @@ import { moneyWorlds, refusal } from "./money-worlds"
 const seed = Math.floor(Math.random() * 2 ** 31)
 const sets = await billSets(200, seed)
 
-/** What a bill says, whatever else its checks carry. */
-const said = ({ countedFrom, checkedSince, atDue, ...bill }: CardBill) => ({
-  ...{ accountId: bill.accountId, statementDate: bill.statementDate, dueDate: bill.dueDate },
-  ...{
-    amount: bill.amount,
-    payments: bill.payments.map(({ id, amount }) => [id, amount].join()).sort(),
-    confirmed: bill.confirmed,
-    reopened: bill.reopened,
-  },
-  countedFrom: countedFrom && [countedFrom.date, countedFrom.checkedAt, countedFrom.amount],
-  checkedSince: checkedSince
-    .map(({ check, left }) => [check.checkedAt, left] as const)
-    .sort(([a], [b]) => a - b),
-  atDue: atDue && [atDue.check.checkedAt, atDue.balance],
-})
-
 describe.each(moneyWorlds)("in %s", (_, open) => {
   it("random cards have the bills of the rules", async () => {
     const app = await open({
@@ -43,14 +27,16 @@ describe.each(moneyWorlds)("in %s", (_, open) => {
       transactions: sets.flatMap(({ entries }) => entries),
       cardStatements: sets.flatMap(({ statements }) => statements),
     })
-    const { bills } = await app.snapshot()
-    const byCard = Map.groupBy(bills, ({ accountId }) => accountId)
+    const { cards } = await app.snapshot()
+    const billsOf = new Map(cards.map((facts) => [facts.accountId, cardBills(facts, today)]))
     const wrong = sets.flatMap(({ accounts, expected, ...given }) => {
-      const [found, right] = [byCard.get(accounts[1]?.id ?? "") ?? [], expected]
-      const isSame = JSON.stringify(found.map(said)) === JSON.stringify(right.map(said))
-      return isSame ? [] : [{ found: found.map(said), right: right.map(said), given }]
+      const found = billsOf.get(accounts[1]?.id ?? "") ?? []
+      return JSON.stringify(found) === JSON.stringify(expected) ? [] : [{ found, expected, given }]
     })
-    expect(bills.length).toBeGreaterThan(200)
+    const all = [...billsOf.values()].flat()
+    expect(all.length).toBeGreaterThan(200)
+    expect(all.filter(({ taken }) => taken > 0).length).toBeGreaterThan(20)
+    expect(all.filter(({ left }) => left > 0).length).toBeGreaterThan(20)
     // The first one says enough.
     expect(wrong.slice(0, 1), `seed ${String(seed)}`).toEqual([])
   })

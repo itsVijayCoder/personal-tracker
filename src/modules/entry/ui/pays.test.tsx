@@ -176,20 +176,22 @@ describe("a transfer to a card whose bill the app took as paid", () => {
     await answer(bill, "No")
     await press("Save ₹300")
     await gone()
-    expect(saved()).toMatchObject([{ amount: 300_00, notFor: [card] }])
+    expect(saved()).toMatchObject([{ amount: 300_00, paysBill: "2026-12-20" }])
     expect(await balance("Everyday card")).toBe(0)
   })
 
-  it("takes the place of that payment, with what was on the bill", async () => {
+  it("takes the place of that payment, on the bill that is out since", async () => {
     const before = await balance("Main bank")
     await start("move")
     await press("Pay Everyday card")
     await answer(bill, "Yes")
     await amountIs("₹1,801")
-    await expect.element(effect()).toHaveTextContent("Pays the bill due Tue, 8 Dec.")
+    await expect.element(effect()).toHaveTextContent("Pays the bill due Fri, 8 Jan.")
     await press("Save ₹1,801")
     await gone()
-    expect(billsPaid()).toMatchObject([{ statementDate: "2026-11-20", whole: true }])
+    expect(billsPaid()).toMatchObject([
+      { statementDate: "2026-11-20", entry: { amount: 1_801_00 } },
+    ])
     expect(await balance("Main bank")).toBe(before)
     expect(await balance("Everyday card")).toBe(-300_00)
   })
@@ -255,10 +257,10 @@ describe("an entry that paid a bill", () => {
     expect(await outcome()).toEqual([["reopened", null]])
   })
 
-  it("of a card says that the bill waits now", async () => {
+  it("of a card says which bill has it now", async () => {
     await list(/^Everyday card bill/)
     await press("Delete")
-    await expect.poll(message).toBe("Entry deleted. The bill due Tue, 8 Dec waits until you pay it")
+    await expect.poll(message).toBe("Entry deleted. What it paid is on the bill due Fri, 8 Jan now")
     expect(await balance("Everyday card")).toBe(-2_101_00)
   })
 })

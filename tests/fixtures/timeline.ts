@@ -3,11 +3,12 @@ import {
   type BalanceCheck,
   balanceOf,
   type CardAccount,
-  type CardBill,
-  cardBills,
+  cardFacts,
+  type CardFacts,
   type CardStatement,
   changeOf,
   type Entry,
+  followBills,
   latestCheck,
 } from "@/modules/money/domain"
 import {
@@ -19,6 +20,7 @@ import {
   type MoneySnapshot,
   spentToday,
 } from "@/modules/timeline/domain"
+import { addDays, addMonths, type DateKey } from "@/shared/date"
 import { bank, check } from "./money"
 
 /** Christmas Day 2026, a Friday. */
@@ -67,40 +69,74 @@ export const once = (startsOn: Item["startsOn"], change: Partial<Item> = {}): It
 export const open = (...items: readonly Item[]): readonly ItemState[] =>
   items.map((item) => ({ item, settlements: [] }))
 
-/** An account that was checked this morning. What is owed is below zero. */
-export const holds = (account: Account, balance: number): AccountState => ({
+/** An account that was checked this morning, or on another day. What is owed is below zero. */
+export const holds = (account: Account, balance: number, date: DateKey = today): AccountState => ({
   account,
   balance,
-  check: check({ accountId: account.id, amount: balance, date: today }),
+  check: check({ accountId: account.id, amount: balance, date }),
   entries: [],
 })
 
+/** The end of a day, where the clocks are those of UTC. */
+export const overAt = (day: DateKey): number => Date.parse(`${addDays(day, 1)}T00:00:00Z`)
+
+interface Billed {
+  accountId: string
+  statementDate: DateKey
+  dueDate: DateKey
+  amount: number
+  /** By a payment of today, or of another day. */
+  paid: number
+  paidOn: DateKey
+  reopened: boolean
+}
+
 /** ₹3,000 on the everyday card, billed on 20 December and due on 8 January. */
-export const bill = ({
-  paid,
-  ...change
-}: Partial<CardBill> & { /** By any payment. */ paid?: number } = {}): CardBill => ({
-  accountId: "card",
-  statementDate: "2026-12-20",
-  dueDate: "2027-01-08",
-  amount: 3_000_00,
-  confirmed: true,
-  reopened: false,
-  payments: paid === undefined ? [] : [{ id: "paid", amount: paid, date: today }],
-  refundedLate: 0,
-  countedFrom: null,
-  checkedSince: [],
-  atDue: null,
-  ...change,
-})
+export function bill(change: Partial<Billed> = {}): CardFacts {
+  const { accountId = "card", statementDate = "2026-12-20", dueDate = "2027-01-08" } = change
+  const { amount = 3_000_00, paid = 0, paidOn = today, reopened = false } = change
+  const endsOn = addMonths(statementDate, 1)
+  return {
+    accountId,
+    bills: [
+      { statementDate, dueDate, endsOn, paidFromId: "bank", reopened, overAt: overAt(dueDate) },
+    ],
+    looks: [{ date: statementDate, checkedAt: 0, ofStatement: true, owed: amount }],
+    days: paid === 0 ? [] : [{ date: paidOn, after: 0, change: paid, paid, paidElse: 0 }],
+  }
+}
+
+/** The facts of all cards among some accounts, which were looked at when the accounts were. */
+export const cardsOf = (
+  accounts: readonly AccountState[],
+  bills: readonly CardFacts[] = [],
+): readonly CardFacts[] =>
+  accounts.flatMap(({ account, balance, check }) => {
+    if (account.holder !== "me" || account.card === null) return []
+    const owed = 0 - balance
+    const look = { date: check.date, checkedAt: check.checkedAt, ofStatement: false, owed }
+    const known = bills.find(({ accountId }) => accountId === account.id)
+    const none = cardFacts(
+      { account: { ...account, card: account.card }, statements: [], checks: [], entries: [] },
+      today,
+      overAt,
+    )
+    return [{ ...(known ?? none), looks: [...(known?.looks ?? []), look] }]
+  })
+
+/** Facts for `snapshot`. `bills` are of its cards. */
+export type Given = Partial<MoneySnapshot> & { bills?: readonly CardFacts[] }
 
 /** ₹38,400 in the main bank and nothing else, with a cushion of ₹10,000. */
-export const snapshot = (change: Partial<MoneySnapshot> = {}): MoneySnapshot => ({
-  today,
-  accounts: [holds(bank, 38_400_00)],
+export const snapshot = ({
+  bills = [],
+  accounts = [holds(bank, 38_400_00)],
+  ...change
+}: Given = {}): MoneySnapshot => ({
+  ...{ today, accounts },
   items: [],
   details: {},
-  bills: [],
+  cards: cardsOf(accounts, bills),
   assumed: [],
   settings: { cushion: 10_000_00, cardsPaidFrom: "now", monthStart: "payday" },
   everydayToday: {},
@@ -118,12 +154,24 @@ export interface History {
   settings: MoneySettings
 }
 
-/** The snapshot of a whole history. */
+/** The snapshot of a whole history, with what the app takes as paid for the bills of its cards. */
 export function snapshotOf(history: History): MoneySnapshot {
-  const { accounts, checks, entries, statements, items, settings } = history
+  const { accounts, checks, statements, items, settings } = history
   const checksOf = (id: string) => checks.filter(({ accountId }) => accountId === id)
   const isCard = (account: Account): account is CardAccount =>
     account.holder === "me" && account.card !== null
+  const cards = accounts.filter(isCard).map((account) => {
+    const own = statements.filter(({ accountId }) => accountId === account.id)
+    const touching = history.entries.filter((entry) => changeOf(entry, account.id) !== 0)
+    const record = { account, statements: own, checks: checksOf(account.id), entries: touching }
+    return cardFacts(record, today, overAt)
+  })
+  const entries = cards
+    .flatMap((facts) => followBills(facts, history.entries, today))
+    .reduce((all, { before, after }) => {
+      const others = all.filter(({ id }) => id !== before?.id)
+      return after === undefined ? others : [...others, after]
+    }, history.entries)
   const facts = {
     today,
     settings,
@@ -138,10 +186,7 @@ export function snapshotOf(history: History): MoneySnapshot {
       const own = entries.filter((entry) => isLoan && changeOf(entry, account.id) !== 0)
       return [{ account, balance, check: last, entries: own }]
     }),
-    bills: accounts.filter(isCard).flatMap((account) => {
-      const own = statements.filter(({ accountId }) => accountId === account.id)
-      return cardBills({ account, checks: checksOf(account.id), entries, statements: own }, today)
-    }),
+    cards,
   } as const
   const assumed = entries.filter((entry) => entry.assumed)
   return { ...facts, assumed, everydayToday: spentToday(entries, today) }

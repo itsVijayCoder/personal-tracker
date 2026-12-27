@@ -162,3 +162,32 @@ export function minutesInto(now: number, timeZone: string): number {
   const { hour, minute } = localTime(now, timeZone)
   return Number(hour) * 60 + Number(minute)
 }
+
+/** What a clock on the wall is ahead of UTC at a moment. */
+function aheadOfUtc(now: number, timeZone: string): number {
+  const day = toMs(todayIn(now, timeZone))
+  return day + minutesInto(now, timeZone) * 60_000 - Math.floor(now / 60_000) * 60_000
+}
+
+const starts = new Map<string, number>()
+/** More than a request ever asks about. */
+const mostStarts = 64
+
+/**
+ * The first moment of a day somewhere. Where the clocks are changed at midnight, that is not 0:00.
+ * Kept, as every figure of a card asks for the same few days, and a time zone is slow to ask.
+ */
+export function startOf(date: DateKey, timeZone: string): number {
+  const key = `${date} ${timeZone}`
+  const known = starts.get(key)
+  if (known !== undefined) return known
+  const inUtc = toMs(date)
+  const moments = [inUtc - dayInMs, inUtc + dayInMs]
+    .map((near) => inUtc - aheadOfUtc(near, timeZone))
+    .sort((a, b) => a - b)
+  const first = moments.find((moment) => todayIn(moment, timeZone) === date)
+  invariant(first !== undefined, `${date} starts nowhere`)
+  if (starts.size >= mostStarts) starts.clear()
+  starts.set(key, first)
+  return first
+}

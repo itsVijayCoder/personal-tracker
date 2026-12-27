@@ -3,6 +3,7 @@ import {
   makeCloseAccount,
   makeConfirmStatement,
   makeEndItem,
+  makeFollow,
   makeGetEntries,
   makeGetEntry,
   makeGetLists,
@@ -89,7 +90,12 @@ export function appOn(ports: Ports) {
     endItem: asked(makeEndItem(ports)),
     showCategory: asked(makeShowCategory(ports)),
     undo: async ({ changeId }: { changeId: string | null }) =>
-      asked(makeUndoChange({ changes: ports.changes, commit: ports.undoCommit }))({
+      asked(
+        makeUndoChange({
+          ...{ changes: ports.changes, commit: ports.undoCommit },
+          follow: makeFollow(ports),
+        }),
+      )({
         changeId: changeId ?? "",
       }),
   }

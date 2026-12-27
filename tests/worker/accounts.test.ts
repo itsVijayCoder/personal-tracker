@@ -3,9 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import {
   type AccountInput,
   cardBills,
+  cardFacts,
   interestAddedUpTo,
   nextBill,
-  openBills,
+  openBill,
 } from "../../src/modules/money/domain"
 import { occurrences } from "../../src/modules/timeline/domain"
 import { addDays } from "../../src/shared/date"
@@ -22,6 +23,7 @@ import {
   startTypes,
   typeOf,
 } from "../fixtures/lists"
+import { overAt } from "../fixtures/timeline"
 import { tables } from "../../src/platform/database/tables"
 import { settingsRow } from "../fixtures/settings"
 import type { MoneyApp } from "../memory/money-app"
@@ -160,12 +162,11 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
       const checks = await app.rows("balanceChecks")
       const own = checks.filter(({ accountId }) => accountId === card.id)
       const today = "2026-12-25"
-      const bills = openBills(
-        cardBills({ account, statements, checks: own, entries: [] }, today),
-        5_000_00,
-      )
-      expect(bills).toMatchObject([{ left: 3_000_00, dueDate: "2027-01-08" }])
-      expect(nextBill(account, bills, 5_000_00, today)).toMatchObject({ amount: 2_000_00 })
+      const facts = cardFacts({ account, statements, checks: own, entries: [] }, today, overAt)
+      const bill = openBill(cardBills(facts, today))
+      expect(bill).toMatchObject({ left: 3_000_00, dueDate: "2027-01-08" })
+      const known = { owed: 5_000_00, left: bill?.left ?? 0 }
+      expect(nextBill(account, facts, known, today)).toMatchObject({ amount: 2_000_00 })
     })
 
     it("has a bill that waits for a person when its due day has passed already", async () => {

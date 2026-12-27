@@ -1,8 +1,7 @@
 import { type Entry, paysTheSame } from "@/modules/money/domain"
 import { type MoneySnapshot, withEntry } from "@/modules/timeline/domain"
-import type { DateKey } from "@/shared/date"
+import { billsOn } from "./bill-offers"
 import { type Draft, goalOf, kindOf } from "./draft"
-import { openOn } from "./match-items"
 import type { Say } from "./say"
 
 /**
@@ -23,25 +22,33 @@ export function letsGo(
   return { name, isIncome: editing.kind === "in" }
 }
 
-/** An overdue bill of a card on which more is left than before: nothing settles it but a person. */
-function waitingBill(before: MoneySnapshot, after: MoneySnapshot, cardId: string): DateKey | null {
-  const was = openOn(before, cardId)
-  const waits = openOn(after, cardId).find(({ statementDate, dueDate, left }) => {
-    const old = was.find((bill) => bill.statementDate === statementDate)?.left ?? 0
-    return dueDate < before.today && left > old
-  })
-  return waits?.dueDate ?? null
-}
-
-/** What has to be known when a payment of a card is taken back, or is less than it was. */
-export function waitingText(
-  snapshot: MoneySnapshot,
-  before: Entry,
-  after: Entry | null,
+/**
+ * What becomes of the bill of a card when a payment of it is taken back, is less or goes elsewhere:
+ * the app takes it as paid again, it waits for a person, or the next bill has it when that one is
+ * out. Empty when nothing of that happens.
+ */
+export function billAfter(
+  [before, after]: readonly [MoneySnapshot, MoneySnapshot],
+  paid: Entry,
   { day }: Pick<Say, "day">,
 ): string {
-  if (before.kind !== "move" || before.toAccountId === null) return ""
-  const now = withEntry(snapshot, { before, ...(after && { after }) })
-  const due = waitingBill(snapshot, now, before.toAccountId)
-  return due === null ? "" : `. The bill due ${day(due)} waits until you pay it`
+  if (paid.kind !== "move" || paid.toAccountId === null) return ""
+  const now = billsOn(after, paid.toAccountId)
+  const was = new Map(billsOn(before, paid.toAccountId).map((one) => [one.statementDate, one]))
+  const isUntaken = now.some((one) => one.taken === 0 && was.get(one.statementDate)?.taken)
+  for (const { statementDate, dueDate, taken, left } of now) {
+    const old = was.get(statementDate)
+    if (old === undefined) continue
+    if (taken > 0 && old.taken === 0) return `The bill due ${day(dueDate)} is taken as paid again`
+    if (left <= old.left) continue
+    if (dueDate < before.today) return `The bill due ${day(dueDate)} waits until you pay it`
+    if (isUntaken) return `What it paid is on the bill due ${day(dueDate)} now`
+  }
+  return ""
+}
+
+/** The same in the words that follow on "Entry deleted". */
+export function deletedText(snapshot: MoneySnapshot, before: Entry, say: Pick<Say, "day">): string {
+  const bill = billAfter([snapshot, withEntry(snapshot, { before })], before, say)
+  return bill === "" ? "Entry deleted" : `Entry deleted. ${bill}`
 }

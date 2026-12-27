@@ -364,7 +364,7 @@ export const stories: readonly Story[] = [
   {
     name: "a due day that is the statement day",
     terms: { statementDay: 20, dueDay: 20 },
-    steps: [buy(700, "2027-01-20"), on("2027-01-21"), job],
+    steps: [on("2027-01-21"), buy(700, "2027-01-20"), job],
     ends: ends(17_000, -700, [3_000], 700),
   },
   {

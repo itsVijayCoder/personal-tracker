@@ -1,16 +1,17 @@
-import { behaviourOf, type Entry, type MoneyLists } from "@/modules/money/domain"
+import { behaviourOf, billOfDay, type Entry, type MoneyLists } from "@/modules/money/domain"
 import {
   everyText,
   type MoneySnapshot,
   safeToSpend,
   type SaveItemInput,
+  withEntry,
   withItem,
 } from "@/modules/timeline/domain"
 import type { Paise } from "@/shared/money"
 import { type Draft, mayPlan } from "./draft"
-import { letsGo } from "./let-go"
-import { openOn } from "./match-items"
-import { chosenIn, entryIn, isAsking, offersFor, withPaid } from "./offers"
+import { billsOn, toPay } from "./bill-offers"
+import { billAfter, letsGo } from "./let-go"
+import { askedOf, entryIn, withPaid } from "./offers"
 import { isPlanned, toItem } from "./planned"
 import type { Say } from "./say"
 
@@ -24,24 +25,17 @@ function betweenYou(name: string, balance: Paise, write: Write): string {
     : `You will owe ${name} ${write(-balance)}.`
 }
 
-/**
- * What a transfer does to the bills of the card that it goes to. It lowers the oldest first, also
- * when nobody thought of a bill.
- */
-function ofBill(
-  { toAccountId }: Entry,
-  [without, after]: readonly [MoneySnapshot, MoneySnapshot],
-  { amount: write, day }: Say,
-): string | null {
-  if (toAccountId === null) return null
-  const now = openOn(after, toAccountId)
-  for (const { statementDate, dueDate, left: before } of openOn(without, toAccountId)) {
-    const left = now.find((bill) => bill.statementDate === statementDate)?.left ?? 0
-    if (left === before) continue
-    const which = `the bill due ${day(dueDate)}`
-    return left === 0 ? `Pays ${which}.` : `${write(left)} is left on ${which}.`
-  }
-  return null
+/** What is left on the bill that a transfer to a card pays. Null when there was nothing on it. */
+function ofBill(entry: Entry, after: MoneySnapshot, { amount: write, day }: Say): string | null {
+  const facts = after.cards.find(({ accountId }) => accountId === entry.toAccountId)
+  if (facts === undefined) return null
+  const bill = billOfDay(billsOn(after, facts.accountId), entry, facts)
+  if (bill === undefined) return null
+  const without = billsOn(withEntry(after, { before: entry }), facts.accountId)
+  const asItWas = without.find(({ statementDate }) => statementDate === bill.statementDate)
+  if (asItWas === undefined || toPay(asItWas) === 0) return null
+  const which = `the bill due ${day(bill.dueDate)}`
+  return bill.left === 0 ? `Pays ${which}.` : `${write(bill.left)} is left on ${which}.`
 }
 
 /** What a transfer means, from what its two sides hold afterwards. */
@@ -107,19 +101,19 @@ export function effectText(
   const isAhead = date > snapshot.today
   if (isAhead && !mayPlan(draft)) return ""
 
-  const offers = offersFor(draft, snapshot)
+  const { isAsking, match, paysBill, bills } = askedOf(draft, snapshot)
   // What it does depends on the answer.
-  if (isAsking(offers)) return ""
+  if (isAsking) return ""
 
   const item = isPlanned(draft, snapshot.today) ? toItem(draft, lists, snapshot.today) : null
-  const match = chosenIn(offers)
-  const paid = isAhead ? snapshot : withPaid(snapshot, { entry, before: editing, match })
+  const paid = isAhead ? snapshot : withPaid(snapshot, { entry, before: editing, match, paysBill })
   const after = item === null ? paid : withPlan(paid, item)
   const [before, now] = [safeToSpend(snapshot), safeToSpend(after)]
-  const without = withPaid(snapshot, { entry: null, before: editing, match })
+  const isForBill = bills.length > 0 && paysBill !== null
   const meaning = isAhead
     ? null
-    : (ofBill(entry, [without, paid], say) ?? meaningOf(entry, after, write))
+    : ((isForBill ? ofBill(entry, paid, say) : null) ?? meaningOf(entry, after, write))
+  const billBefore = editing === null ? "" : billAfter([snapshot, paid], editing, say)
   const stopped = letsGo(draft, snapshot, { isDeleted: false })
   if (stopped !== null) {
     const depends = `Safe to spend depends on what you say about ${stopped.name}.`
@@ -130,6 +124,7 @@ export function effectText(
     editing === null && !isAhead ? tooLittleIn(entry, [snapshot, after], write) : null,
     item !== null && isAhead ? whenAhead(item, day) : null,
     meaning,
+    billBefore === "" ? null : `${billBefore}.`,
     // Below zero it stays ₹0, which is not the same when more is missing.
     before.raw === now.raw ? same : `Safe to spend: ${write(now.amount)}.`,
     item !== null && repeat !== null && !isAhead

@@ -2,18 +2,19 @@ import * as fc from "fast-check"
 import {
   type CardBill,
   cardBills,
-  knownBills,
+  cardFacts,
   type StoredAccount,
   type StoredCheck,
   type StoredEntry,
   type StoredStatement,
 } from "../../src/modules/money/domain"
-import { addDays, addMonths } from "../../src/shared/date"
+import { addDays, addMonths, type DateKey, startOf } from "../../src/shared/date"
 import { accountRow, billRow, cardRow, checkRow, entryRow } from "../fixtures/lists"
 
 /* Random cards with bills, checks and entries over half a year, each set with a card of its own. */
 
 export const today = "2026-12-25"
+const zone = "Asia/Kolkata"
 
 const paise = fc.integer({ min: 1, max: 90_000_00 })
 const back = fc.oneof(fc.integer({ min: 0, max: 40 }), fc.integer({ min: 0, max: 170 }))
@@ -23,14 +24,21 @@ const oneSet = fc.record({
   dueDay: fc.integer({ min: 1, max: 28 }),
   /** The latest first. One that is left out was never stored. */
   bills: fc.array(
-    fc.option(fc.record({ amount: paise, confirmed: fc.boolean(), reopened: fc.boolean() }), {
-      freq: 4,
-      nil: null,
-    }),
+    fc.option(
+      fc.record({
+        ...{ amount: paise, confirmed: fc.boolean(), reopened: fc.boolean() },
+        isLate: fc.boolean(),
+      }),
+      { freq: 4, nil: null },
+    ),
     { maxLength: 5, size: "max" },
   ),
   checks: fc.array(
-    fc.record({ amount: paise, back, onBill: fc.option(fc.nat(4), { nil: null }) }),
+    fc.record({
+      ...{ amount: paise, back },
+      /** Typed on the last day, and not at once. */
+      isLate: fc.boolean(),
+    }),
     { maxLength: 4 },
   ),
   entries: fc.array(
@@ -68,25 +76,35 @@ function setOf(draw: Draw, index: number): BillSet {
     accountRow(`bank ${String(index)}`, { id: bankId }),
     cardRow(`card ${String(index)}`, { id: cardId, statementDay, dueDay, paidFromId: bankId }),
   ]
-  const statements = draw.bills.flatMap((bill, order) => {
-    if (bill === null) return []
+  const statements = draw.bills.flatMap((drawn, order) => {
+    if (drawn === null) return []
+    const { amount, confirmed, reopened } = drawn
     const statementDate = addMonths(last, -order)
     const due = addMonths(statementDate, 0, dueDay)
     const dueDate = due > statementDate ? due : addMonths(statementDate, 1, dueDay)
     return [
-      billRow("card", { ...bill, id: idOf(order), accountId: cardId, statementDate, dueDate }),
+      billRow("card", {
+        ...{ amount, confirmed, reopened, id: idOf(order) },
+        ...{ accountId: cardId, statementDate, dueDate },
+      }),
     ]
   })
-  const first = { amount: 0, back: 180, onBill: null }
+  const first = { amount: 0, date: addDays(today, -180), isLate: false, ofStatement: false }
+  /** Whoever confirms a statement has looked at the card. */
+  const ofBills = draw.bills.flatMap((bill, order) =>
+    bill?.confirmed === true ? [{ ...bill, date: addMonths(last, -order), ofStatement: true }] : [],
+  )
+  const others = draw.checks.map(({ back: days, ...one }) => {
+    return { ...one, date: addDays(today, -days), ofStatement: false }
+  })
   const checks = [
     checkRow("bank", 0, { id: idOf(50), accountId: bankId }),
-    ...[first, ...draw.checks].map(({ amount, back: days, onBill }, order) =>
+    ...[first, ...others, ...ofBills].map(({ amount, date, ofStatement, isLate }, order) =>
       checkRow("card", -amount, {
         id: idOf(order),
         accountId: cardId,
-        date: onBill === null ? addDays(today, -days) : addMonths(last, -onBill),
-        ofStatement: onBill !== null,
-        checkedAt: order,
+        ...{ date, ofStatement },
+        checkedAt: isLate ? startOf(today, zone) + order : order,
       }),
     ),
   ]
@@ -105,15 +123,13 @@ function setOf(draw: Draw, index: number): BillSet {
     })
   })
   const record = {
-    account: {
-      ...({ id: cardId, name: "card", holder: "me", behaviour: "card", cash: false } as const),
-      ...{ counts: true, loan: null, card: { statementDay, dueDay, paidFromId: bankId } },
-    },
-    statements: knownBills(statements),
+    account: { id: cardId, card: { statementDay, dueDay, paidFromId: bankId } },
+    statements,
     checks: checks.filter(({ accountId }) => accountId === cardId),
     entries: entries.map((row) => ({ ...row, goalId: null })),
   }
-  return { accounts, statements, checks, entries, expected: cardBills(record, today) }
+  const facts = cardFacts(record, today, (day: DateKey) => startOf(addDays(day, 1), zone))
+  return { accounts, statements, checks, entries, expected: cardBills(facts, today) }
 }
 
 export const billSets = async (count: number, seed: number): Promise<BillSet[]> =>

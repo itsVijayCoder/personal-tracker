@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest"
 import type { Entry } from "@/modules/money/domain"
 import type { Item, ItemState, MoneySnapshot, Settlement } from "@/modules/timeline/domain"
-import { bank, card, check, entry, loan, ravi, savings } from "../../../../tests/fixtures/money"
+import { bank, card, entry, loan, ravi, savings } from "../../../../tests/fixtures/money"
 import {
-  bill,
+  type Given,
   holds,
   item,
   once,
@@ -14,7 +14,7 @@ import {
 } from "../../../../tests/fixtures/timeline"
 import { doubtsAbout, matchItems, matchesOf } from "./match-items"
 
-const facts = (change: Partial<MoneySnapshot> = {}): MoneySnapshot =>
+const facts = (change: Given = {}): MoneySnapshot =>
   snapshot({
     accounts: [holds(bank, 38_400_00), holds(card, -3_000_00), holds(loan, -96_000_00)],
     ...change,
@@ -35,13 +35,13 @@ describe("a bill or subscription", () => {
   const matches = (
     change: Partial<Entry>,
     items: readonly ItemState[] = open(rent),
-    others: Partial<MoneySnapshot> = {},
+    others: Given = {},
   ) => matchItems(expense(change), facts({ items, ...others }))
 
   it("offers the ₹22,000 house rent to a ₹300 bike rent switched off", () => {
     expect(matches({ amount: 300_00, note: "bike rent" })).toEqual([
       {
-        ...{ of: "item", id: "rent", item: rent, due: "2026-12-28", amount: 22_000_00 },
+        ...{ id: "rent", item: rent, due: "2026-12-28", amount: 22_000_00 },
         ...{ replaces: [], asks: false, isAlike: false, isOn: false },
       },
     ])
@@ -221,129 +221,10 @@ describe("a transfer", () => {
       ...change,
     })
 
-  it("to a card is offered its open bill, with what is left of it", () => {
-    const bills = [bill({ dueDate: "2027-01-01", paid: 500_00 })]
-    const accounts = [holds(card, -2_500_00)]
-    expect(matchItems(move("card"), facts({ bills, accounts }))).toEqual([
-      {
-        ...{
-          of: "card-bill",
-          name: "Everyday card",
-          id: "card",
-          statementDate: "2026-12-20",
-          due: "2027-01-01",
-        },
-        ...{
-          amount: 2_500_00,
-          left: 2_500_00,
-          replaces: [],
-          asks: false,
-          isAlike: true,
-          isOn: true,
-        },
-      },
-    ])
-    expect(matchItems(move("card", { amount: 1_000_00 }), facts({ bills }))).toMatchObject([
-      { asks: false, isOn: false },
-    ])
-  })
-
-  it("to a card is not offered a bill that is far off, or that of another card", () => {
-    expect(matchItems(move("card"), facts({ bills: [bill()] }))).toEqual([])
-    const bills = [bill({ accountId: "second-card", dueDate: today })]
-    expect(matchItems(move("card"), facts({ bills }))).toEqual([])
-  })
-
-  it("to a card is always offered an overdue bill", () => {
-    const bills = [bill({ statementDate: "2026-11-20", dueDate: "2026-12-08" })]
-    expect(matchItems(move("card"), facts({ bills }))).toMatchObject([{ due: "2026-12-08" }])
-  })
-
-  it("to a card pays no bill that was made on that day or later", () => {
-    const bills = [bill({ dueDate: "2026-12-27" })]
-    const found = (date: Entry["date"]) => matchItems(move("card", { date }), facts({ bills }))
-    expect(found("2026-12-20")).toEqual([])
-    expect(found("2026-12-21")).toHaveLength(1)
-  })
-
-  describe("to a card whose bill the app took as paid", () => {
-    // Of 20 November, due on 8 December, and all of it assumed.
-    const statementDate = "2026-11-20"
-    const guess = move("card", { id: "guess", date: "2026-12-08", assumed: true })
-    const paid = bill({ statementDate, dueDate: "2026-12-08", payments: [guess] })
-    const unchecked = {
-      ...holds(card, 0),
-      check: check({ accountId: "card", date: statementDate }),
-    }
-    const assumed = (change: Partial<MoneySnapshot> = {}) =>
-      facts({ accounts: [unchecked], bills: [paid], assumed: [guess], ...change })
-
-    it("asks about it, however large the payment is and however late", () => {
-      expect(matchItems(move("card"), assumed())).toEqual([
-        {
-          ...{
-            of: "card-bill",
-            name: "Everyday card",
-            id: "card",
-            statementDate,
-            due: "2026-12-08",
-          },
-          ...{
-            amount: 3_000_00,
-            left: 3_000_00,
-            replaces: [guess],
-            asks: true,
-            isAlike: true,
-            isOn: true,
-          },
-        },
-      ])
-      expect(matchItems(move("card", { amount: 100_00 }), assumed())).toMatchObject([
-        { asks: true, isOn: false },
-      ])
-    })
-
-    it("counts what was paid by hand before the rest was assumed", () => {
-      const rest = { ...guess, amount: 2_000_00 }
-      expect(matchItems(move("card"), assumed({ assumed: [rest] }))).toMatchObject([
-        { amount: 2_000_00, replaces: [rest] },
-      ])
-    })
-
-    it("does not ask when a newer bill is open and the old one is long past", () => {
-      const newer = bill({ dueDate: "2026-12-30", amount: 900_00 })
-      const accounts = [{ ...unchecked, balance: -900_00 }]
-      const bills = [paid, newer]
-      expect(matchItems(move("card"), assumed({ accounts, bills }))).toMatchObject([
-        { due: "2026-12-30", replaces: [] },
-      ])
-      const early = move("card", { date: "2026-12-10" })
-      expect(matchItems(early, assumed({ accounts, bills }))).toMatchObject([
-        { due: "2026-12-08", replaces: [guess] },
-      ])
-    })
-
-    it("still asks when the card was checked since, as the paying account may not have been", () => {
-      expect(matchItems(move("card"), assumed({ accounts: [holds(card, 0)] }))).toMatchObject([
-        { amount: 3_000_00, left: 0, replaces: [guess], asks: true },
-      ])
-    })
-
-    it("asks about a planned transfer before the bill", () => {
-      const plan = planned("card", { id: "plan", startsOn: "2026-12-24", amount: 3_000_00 })
-      const found = matchItems(move("card"), assumed({ items: open(plan) }))
-      expect(found.map(({ id }) => id)).toEqual(["plan", "card"])
-    })
-
-    it("knows nothing of a payment whose bill is not known any more", () => {
-      expect(matchItems(move("card"), assumed({ bills: [] }))).toEqual([])
-    })
-  })
-
   it("to a loan is offered its payment, whoever pays", () => {
     const items = open(planned("loan", { label: "loan" }))
     const paid = move("loan", { accountId: "second", amount: 5_000_00 })
-    expect(matchItems(paid, facts({ items }))).toMatchObject([{ of: "item", isOn: true }])
+    expect(matchItems(paid, facts({ items }))).toMatchObject([{ asks: true, isOn: true }])
   })
 
   it("anywhere else is offered only what goes the same way", () => {
@@ -393,16 +274,5 @@ describe("an entry", () => {
 
   it("that lies ahead pays nothing yet", () => {
     expect(doubts({ ...typed, date: "2026-12-26" })).toEqual([])
-  })
-
-  it("does not count itself as paid when it is changed", () => {
-    const pays = entry({
-      ...{ id: "pays", kind: "move", toAccountId: "card", date: today, amount: 3_000_00 },
-    })
-    const unchecked = { ...holds(card, 0), check: check({ accountId: "card", date: "2026-12-01" }) }
-    const bills = [bill({ dueDate: "2026-12-30", payments: [pays] })]
-    const later = { ...pays, note: "From the main bank" }
-    const found = matchesOf(later, pays, facts({ accounts: [unchecked], bills }))
-    expect(found).toMatchObject([{ id: "card", amount: 3_000_00, replaces: [], asks: false }])
   })
 })

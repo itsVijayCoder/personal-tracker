@@ -12,7 +12,7 @@
 
 ```ts
 // use cases: saveItem, endItem, settle({ itemId, date, result, entry? }), logUse,
-// confirmStatement({ accountId, statementDate, amount, nextBill }), payBill({ cardId, statementDate, entry, whole }), reopenBill,
+// confirmStatement({ accountId, statementDate, amount, nextBill }), payBill({ cardId, statementDate, entry }), reopenBill,
 // and for the job, in this order: assumeBills, makeStatements
 // server/jobs/index.ts
 // Every job of M8 runs each time. M15 adds what says when a notice is due, together with its state.
@@ -42,7 +42,8 @@ export const runJobs: (jobs: readonly Job[], use: Container, readContext: () => 
 #### 4. `feat(money): make, confirm and pay a card bill`
 
 - The statement at the end of its day; "It matches"; entering the real amount, which also checks the card; entries moved to the next bill; pay in full or in part.
-- **Tests:** the spec's rows on card bills with their figures; paying ₹1,000 of ₹3,000 leaves ₹2,000 due; an assumed payment is replaced by the real one, early or late, and is never counted twice; a card with no charges makes no bill.
+- One function in `money/domain` works out from the facts what each bill of a card is, what is left on it and what is assumed for it. The server, the job and the preview on the screen use it.
+- **Tests:** the spec's rows on card bills with their figures; paying ₹1,000 of ₹3,000 leaves ₹2,000 due and nothing is assumed beside it; an assumed payment is replaced by the real one, early or late, and is never counted twice; a card with no charges makes no bill; the bills are the same in whatever order the facts were typed, checked against a second version that shares no code with the first.
 
 ### Part 2
 

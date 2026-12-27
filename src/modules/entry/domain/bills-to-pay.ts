@@ -1,9 +1,9 @@
-import type { MoneyLists } from "@/modules/money/domain"
+import { type MoneyLists, openBill } from "@/modules/money/domain"
 import type { MoneySnapshot } from "@/modules/timeline/domain"
 import type { DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
+import { billsOn } from "./bill-offers"
 import { type Draft, newDraft } from "./draft"
-import { openOn } from "./match-items"
 
 /** A bill of a card that is out and not paid in full. */
 export interface BillToPay {
@@ -13,20 +13,18 @@ export interface BillToPay {
   statementDate: DateKey
   dueDate: DateKey
   left: Paise
-  /** An older bill of the same card. A payment lowers that one first. */
-  after: DateKey | null
 }
 
-/** The bills of all cards that can be paid today, the one that is due first at the top. */
+/** The open bill of each card that has one, the one that is due first at the top. */
 export const billsToPay = (snapshot: MoneySnapshot): readonly BillToPay[] =>
   snapshot.accounts
     .flatMap(({ account }) => {
       if (account.holder !== "me" || account.card === null) return []
       const { id: cardId, name, card } = account
-      return openOn(snapshot, cardId).map(({ statementDate, dueDate, left }, index, all) => ({
-        ...{ cardId, name, paidFromId: card.paidFromId, statementDate, dueDate, left },
-        after: index === 0 ? null : (all[0]?.dueDate ?? null),
-      }))
+      const bill = openBill(billsOn(snapshot, cardId))
+      if (bill === undefined) return []
+      const { statementDate, dueDate, left } = bill
+      return [{ cardId, name, paidFromId: card.paidFromId, statementDate, dueDate, left }]
     })
     .toSorted((a, b) => (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : 0))
 

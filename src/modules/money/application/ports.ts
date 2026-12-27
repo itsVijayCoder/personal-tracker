@@ -26,7 +26,7 @@ export interface StoredLists {
   categories: Category[]
   /** The last one of each account. */
   checks: StoredCheck[]
-  /** The last bills of each card, and older ones that are said not to be paid: `knownBills`. */
+  /** What is stored of the last bills of each card. */
   statements: StoredStatement[]
   /** Of cards, back to before the oldest of these bills. */
   cardChecks: StoredCheck[]
@@ -75,32 +75,43 @@ export interface KnownEntry {
   settlement: StoredSettlement | null
 }
 
-/** The bills of cards that say one of the entries asked for has paid them, however old. */
-interface PaidBills {
-  paidBills: StoredStatement[]
+/** A transfer to a card that somebody types, or null for any other entry. */
+export type ToCard = Pick<StoredEntry, "toAccountId" | "date"> | null
+
+/** The bill of a card in whose time a transfer falls, if the app took it as paid. */
+export interface OldBill {
+  statement: StoredStatement
+  payment: StoredEntry
 }
 
 export interface MoneyReader {
   lists: (today: DateKey) => Promise<StoredLists>
-  /** The same, with one entry from the same moment. Null when it is not there. */
+  /**
+   * The same, with one entry from the same moment. Null when it is not there. And the last bill from
+   * before a transfer that is stored and was taken as paid, however old.
+   */
   listsAndEntry: (
     today: DateKey,
     entryId: string,
-  ) => Promise<PaidBills & { stored: StoredLists; entry: KnownEntry | null }>
-  /** The same, with what is known of one date of an item, however long ago, and maybe an entry. */
+    transfer: ToCard,
+  ) => Promise<{ stored: StoredLists; entry: KnownEntry | null; oldBill: OldBill | null }>
+  /**
+   * The same, with what is known of one date of an item, however long ago, and maybe an entry.
+   * Without a transfer, the old bill is that of the day itself.
+   */
   listsAndDate: (
     today: DateKey,
     date: Pick<StoredSettlement, "itemId" | "date">,
     entryId: string | null,
-  ) => Promise<
-    PaidBills & {
-      stored: StoredLists
-      entry: KnownEntry | null
-      settlement: StoredSettlement | null
-      /** The entry that paid it. */
-      paidBy: StoredEntry | null
-    }
-  >
+    transfer: ToCard,
+  ) => Promise<{
+    stored: StoredLists
+    entry: KnownEntry | null
+    settlement: StoredSettlement | null
+    /** The entry that paid it. */
+    paidBy: StoredEntry | null
+    oldBill: OldBill | null
+  }>
   /** One entry, with the date of its item that it paid. */
   entry: (id: string) => Promise<{ row: StoredEntry; due: DateKey | null } | null>
   /** Which entries are in some categories. There can be thousands. */

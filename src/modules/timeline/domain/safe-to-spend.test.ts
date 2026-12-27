@@ -11,6 +11,7 @@ import {
   secondCard,
 } from "../../../../tests/fixtures/money"
 import {
+  type Given,
   bill,
   holds,
   item,
@@ -20,10 +21,10 @@ import {
   snapshot as facts,
   today,
 } from "../../../../tests/fixtures/timeline"
-import { type Item, type MoneySnapshot, mainIncomeOf, type SafeToSpend, safeToSpend } from "."
+import { type Item, mainIncomeOf, type SafeToSpend, safeToSpend } from "."
 
 /** A snapshot whose main income follows from its items. */
-const given = (change: Partial<MoneySnapshot>) => {
+const given = (change: Given) => {
   const all = facts(change)
   return { ...all, mainIncome: mainIncomeOf(all.items, all.today) }
 }
@@ -45,7 +46,7 @@ const video = once("2026-12-28", { id: "video", accountId: "card", amount: 649_0
 const dueEarly = { ...card, card: { ...card.card, dueDay: 28 } }
 
 describe("the worked example of the spec", () => {
-  const owing = (account: typeof card, dueDate: DateKey): Partial<MoneySnapshot> => ({
+  const owing = (account: typeof card, dueDate: DateKey): Given => ({
     accounts: [holds(bank, 38_400_00), holds(account, -3_000_00)],
     bills: [bill({ dueDate })],
     items: open(bankBills, salary(), video),
@@ -54,7 +55,7 @@ describe("the worked example of the spec", () => {
   const afterPayday = owing(card, "2027-01-08")
   const beforePayday = owing(dueEarly, "2026-12-28")
 
-  it.each<[string, Partial<MoneySnapshot>, number, number, number]>([
+  it.each<[string, Given, number, number, number]>([
     ["nothing owed, now", nothing, 0, 7_433_00, 1_238_00],
     ["nothing owed, next", { ...nothing, settings: next }, 0, 7_433_00, 1_238_00],
     ["₹3,000 owed, due after payday, now", afterPayday, 3_649_00, 3_784_00, 630_00],
@@ -165,7 +166,7 @@ describe("the lines of the sum", () => {
 
 describe("what is left today, with six days and ₹7,433 safe", () => {
   // The figure falls by what was spent, and the share stays.
-  const after = (spent: number, change: Partial<MoneySnapshot> = {}) =>
+  const after = (spent: number, change: Given = {}) =>
     safeToSpend(
       given({
         accounts: [holds(bank, 38_400_00 - spent)],
@@ -254,7 +255,7 @@ describe("payments that are planned to a card, with money I have now", () => {
 })
 
 describe("what is set aside for cards", () => {
-  const withCards = (change: Partial<MoneySnapshot>) =>
+  const withCards = (change: Given) =>
     safeToSpend(given({ items: open(salary()), ...change })).setAside
 
   it("is nothing for a card in credit, which adds nothing either", () => {
@@ -401,7 +402,7 @@ describe("a bill due today and paid today", () => {
 
 describe("the day of the salary", () => {
   const items = open(item({ startsOn: "2027-01-05" }), salary())
-  const on = (day: DateKey, change: Partial<MoneySnapshot> = {}) =>
+  const on = (day: DateKey, change: Given = {}) =>
     safeToSpend(given({ today: day, items, ...change }))
 
   it("moves the figure up once, when it is confirmed, by what came", () => {

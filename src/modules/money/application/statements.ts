@@ -1,42 +1,62 @@
 import { AppError } from "@/shared/errors"
+import { invariant } from "@/shared/invariant"
 import type { UseCase } from "@/shared/use-case"
 import {
-  assumedFor,
-  balanceOf,
+  type BillInput,
   cardBills,
+  changeOf,
   chargedLate,
   type EntrySaved,
-  latestCheck,
-  loweredFor,
-  openBills,
   type StatementInput,
   type StoredCheck,
-  workedOutBill,
 } from "../domain"
-import { cardsAfter, entryChange, statesAfter } from "./after"
-import { stepsFor } from "./assumed-payments"
-import { billChange, rowOfBill } from "./bill-changes"
-import { reopenLeftOver } from "./close-account"
-import { accountStates, entryOf } from "./listed"
+import { entryChange } from "./after"
+import { cardsIn, rowOfBill } from "./cards"
 import { billIn } from "./pay-bill"
 import type { MoneyPorts, StoredLists } from "./ports"
-import { newRow } from "./rows"
+import { entryOf, newRow } from "./rows"
+import { nothingStored, storeMoney } from "./store"
 
 const isOpen = ({ accounts }: StoredLists, id: string) =>
   accounts.some((one) => one.id === id && one.closedAt === null)
 
-/** Makes the bill of each card whose statement day has ended. A card that owes nothing gets none. */
+/** What the entries say of a bill, as if nobody had seen its statement. */
+function workedOut(stored: StoredLists, asked: BillInput, today: BillInput["statementDate"]) {
+  const { cardId, statementDate } = asked
+  const isThis = ({ accountId }: { accountId: string }, date: string) =>
+    accountId === cardId && date === statementDate
+  const cards = cardsIn(
+    {
+      ...stored,
+      statements: stored.statements.map((row) =>
+        isThis(row, row.statementDate) ? { ...row, confirmed: false } : row,
+      ),
+      cardChecks: stored.cardChecks.filter((one) => !(one.ofStatement && isThis(one, one.date))),
+    },
+    today,
+  )
+  const facts = cards.find(({ accountId }) => accountId === cardId)
+  const bills = facts ? cardBills(facts, today) : []
+  return bills.find((bill) => bill.statementDate === statementDate)?.amount
+}
+
+/**
+ * Stores the last bills of each card, so that their days are known when they are not among the last
+ * any more. Two, as a run can have been missed. A card that owes nothing gets none.
+ */
 export const makeStatements =
   ({ money, commit }: MoneyPorts): UseCase<unknown, { made: number }> =>
   async (_input, context) => {
     const { today } = context
     const stored = await money.lists(today)
-    const made = cardsAfter(stored, [], today).flatMap(({ account, bills }) => {
-      const last = bills.at(-1)
-      if (last === undefined || last.amount <= 0 || !isOpen(stored, account.id)) return []
-      const row = rowOfBill(stored, last)
-      return row.version === 0 ? [billChange(row, row)] : []
-    })
+    const made = cardsIn(stored, today)
+      .filter(({ accountId }) => isOpen(stored, accountId))
+      .flatMap((facts) => cardBills(facts, today))
+      .filter(({ amount }) => amount > 0)
+      .flatMap(({ accountId: cardId, statementDate }) => {
+        const row = rowOfBill(stored, { cardId, statementDate }, today)
+        return row?.version === 0 ? [{ op: "insert", table: "cardStatements", row } as const] : []
+      })
     await commit.commit(made, { label: "Card bills", undo: false }, context)
     return { made: made.length }
   }
@@ -51,93 +71,57 @@ export const makeConfirmStatement =
   async ({ accountId, statementDate, amount, nextBill }, context) => {
     const { today, now } = context
     const stored = await money.lists(today)
-    const cards = cardsAfter(stored, [], today).filter(({ account }) => isOpen(stored, account.id))
-    const { card, bill } = billIn(cards, { cardId: accountId, statementDate })
-    const { account } = card
+    const cards = cardsIn(stored, today).filter((facts) => isOpen(stored, facts.accountId))
+    const asked = { cardId: accountId, statementDate }
+    const bill = billIn(cards, asked, today)
 
-    const late = new Set(
-      chargedLate(stored.cardEntries.map(entryOf), accountId, statementDate).map(({ id }) => id),
-    )
+    const charges = chargedLate(stored.cardEntries.map(entryOf), accountId, statementDate)
+    const late = new Set(charges.map(({ id }) => id))
     if (nextBill.some((id) => !late.has(id))) {
       throw new AppError(
         "rule",
         "Only what was charged in the last days of the bill can go on the next one.",
       )
     }
-    const entries = stored.cardEntries.map((row) =>
-      late.has(row.id) ? { ...row, nextBill: nextBill.includes(row.id) } : row,
-    )
-    const moved = stored.cardEntries.flatMap((before, index) => {
-      const after = entries[index]
-      return after === undefined || after.nextBill === before.nextBill ? [] : [{ before, after }]
+    const moved = stored.cardEntries.flatMap((before) => {
+      const after = { ...before, nextBill: nextBill.includes(before.id) }
+      return late.has(before.id) && after.nextBill !== before.nextBill ? [{ before, after }] : []
     })
 
-    const row = rowOfBill(stored, bill)
-    if (row.confirmed && row.amount === amount && moved.length === 0) {
-      return {
-        changeId: null,
-        balances: [{ accountId, balance: card.balance }],
-        reopened: [],
-      }
-    }
+    const row = rowOfBill(stored, asked, today)
+    invariant(row !== undefined, "a bill that was there a moment ago")
+    const known = nothingStored(stored, [accountId], today)
+    if (row.confirmed && row.amount === amount && moved.length === 0) return known
 
     // The same statement read again takes the place of the first look at it.
-    const isThis = (check: StoredCheck) => check.ofStatement && check.date === statementDate
-    const checks = stored.cardChecks.filter((check) => check.accountId === accountId)
-    const before = checks.find(isThis)
-    const others = checks.filter((check) => !isThis(check))
-    const record = { account, statements: [], checks: others, entries: entries.map(entryOf) }
+    const before = stored.cardChecks.find(
+      (one) => one.accountId === accountId && one.ofStatement && one.date === statementDate,
+    )
+    const onNext = charges
+      .filter(({ id }) => nextBill.includes(id))
+      .reduce((sum, charge) => sum - changeOf(charge, accountId), 0)
     const check: StoredCheck = {
       ...(before ?? newRow()),
       ...{ accountId, date: statementDate, checkedAt: now, ofStatement: true },
       amount: 0 - amount,
-      gap: (workedOutBill(record, statementDate) ?? bill.amount) - amount,
+      gap: (workedOut(stored, asked, today) ?? bill.amount) - onNext - amount,
     }
-
-    const all = [...others, check]
-    const own = stored.statements.filter((one) => one.accountId === accountId && one.id !== row.id)
-    const statements = [...own, { ...row, amount, confirmed: true }]
-    const read = { ...record, statements, checks: all }
-    const billNow = cardBills(read, today).find((one) => one.statementDate === statementDate)
-    // What was assumed for it is never more than what the statement says.
-    const lowered =
-      billNow === undefined ? [] : loweredFor(assumedFor(entries, bill), [bill, billNow])
-    const less = stepsFor(entries, lowered)
-    const byId = new Map(less.map((step) => [step.before?.id, step]))
-    const paid = entries.flatMap(
-      (entry) => byId.get(entry.id)?.after ?? (byId.has(entry.id) ? [] : entry),
-    )
-    const known = { ...read, entries: paid.map(entryOf) }
-    const balance = balanceOf(account, latestCheck(all) ?? check, known.entries, today)
-    const open = openBills(cardBills(known, today), -balance)
-    // What is owed moves, so this can open another bill again as well.
-    const bills = statements.flatMap((after) => {
-      const isLeft = open.some((one) => one.statementDate === after.statementDate)
-      const isGone = byId.get(after.transactionId ?? undefined)?.after === null
-      const transactionId = isLeft || isGone ? null : after.transactionId
-      const seen = after.id === row.id ? row : after
-      return seen === row || transactionId !== seen.transactionId
-        ? [billChange(seen, { ...after, transactionId })]
-        : []
-    })
-    const payers = statesAfter(accountStates(stored, today), less, today)
-      .filter((state) => less.some(({ before }) => before?.accountId === state.account.id))
-      .map((state) => ({ accountId: state.account.id, balance: state.balance }))
-    const balances = [{ accountId, balance }, ...payers]
-    const leftOver = reopenLeftOver(stored, balances, today)
-    const { changeId } = await commit.commit(
-      [
-        ...moved.map(entryChange),
-        ...bills,
-        // Nothing points to one that is taken away any more by then.
-        ...less.map(entryChange),
-        before === undefined
-          ? { op: "insert", table: "balanceChecks", row: check }
-          : { op: "update", table: "balanceChecks", before, after: check },
-        ...leftOver.changes,
-      ],
-      { label: account.name, undo: true },
+    const after = { ...row, amount, confirmed: true }
+    return storeMoney(
+      { commit },
+      stored,
+      {
+        changes: [
+          ...moved.map(entryChange),
+          row.version === 0
+            ? { op: "insert", table: "cardStatements", row: after }
+            : { op: "update", table: "cardStatements", before: row, after },
+          before === undefined
+            ? { op: "insert", table: "balanceChecks", row: check }
+            : { op: "update", table: "balanceChecks", before, after: check },
+        ],
+        label: stored.accounts.find(({ id }) => id === accountId)?.name ?? "Card bill",
+      },
       context,
     )
-    return { changeId, balances, reopened: leftOver.reopened }
   }

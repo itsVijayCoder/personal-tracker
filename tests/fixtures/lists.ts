@@ -166,6 +166,8 @@ export const billRow = (name: string, change: Partial<StoredStatement> = {}): St
   accountId: idOf(name),
   statementDate: "2026-12-20",
   dueDate: "2027-01-08",
+  endsOn: null,
+  paidFromId: null,
   amount: 3_000_00,
   confirmed: true,
   reopened: false,
@@ -191,7 +193,7 @@ export const entryRow = (name: string, change: Partial<StoredEntry> = {}): Store
   beforeCheck: false,
   toBeforeCheck: false,
   nextBill: false,
-  paysAfter: null,
+  notForBill: false,
   clientId: null,
   ...change,
 })

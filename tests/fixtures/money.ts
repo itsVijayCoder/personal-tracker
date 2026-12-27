@@ -56,7 +56,7 @@ export const entry = (change: Partial<Entry> = {}): Entry => ({
   beforeCheck: false,
   toBeforeCheck: false,
   nextBill: false,
-  paysAfter: null,
+  notForBill: false,
   ...change,
 })
 

@@ -8,11 +8,13 @@ import {
   type StoredAccount,
   type StoredCheck,
   type StoredEntry,
+  type StoredStatement,
 } from "../../src/modules/money/domain"
 import type { StoredItem } from "../../src/modules/timeline/domain"
 import { addDays, addMonths, type DateKey } from "../../src/shared/date"
 import {
   accountRow,
+  billRow,
   cardRow,
   checkRow,
   entryRow,
@@ -80,6 +82,7 @@ type Draw = typeof oneSet extends fc.Arbitrary<infer T> ? T : never
 export interface BalanceSet {
   accounts: StoredAccount[]
   checks: StoredCheck[]
+  bills: StoredStatement[]
   entries: StoredEntry[]
   items: StoredItem[]
   /** By account, as the rules of money work it out from everything there is. */
@@ -161,13 +164,20 @@ function setOf(draw: Draw, index: number): BalanceSet {
     })
   })
 
+  // The app assumes nothing for the only bill that was due, so that the entries say it all.
+  const bills = [
+    billRow(nameOf("card"), {
+      ...{ id: idOf(0), accountId: at("card"), reopened: true, confirmed: false },
+      ...{ statementDate: "2026-11-20", dueDate: "2026-12-08" },
+    }),
+  ]
   const all = entries.map((row): Entry => ({ ...row, goalId: null }))
   const expected = own.map((one) => {
     const last = latestCheck(checks.filter(({ accountId }) => accountId === at(one)))
     if (last === null) throw new Error("an account without a check")
     return [at(one), balanceOf(asKnown(one), last satisfies BalanceCheck, all, today)] as const
   })
-  return { accounts, checks, entries, items, expected: Object.fromEntries(expected) }
+  return { accounts, checks, bills, entries, items, expected: Object.fromEntries(expected) }
 }
 
 export const balanceSets = async (count: number, seed: number): Promise<BalanceSet[]> =>

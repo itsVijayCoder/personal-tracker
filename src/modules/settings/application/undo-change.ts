@@ -1,6 +1,6 @@
-import { type AnyRows, BrokenConstraint, type Committer } from "@/shared/commit"
+import { type AnyRows, BrokenConstraint, type Change, type Committer } from "@/shared/commit"
 import { AppError } from "@/shared/errors"
-import type { UseCase } from "@/shared/use-case"
+import type { Context, UseCase } from "@/shared/use-case"
 import { turnRound, undoProblem } from "../domain"
 import type { ChangeReader } from "./ports"
 
@@ -23,6 +23,11 @@ export const makeUndoChange =
   (ports: {
     changes: ChangeReader
     commit: Committer<AnyRows>
+    /** The same changes with all that the rules of money make of them. */
+    follow: (
+      changes: readonly Change<AnyRows>[],
+      context: Context,
+    ) => Promise<readonly Change<AnyRows>[]>
   }): UseCase<{ changeId: string }, { changeId: null }> =>
   async ({ changeId }, context) => {
     const record = await ports.changes.find(changeId)
@@ -34,7 +39,7 @@ export const makeUndoChange =
     try {
       await ports.commit.commit(
         [
-          ...turnRound(record.list),
+          ...(await ports.follow(turnRound(record.list), context)),
           { op: "update", table: "changes", before: record, after: undone },
         ],
         { label: record.label, undo: false },

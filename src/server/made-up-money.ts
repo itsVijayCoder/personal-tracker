@@ -34,7 +34,13 @@ const account = (name: string, change: Partial<StoredAccount>): StoredAccount =>
 const entry = (id: string, change: Partial<StoredEntry>): StoredEntry => ({
   ...{ ...row(id), kind: "out", accountId: "bank", toAccountId: null, amount: 100, date: today },
   ...{ enteredAt: 0, note: "", categoryId: "house", itemId: null, assumed: false },
-  ...{ beforeCheck: false, toBeforeCheck: false, nextBill: false, paysAfter: null, clientId: null },
+  ...{
+    beforeCheck: false,
+    toBeforeCheck: false,
+    nextBill: false,
+    notForBill: false,
+    clientId: null,
+  },
   ...change,
 })
 const check = (accountId: string, change: Partial<StoredCheck> = {}): StoredCheck => ({
@@ -44,7 +50,10 @@ const check = (accountId: string, change: Partial<StoredCheck> = {}): StoredChec
 
 const toCard = { kind: "move", toAccountId: "card", categoryId: null } as const
 const typed = entry("typed", {})
-const paidCard = entry("card paid", { ...toCard, date: "2026-01-08", assumed: true })
+const paidCard = entry("card paid", {
+  ...{ ...toCard, date: "2026-01-08", assumed: true },
+  enteredAt: Date.UTC(2026, 0, 9),
+})
 const paidRent = entry("rent paid", { date: "2026-01-05", itemId: "rent", assumed: true })
 const bought = entry("bought", { accountId: "card", date: "2025-12-19" })
 const rent: StoredItem = {
@@ -80,7 +89,7 @@ const stored: StoredLists = {
     {
       ...{ ...row("billed"), accountId: "card", statementDate: "2025-12-20" },
       ...{ dueDate: "2026-01-08", amount: 100, confirmed: false, reopened: false },
-      transactionId: paidCard.id,
+      ...{ endsOn: null, paidFromId: null, transactionId: null },
     },
   ],
   cardChecks: [check("card", { id: "before", date: "2025-12-01" }), ...checks.slice(1)],
@@ -106,7 +115,7 @@ const stored: StoredLists = {
   },
 }
 
-const known = { stored, entry: { row: typed, settlement: null }, paidBills: [] }
+const known = { stored, entry: { row: typed, settlement: null }, oldBill: null }
 const money = {
   lists: () => Promise.resolve(stored),
   listsAndEntry: () => Promise.resolve(known),
@@ -131,8 +140,8 @@ export async function runMoney(
 ): Promise<void> {
   const ports = { money, commit }
   const bill = { cardId: "card", statementDate: "2025-12-20" } as const
-  await makeSaveEntry(ports)(input({ ...toCard, notFor: ["card"] }), context)
-  await makePayBill(ports)({ ...bill, entry: input(toCard), whole: true }, context)
+  await makeSaveEntry(ports)(input({ ...toCard, paysBill: null }), context)
+  await makePayBill(ports)({ ...bill, entry: input(toCard) }, context)
   await makeSettle(ports)(
     { itemId: "rent", date: "2026-01-05", result: "paid", entry: input({}) },
     context,

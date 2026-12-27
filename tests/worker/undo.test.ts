@@ -24,14 +24,18 @@ describe.each([
   let store: Store
   let changeId: string
 
-  const save = async (changes: Change<AnyRows>[], undo = true) => {
+  const save = async (
+    changes: Change<AnyRows>[],
+    { undo = true, following = [] }: { undo?: boolean; following?: Change<AnyRows>[] } = {},
+  ) => {
     const context = contextOf({ revision: await store.revision() })
-    const saved = await store.commit.commit(changes, { label: "Notes", undo }, context)
+    const about = { label: "Notes", undo, following }
+    const saved = await store.commit.commit(changes, about, context)
     changeId = saved.changeId ?? changeId
   }
   const undo = async (later = 0, revision?: number) => {
     const context = contextOf({ revision: revision ?? (await store.revision()) })
-    const undoChange = makeUndoChange({ changes: store.changes, commit: store.commit })
+    const undoChange = makeUndoChange({ ...store, follow: (list) => Promise.resolve(list) })
     return undoChange({ changeId }, { ...context, now: context.now + later })
   }
   /** Everything there is, to see that a refusal touches nothing. */
@@ -67,6 +71,25 @@ describe.each([
     expect((await store.notes()).map(({ version }) => version)).toEqual([3, 2])
   })
 
+  it("leaves what only followed from it, also when that was changed since", async () => {
+    await save([rename(a, "Other")], { following: [rename(b, "Followed")] })
+    expect((await store.notes()).map(({ title }) => title)).toEqual(["Other", "Followed"])
+    expect((await store.records()).map(({ list }) => list.length)).toEqual([1])
+    const first = changeId
+    const [, followed = b] = await store.notes()
+    await save([rename(followed, "Followed again")])
+    changeId = first
+    await undo()
+    expect((await store.notes()).map(({ title }) => title)).toEqual([a.title, "Followed again"])
+  })
+
+  it("has nothing to take back when all of it only followed", async () => {
+    changeId = "none"
+    await save([], { following: [rename(b, "Followed")] })
+    expect(changeId).toBe("none")
+    expect((await store.notes()).map(({ title }) => title)).toEqual([a.title, "Followed"])
+  })
+
   it("does nothing the second time, and says so", async () => {
     await save([rename(a, "Other")])
     await undo()
@@ -93,7 +116,7 @@ describe.each([
     await save([rename(a, "Other"), rename(b, "Another")])
     const [, second] = await store.notes()
     if (second === undefined) throw new Error("the second note is gone")
-    await save([change(second)], false)
+    await save([change(second)], { undo: false })
     const before = await everything()
     await expect(undo()).rejects.toMatchObject({
       code: "conflict",
@@ -132,7 +155,7 @@ it("says why when the database refuses, such as a title that is in use again", a
   const { changeId } = await store.commit.commit([remove(a)], about, context)
   const taken = insert(note("c", { title: a.title }))
   await store.commit.commit([taken], { label: "", undo: false }, contextOf({ revision: 1 }))
-  const undoChange = makeUndoChange({ changes: store.changes, commit: store.commit })
+  const undoChange = makeUndoChange({ ...store, follow: (list) => Promise.resolve(list) })
   await expect(
     undoChange({ changeId: changeId ?? "" }, contextOf({ revision: 2 })),
   ).rejects.toMatchObject({

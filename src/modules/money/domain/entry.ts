@@ -27,11 +27,8 @@ export interface Entry {
   toBeforeCheck: boolean
   /** A card charge that the shop sent too late for the bill of its day. */
   nextBill: boolean
-  /**
-   * For what reaches a card: it pays only the bills of a later statement day than this. Null when it
-   * can be for any.
-   */
-  paysAfter: DateKey | null
+  /** Of a transfer to a card: somebody said that it does not pay the bill of its day. */
+  notForBill: boolean
 }
 
 /** An entry in the version that somebody has on the screen. */

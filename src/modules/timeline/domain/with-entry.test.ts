@@ -23,8 +23,8 @@ import {
   snapshotOf,
   today,
 } from "../../../../tests/fixtures/timeline"
-import { type ItemState, project, safeToSpend, withEntry } from "."
-import type { Entry } from "@/modules/money/domain"
+import { type ItemState, type MoneySnapshot, project, safeToSpend, withEntry } from "."
+import { cardBills, type Entry } from "@/modules/money/domain"
 
 const settings = { cushion: 10_000_00, cardsPaidFrom: "now", monthStart: "payday" } as const
 const offCard = { ...secondCard, card: { ...secondCard.card, paidFromId: "savings" } }
@@ -100,7 +100,25 @@ describe("a snapshot with an entry added", () => {
     const forgotten = entry({ accountId: "card", amount: 500_00, date: "2026-12-18" })
     expect(due(withEntry(billed, { after: forgotten }))).toBe(3_500_00)
     expect(due(withEntry(billed, { after: { ...forgotten, date: "2026-12-21" } }))).toBe(3_000_00)
-    expect(due(withEntry(billed, { after: { ...forgotten, nextBill: true } }))).toBe(3_000_00)
+  })
+
+  it("leaves a bill as its statement has it when an old charge belongs to the next one", () => {
+    const amount = 3_000_00
+    const checked = { accountId: "card", date: "2026-12-20", checkedAt: at(21, 9) } as const
+    const known = { accountId: "card", statementDate: "2026-12-20", dueDate: "2027-01-08" } as const
+    const billed = snapshotOf(
+      history({
+        checks: [check(), check({ ...checked, amount: -amount, ofStatement: true })],
+        statements: [
+          { ...known, amount, confirmed: true, reopened: false, endsOn: null, paidFromId: null },
+        ],
+      }),
+    )
+    const late = entry({ accountId: "card", amount: 500_00, date: "2026-12-18", nextBill: true })
+    const after = withEntry(billed, { after: late })
+    const bill = after.cards[0] && cardBills(after.cards[0], today)
+    expect(bill).toMatchObject([{ amount, left: amount }])
+    expect(after.accounts.find(({ account }) => account.id === card.id)?.balance).toBe(-3_500_00)
   })
 })
 
@@ -327,7 +345,21 @@ describe("the preview of any change", () => {
     dueDate: fc.constantFrom<DateKey[]>("2027-01-08", "2026-12-23"),
     amount: fc.integer({ min: 0, max: 9_000_00 }),
     confirmed: fc.boolean(),
-    reopened: fc.constant(false),
+    reopened: fc.boolean(),
+    endsOn: fc.constant(null),
+    paidFromId: fc.constant(null),
+  })
+
+  /** Neither the days of a card nor what is assumed has an order, and nothing may be left of a day. */
+  const sorted = (snapshot: MoneySnapshot): MoneySnapshot => ({
+    ...snapshot,
+    assumed: snapshot.assumed.toSorted((a, b) => a.id.localeCompare(b.id)),
+    cards: snapshot.cards.map((facts) => ({
+      ...facts,
+      days: facts.days
+        .filter(({ change, paid, paidElse }) => change !== 0 || paid !== 0 || paidElse !== 0)
+        .toSorted((a, b) => (a.date === b.date ? a.after - b.after : a.date < b.date ? -1 : 1)),
+    })),
   })
 
   it("equals the snapshot after it is stored", async () => {
@@ -354,7 +386,7 @@ describe("the preview of any change", () => {
             }),
           )
         const change = { ...(before && { before }), ...(after && { after }) }
-        expect(withEntry(stored(before), change)).toEqual(stored(after))
+        expect(sorted(withEntry(stored(before), change))).toEqual(sorted(stored(after)))
       }),
       { numRuns: 1000 },
     )

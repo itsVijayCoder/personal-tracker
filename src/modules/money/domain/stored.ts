@@ -2,7 +2,7 @@ import type { Stored } from "@/shared/commit"
 import type { Paise } from "@/shared/money"
 import type { BalanceCheck } from "./balance"
 import type { BehaviourId } from "./behaviours"
-import type { CardStatement } from "./card-bills"
+import type { CardStatement } from "./bill-days"
 import type { AccountColour } from "./colours"
 import type { Entry } from "./entry"
 import type { ListIcon } from "./icons"
@@ -87,7 +87,7 @@ export interface StoredCheck extends BalanceCheck, Stored {
 }
 
 export interface StoredStatement extends CardStatement, Stored {
-  /** The transfer that paid it in full. */
+  /** Nothing uses it any more. */
   transactionId: string | null
 }
 

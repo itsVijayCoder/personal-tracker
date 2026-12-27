@@ -8,12 +8,8 @@ import { amountLimits, tooMuch } from "./limits"
 export const billInput = z.strictObject({ cardId: id, statementDate: dateKey })
 export type BillInput = z.infer<typeof billInput>
 
-/** What really went to the card. */
-export const payBillInput = billInput.extend({
-  entry: entryInput,
-  /** The amount was filled in as all that is left, so it is refused when that has changed since. */
-  whole: z.boolean(),
-})
+/** What went to the card for all that is left on a bill. It is refused when that has changed since. */
+export const payBillInput = billInput.extend({ entry: entryInput })
 export type PayBillInput = z.infer<typeof payBillInput>
 
 /** More charges than anybody makes in the last days of a bill. */

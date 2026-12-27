@@ -1,4 +1,4 @@
-import type { KnownEntry, MoneyReader } from "../../src/modules/money/application"
+import type { KnownEntry, MoneyReader, OldBill, ToCard } from "../../src/modules/money/application"
 import {
   type BehaviourId,
   behaviourOf,
@@ -7,7 +7,7 @@ import {
   type EntrySum,
   isFound,
   isShown,
-  knownBills,
+  lastBills,
   latestCheck,
   manyUses,
   spentIn,
@@ -65,7 +65,10 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
         entries: Math.min(rows.length, manyUses),
       })),
       statements: accounts.flatMap(({ id }) =>
-        knownBills(statements.filter(({ accountId }) => accountId === id)),
+        statements
+          .filter(({ accountId }) => accountId === id)
+          .sort((a, b) => b.statementDate.localeCompare(a.statementDate))
+          .slice(0, lastBills),
       ),
       // All there are, which is more than the database reads and must come to the same.
       cardChecks: checks.filter(({ accountId }) => cards.has(accountId)),
@@ -80,6 +83,7 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
               (rows) => rows.filter(({ accountId }) => accountId === id).length > 1,
             ) ||
             entries.some((entry) => touches(entry, id)) ||
+            statements.some(({ paidFromId }) => paidFromId === id) ||
             settlements.some(({ itemId }) =>
               store.rows("items").some((item) => item.id === itemId && item.toAccountId === id),
             ),
@@ -123,24 +127,37 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
       settlement: store.rows("settlements").find(pays) ?? null,
     }
   }
-  const paidBills = (...ids: (string | null | undefined)[]) =>
-    store
+  const oldBill = (transfer: ToCard): OldBill | null => {
+    const [statement] = store
       .rows("cardStatements")
-      .filter(({ transactionId }) => transactionId !== null && ids.includes(transactionId))
+      .filter((row) => row.accountId === transfer?.toAccountId && row.statementDate < transfer.date)
+      .sort((a, b) => b.statementDate.localeCompare(a.statementDate))
+    const payment = store
+      .rows("transactions")
+      .find(
+        (row) =>
+          row.toAccountId === statement?.accountId &&
+          row.date === statement.dueDate &&
+          row.assumed &&
+          row.itemId === null,
+      )
+    return statement && payment ? { statement, payment } : null
+  }
   return {
     lists,
-    listsAndEntry: async (today, entryId) => ({
+    listsAndEntry: async (today, entryId, transfer) => ({
       stored: await lists(today),
       entry: known(entryId),
-      paidBills: paidBills(entryId),
+      oldBill: oldBill(transfer),
     }),
-    listsAndDate: async (today, { itemId, date }, entryId) => {
+    listsAndDate: async (today, { itemId, date }, entryId, transfer) => {
       const settlement =
         store.rows("settlements").find((one) => one.itemId === itemId && one.date === date) ?? null
+      const { toAccountId } = store.rows("items").find(({ id }) => id === itemId) ?? {}
       const paidBy = known(settlement?.transactionId ?? null)?.row ?? null
       return {
         ...{ stored: await lists(today), entry: known(entryId), settlement, paidBy },
-        paidBills: paidBills(entryId, paidBy?.id),
+        oldBill: oldBill(transfer ?? { toAccountId: toAccountId ?? null, date }),
       }
     },
     entry: (id) => {

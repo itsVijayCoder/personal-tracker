@@ -33,11 +33,12 @@ import {
 import { settings } from "@/platform/database/schema/settings"
 import { settledDays } from "@/modules/timeline/domain"
 import { invariant } from "@/shared/invariant"
-import type { KnownEntry, MoneyReader, StoredLists } from "../application"
+import type { KnownEntry, MoneyReader, StoredLists, ToCard } from "../application"
 import {
   behaviours,
   type EntryFilter,
   type EntryPlace,
+  daysLate,
   lastBills,
   manyUses,
   type SearchWord,
@@ -84,6 +85,8 @@ const isUsed = sql`${or(
   hasMore(cardStatements),
   hasEntry("accountId"),
   hasEntry("toAccountId"),
+  // It paid a bill of a card that another account pays since.
+  sql`EXISTS (SELECT 1 FROM ${cardStatements} WHERE ${cardStatements.paidFromId} = ${accounts.id})`,
   // Of the payment that came with a loan, once somebody has said something about a date of it.
   sql`EXISTS (SELECT 1 FROM ${settlements} INNER JOIN ${items} ON ${items.id} = ${settlements.itemId}
     WHERE ${items.toAccountId} = ${accounts.id})`,
@@ -134,20 +137,21 @@ const usesOfItem = rowsOf(
   ) AS one`,
 )
 
-/** The bills of a card that `knownBills` of the rules keeps. A test holds the two together. */
+/** How far from a statement a charge can be that it left for the next one, as in `movedPast`. */
+const beforeStatement = sql.raw(`'-${String(daysLate)} days'`)
+
+/** What is stored of the bills that are worked out. */
 const billsOfCard = sql`(
-  SELECT * FROM (
-    SELECT * FROM ${cardStatements} AS latest WHERE latest.account_id = ${accounts.id}
-    ORDER BY latest.statement_date DESC LIMIT ${lastBills}
-  )
-  UNION
-  SELECT * FROM ${cardStatements} AS unpaid WHERE unpaid.account_id = ${accounts.id}
-    AND unpaid.reopened AND unpaid.transaction_id IS NULL
+  SELECT * FROM ${cardStatements} AS latest WHERE latest.account_id = ${accounts.id}
+  ORDER BY latest.statement_date DESC LIMIT ${lastBills}
 )`
-/** From when on the bills of a card need its checks, and with them its entries. */
+/**
+ * From when on the bills of a card need its checks, and with them its entries. Two bills without a
+ * row are of the last two months.
+ */
 const sinceBills = sql`
   oldest(day) AS MATERIALIZED (
-    SELECT min(date(${today}, '-32 days'), coalesce(
+    SELECT min(date(${today}, '-63 days'), coalesce(
       (SELECT min(bill.statement_date) FROM ${billsOfCard} AS bill), ${today}))
   ),
   start(day) AS MATERIALIZED (
@@ -163,13 +167,13 @@ const checksOfCard = rowsOf(
       WHERE one.account_id = ${accounts.id} AND one.date >= start.day`,
   sinceBills,
 )
-/** What was moved to the next bill counts after a check that is up to a month later. */
+/** What a statement left for the next bill counts after it, though it is some days older. */
 const entriesOfCard = rowsOf(
   transactions,
   sql`(
       SELECT gone.* FROM start CROSS JOIN ${transactions} AS gone
       WHERE gone.account_id = ${accounts.id} AND gone.date <= ${today}
-        AND gone.date >= date(start.day, '-32 days') AND (gone.date >= start.day OR gone.next_bill)
+        AND gone.date >= date(start.day, ${beforeStatement}) AND (gone.date >= start.day OR gone.next_bill)
       UNION ALL
       SELECT come.* FROM start CROSS JOIN ${transactions} AS come
       WHERE come.to_account_id = ${accounts.id} AND come.date >= start.day AND come.date <= ${today}
@@ -189,11 +193,10 @@ function countsAfterCheck(side: Side): SQL {
   const known = side === "accountId" ? beforeCheck : toBeforeCheck
   const since = sql`(${date} > ${checked} OR (${enteredAt} > ${checkedAt} AND NOT ${known}))`
   if (side === "toAccountId") return sql`${date} >= ${checked} AND ${since}`
-  // The day of a statement is in every month, so the one before is a calendar month earlier.
-  const before = sql`date(${checked}, '-1 month')`
+  const before = sql`date(${checked}, ${beforeStatement})`
   return sql`${date} >= CASE WHEN ${ofStatement} THEN ${before} ELSE ${checked} END
     AND ((${date} >= ${checked} AND ${since})
-      OR (${ofStatement} AND ${nextBill} AND ${date} > ${before} AND ${date} <= ${checked}))`
+      OR (${ofStatement} AND ${nextBill} AND ${date} >= ${before} AND ${date} <= ${checked}))`
 }
 
 /*
@@ -242,16 +245,26 @@ const loanEntriesOf = (database: Database, side: Side) =>
 const entryId = sql.placeholder("entryId")
 const itemId = sql.placeholder("itemId")
 const due = sql.placeholder("due")
+/** The transfer that is typed, or else the one that the date of the item makes. */
+const cardId = sql`coalesce(${sql.placeholder("cardId")}, (
+  SELECT planned.to_account_id FROM ${items} AS planned WHERE planned.id = ${itemId}))`
+const paidOn = sql`coalesce(${sql.placeholder("paidOn")}, ${due})`
+/** The last bill that is stored from before it. */
+const oldBill = sql`(
+  SELECT * FROM ${cardStatements} AS old
+  WHERE old.account_id = ${cardId} AND old.statement_date < ${paidOn}
+  ORDER BY old.statement_date DESC LIMIT 1
+)`
 /** One entry and one date of an item, for what is about to be done with them. */
 const askedRows = {
   entry: rowsOf(transactions, sql`${transactions} AS one WHERE one.id = ${entryId}`),
   pays: rowsOf(settlements, sql`${settlements} AS one WHERE one.transaction_id = ${entryId}`),
-  paidBills: rowsOf(
-    cardStatements,
-    sql`${cardStatements} AS one WHERE one.transaction_id IN (${entryId}, (
-      SELECT known.transaction_id FROM ${settlements} AS known
-      WHERE known.item_id = ${itemId} AND known.date = ${due}
-    ))`,
+  oldBill: rowsOf(cardStatements, sql`${oldBill} AS one`),
+  oldPayment: rowsOf(
+    transactions,
+    sql`${oldBill} AS paid CROSS JOIN ${transactions} AS one
+      WHERE one.to_account_id = paid.account_id AND one.date = paid.due_date
+        AND one.assumed AND +one.item_id IS NULL LIMIT 1`,
   ),
   settled: rowsOf(
     settlements,
@@ -264,7 +277,9 @@ const askedRows = {
   ),
 }
 /** The values of a request that asks for none of them. */
-const nothingAsked = { entryId: null, itemId: null, due: null }
+const nothingAsked = { entryId: null, itemId: null, due: null, cardId: null, paidOn: null }
+const askedFor = (transfer: ToCard) =>
+  transfer === null ? {} : { cardId: transfer.toAccountId, paidOn: transfer.date }
 
 /** Every read behind the lists, for one batch. It needs values for `today` and what is asked. */
 const listReads = (database: Database) =>
@@ -363,13 +378,17 @@ function toAsked(reads: Reads) {
   const {
     entry: [entry],
     pays: [settlement = null],
-    paidBills,
+    oldBill: [statement],
+    oldPayment: [payment],
     settled,
     paidBy,
   } = row
   const known: KnownEntry | null = entry === undefined ? null : { row: entry, settlement }
   const [about = null] = settled
-  return { entry: known, settlement: about, paidBy: paidBy[0] ?? null, paidBills }
+  return {
+    ...{ entry: known, settlement: about, paidBy: paidBy[0] ?? null },
+    oldBill: statement && payment ? { statement, payment } : null,
+  }
 }
 
 /** More than anybody buys in a few weeks, so that a wrong entry of thousands stays cheap. */
@@ -437,13 +456,14 @@ export function makeMoneyReader(database: Database): MoneyReader {
 
   return {
     lists: async (today) => toStored(await read({ ...nothingAsked, today })),
-    listsAndEntry: async (today, entryId) => {
-      const rows = await read({ ...nothingAsked, today, entryId })
-      const { entry: found, paidBills } = toAsked(rows)
-      return { stored: toStored(rows), entry: found, paidBills }
+    listsAndEntry: async (today, entryId, transfer) => {
+      const rows = await read({ ...nothingAsked, ...askedFor(transfer), today, entryId })
+      const { entry: found, oldBill } = toAsked(rows)
+      return { stored: toStored(rows), entry: found, oldBill }
     },
-    listsAndDate: async (today, { itemId, date: due }, entryId) => {
-      const rows = await read({ today, entryId, itemId, due })
+    listsAndDate: async (today, { itemId, date: due }, entryId, transfer) => {
+      const asked = { ...nothingAsked, ...askedFor(transfer) }
+      const rows = await read({ ...asked, today, entryId, itemId, due })
       return { stored: toStored(rows), ...toAsked(rows) }
     },
     entry: async (entryId) => (await entry.get({ entryId })) ?? null,

@@ -26,9 +26,10 @@ export {
   withDebt,
 } from "./draft"
 export { effectText } from "./effect-text"
-export { letsGo, waitingText } from "./let-go"
+export { deletedText, letsGo } from "./let-go"
 export { isPlanned, toItem } from "./planned"
-export { isAsking, type Offer, offersFor } from "./offers"
+export { type BillOffer } from "./bill-offers"
+export { type Asked, askedOf, type Offer } from "./offers"
 export { entrySent, type Sending, sendingOf } from "./sending"
 export { savedText } from "./saved-text"
 export { type Shortcut, shortcutsIn } from "./shortcuts"

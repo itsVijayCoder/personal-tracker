@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { cardBills } from "../../src/modules/money/domain"
 import { makeContainer, makeStores, type Container } from "../../src/server/container"
 import { lookAfterEverything } from "../../src/server/jobs"
 import { deviceRow, grantRow } from "../fixtures/access"
@@ -166,9 +167,10 @@ describe("a run", () => {
     expect(await daysPaid(app)).toHaveLength(20)
     app.clock.today = "2027-01-21"
     // Nobody confirmed it, so its amount is worked out from what is on it.
-    expect((await app.snapshot()).bills).toMatchObject([
-      { statementDate: "2027-01-20", amount: 2_000_00 },
-    ])
+    const [facts] = (await app.snapshot()).cards
+    expect(facts && cardBills(facts, "2027-01-21").at(-1)).toMatchObject({
+      ...{ statementDate: "2027-01-20", amount: 2_000_00 },
+    })
   })
 
   it("leaves a bill alone that somebody has said is not paid yet", async () => {

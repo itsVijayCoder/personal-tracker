@@ -12,8 +12,9 @@ import {
   placeText,
   searchFor,
 } from "../domain"
-import { seenEntryOf, toLists } from "./listed"
+import { toLists } from "./listed"
 import type { MoneyReader } from "./ports"
+import { seenEntryOf } from "./rows"
 
 export const makeGetLists =
   (ports: { money: Pick<MoneyReader, "lists"> }): UseCase<unknown, MoneyLists> =>

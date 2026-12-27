@@ -3,7 +3,7 @@ import { type MoneySnapshot, windowOf, withEntry } from "@/modules/timeline/doma
 import { addDays } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 import { at, bank, entry, ravi, secondBank } from "../fixtures/money"
-import { today } from "../fixtures/timeline"
+import { cardsOf, today } from "../fixtures/timeline"
 import {
   counted,
   type Draw,
@@ -151,12 +151,13 @@ export const withoutEffect: readonly Row[] = [
       const accounts = snapshot.accounts.map((state) =>
         state.account.id === subject.id ? { ...state, account } : state,
       )
-      const bills = snapshot.bills.map((bill) =>
-        bill.accountId === subject.id
-          ? { ...bill, dueDate: nextOn(dueDay, bill.statementDate) }
-          : bill,
-      )
-      return { after: { ...snapshot, accounts, bills }, by: 0 }
+      const cards = snapshot.cards.map((facts) => {
+        const bills = facts.bills.map((bill) => ({
+          ...{ ...bill, dueDate: nextOn(dueDay, bill.statementDate) },
+        }))
+        return facts.accountId === subject.id ? { ...facts, bills } : facts
+      })
+      return { after: { ...snapshot, accounts, cards }, by: 0 }
     },
   },
 ]
@@ -218,7 +219,7 @@ export const paying: readonly Row[] = [
         ].every(isEnough)
       )
         return null
-      return { after: { ...snapshot, accounts, items, bills: [] }, by: 0 }
+      return { after: { ...snapshot, accounts, items, cards: cardsOf(accounts) }, by: 0 }
     },
   },
   {

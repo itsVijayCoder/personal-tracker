@@ -5,7 +5,8 @@ import {
   changeOf,
   countsAfter,
   type Entry,
-  withEntryOnBill,
+  followBills,
+  withChange,
 } from "@/modules/money/domain"
 import type { Item, ItemState, Settlement } from "./item"
 import type { AccountState, MoneySnapshot } from "./snapshot"
@@ -38,15 +39,32 @@ export function accountsAfter(
   })
 }
 
-function apply(snapshot: MoneySnapshot, entry: Entry, sign: 1 | -1): MoneySnapshot {
-  const { today, bills, assumed, everydayToday } = snapshot
-  const others = assumed.filter(({ id }) => id !== entry.id)
+/** The snapshot with what a change does to the accounts and to what is assumed. */
+function applied(
+  snapshot: MoneySnapshot,
+  { before, after }: Pick<EntryChange, "before" | "after">,
+): MoneySnapshot {
+  const { today, accounts, assumed } = snapshot
+  const others = assumed.filter(({ id }) => id !== before?.id)
   return {
     ...snapshot,
-    assumed: sign === 1 && entry.assumed ? [...others, entry] : others,
-    bills: bills.map((bill) => withEntryOnBill(bill, entry, sign, today)),
-    everydayToday: withSpending(everydayToday, entry, sign, today),
+    accounts: accountsAfter(accounts, { before, after }, today),
+    assumed: after?.assumed === true ? [...others, after] : others,
   }
+}
+
+/** What the app assumes for the bills of cards follows the facts, as it does on the server. */
+const followed = (snapshot: MoneySnapshot): MoneySnapshot =>
+  snapshot.cards
+    .flatMap((facts) => followBills(facts, snapshot.assumed, snapshot.today))
+    .reduce(applied, snapshot)
+
+function spentAfter(
+  { everydayToday, today }: MoneySnapshot,
+  { before, after }: EntryChange,
+): MoneySnapshot["everydayToday"] {
+  const without = before ? withSpending(everydayToday, before, -1, today) : everydayToday
+  return after ? withSpending(without, after, 1, today) : without
 }
 
 /** The date of its item that an entry pays. */
@@ -96,8 +114,8 @@ function itemsAfter(
 }
 
 export interface EntryChange {
-  before?: Entry
-  after?: Entry
+  before?: Entry | undefined
+  after?: Entry | undefined
   /**
    * The date of its item that `after` pays, or that `before` paid when `after` pays none. It may be
    * left out when both pay the same one, or the snapshot has it.
@@ -108,13 +126,16 @@ export interface EntryChange {
 /**
  * The snapshot as it will be once an entry is added, changed or deleted: `before` is taken out and
  * `after` put in. The preview on the Add screen is safe to spend of this. A bill that it pays is
- * settled in it, and one that it no longer pays is open again, so nothing is counted twice.
+ * settled in it, and one that it no longer pays is open again, so nothing is counted twice. What is
+ * assumed for the bill of a card follows.
  */
 export function withEntry(snapshot: MoneySnapshot, change: EntryChange): MoneySnapshot {
-  const { before, after } = change
-  const without = before === undefined ? snapshot : apply(snapshot, before, -1)
-  const spent = after === undefined ? without : apply(without, after, 1)
-  const now = { ...spent, accounts: accountsAfter(snapshot.accounts, change, snapshot.today) }
+  const { today } = snapshot
+  const now = followed({
+    ...applied(snapshot, change),
+    cards: snapshot.cards.map((facts) => withChange(facts, change, today)),
+    everydayToday: spentAfter(snapshot, change),
+  })
   const items = itemsAfter(snapshot, change)
   if (items === snapshot.items) return now
   return { ...now, items, mainIncome: mainIncomeOf(items, snapshot.today) }

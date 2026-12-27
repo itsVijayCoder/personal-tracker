@@ -17,7 +17,8 @@ import { AppError } from "@/shared/errors"
 import { newId } from "@/shared/id"
 import type { UseCase } from "@/shared/use-case"
 import type { EntrySaved } from "../domain"
-import { besideAssumed, entryChange } from "./after"
+import { entryChange } from "./after"
+import { answered, toCard } from "./answers"
 import { refuseDoubts } from "./doubts"
 import { itemOf, stateOf } from "./items"
 import { toLists } from "./listed"
@@ -25,7 +26,7 @@ import { teach } from "./learned-words"
 import type { MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
 import { newRow, refuseProblems, rowToSave, seen } from "./rows"
 import { entryToStore } from "./save-entry"
-import { nothingStored, storeEntries } from "./store-entries"
+import { nothingStored, storeMoney } from "./store"
 
 type Changes = Change<MoneyRows>[]
 
@@ -116,11 +117,12 @@ export const makeSaveItem =
     const {
       stored,
       entry: known,
-      paidBills,
+      oldBill,
     } = entry === undefined
-      ? { stored: await money.lists(today), entry: null, paidBills: [] }
-      : await money.listsAndEntry(today, entry.id)
-    const nothing = () => nothingStored(stored, [known?.row ?? null], today)
+      ? { stored: await money.lists(today), entry: null, oldBill: null }
+      : await money.listsAndEntry(today, entry.id, toCard(entry))
+    const nothing = () =>
+      nothingStored(stored, [known?.row.accountId, known?.row.toAccountId], today)
     const { before, isRepeated } = rowToSave(stored.items, input)
     const columns = columnsOf(input)
     if (isRepeated) {
@@ -165,20 +167,24 @@ export const makeSaveItem =
         : changesOf(stored, before, columns, today)
     const others = input.isMainIncome ? unmarkOthers(stored, seriesId, today) : []
     const changes = [...own, ...others]
-    const typed = entry === undefined ? null : entryToStore(stored, known, entry, context)
-    if (typed === null) {
+    const typed = entry && entryToStore(stored, known, entry, context)
+    if (typed === undefined || typed.isStored) {
       const { changeId } = await commit.commit(changes, { label: input.name, undo: true }, context)
       return { ...nothing(), changeId }
     }
-    const step = { ...typed, after: besideAssumed(stored, typed, today) }
+    const { before: was } = typed
+    const { after, reopens } = answered(
+      stored,
+      {
+        ...{ before: was ? [was] : [], after: typed.after },
+        ...{ paysBill: entry?.paysBill, oldBill },
+      },
+      today,
+    )
+    const step = { before: was, after }
     refuseDoubts(stored, step, { today, notFor: entry?.notFor })
     const first = [entryChange(step), ...teach(stored, step.before, step.after)]
-    return storeEntries(
-      { commit },
-      stored,
-      { steps: [step], paidBills, changes: [...changes, ...first] },
-      context,
-    )
+    return storeMoney({ commit }, stored, { changes: [...changes, ...first], reopens }, context)
   }
 
 /**

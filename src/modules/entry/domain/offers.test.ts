@@ -19,23 +19,23 @@ import { settingsRow } from "../../../../tests/fixtures/settings"
 import { type MoneyApp, openMoney } from "../../../../tests/memory/money-app"
 import {
   amountOf,
+  askedOf,
   billsToPay,
   type Draft,
   type DraftAction,
   draftOf,
   draftToPay,
   effectText,
-  isAsking,
   keypadOf,
   letsGo,
   newDraft,
-  offersFor,
   reduceDraft,
   savedText,
   sendingOf,
   shortcutsIn,
   withDebt,
 } from "."
+import { billsOn } from "./bill-offers"
 import { entryIn, withPaid } from "./offers"
 
 /*
@@ -93,11 +93,22 @@ const shown = () => withDebt(now, { lists, snapshot: facts })
 const typed = (amount: number) => {
   now = { ...now, keypad: keypadOf(amount), filled: false, paysOff: null }
 }
-const asked = () => offersFor(shown(), facts).map(({ match, answer }) => [match.id, answer])
+const offers = () => askedOf(shown(), facts)
+/** The items that are asked about, then the bills of cards by their statement day. */
+const asked = () => [
+  ...offers().offers.map(({ match, answer }) => [match.id, answer]),
+  ...offers().bills.map(({ bill, answer }) => [bill.statementDate, answer]),
+]
 const say = (is: boolean, place = 0) => {
-  const offer = offersFor(shown(), facts)[place]
+  const offer = offers().offers[place]
   if (offer === undefined) throw new Error("nothing is asked")
   act({ do: "pays", match: offer.match, is })
+}
+/** About the bill of the card that is asked about last. */
+const sayOfBill = (is: boolean) => {
+  const bill = offers().bills.at(-1)
+  if (bill === undefined) throw new Error("no bill is asked about")
+  act({ do: "paysBill", offer: bill, is })
 }
 const held = async () => ({
   bank: (await app.account("Main bank")).balance,
@@ -178,7 +189,7 @@ describe("a bill that is due", () => {
     act(forHouse, { do: "repeat", repeat: { unit: "month", every: 1 } })
     typed(2_000_00)
     expect(asked()).toEqual([[rent.id, null]])
-    expect(isAsking(offersFor(now, facts))).toBe(true)
+    expect(askedOf(now, facts).isAsking).toBe(true)
     expect(effect()).toBe("")
     say(true)
     // It is that one, so nothing new repeats.
@@ -217,18 +228,32 @@ describe("a bill that is due", () => {
     expect(await send()).toMatchObject({ as: "settle", input: { itemId: garage.id } })
   })
 
-  it("of a card is lowered by any transfer to it, which is said and not asked", async () => {
+  it("of a card is lowered by any transfer to it, unless somebody says no", async () => {
     await openOn("2027-01-04", "move")
     act(toCard)
     typed(1_000_00)
-    expect(asked()).toEqual([])
+    expect(asked()).toEqual([["2026-12-20", "yes"]])
+    sayOfBill(false)
+    expect(effect()).toBe("Not new spending.")
+    sayOfBill(true)
     expect(effect()).toBe("₹2,000 is left on the bill due the 08.01.")
     typed(3_000_00)
     expect(effect()).toBe("Pays the bill due the 08.01.")
     expect((await send()).as).toBe("entry")
     await look()
     typed(200_00)
+    expect(asked()).toEqual([])
     expect(effect()).toBe("Not new spending.")
+  })
+
+  it("of a card stays as it was when a transfer is not for it", async () => {
+    await openOn("2027-01-04", "move")
+    act(toCard)
+    typed(300_00)
+    sayOfBill(false)
+    expect(await send()).toMatchObject({ as: "entry", input: { paysBill: null } })
+    await look()
+    expect(billsToPay(facts)).toMatchObject([{ left: 3_000_00 }])
   })
 })
 
@@ -291,60 +316,89 @@ describe("a bill that the app took as paid", () => {
   it("is asked about by a transfer to its card, whatever the amount is", async () => {
     act(toCard)
     typed(500_00)
-    expect(asked()).toEqual([[card, null]])
-    say(false)
+    expect(asked()).toEqual([["2026-12-20", null]])
+    expect(effect()).toBe("")
+    sayOfBill(false)
     expect(effect()).toMatch(/^Not new spending\. /)
     await send()
     expect(await held()).toEqual({ bank: 44_500_00, card: 100_00 })
   })
 
+  it("is not what another transfer pays, and neither is a newer bill with nothing on it", async () => {
+    await openOn("2027-02-22", "move")
+    act(toCard)
+    typed(300_00)
+    // That of January has the shoes too, as no job ran before. Nothing was bought since.
+    expect(asked()).toEqual([["2027-01-20", null]])
+    sayOfBill(false)
+    expect(effect()).toMatch(/^Not new spending\. /)
+    sayOfBill(true)
+    expect(effect()).toContain("₹3,100 is left on the bill due the 08.03.")
+  })
+
   it("gives way to the transfer, so that both accounts stay as they were", async () => {
     act(toCard)
     typed(3_000_00)
-    expect(asked()).toEqual([[card, "yes"]])
+    expect(asked()).toEqual([["2026-12-20", "yes"]])
     expect(effect()).toBe("Pays the bill due the 08.01.")
-    expect(await send()).toMatchObject({ as: "pay-bill", input: { whole: false } })
+    expect(await send()).toMatchObject({ as: "entry", input: { paysBill: "2026-12-20" } })
     expect(await held()).toEqual({ bank: 45_000_00, card: -400_00 })
+  })
+
+  it("keeps what is missing open when less was paid", async () => {
+    act(toCard)
+    typed(1_000_00)
+    sayOfBill(true)
+    expect(effect()).toContain("₹2,000 is left on the bill due the 08.01.")
+    await send()
+    await look()
+    expect(await held()).toEqual({ bank: 47_000_00, card: -2_400_00 })
+    expect(billsToPay(facts)).toMatchObject([{ left: 2_000_00 }])
   })
 
   it("gives way to it also when that was said to be something else at first", async () => {
     act(toCard)
     typed(3_000_00)
-    say(false)
+    sayOfBill(false)
     await send()
     await look()
     const { entry: before } = await app.entry({ id: now.id })
     if (before === null) throw new Error("not stored")
     now = draftOf(before)
-    say(true)
-    const [offer] = offersFor(shown(), facts)
+    expect(asked()).toEqual([["2026-12-20", "no"]])
+    sayOfBill(true)
     const entry = entryIn(shown(), facts)
-    const promised = withPaid(facts, { entry, before, match: offer?.match ?? null })
+    const promised = withPaid(facts, { ...offers(), entry, before })
     await send()
     await look()
     expect(await held()).toEqual({ bank: 45_000_00, card: -400_00 })
-    const payments = [{ id: before.id, amount: 3_000_00, date: "2027-01-12" }]
-    expect(promised.bills).toMatchObject([{ payments }])
-    expect(facts.bills).toMatchObject([{ payments }])
+    expect(billsOn(promised, card)).toEqual(billsOn(facts, card))
+    expect([promised.assumed, facts.assumed].map((all) => all.map(({ id }) => id))).toEqual([
+      [expect.any(String)],
+      [expect.any(String)],
+    ])
   })
 
   it("is asked about by Pay card, which then pays what was on the bill", async () => {
     payCard()
     expect(amountOf(shown().keypad).amount).toBe(400_00)
-    expect(asked()).toEqual([[card, null]])
-    say(true)
+    expect(asked()).toEqual([["2026-12-20", null]])
+    sayOfBill(true)
     expect(amountOf(shown().keypad).amount).toBe(3_000_00)
-    expect(asked()).toEqual([[card, "yes"]])
-    say(false)
+    expect(asked()).toEqual([["2026-12-20", "yes"]])
+    sayOfBill(false)
     expect(amountOf(shown().keypad).amount).toBe(400_00)
-    say(true)
-    expect(await send()).toMatchObject({ as: "pay-bill", input: { whole: true } })
+    sayOfBill(true)
+    expect(await send()).toMatchObject({
+      as: "pay-bill",
+      input: { statementDate: "2026-12-20", entry: { paysBill: "2026-12-20" } },
+    })
     expect(await held()).toEqual({ bank: 45_000_00, card: -400_00 })
   })
 
   it("has no amount to fill in while the figures are being read again", () => {
     payCard()
-    say(true)
+    sayOfBill(true)
     expect(amountOf(withDebt(now, null).keypad).amount).toBeNull()
   })
 
@@ -366,8 +420,8 @@ describe("a bill that the app took as paid", () => {
     now = draftOf(entry)
     expect(asked()).toEqual([])
     act({ do: "mode", mode: "move" }, toCard)
-    expect(asked()).toEqual([[card, "yes"]])
-    expect(await send()).toMatchObject({ as: "pay-bill", input: { entry: { version: 1 } } })
+    expect(asked()).toEqual([["2026-12-20", "yes"]])
+    expect(await send()).toMatchObject({ as: "entry", input: { version: 1 } })
     expect(await held()).toEqual({ bank: 45_000_00, card: -400_00 })
   })
 
@@ -387,7 +441,7 @@ describe("a bill that the app took as paid", () => {
     expect(letsGo(now, facts, { isDeleted: false })).toBeNull()
     act(toCard)
     expect(letsGo(now, facts, { isDeleted: false })).toMatchObject({ name: "Saving" })
-    expect(asked()).toEqual([[card, "yes"]])
+    expect(asked()).toEqual([["2026-12-20", "yes"]])
     // Skipped or still to go, the date of the saving makes two figures of it.
     expect(effect()).toBe(
       "Pays the bill due the 08.01. Safe to spend depends on what you say about Saving.",

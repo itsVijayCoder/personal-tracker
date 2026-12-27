@@ -1,6 +1,6 @@
 import type { DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
-import type { Account, BalanceCheck, CardBill, Entry, MonthStart } from "@/modules/money/domain"
+import type { Account, BalanceCheck, CardFacts, Entry, MonthStart } from "@/modules/money/domain"
 import type { ItemDetails, ItemState } from "./item"
 
 /** An account as it stands today. */
@@ -43,11 +43,11 @@ export interface MoneySnapshot {
   items: readonly ItemState[]
   /** Of each item, by its id. One that was only just added on this device has none. */
   details: Readonly<Partial<Record<string, ItemDetails>>>
-  /** The bills of each card, oldest first, as `cardBills` gives them. */
-  bills: readonly CardBill[]
+  /** What the bills of each card are worked out from, by `cardBills`. */
+  cards: readonly CardFacts[]
   /**
-   * The payments of the last weeks that the app took for made, of items and of card bills. The real
-   * one takes the place of its guess.
+   * The payments of the last weeks that the app took for made, of items and of card bills. Those of
+   * bills are what the facts of the cards say.
    */
   assumed: readonly Entry[]
   settings: MoneySettings

@@ -261,22 +261,33 @@ describe("the bill of a card", () => {
     await expect.element(part("Card bills")).not.toBeInTheDocument()
   })
 
-  it("waits when a payment was taken back, and an older one is paid first", async () => {
+  it("waits when it has not gone out yet, and can be paid from here", async () => {
+    // Of 1 December, due on the 10th.
     await putBehind({
       ...owing,
+      accounts: [
+        accountRow("Main bank"),
+        cardRow("Everyday card", { position: 1, statementDay: 1, dueDay: 10 }),
+      ],
+      balanceChecks: [
+        checkRow("Main bank", 31_221_00),
+        checkRow("Everyday card", -801_00, { date: "2026-11-30" }),
+      ],
       cardStatements: [
         {
           ...{ id: idOf("old bill"), version: 1, updatedAt: 0, accountId: idOf("Everyday card") },
-          ...{ statementDate: "2026-11-20", dueDate: "2026-12-08", amount: 801_00 },
-          ...{ confirmed: true, reopened: true, transactionId: null },
+          ...{ statementDate: "2026-12-01", dueDate: "2026-12-10", amount: 801_00 },
+          ...{ confirmed: false, reopened: true, transactionId: null },
+          ...{ endsOn: "2027-01-01", paidFromId: idOf("Main bank") },
         },
       ],
     })
     await show()
-    await says(
-      part("Card bills"),
-      /8 Dec.*Waits until you pay it.*₹801.*The bill due Tue, 8 Dec is paid first/,
-    )
-    expect(part("Card bills").getByRole("button").elements()).toHaveLength(1)
+    await says(part("Card bills"), /10 Dec.*Waits until you pay it.*₹801/)
+    await userEvent.click(row(/Everyday card/))
+    await amountIs("₹801")
+    await press("Save ₹801")
+    await gone()
+    expect(await balance("Everyday card")).toBe(0)
   })
 })

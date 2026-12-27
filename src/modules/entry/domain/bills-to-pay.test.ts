@@ -23,7 +23,7 @@ describe("billsToPay", () => {
     expect(billsToPay(owing(3_000_00, bill({ paid: 1_000_00 })))).toEqual([
       {
         ...{ cardId: card.id, name: card.name, paidFromId: bank.id },
-        ...{ statementDate: "2026-12-20", dueDate: "2027-01-08", left: 2_000_00, after: null },
+        ...{ statementDate: "2026-12-20", dueDate: "2027-01-08", left: 2_000_00 },
       },
     ])
   })
@@ -32,14 +32,21 @@ describe("billsToPay", () => {
     expect(billsToPay(owing(0, bill()))).toEqual([])
   })
 
-  it("names the older one, which a payment lowers first", () => {
-    const old = bill({
-      ...{ statementDate: "2026-11-20", dueDate: "2026-12-08", amount: 1_000_00, reopened: true },
-    })
-    expect(billsToPay(owing(3_000_00, old, bill()))).toMatchObject([
-      { dueDate: "2026-12-08", after: null },
-      { dueDate: "2027-01-08", after: "2026-12-08" },
+  it("has one bill for a card, with what an older one still lacked", () => {
+    const older = bill({ statementDate: "2026-11-20", dueDate: "2026-12-08", reopened: true })
+    const newer = bill({ amount: 5_000_00 })
+    const both = {
+      ...{ ...older, bills: [...older.bills, ...newer.bills] },
+      looks: [...older.looks, ...newer.looks],
+    }
+    expect(billsToPay(owing(5_000_00, both))).toMatchObject([
+      { dueDate: "2027-01-08", left: 5_000_00 },
     ])
+  })
+
+  it("has none for a bill that the app takes as paid", () => {
+    const passed = bill({ statementDate: "2026-12-01", dueDate: "2026-12-10" })
+    expect(billsToPay(owing(0, passed))).toEqual([])
   })
 })
 
@@ -61,7 +68,7 @@ it("pays the whole bill from the account that usually does", async () => {
   expect(sent).toMatchObject({
     as: "pay-bill",
     input: {
-      ...{ cardId: idOf("Everyday card"), statementDate: "2026-12-20", whole: true },
+      ...{ cardId: idOf("Everyday card"), statementDate: "2026-12-20" },
       entry: { kind: "move", amount: 1_801_00, accountId: idOf("Main bank"), date: today },
     },
   })

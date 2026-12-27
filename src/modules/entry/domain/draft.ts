@@ -25,7 +25,8 @@ import {
   type SumKey,
   type SumResult,
 } from "./keypad"
-import { leftOnBill, type Match } from "./match-items"
+import { billKey, type BillOffer, billsOn, toPay } from "./bill-offers"
+import type { Match } from "./match-items"
 import type { Shortcut } from "./shortcuts"
 
 /** All that a card owes, or what is left on one of its bills. */
@@ -63,9 +64,11 @@ export interface Draft {
   date: DateKey
   /** How often it comes again, counted from its day. */
   repeat: Repeat | null
-  /** The item or card that somebody said it pays, and those that it does not. */
+  /** The item that somebody said it pays, and those that it does not. */
   pays: string | null
   notFor: readonly string[]
+  /** What was said of the bills of cards, by `billKey`. */
+  bills: Readonly<Partial<Record<string, boolean>>>
   /** Nothing is charged before `date`. Of a subscription, like the link where it is cancelled. */
   isTrial: boolean
   cancelUrl: string
@@ -88,6 +91,7 @@ export type DraftAction =
   | { do: "repeat"; repeat: Repeat | null }
   /** The answer to "This is your rent". */
   | { do: "pays"; match: Match; is: boolean }
+  | { do: "paysBill"; offer: Pick<BillOffer, "cardId" | "bill">; is: boolean }
   /** A trial ends a month from now, unless a day to come was chosen already. */
   | { do: "trial"; is: boolean; today: DateKey }
   | { do: "cancelUrl"; text: string }
@@ -229,21 +233,34 @@ export function withDebt(draft: Draft, figures: Figures | null): Draft {
 }
 
 function debtOf({ cardId, statementDate }: PaysOff, { lists, snapshot }: Figures): Paise {
-  if (statementDate !== null) return leftOnBill(snapshot, cardId, statementDate)
+  if (statementDate !== null) {
+    const bill = billsOn(snapshot, cardId).find((one) => one.statementDate === statementDate)
+    return bill === undefined ? 0 : toPay(bill)
+  }
   return 0 - (lists.accounts.find(({ id }) => id === cardId)?.balance ?? 0)
 }
 
 /** A yes takes the place of any other answer. What somebody plans anew is not what they pay. */
-function withAnswer(draft: Draft, { id, ...match }: Match, is: boolean): Draft {
-  const { pays, paysOff } = draft
+function withAnswer(draft: Draft, { id }: Match, is: boolean): Draft {
   const notFor = draft.notFor.filter((one) => one !== id)
-  const isBill = paysOff?.cardId === id && match.of === "card-bill"
-  const statementDate = is && isBill ? match.statementDate : null
   return {
     ...draft,
     ...(is ? { pays: id, notFor, repeat: null } : { notFor: [...notFor, id] }),
-    ...(!is && pays === id && { pays: null }),
-    ...(isBill && { paysOff: { cardId: id, statementDate } }),
+    ...(!is && draft.pays === id && { pays: null }),
+  }
+}
+
+/** An amount that was filled in for the card is then that of the bill, or again all that is owed. */
+function withBillAnswer(
+  draft: Draft,
+  { cardId, bill: { statementDate } }: Pick<BillOffer, "cardId" | "bill">,
+  is: boolean,
+): Draft {
+  const paysOff = { cardId, statementDate: is ? statementDate : null }
+  return {
+    ...draft,
+    bills: { ...draft.bills, [billKey(cardId, statementDate)]: is },
+    ...(draft.paysOff?.cardId === cardId && { paysOff }),
   }
 }
 
@@ -267,7 +284,7 @@ export function newDraft(
     beforeCheck: false,
     toBeforeCheck: false,
     date: today,
-    ...{ repeat: null, pays: null, notFor: [], isTrial: false, cancelUrl: "" },
+    ...{ repeat: null, pays: null, notFor: [], bills: {}, isTrial: false, cancelUrl: "" },
     editing: null,
   }
 }
@@ -294,7 +311,7 @@ export function draftOf(entry: SeenEntry): Draft {
     beforeCheck,
     toBeforeCheck,
     date,
-    ...{ repeat: null, pays: null, notFor: [], isTrial: false, cancelUrl: "" },
+    ...{ repeat: null, pays: null, notFor: [], bills: {}, isTrial: false, cancelUrl: "" },
     editing: entry,
   }
 }
@@ -375,6 +392,8 @@ function reduce(draft: Draft, action: DraftAction, lists: MoneyLists): Draft {
       return { ...draft, repeat: action.repeat, ...(action.repeat !== null && { pays: null }) }
     case "pays":
       return withAnswer(draft, action.match, action.is)
+    case "paysBill":
+      return withBillAnswer(draft, action.offer, action.is)
     case "trial": {
       const isAhead = draft.date > action.today
       const date = action.is && !isAhead ? addMonths(action.today, 1) : draft.date
@@ -412,6 +431,7 @@ function isChanged(draft: Draft, entry: SeenEntry): boolean {
   return (
     amountOf(draft.keypad).amount !== entry.amount ||
     draft.payer?.personId !== before.payer?.personId ||
+    Object.keys(draft.bills).length > 0 ||
     fields.some((field) => draft[field] !== before[field])
   )
 }

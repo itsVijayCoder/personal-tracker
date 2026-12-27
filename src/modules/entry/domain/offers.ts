@@ -1,15 +1,11 @@
-import {
-  assumedLess,
-  type Entry,
-  entryFrom,
-  paysAfterOf,
-  paysTheSame,
-} from "@/modules/money/domain"
+import { billAnswered, type Entry, entryFrom, paysTheSame, reopened } from "@/modules/money/domain"
 import { knownFrom, type MoneySnapshot, withEntry } from "@/modules/timeline/domain"
+import type { DateKey } from "@/shared/date"
 import { invariant } from "@/shared/invariant"
+import { type BillOffer, billOffersFor, billPaid } from "./bill-offers"
 import { type Draft, toEntry } from "./draft"
 import { amountOf } from "./keypad"
-import { billsOn, type Match, matchesOf } from "./match-items"
+import { type Match, matchesOf } from "./match-items"
 
 /** "This is your rent", with what stands as its answer. Null while somebody has to give one. */
 export interface Offer {
@@ -30,7 +26,7 @@ export function entryIn(draft: Draft, snapshot: MoneySnapshot): Entry | null {
   return { ...entry, itemId, goalId: editing?.goalId ?? null }
 }
 
-function answerOf({ match: { id, asks, isOn } }: { match: Match }, draft: Draft): Offer["answer"] {
+function answerOf({ id, asks, isOn }: Match, draft: Draft): Offer["answer"] {
   const { pays, notFor, repeat, paysOff } = draft
   if (pays === id) return "yes"
   if (notFor.includes(id) || !asks) return "no"
@@ -41,18 +37,13 @@ function answerOf({ match: { id, asks, isOn } }: { match: Match }, draft: Draft)
 /**
  * What the screen asks about an entry, one after another: each stands until it is said not to be
  * what the entry pays. What only shares a word is offered once, and is off.
- *
- * An open bill of a card is no question. Whatever reaches the card is paid of it.
  */
-export function offersFor(draft: Draft, snapshot: MoneySnapshot): readonly Offer[] {
-  const entry = entryIn(draft, snapshot)
-  if (entry === null) return []
+function itemOffersFor(entry: Entry, draft: Draft, snapshot: MoneySnapshot): readonly Offer[] {
   const offers: Offer[] = []
   for (const match of matchesOf(entry, draft.editing, snapshot)) {
-    if (match.of === "card-bill" && match.replaces.length === 0) continue
     // Of the dates of one item, only the likeliest is offered.
     if (offers.some((offer) => offer.match.id === match.id)) continue
-    const answer = answerOf({ match }, draft)
+    const answer = answerOf(match, draft)
     const isSecondGuess = offers.some((offer) => !offer.match.asks)
     if (!match.asks && answer === "no" && isSecondGuess) continue
     offers.push({ match, answer })
@@ -61,45 +52,79 @@ export function offersFor(draft: Draft, snapshot: MoneySnapshot): readonly Offer
   return offers
 }
 
-export const isAsking = (offers: readonly Offer[]): boolean =>
-  offers.some(({ answer }) => answer === null)
+/** All that the screen asks about an entry, and what the answers come to. */
+export interface Asked {
+  offers: readonly Offer[]
+  bills: readonly BillOffer[]
+  /** Somebody has to give an answer first. */
+  isAsking: boolean
+  /** What the entry pays, as it stands. */
+  match: Match | null
+  /** The bill of a card that it pays, or null for none. Undefined when nobody was asked. */
+  paysBill: DateKey | null | undefined
+}
 
-/** What the entry pays, as it stands. */
-export const chosenIn = (offers: readonly Offer[]): Match | null =>
-  offers.find(({ answer }) => answer === "yes")?.match ?? null
+const nothingAsked: Asked = {
+  ...{ offers: [], bills: [], isAsking: false, match: null, paysBill: undefined },
+}
+
+/** First what it is, then which bill of its card it pays. */
+export function askedOf(draft: Draft, snapshot: MoneySnapshot): Asked {
+  const entry = entryIn(draft, snapshot)
+  if (entry === null) return nothingAsked
+  const offers = itemOffersFor(entry, draft, snapshot)
+  if (offers.some(({ answer }) => answer === null)) {
+    return { ...nothingAsked, offers, isAsking: true }
+  }
+  const match = offers.find(({ answer }) => answer === "yes")?.match ?? null
+  const typed = { entry, before: replacedBy(draft.editing, match) }
+  const bills = billOffersFor(draft, typed, snapshot)
+  const isAsking = bills.some(({ answer }) => answer === null)
+  return { offers, bills, isAsking, match, paysBill: billPaid(bills, typed, snapshot) }
+}
+
+/** The entries that a new one takes the place of. */
+const replacedBy = (before: Entry | null, match: Match | null): readonly Entry[] => [
+  ...(before === null ? [] : [before]),
+  ...(match?.replaces ?? []),
+]
+
+interface Paid extends Pick<Asked, "match" | "paysBill"> {
+  /** Null shows the figures without it. */
+  entry: Entry | null
+  before: Entry | null
+}
 
 /**
- * The figures once an entry is stored, with what it pays: the assumed payment is taken out, the
- * date of an item is settled, and what was assumed for a bill that it corrects goes down with it.
- * Without the entry, how they are before it.
+ * The figures once an entry is stored, with what it pays: an assumed payment gives way to it, and
+ * the date of an item is settled.
  */
 export function withPaid(
   snapshot: MoneySnapshot,
-  change: { entry: Entry | null; before: Entry | null; match: Match | null },
+  { entry, before, match, paysBill }: Paid,
 ): MoneySnapshot {
-  const { before, match } = change
-  const taken = match?.replaces ?? []
-  const open = taken.reduce((all, guess) => withEntry(all, { before: guess }), snapshot)
-  if (change.entry === null) return withEntry(open, { ...(before && { before }) })
-  const bills = billsOn(open, change.entry.toAccountId ?? change.entry.accountId)
-  const paying = match?.of === "card-bill" ? match.statementDate : undefined
-  const paysAfter = paysAfterOf(change.entry, before, { bills, assumed: open.assumed }, paying)
-  const entry = { ...change.entry, paysAfter }
-  invariant(match?.of !== "item" || entry.itemId === null, "an entry that pays two things")
-  const paid = withEntry(open, {
+  const gone = replacedBy(before, match)
+  const without = gone.reduce((all, one) => withEntry(all, { before: one }), snapshot)
+  if (entry === null) return without
+  const card = without.cards.find(({ accountId }) => accountId === entry.toAccountId)
+  const answer =
+    card && billAnswered(card, { before: gone, after: entry }, paysBill, snapshot.today)
+  const { notForBill, reopens } =
+    typeof answer === "object" ? answer : { notForBill: false, reopens: null }
+  const cards = snapshot.cards.map((facts) =>
+    reopens !== null && facts.accountId === entry.toAccountId ? reopened(facts, reopens) : facts,
+  )
+  invariant(match === null || entry.itemId === null, "an entry that pays two things")
+  const open = (match?.replaces ?? []).reduce<MoneySnapshot>(
+    (all, one) => withEntry(all, { before: one }),
+    {
+      ...snapshot,
+      cards,
+    },
+  )
+  return withEntry(open, {
     ...(before && { before }),
-    after: match?.of === "item" ? { ...entry, itemId: match.id } : entry,
-    ...(match?.of === "item" && { due: match.due }),
+    after: { ...entry, notForBill, ...(match && { itemId: match.id }) },
+    ...(match && { due: match.due }),
   })
-
-  const { assumed, today } = snapshot
-  const steps = [
-    ...taken.map((guess) => ({ before: guess, after: null })),
-    { before, after: entry },
-  ]
-  return assumedLess(snapshot.bills, assumed, { steps, today }).reduce((all, { id, amount }) => {
-    const guess = assumed.find((one) => one.id === id)
-    if (guess === undefined) return all
-    return withEntry(all, { before: guess, ...(amount > 0 && { after: { ...guess, amount } }) })
-  }, paid)
 }

@@ -29,6 +29,7 @@ describe.each(five.map((sets, part) => ({ sets, part })))(
       accountTypes: startTypes,
       accounts: sets.flatMap(({ accounts }) => accounts),
       balanceChecks: sets.flatMap(({ checks }) => checks),
+      cardStatements: sets.flatMap(({ bills }) => bills),
       transactions: sets.flatMap(({ entries }) => entries),
       items: sets.flatMap(({ items }) => items),
     }
@@ -64,7 +65,7 @@ describe("after ten years of entries", () => {
   const reader = makeMoneyReader(watched)
   const reads = {
     lists: () => reader.lists(today),
-    listsAndEntry: () => reader.listsAndEntry(today, entryBack(5)),
+    listsAndEntry: () => reader.listsAndEntry(today, entryBack(5), null),
     boughtSince: () => reader.boughtSince("2026-11-30", today),
   }
   /** All of them move, and only when their category goes. */
@@ -89,7 +90,7 @@ describe("after ten years of entries", () => {
         const scans = results.map(({ detail }) => detail).filter((one) => /^SCAN/.test(one))
         // These are short, whatever their owner does. Everything else is searched.
         const short =
-          /^SCAN (accounts|items|settings|categories|\(subquery-\d+\)|CONSTANT ROW|oldest|start|one$)/
+          /^SCAN (accounts|items|settings|categories|\(subquery-\d+\)|CONSTANT ROW|oldest|start|paid$|one$)/
         expect(scans.filter((one) => !short.test(one))).toEqual([])
         expect(results.some(({ detail }) => /SEARCH.*transactions_/.test(detail))).toBe(true)
       }
@@ -116,7 +117,7 @@ describe("after ten years of entries", () => {
     expect(await rowsRead()).toBeLessThanOrEqual(3_000)
 
     expect(snapshot.items).toHaveLength(20)
-    expect(snapshot.bills).toHaveLength(2)
+    expect(snapshot.cards.map(({ bills }) => bills.length)).toEqual([2])
     // Ten years of dates, and only those of the last weeks are looked at.
     expect(snapshot.items.flatMap(({ settlements }) => settlements).length).toBeLessThan(80)
     expect(project(snapshot).at(-1)?.movements).toBeDefined()

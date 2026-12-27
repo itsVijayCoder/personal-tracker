@@ -1,6 +1,7 @@
 import { expect, it } from "vitest"
 import type { MoneyLists } from "@/modules/money/domain"
 import { formatAmount } from "@/shared/money"
+import { entry } from "../../../../tests/fixtures/money"
 import { snapshot } from "../../../../tests/fixtures/timeline"
 import { emptyKeypad, keypadOf, savedText } from "."
 
@@ -41,6 +42,7 @@ const draft = {
   repeat: null,
   pays: null,
   notFor: [],
+  bills: {},
   isTrial: false,
   cancelUrl: "",
   editing: null,
@@ -56,7 +58,7 @@ it("says what became of an entry", () => {
   expect(says({ categoryId: "food" })).toBe("₹570 saved to Food")
   expect(says({ mode: "in" })).toBe("₹570 added to Main bank")
   expect(says({ mode: "back" })).toBe("₹570 added to Main bank")
-  expect(says({ editing: {} })).toBe("Entry changed")
+  expect(says({ editing: entry({ amount: 570_00 }) })).toBe("Entry changed")
 })
 
 it.each([

@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest"
 import type { Account, MoneyLists } from "@/modules/money/domain"
-import type { MoneySnapshot } from "@/modules/timeline/domain"
 import { formatAmount } from "@/shared/money"
 import { bank, card, cash, entry, loan, ravi, savings } from "../../../../tests/fixtures/money"
-import { holds, snapshot, today } from "../../../../tests/fixtures/timeline"
+import { type Given, holds, snapshot, today } from "../../../../tests/fixtures/timeline"
 import { type Draft, draftOf, effectText, emptyKeypad, pressKey, type SumKey } from "."
 
 const say = {
@@ -36,6 +35,7 @@ const draft = (amount: number, change: Partial<Draft> = {}): Draft => ({
   repeat: null,
   pays: null,
   notFor: [],
+  bills: {},
   isTrial: false,
   cancelUrl: "",
   editing: null,
@@ -45,7 +45,7 @@ const move = (amount: number, from: Account, to: Account) =>
   draft(amount, { mode: "move", categoryId: null, accountId: from.id, toAccountId: to.id })
 
 /** ₹20,000 to spend of which ₹10,000 is the cushion, unless told otherwise. */
-const facts = (change: Partial<MoneySnapshot> = {}) =>
+const facts = (change: Given = {}) =>
   snapshot({
     accounts: [
       holds(bank, 20_000_00),

@@ -1,25 +1,16 @@
-import { type AccountState, accountsAfter } from "@/modules/timeline/domain"
-import type { Change } from "@/shared/commit"
+import type { Change, Stored } from "@/shared/commit"
 import type { DateKey } from "@/shared/date"
 import { invariant } from "@/shared/invariant"
-import type { Paise } from "@/shared/money"
-import {
-  billsAfter,
-  type CardAccount,
-  type CardBill,
-  openBills,
-  paysAfterOf,
-  type StoredEntry,
-} from "../domain"
-import { billsIn } from "./facts"
-import { accountStates, entryOf } from "./listed"
+import { behaviourOf, countsAfter, type EntrySum, latestCheck, type StoredEntry } from "../domain"
 import type { MoneyRows, StoredLists } from "./ports"
+import { entryOf } from "./rows"
 
-/** An entry before and after a change. Null where there is none. */
-export interface EntryStep {
-  before: StoredEntry | null
-  after: StoredEntry | null
+interface Step<Row> {
+  before: Row | null
+  after: Row | null
 }
+/** An entry before and after a change. Null where there is none. */
+export type EntryStep = Step<StoredEntry>
 
 /** What is stored for it. */
 export function entryChange({ before, after }: EntryStep): Change<MoneyRows> {
@@ -32,75 +23,133 @@ export function entryChange({ before, after }: EntryStep): Change<MoneyRows> {
     : { op: "update", table: "transactions", before, after }
 }
 
-/** The accounts once some entries are changed. */
-export const statesAfter = (
-  states: readonly AccountState[],
-  steps: readonly EntryStep[],
-  today: DateKey,
-): readonly AccountState[] =>
-  steps.reduce(
-    (accounts, { before, after }) =>
-      accountsAfter(
-        accounts,
-        {
-          ...(before !== null && { before: entryOf(before) }),
-          ...(after !== null && { after: entryOf(after) }),
-        },
-        today,
-      ),
-    states,
+type StepOf<Row> =
+  | { op: "insert"; row: Row }
+  | { op: "update"; before: Row; after: Row }
+  | { op: "delete"; before: Row }
+const stepOf = <Row>(change: StepOf<Row>): Step<Row> => ({
+  before: change.op === "insert" ? null : change.before,
+  after: change.op === "delete" ? null : change.op === "insert" ? change.row : change.after,
+})
+
+/** The entries that a list of changes is about. */
+export const entrySteps = (changes: readonly Change<MoneyRows>[]): readonly EntryStep[] =>
+  changes.flatMap((change) =>
+    change.table === "transactions" && change.op !== "repoint" ? [stepOf(change)] : [],
   )
 
-export interface CardAfter extends AccountState {
-  account: CardAccount
-  /** Oldest first, each with what is left on it. */
-  bills: readonly (CardBill & { left: Paise })[]
-}
-
-/** The cards with their bills once some entries are changed. */
-export function cardsAfter(
-  stored: StoredLists,
-  steps: readonly EntryStep[],
-  today: DateKey,
-): readonly CardAfter[] {
-  const before = accountStates(stored, today)
-  const all = billsAfter(
-    billsIn(stored, before, today),
-    steps.map((step) => ({
-      before: step.before && entryOf(step.before),
-      after: step.after && entryOf(step.after),
-    })),
-    today,
+/** The rows once some of them are changed, in the order that they had. */
+function rowsAfter<Row extends Stored>(rows: readonly Row[], steps: readonly Step<Row>[]): Row[] {
+  if (steps.length === 0) return [...rows]
+  const changed = new Map(
+    steps.flatMap(({ before, after }) => (before ? [[before.id, after]] : [])),
   )
-  return statesAfter(before, steps, today).flatMap((state) => {
-    const { account, balance } = state
-    if (account.holder !== "me" || account.card === null) return []
-    const own = all.filter(({ accountId }) => accountId === account.id)
-    const left = new Map(
-      openBills(own, -balance).map((bill) => [bill.statementDate, bill.left] as const),
-    )
-    const bills = own.map((bill) => ({ ...bill, left: left.get(bill.statementDate) ?? 0 }))
-    return [{ ...state, account: { ...account, card: account.card }, bills }]
-  })
+  const known = new Set(rows.map(({ id }) => id))
+  return [
+    ...rows.flatMap((row) => (changed.has(row.id) ? (changed.get(row.id) ?? []) : [row])),
+    // One that comes to these rows with its change was not among them before.
+    ...steps.flatMap(({ after }) => (after === null || known.has(after.id) ? [] : [after])),
+  ]
 }
 
-interface Stored {
-  before: StoredEntry | null
-  after: StoredEntry
+const sidesOf = ({ accountId, toAccountId }: Pick<StoredEntry, "accountId" | "toAccountId">) =>
+  toAccountId === null ? [accountId] : [accountId, toAccountId]
+
+/** What came after the last check of each account, with some entries added or taken away. */
+function sumsAfter(
+  sums: readonly EntrySum[],
+  entries: readonly { entry: StoredEntry; sign: 1 | -1; of: readonly string[] }[],
+  { checks }: Pick<StoredLists, "checks">,
+): EntrySum[] {
+  const all = new Map<string, EntrySum>()
+  const add = ({ countedFor, kind, accountId, toAccountId, amount }: EntrySum) => {
+    const key = `${countedFor} ${kind} ${accountId} ${toAccountId ?? ""}`
+    const before = all.get(key)?.amount ?? 0
+    all.set(key, { countedFor, kind, accountId, toAccountId, amount: before + amount })
+  }
+  sums.forEach(add)
+  for (const { entry, sign, of } of entries) {
+    for (const countedFor of of) {
+      const check = checks.find(({ accountId }) => accountId === countedFor)
+      if (check === undefined || !countsAfter(check, entryOf(entry))) continue
+      add({ ...entry, countedFor, amount: sign * entry.amount })
+    }
+  }
+  return [...all.values()].filter(({ amount }) => amount !== 0)
 }
 
-/** An entry with what the assumed payments beside it say of the bills that it is not for. */
-export function besideAssumed(
+/**
+ * What the figures of accounts rest on, as it will be once some changes are stored. Everything that
+ * the app works out for a change is worked out from this, whatever the change is.
+ */
+export function storedAfter(
   stored: StoredLists,
-  { before, after }: Stored,
+  changes: readonly Change<MoneyRows>[],
   today: DateKey,
-  /** The payments that go when it is stored, and the statement day of the bill that it pays. */
-  { taken = [], paying }: { taken?: readonly EntryStep[]; paying?: DateKey } = {},
-): StoredEntry {
-  const gone = new Set(taken.map((step) => step.before?.id))
-  const assumed = stored.cardEntries.filter((entry) => entry.assumed && !gone.has(entry.id))
-  const bills =
-    assumed.length === 0 ? [] : cardsAfter(stored, taken, today).flatMap((card) => card.bills)
-  const facts = { bills, assumed: assumed.map(entryOf) }
-  return { ...after, paysAfter: paysAfterOf(after, before, facts, paying) }
+): StoredLists {
+  if (changes.length === 0) return stored
+  const entries = entrySteps(changes)
+  const accounts = rowsAfter(
+    stored.accounts,
+    changes.flatMap((one) =>
+      one.table === "accounts" && one.op !== "repoint" ? [stepOf(one)] : [],
+    ),
+  )
+  const statements = changes.flatMap((one) =>
+    one.table === "cardStatements" && one.op !== "repoint" ? [stepOf(one)] : [],
+  )
+  const looks = changes.flatMap((one) =>
+    one.table === "balanceChecks" && one.op !== "repoint" ? [stepOf(one)] : [],
+  )
+
+  const cards = new Set(accounts.flatMap((one) => (one.statementDay === null ? [] : [one.id])))
+  const loans = new Set(
+    accounts.flatMap(({ id, behaviour }) =>
+      behaviour !== null && behaviourOf(behaviour).addsInterest ? [id] : [],
+    ),
+  )
+  const past = entries.map(({ before, after }) => ({
+    before,
+    after: after !== null && after.date > today ? null : after,
+  }))
+  const touching = (ids: ReadonlySet<string>, rows: readonly StoredEntry[]) =>
+    rowsAfter(rows, past).filter((entry) => sidesOf(entry).some((id) => ids.has(id)))
+  const cardEntries = touching(cards, stored.cardEntries)
+
+  // An account that is looked at again counts from there.
+  const looked = new Set(
+    looks.flatMap(({ before, after }) => [before, after].flatMap((one) => one?.accountId ?? [])),
+  )
+  const known = new Map([...stored.checks, ...stored.cardChecks].map((one) => [one.id, one]))
+  const allChecks = rowsAfter([...known.values()], looks)
+  const checks = [
+    ...stored.checks.filter(({ accountId }) => !looked.has(accountId)),
+    ...[...looked].flatMap((id) => {
+      const own = allChecks.filter(({ accountId }) => accountId === id)
+      const last = latestCheck(own)
+      return own.filter((one) => one === last)
+    }),
+  ]
+  const counts = (id: string) => !loans.has(id) && !looked.has(id)
+  const moved = past.flatMap(({ before, after }) => [
+    ...(before === null || before.date > today ? [] : [{ entry: before, sign: -1 as const }]),
+    ...(after === null ? [] : [{ entry: after, sign: 1 as const }]),
+  ])
+  const sums = sumsAfter(
+    stored.sums.filter(({ countedFor }) => !looked.has(countedFor)),
+    [
+      ...moved.map((one) => ({ ...one, of: sidesOf(one.entry).filter(counts) })),
+      ...(looked.size === 0 ? [] : cardEntries).map((entry) => ({
+        ...{ entry, sign: 1 as const, of: sidesOf(entry).filter((id) => looked.has(id)) },
+      })),
+    ],
+    { checks },
+  )
+  return {
+    ...stored,
+    ...{ accounts, checks, sums, cardEntries },
+    statements: rowsAfter(stored.statements, statements),
+    cardChecks: allChecks.filter(({ accountId }) => cards.has(accountId)),
+    loanEntries: touching(loans, stored.loanEntries),
+  }
 }

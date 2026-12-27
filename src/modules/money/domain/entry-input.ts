@@ -35,8 +35,13 @@ export const entryInput = z
     toBeforeCheck: z.boolean(),
     /** Asked when an entry that paid a bill is of another kind now, or goes to another account. */
     bill: billAnswer.optional(),
-    /** The items and cards that somebody was asked about, and that it does not pay. */
+    /** The items that somebody was asked about, and that it does not pay. */
     notFor: z.array(id).max(20).optional(),
+    /**
+     * Of a transfer to a card: the bill that somebody said it pays, by its statement day, or null
+     * for none. Left out when nobody was asked, or when what was said before still holds.
+     */
+    paysBill: dateKey.nullable().optional(),
   })
   .refine(({ kind, toAccountId }) => kind === "move" || toAccountId === null, {
     path: ["toAccountId"],
@@ -94,7 +99,8 @@ export function entryFrom(
       input.toBeforeCheck ||
       (!isSame && isWhereItWent && toAccountId !== null && wasHeld(checkOf(toAccountId))),
     nextBill: isWhereItWas && before.nextBill,
-    paysAfter: before?.paysAfter ?? null,
+    // Kept, given or asked by whoever knows the bills of the card.
+    notForBill: before?.notForBill ?? false,
   }
 }
 

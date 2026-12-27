@@ -208,6 +208,7 @@ it("keeps one bill of a card for each statement day", async () => {
     accountId: bank.id,
     statementDate: "2026-12-20",
     dueDate: "2027-01-08",
+    ...{ endsOn: null, paidFromId: null },
     amount: 3_000_00,
     confirmed: true,
     reopened: false,

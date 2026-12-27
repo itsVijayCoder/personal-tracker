@@ -182,27 +182,18 @@ function CardBills({ lists, snapshot }: ListsProps) {
     <Section title="Card bills">
       <Box>
         {bills.map((bill) => {
-          const { cardId, name, statementDate, dueDate, left, after } = bill
+          const { cardId, name, statementDate, dueDate, left } = bill
           const isLate = dueDate < today
           return (
             <ListRow
               key={`${cardId} ${statementDate}`}
               lead={<RowDay date={dueDate} />}
               title={name}
-              note={
-                after !== null
-                  ? `The bill due ${dateText(after, today)} is paid first`
-                  : isLate
-                    ? "Waits until you pay it"
-                    : `Bill of ${dateText(statementDate, today)}`
-              }
+              note={isLate ? "Waits until you pay it" : `Bill of ${dateText(statementDate, today)}`}
               value={<Amount value={left} />}
-              // What is paid to a card lowers its oldest bill, so only that one can be paid.
-              {...(after === null && {
-                onPress: () => {
-                  openEntryWith(draftToPay(bill, { id: newId(), today, lists }))
-                },
-              })}
+              onPress={() => {
+                openEntryWith(draftToPay(bill, { id: newId(), today, lists }))
+              }}
             />
           )
         })}

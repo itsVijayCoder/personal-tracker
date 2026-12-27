@@ -14,20 +14,19 @@ import {
   balanceOf,
   behaviourOf,
   changeOf,
-  type Entry,
   type ListedAccount,
   type ListedPerson,
   type MoneyLists,
   type OwnAccount,
-  type SeenEntry,
   type StoredAccount,
-  type StoredEntry,
   whatStopsClosing,
   withSums,
 } from "../domain"
+import { upToDate } from "./cards"
 import { stateOf } from "./items"
 import { loanIn, paymentsOf } from "./loan-payment"
 import type { StoredLists } from "./ports"
+import { entryOf } from "./rows"
 
 /** The payment of a loan, the one that holds now or the last one there was. */
 const paymentOf = (stored: StoredLists, loanId: string) => paymentsOf(stored, loanId)[0] ?? null
@@ -84,20 +83,6 @@ function ownAccount(stored: StoredLists, row: StoredAccount, type: AccountType):
   }
 }
 
-/** An entry as the rules of money know it. */
-export const entryOf = (row: StoredEntry): Entry => ({ ...row, goalId: null })
-
-/** An entry as a screen gets it, in the version that it changes. */
-export function seenEntryOf(row: StoredEntry): SeenEntry {
-  const { id, version, kind, accountId, toAccountId, amount, date, enteredAt, note } = row
-  const { categoryId, itemId, assumed, beforeCheck, toBeforeCheck, nextBill, paysAfter } = row
-  return {
-    ...{ id, version, kind, accountId, toAccountId, amount, date, enteredAt, note },
-    ...{ categoryId, goalId: null, itemId, assumed, beforeCheck, toBeforeCheck, nextBill },
-    paysAfter,
-  }
-}
-
 /** Every account and person as they stand on a given day, in their order, closed ones too. */
 export function accountStates(stored: StoredLists, today: DateKey): AccountState[] {
   const types = new Map(stored.types.map((type) => [type.id, type]))
@@ -121,7 +106,8 @@ export function accountStates(stored: StoredLists, today: DateKey): AccountState
 }
 
 /** What the screens get, on a given day. */
-export function toLists(stored: StoredLists, today: DateKey): MoneyLists {
+export function toLists(rows: StoredLists, today: DateKey): MoneyLists {
+  const stored = upToDate(rows, today)
   const types = new Map(stored.types.map((type) => [type.id, type]))
   const states = new Map(accountStates(stored, today).map((state) => [state.account.id, state]))
   const entriesIn = new Map(stored.entryUses.map((one) => [one.categoryId, one.entries]))
