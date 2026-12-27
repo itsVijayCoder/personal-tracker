@@ -3,13 +3,7 @@ import type { Change } from "@/shared/commit"
 import type { DateKey } from "@/shared/date"
 import { invariant } from "@/shared/invariant"
 import type { Paise } from "@/shared/money"
-import {
-  type CardAccount,
-  type CardBill,
-  openBills,
-  type StoredEntry,
-  withEntryOnBill,
-} from "../domain"
+import { billsAfter, type CardAccount, type CardBill, openBills, type StoredEntry } from "../domain"
 import { billsIn } from "./facts"
 import { accountStates, entryOf } from "./listed"
 import type { MoneyRows, StoredLists } from "./ports"
@@ -63,16 +57,13 @@ export function cardsAfter(
   today: DateKey,
 ): readonly CardAfter[] {
   const before = accountStates(stored, today)
-  const all = steps.reduce<readonly CardBill[]>(
-    (bills, step) =>
-      bills.map((bill) => {
-        const without =
-          step.before === null ? bill : withEntryOnBill(bill, entryOf(step.before), -1, today)
-        return step.after === null
-          ? without
-          : withEntryOnBill(without, entryOf(step.after), 1, today)
-      }),
+  const all = billsAfter(
     billsIn(stored, before, today),
+    steps.map((step) => ({
+      before: step.before && entryOf(step.before),
+      after: step.after && entryOf(step.after),
+    })),
+    today,
   )
   return statesAfter(before, steps, today).flatMap((state) => {
     const { account, balance } = state

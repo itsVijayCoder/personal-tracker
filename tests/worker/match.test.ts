@@ -343,6 +343,58 @@ describe.each(moneyWorlds)("an entry that may pay a bill, in %s", (_, open) => {
       expect(await held()).toEqual({ bank: 17_000_00, card: 0 })
     })
 
+    const refund = (date: DateKey) =>
+      expense({ kind: "back", accountId: card, amount: 1_000_00, date, note: "", categoryId: food })
+
+    it("goes down with a refund from before it was due, whenever that is typed", async () => {
+      await app.saveEntry(refund("2027-01-03"))
+      await app.assumeBills()
+      const early = await held()
+      expect(early).toEqual({ bank: 18_000_00, card: 0 })
+
+      await openAt(now, { items: [] })
+      await app.assumeBills()
+      const saved = await app.saveEntry(refund("2027-01-03"))
+      expect(await held()).toEqual(early)
+      expect(await app.assumeBills()).toEqual({ settled: 0 })
+      await app.undo(saved)
+      expect(await held()).toEqual({ bank: 17_000_00, card: 0 })
+    })
+
+    it("goes down with it by what was more than the card owed that day", async () => {
+      await app.saveEntry(
+        expense({ accountId: card, amount: 400_00, date: "2027-01-04", note: "" }),
+      )
+      await app.saveEntry(
+        expense({ accountId: card, amount: 700_00, date: "2027-01-10", note: "" }),
+      )
+      await app.assumeBills()
+      await app.saveEntry(refund("2027-01-03"))
+      expect(await took()).toEqual([2_400_00])
+      const about = { accountId: card, statementDate: billed, nextBill: [] }
+      await app.confirmStatement({ ...about, amount: 2_900_00 })
+      expect(await took()).toEqual([2_300_00])
+    })
+
+    it("stays after a refund from later on, which the card holds then", async () => {
+      await app.assumeBills()
+      await app.saveEntry(refund("2027-01-10"))
+      expect(await held()).toEqual({ bank: 17_000_00, card: 1_000_00 })
+    })
+
+    it("goes down once when the bill after it was taken as paid too", async () => {
+      await app.saveEntry(
+        expense({ accountId: card, amount: 700_00, date: "2027-01-10", note: "" }),
+      )
+      await app.assumeBills()
+      app.clock.today = "2027-02-12"
+      await app.assumeBills()
+      expect(await took()).toEqual([3_000_00, 700_00])
+      await app.saveEntry(corrected(2_500_00))
+      expect(await took()).toEqual([2_500_00, 700_00])
+      expect(await held()).toEqual({ bank: 16_800_00, card: 0 })
+    })
+
     it("takes it away when nothing is left on the bill", async () => {
       await app.assumeBills()
       await app.removeEntry({ id: shoes?.id ?? "", version: 1 })

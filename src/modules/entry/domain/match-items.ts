@@ -1,7 +1,13 @@
 import type { DateKey } from "@/shared/date"
 import { addDays, daysBetween } from "@/shared/date"
 import type { Paise } from "@/shared/money"
-import { behaviourOf, type CardBill, type Entry, openBills } from "@/modules/money/domain"
+import {
+  assumedFor,
+  behaviourOf,
+  type CardBill,
+  type Entry,
+  openBills,
+} from "@/modules/money/domain"
 import {
   type AccountState,
   type Item,
@@ -124,16 +130,12 @@ export function openOn({ accounts, bills }: MoneySnapshot, cardId: string) {
   return openBills(own, Math.max(0, -balance))
 }
 
-const guessesFor = ({ assumed }: MoneySnapshot, { accountId, dueDate }: CardBill) =>
-  assumed.filter(
-    ({ toAccountId, itemId, date }) =>
-      toAccountId === accountId && itemId === null && date === dueDate,
-  )
-
 /** What a bill takes today. A payment that the app took for made is still to be paid. */
 export function leftOnBill(snapshot: MoneySnapshot, cardId: string, statementDate: DateKey): Paise {
   const isThis = (one: CardBill) => one.accountId === cardId && one.statementDate === statementDate
-  const guesses = snapshot.bills.filter(isThis).flatMap((bill) => guessesFor(snapshot, bill))
+  const guesses = snapshot.bills
+    .filter(isThis)
+    .flatMap((bill) => assumedFor(snapshot.assumed, bill))
   const without = guesses.reduce((all, before) => withEntry(all, { before }), snapshot)
   return openOn(without, cardId).find(isThis)?.left ?? 0
 }
@@ -149,7 +151,7 @@ function billsFor(
     .filter(({ accountId, statementDate }) => accountId === account.id && date > statementDate)
     .flatMap((bill) => {
       const { statementDate, dueDate: due } = bill
-      const replaces = guessesFor(snapshot, bill)
+      const replaces = assumedFor(snapshot.assumed, bill)
       const left = leftOnBill(snapshot, account.id, statementDate)
       const guessed = replaces.reduce((sum, { amount }) => sum + amount, 0)
       if (left === 0 && guessed === 0) return []

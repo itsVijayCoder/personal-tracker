@@ -141,6 +141,7 @@ function cardOf(like: CardAccount, drawn: CardDraw): { account: CardAccount; bil
     paid,
     countedFrom: null,
     checkedSince: [],
+    atDue: null,
   })
   const before = older ? [billOf(addMonths(last, -1), 20)] : []
   return { account, bills: billed === null ? [] : [...before, billOf(last, billed)] }

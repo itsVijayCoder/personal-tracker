@@ -1,8 +1,13 @@
 import { AppError } from "@/shared/errors"
 import type { UseCase } from "@/shared/use-case"
-import type { BillInput, EntrySaved, PayBillInput, StoredEntry } from "../domain"
+import {
+  assumedFor,
+  type BillInput,
+  type EntrySaved,
+  type PayBillInput,
+  type StoredEntry,
+} from "../domain"
 import { type CardAfter, cardsAfter, entryChange } from "./after"
-import { assumedFor } from "./assumed-payments"
 import { refuseDoubts } from "./doubts"
 import type { MoneyPorts, MoneyReader } from "./ports"
 import { entryToStore } from "./save-entry"
@@ -55,7 +60,10 @@ export const makePayBill =
     // A planned transfer that it may be would be left open, and taken as paid as well.
     refuseDoubts(stored, { before, after }, { today, notFor: input.notFor, of: "item" })
 
-    const assumed = assumedFor(stored, billIn(cardsAfter(stored, [], today), asked).bill)
+    const assumed = assumedFor(
+      stored.cardEntries,
+      billIn(cardsAfter(stored, [], today), asked).bill,
+    )
     const others = assumed.filter(({ id }) => id !== before?.id).map(taken)
     // As if nobody had paid it yet, neither the app nor this entry before it was changed.
     const without = before === null ? others : [...others, taken(before)]
@@ -91,7 +99,7 @@ export const makeReopenBill =
     const { today } = context
     const stored = await money.lists(today)
     const { card, bill } = billIn(cardsAfter(stored, [], today), asked)
-    const steps = assumedFor(stored, bill).map(taken)
+    const steps = assumedFor(stored.cardEntries, bill).map(taken)
     if (steps.length === 0) {
       if (bill.left === 0) throw paidAlready()
       if (bill.reopened) return nothingStored(stored, [], today)

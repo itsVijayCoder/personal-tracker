@@ -231,6 +231,38 @@ describe("a bill that is due", () => {
   })
 })
 
+describe("the effect of a change to a bill that the app took as paid", () => {
+  const becomes = async () => {
+    const promised = effect()
+    await send()
+    const before = facts
+    await look()
+    expect(safeToSpend(facts).amount).not.toBe(safeToSpend(before).amount)
+    expect(promised).toContain(`Safe to spend: ${words.amount(safeToSpend(facts).amount)}.`)
+  }
+  beforeEach(async () => {
+    await openOn("2027-01-12")
+  })
+
+  it("is what is safe to spend once its purchase was corrected", async () => {
+    const { entry } = await app.entry({ id: idOf("Shoes") })
+    if (entry === null) throw new Error("not stored")
+    now = draftOf(entry)
+    act({ do: "category", categoryId: food })
+    typed(2_500_00)
+    await becomes()
+    expect(await held()).toEqual({ bank: 45_500_00, card: -400_00 })
+  })
+
+  it("is that of a refund too", async () => {
+    act({ do: "mode", mode: "back" }, { do: "category", categoryId: food })
+    act({ do: "account", accountId: card }, { do: "date", date: "2027-01-03" })
+    typed(1_000_00)
+    await becomes()
+    expect(await held()).toEqual({ bank: 45_600_00, card: 0 })
+  })
+})
+
 describe("the amount of a bill, once the entry goes elsewhere", () => {
   const elsewhere: [string, DraftAction[]][] = [
     ["to another account", [{ do: "to", accountId: idOf("Savings") }]],

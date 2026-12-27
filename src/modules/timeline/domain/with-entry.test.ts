@@ -324,7 +324,7 @@ describe("the preview of any change", () => {
   const anyStatement = fc.record({
     accountId: fc.constant("card"),
     statementDate: fc.constantFrom<DateKey[]>("2026-12-20", "2026-11-20"),
-    dueDate: fc.constant<DateKey>("2027-01-08"),
+    dueDate: fc.constantFrom<DateKey[]>("2027-01-08", "2026-12-23"),
     amount: fc.integer({ min: 0, max: 9_000_00 }),
     confirmed: fc.boolean(),
     reopened: fc.constant(false),

@@ -45,6 +45,11 @@ export interface CardBill extends CardStatement {
   countedFrom: BalanceCheck | null
   /** The checks since the statement day, each with what can still be left of the bill after it. */
   checkedSince: readonly { check: BalanceCheck; left: Paise }[]
+  /**
+   * What the card held at the end of the due day, by its last check. Null while that day is not
+   * over, and once the card was checked after it.
+   */
+  atDue: { check: BalanceCheck; balance: Paise } | null
 }
 export interface OpenBill extends CardBill {
   left: Paise
@@ -68,7 +73,7 @@ const nextStatement = (
 function billedOn(
   { account, statements, checks, entries }: CardRecord,
   statementDate: DateKey,
-): Omit<CardBill, "paid" | "checkedSince"> | null {
+): Omit<CardBill, "paid" | "checkedSince" | "atDue"> | null {
   const stored = statements.find((statement) => statement.statementDate === statementDate) ?? null
   const asStored = stored && { ...stored, countedFrom: null }
   if (stored?.confirmed) return asStored
@@ -121,6 +126,7 @@ export function cardBills(record: CardRecord, today: DateKey): readonly CardBill
   const { account, statements, checks, entries } = record
   // Worked out even when the job that stores statements has not run yet.
   const last = addMonths(nextStatement(account.card, today), -1)
+  const check = latestCheck(checks)
   const days = new Set([...statements.map(({ statementDate }) => statementDate), last])
   return [...days].sort().flatMap((day) => {
     const bill = billedOn(record, day)
@@ -134,7 +140,11 @@ export function cardBills(record: CardRecord, today: DateKey): readonly CardBill
         const paid = paidIn(since.filter((entry) => countsAfter(check, entry)))
         return { check, left: 0 - check.amount - paid }
       })
-    return [{ ...bill, paid: paidIn(since), checkedSince }]
+    const isOver = check !== null && bill.dueDate < today && check.date <= bill.dueDate
+    const atDue = isOver
+      ? { check, balance: balanceOf(account, check, entries, bill.dueDate) }
+      : null
+    return [{ ...bill, paid: paidIn(since), checkedSince, atDue }]
   })
 }
 
@@ -142,10 +152,19 @@ export function cardBills(record: CardRecord, today: DateKey): readonly CardBill
  * A bill after an entry was added, or taken away again with the sign turned round. Only a bill
  * that nobody confirmed still follows the entries up to its statement day.
  */
-export function withEntryOnBill(bill: CardBill, entry: Entry, sign: 1 | -1, today: DateKey) {
-  const { accountId, statementDate, countedFrom } = bill
+export function withEntryOnBill(
+  before: CardBill,
+  entry: Entry,
+  sign: 1 | -1,
+  today: DateKey,
+): CardBill {
+  const { accountId, statementDate, dueDate, countedFrom, atDue } = before
   const change = sign * changeOf(entry, accountId)
-  if (change === 0 || entry.date > today) return bill
+  if (change === 0 || entry.date > today) return before
+  const wasThere = atDue !== null && entry.date <= dueDate && countsAfter(atDue.check, entry)
+  const bill = wasThere
+    ? { ...before, atDue: { ...atDue, balance: atDue.balance + change } }
+    : before
   if (entry.date > statementDate) {
     const paid = paidBy(entry, accountId) * sign
     const checkedSince = bill.checkedSince.map(({ check, left }) => {

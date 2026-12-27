@@ -1,18 +1,20 @@
 import { AppError } from "@/shared/errors"
 import type { UseCase } from "@/shared/use-case"
 import {
+  assumedFor,
   balanceOf,
   cardBills,
   chargedLate,
   type EntrySaved,
   latestCheck,
+  loweredFor,
   openBills,
   type StatementInput,
   type StoredCheck,
   workedOutBill,
 } from "../domain"
 import { cardsAfter, entryChange, statesAfter } from "./after"
-import { assumedFor, lowered, paidBeyond } from "./assumed-payments"
+import { stepsFor } from "./assumed-payments"
 import { billChange, rowOfBill } from "./bill-changes"
 import { accountStates, entryOf } from "./listed"
 import { billIn } from "./pay-bill"
@@ -97,8 +99,9 @@ export const makeConfirmStatement =
     const read = { ...record, statements, checks: all }
     const billNow = cardBills(read, today).find((one) => one.statementDate === statementDate)
     // What was assumed for it is never more than what the statement says.
-    const over = billNow === undefined ? 0 : Math.max(0, paidBeyond(billNow) - paidBeyond(bill))
-    const less = lowered(assumedFor({ cardEntries: entries }, bill), over)
+    const lowered =
+      billNow === undefined ? [] : loweredFor(assumedFor(entries, bill), [bill, billNow])
+    const less = stepsFor(entries, lowered)
     const byId = new Map(less.map((step) => [step.before?.id, step]))
     const paid = entries.flatMap(
       (entry) => byId.get(entry.id)?.after ?? (byId.has(entry.id) ? [] : entry),

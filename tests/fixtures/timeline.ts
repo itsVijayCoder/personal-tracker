@@ -86,6 +86,7 @@ export const bill = (change: Partial<CardBill> = {}): CardBill => ({
   paid: 0,
   countedFrom: null,
   checkedSince: [],
+  atDue: null,
   ...change,
 })
 

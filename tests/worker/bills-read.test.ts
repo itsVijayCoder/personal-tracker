@@ -19,13 +19,14 @@ const seed = Math.floor(Math.random() * 2 ** 31)
 const sets = await billSets(200, seed)
 
 /** What a bill says, whatever else its checks carry. */
-const said = ({ countedFrom, checkedSince, ...bill }: CardBill) => ({
+const said = ({ countedFrom, checkedSince, atDue, ...bill }: CardBill) => ({
   ...{ accountId: bill.accountId, statementDate: bill.statementDate, dueDate: bill.dueDate },
   ...{ amount: bill.amount, paid: bill.paid, confirmed: bill.confirmed, reopened: bill.reopened },
   countedFrom: countedFrom && [countedFrom.date, countedFrom.checkedAt, countedFrom.amount],
   checkedSince: checkedSince
     .map(({ check, left }) => [check.checkedAt, left] as const)
     .sort(([a], [b]) => a - b),
+  atDue: atDue && [atDue.check.checkedAt, atDue.balance],
 })
 
 describe.each(moneyWorlds)("in %s", (_, open) => {

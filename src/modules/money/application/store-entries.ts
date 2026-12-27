@@ -1,12 +1,13 @@
 import type { Change } from "@/shared/commit"
 import type { DateKey } from "@/shared/date"
 import type { Context } from "@/shared/use-case"
-import type { EntrySaved, StoredAccount, StoredEntry } from "../domain"
+import { assumedLess, type EntrySaved, type StoredAccount, type StoredEntry } from "../domain"
 import { entryChange, type EntryStep, statesAfter } from "./after"
-import { assumedLess } from "./assumed-payments"
+import { stepsFor } from "./assumed-payments"
 import { billChanges, type BillsTouched } from "./bill-changes"
 import { reopen } from "./close-account"
-import { accountStates } from "./listed"
+import { billsIn } from "./facts"
+import { accountStates, entryOf } from "./listed"
 import type { MoneyPorts, MoneyRows, StoredLists } from "./ports"
 
 /** What the accounts of some entries hold once the steps are stored. */
@@ -31,6 +32,25 @@ function labelOf({ accounts, categories }: StoredLists, entry: StoredEntry): str
   return nameOf(categories, entry.categoryId) ?? nameOf(accounts, entry.toAccountId) ?? "Entry"
 }
 
+/** What the steps take from payments that were assumed for the bills of cards. */
+function lessAssumed(
+  stored: StoredLists,
+  steps: readonly EntryStep[],
+  today: DateKey,
+): readonly EntryStep[] {
+  const assumed = stored.cardEntries.filter((entry) => entry.assumed)
+  if (assumed.length === 0) return []
+  const change = {
+    steps: steps.map(({ before, after }) => ({
+      before: before && entryOf(before),
+      after: after && entryOf(after),
+    })),
+    today,
+  }
+  const bills = billsIn(stored, accountStates(stored, today), today)
+  return stepsFor(assumed, assumedLess(bills, assumed.map(entryOf), change))
+}
+
 interface Entries extends BillsTouched {
   changes: readonly Change<MoneyRows>[]
   /** What it is called when no entry says so. */
@@ -50,7 +70,7 @@ export async function storeEntries(
   context: Context,
 ): Promise<EntrySaved> {
   const { today } = context
-  const less = assumedLess(stored, touched.steps, today)
+  const less = lessAssumed(stored, touched.steps, today)
   const steps = [...touched.steps, ...less]
   const all = [...own, ...less.map(entryChange)]
   const entries = steps.flatMap(({ before, after }) => [before, after])
