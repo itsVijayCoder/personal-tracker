@@ -191,6 +191,21 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
           .rows("cardStatements")
           .filter(({ accountId, paidFromId }) => accountId === id || paidFromId === id),
       ),
+    billPaidBy: ({ toAccountId, date: due }) => {
+      const statement = store
+        .rows("cardStatements")
+        .find(({ accountId, dueDate }) => accountId === toAccountId && dueDate === due)
+      if (statement === undefined) return Promise.resolve(null)
+      const transfers = store
+        .rows("transactions")
+        .filter(
+          (row) =>
+            row.toAccountId === toAccountId &&
+            row.date >= statement.statementDate &&
+            row.date <= endOfRow(statement),
+        )
+      return Promise.resolve({ statement, looks: looksOf(statement), transfers })
+    },
     entriesIn: (categoryIds) =>
       Promise.resolve(
         store

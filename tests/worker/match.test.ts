@@ -658,6 +658,50 @@ describe.each(moneyWorlds)("an entry that may pay a bill, in %s", (_, open) => {
         expect(await held()).toEqual(before)
       })
 
+      describe("and Undo, once the bill is not among the last two any more", () => {
+        /** Says that a transfer paid the bill, and stands on the last day on which that is worked out. */
+        const settled = async (change: Partial<EntryInput> = {}) => {
+          const real = transfer({ date: "2027-01-06", ...change })
+          await app.saveEntry({ ...real, paysBill: change.amount === undefined ? billed : null })
+          await passTo("2027-02-20")
+          return { id: real.id, version: 1 }
+        }
+        const undoneOn = async (day: DateKey, done: { changeId: string | null }) => {
+          app.clock.today = day
+          app.clock.now += 2000
+          await app.undo(done)
+        }
+
+        it("gives a deleted payment back in the place of the assumed one", async () => {
+          const real = await settled()
+          const before = await held()
+          const removed = await app.removeEntry(real)
+          expect(await guesses()).toBe(1)
+          await undoneOn("2027-02-21", removed)
+          expect([await held(), await guesses()]).toEqual([before, 0])
+        })
+
+        it("gives one that is not for the bill back beside it", async () => {
+          const real = await settled({ amount: 500_00 })
+          const before = await held()
+          await undoneOn("2027-02-21", await app.removeEntry(real))
+          expect([await held(), await guesses()]).toEqual([before, 1])
+        })
+
+        it("does not bring the assumed one back beside a payment recorded since", async () => {
+          await passTo("2027-02-21")
+          const [guess] = (await app.rows("transactions")).filter(({ assumed }) => assumed)
+          if (guess === undefined) throw new Error("nothing is assumed")
+          const removed = await app.removeEntry({ id: guess.id, version: guess.version })
+          await app.saveEntry(transfer({ date: "2027-01-06" }))
+          const before = await held()
+          expect(await refusal(app.undo(removed))).toBe(
+            "A payment of this bill was recorded since, so it cannot be undone.",
+          )
+          expect(await held()).toEqual(before)
+        })
+      })
+
       it("refuses one of the days that the bill had, whatever days the card has since", async () => {
         await app.makeStatements()
         await passTo("2027-03-21")

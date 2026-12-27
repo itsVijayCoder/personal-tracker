@@ -86,6 +86,11 @@ export interface OldBill {
   looks: readonly StoredCheck[]
 }
 
+/** The same bill with every transfer to the card on its days, whatever each of them pays. */
+export interface PaidBill extends Omit<OldBill, "payment"> {
+  transfers: readonly StoredEntry[]
+}
+
 export interface MoneyReader {
   lists: (today: DateKey) => Promise<StoredLists>
   /**
@@ -118,6 +123,8 @@ export interface MoneyReader {
   entry: (id: string) => Promise<{ row: StoredEntry; due: DateKey | null } | null>
   /** Every bill that is stored of a card, and those that an account paid or was to pay. */
   statementsAbout: (accountId: string) => Promise<StoredStatement[]>
+  /** The bill that an assumed payment was for, however old, with what went to its card since. */
+  billPaidBy: (assumed: StoredEntry) => Promise<PaidBill | null>
   /** Which entries are in some categories. There can be thousands. */
   entriesIn: (categoryIds: readonly string[]) => Promise<{ id: string; categoryId: string }[]>
   /** Expenses that a category still offers and one of your accounts paid, the newest first. */

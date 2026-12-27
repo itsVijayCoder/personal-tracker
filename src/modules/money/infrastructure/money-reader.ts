@@ -2,6 +2,7 @@ import {
   type AnyColumn,
   and,
   asc,
+  between,
   desc,
   eq,
   getTableColumns,
@@ -39,6 +40,7 @@ import {
   type EntryFilter,
   type EntryPlace,
   daysLate,
+  endOfRow,
   lastBills,
   manyUses,
   type SearchWord,
@@ -503,6 +505,33 @@ export function makeMoneyReader(database: Database): MoneyReader {
         .where(
           or(eq(cardStatements.accountId, accountId), eq(cardStatements.paidFromId, accountId)),
         ),
+    billPaidBy: async ({ toAccountId, date }) => {
+      const cardId = toAccountId ?? ""
+      const [statement] = await database
+        .select()
+        .from(cardStatements)
+        .where(and(eq(cardStatements.accountId, cardId), eq(cardStatements.dueDate, date)))
+      if (statement === undefined) return null
+      const [first, last] = [statement.statementDate, endOfRow(statement)]
+      const [looks, transfers] = await database.batch([
+        database
+          .select()
+          .from(balanceChecks)
+          .where(
+            and(
+              ...[eq(balanceChecks.accountId, cardId), eq(balanceChecks.ofStatement, true)],
+              inArray(balanceChecks.date, [first, last]),
+            ),
+          ),
+        database
+          .select()
+          .from(transactions)
+          .where(
+            and(eq(transactions.toAccountId, cardId), between(transactions.date, first, last)),
+          ),
+      ])
+      return { statement, looks, transfers }
+    },
     entriesIn: async (categoryIds) => {
       const rows = await database
         .select({ id: transactions.id, categoryId: transactions.categoryId })

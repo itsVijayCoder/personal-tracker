@@ -35,6 +35,24 @@ interface Asked {
 export const toCard = ({ kind, toAccountId, date, toBeforeCheck }: EntryInput): ToCard =>
   kind === "move" ? { toAccountId, date, toBeforeCheck } : null
 
+/** Whether a transfer reached its card in the time of a bill, however old that is. */
+export function isInTimeOf({
+  statement,
+  looks: seen,
+}: Omit<OldBill, "payment">): (row: StoredEntry) => boolean {
+  const { accountId, statementDate, confirmed, updatedAt } = statement
+  const time = [{ statementDate, endsOn: endOfRow(statement) }]
+  const looks = [
+    // The one that a card was added with is no look of its own.
+    ...(confirmed ? [{ date: statementDate, checkedAt: updatedAt }] : []),
+    ...seen,
+  ].map(({ date, checkedAt }) => ({ date, checkedAt, ofStatement: true, owed: 0 }))
+  return (row) => {
+    const { date } = placeOf(entryOf(row), { accountId, looks })
+    return row.toAccountId === accountId && billOn(time, date) !== undefined
+  }
+}
+
 /**
  * Refuses a transfer in the time of a bill before the last two, when the app took that one as paid.
  * Such a bill is not worked out any more, so its guess would stand beside the payment.
@@ -47,18 +65,8 @@ function refuseOld(
   const card = stored.accounts.find(({ id }) => id === facts.accountId)
   if (oldBill === null || card === undefined) return
   if (billOfDay(facts.bills, entryOf(after), facts) !== undefined) return
-  const { statement, payment } = oldBill
-  const { statementDate, confirmed, updatedAt } = statement
-  const time = [{ statementDate, endsOn: endOfRow(statement) }]
-  const looks = [
-    // The one that a card was added with is no look of its own.
-    ...(confirmed ? [{ date: statementDate, checkedAt: updatedAt }] : []),
-    ...oldBill.looks,
-  ].map(({ date, checkedAt }) => ({ date, checkedAt, ofStatement: true, owed: 0 }))
-  const isIn = (row: StoredEntry) => {
-    const { date } = placeOf(entryOf(row), { accountId: card.id, looks })
-    return row.toAccountId === card.id && billOn(time, date) !== undefined
-  }
+  const isIn = isInTimeOf(oldBill)
+  const { payment } = oldBill
   const isKept = ({ toAccountId, date, toBeforeCheck }: StoredEntry) =>
     toAccountId === after.toAccountId &&
     date === after.date &&
