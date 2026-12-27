@@ -526,6 +526,23 @@ export const stories: readonly Story[] = [
     ends: ends(17_000, -300, [3_000], 300),
   },
   {
+    name: "a statement day that is changed before the card had a bill",
+    start: { bank: "2026-12-01", card: { date: "2026-12-01", owed: 0 } },
+    terms: { statementDay: 25, dueDay: 28 },
+    steps: [on("2026-12-19"), { terms: { statementDay: 12, dueDay: 16 } }, job],
+    ends: ends(20_000, -3_000, []),
+  },
+  {
+    name: "the same, a month later",
+    start: { bank: "2026-12-01", card: { date: "2026-12-01", owed: 0 } },
+    terms: { statementDay: 25, dueDay: 28 },
+    steps: [
+      ...[on("2026-12-19"), { terms: { statementDay: 12, dueDay: 16 } }],
+      ...[on("2027-01-13"), job],
+    ],
+    ends: ends(20_000, -3_000, [], 3_000),
+  },
+  {
     name: "a payment that only the figure of the card held",
     start: { bank: "2027-01-08" },
     checks: [{ date: "2027-01-08", owed: 2_000 }],

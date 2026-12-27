@@ -10,7 +10,6 @@ import {
   type Behaviour,
   behaviourOf,
   billAtStart,
-  cardBills,
   keptBills,
   signedOpening,
   type StoredAccount,
@@ -47,7 +46,10 @@ function firstBill(row: StoredAccount, billed: Paise, today: DateKey): Change<Mo
   ]
 }
 
-/** What the last bills of a card keep of the terms that held until today. */
+/**
+ * What the last bills of a card keep of the terms that held until today, also one of which nobody
+ * knows the amount: the new terms must not make a statement of a day that has passed.
+ */
 function billsKept(
   stored: StoredLists,
   before: StoredAccount,
@@ -60,10 +62,8 @@ function billsKept(
     before.paidFromId === paidFromId
   const facts = cardsIn(stored, today).find(({ accountId }) => accountId === before.id)
   if (isSame || !facts || statementDay === null || dueDay === null || paidFromId === null) return []
-  const known = new Set(cardBills(facts, today).map((bill) => bill.statementDate))
-  return keptBills(facts.bills, { statementDay, dueDay, paidFromId }, today)
-    .filter((bill) => known.has(bill.statementDate))
-    .flatMap((kept): Change<MoneyRows>[] => {
+  return keptBills(facts.bills, { statementDay, dueDay, paidFromId }, today).flatMap(
+    (kept): Change<MoneyRows>[] => {
       const { statementDate } = kept
       const row = rowOfBill(stored, { cardId: before.id, statementDate }, today)
       if (row === undefined) return []
@@ -73,7 +73,8 @@ function billsKept(
           ? { op: "insert", table: "cardStatements", row: after }
           : { op: "update", table: "cardStatements", before: row, after },
       ]
-    })
+    },
+  )
 }
 
 /** Keeps an account chosen for paying and for income that can be spent from, if there is one. */
