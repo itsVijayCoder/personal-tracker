@@ -21,7 +21,13 @@ const sets = await billSets(200, seed)
 /** What a bill says, whatever else its checks carry. */
 const said = ({ countedFrom, checkedSince, atDue, ...bill }: CardBill) => ({
   ...{ accountId: bill.accountId, statementDate: bill.statementDate, dueDate: bill.dueDate },
-  ...{ amount: bill.amount, paid: bill.paid, confirmed: bill.confirmed, reopened: bill.reopened },
+  ...{
+    amount: bill.amount,
+    paid: bill.paid,
+    paidLate: bill.paidLate,
+    confirmed: bill.confirmed,
+    reopened: bill.reopened,
+  },
   countedFrom: countedFrom && [countedFrom.date, countedFrom.checkedAt, countedFrom.amount],
   checkedSince: checkedSince
     .map(({ check, left }) => [check.checkedAt, left] as const)

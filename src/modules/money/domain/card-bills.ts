@@ -41,6 +41,8 @@ export function knownBills<Bill extends CardStatement & { transactionId: string 
 export interface CardBill extends CardStatement {
   /** The transfers that reached the card since the statement day. */
   paid: Paise
+  /** Of these, the ones after the due day. */
+  paidLate: Paise
   /** The check that the amount is worked out from. Null when the bill says it. */
   countedFrom: BalanceCheck | null
   /** The checks since the statement day, each with what can still be left of the bill after it. */
@@ -73,7 +75,7 @@ const nextStatement = (
 function billedOn(
   { account, statements, checks, entries }: CardRecord,
   statementDate: DateKey,
-): Omit<CardBill, "paid" | "checkedSince" | "atDue"> | null {
+): Omit<CardBill, "paid" | "paidLate" | "checkedSince" | "atDue"> | null {
   const stored = statements.find((statement) => statement.statementDate === statementDate) ?? null
   const asStored = stored && { ...stored, countedFrom: null }
   if (stored?.confirmed) return asStored
@@ -144,7 +146,8 @@ export function cardBills(record: CardRecord, today: DateKey): readonly CardBill
     const atDue = isOver
       ? { check, balance: balanceOf(account, check, entries, bill.dueDate) }
       : null
-    return [{ ...bill, paid: paidIn(since), checkedSince, atDue }]
+    const paidLate = paidIn(since.filter(({ date }) => date > bill.dueDate))
+    return [{ ...bill, paid: paidIn(since), paidLate, checkedSince, atDue }]
   })
 }
 
@@ -170,18 +173,28 @@ export function withEntryOnBill(
     const checkedSince = bill.checkedSince.map(({ check, left }) => {
       return { check, left: countsAfter(check, entry) ? left - paid : left }
     })
-    return { ...bill, paid: bill.paid + paid, checkedSince }
+    const paidLate = bill.paidLate + (entry.date > dueDate ? paid : 0)
+    return { ...bill, paid: bill.paid + paid, paidLate, checkedSince }
   }
   if (countedFrom === null || movedPast(statementDate, entry)) return bill
   return countsAfter(countedFrom, entry) ? { ...bill, amount: bill.amount - change } : bill
 }
 
 /**
- * What is left on one bill, never more than the card owes now, or owed at a check since. A bill
- * that a check found settled stays so, and what is bought afterwards is on the next one.
+ * What was left of a bill at the end of its due day, never more than the card owed then. Below zero
+ * when more was paid than that. While the day is not over, what is left by now.
  */
-const leftToPay = ({ amount, paid, checkedSince }: CardBill, owed: Paise): Paise =>
-  Math.max(0, Math.min(amount - paid, owed, ...checkedSince.map(({ left }) => left)))
+export const leftWhenDue = ({ amount, paid, paidLate, atDue }: CardBill): Paise =>
+  Math.min(amount - (paid - paidLate), atDue === null ? Infinity : -atDue.balance)
+
+/**
+ * What is left on one bill, never more than the card owes now, or owed when it was due or at a
+ * check since. A bill that was settled then stays so, and what is bought afterwards is on the next.
+ */
+const leftToPay = (bill: CardBill, owed: Paise): Paise => {
+  const checks = bill.checkedSince.map(({ left }) => left)
+  return Math.max(0, Math.min(leftWhenDue(bill) - bill.paidLate, owed, ...checks))
+}
 
 /**
  * The bills of one card that are not settled, oldest first. `owed` is what the card owes now.

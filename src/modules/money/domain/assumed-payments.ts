@@ -1,6 +1,6 @@
 import type { DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
-import { type CardBill, withEntryOnBill } from "./card-bills"
+import { type CardBill, leftWhenDue, withEntryOnBill } from "./card-bills"
 import type { Entry } from "./entry"
 
 /** The payments of a bill that the app made up itself. They give way to what a person says. */
@@ -27,23 +27,18 @@ export interface Lowered {
 type Guess = Pick<Entry, "id" | "amount" | "enteredAt">
 
 /**
- * By how much more was assumed for a bill than there was to pay: more than the bill says, or than
- * the card owed when it was due, as after a refund.
+ * Takes from the assumed payments of a bill what a correction made too much of them, the last one
+ * first. Together with what a person paid of the bill later, they are never more than was left on it
+ * when it was due. A later payment that was more than that is for something else, and stays so.
  */
-function tooMuch({ amount, paid, atDue }: CardBill, guesses: readonly Guess[]): Paise {
-  const assumed = guesses.reduce((sum, guess) => sum + guess.amount, 0)
-  const inCredit = Math.min(assumed, Math.max(0, atDue?.balance ?? 0))
-  return Math.max(inCredit, paid - Math.max(0, amount))
-}
-
-/** Takes from the assumed payments of a bill what became too much of them, the last one first. */
 export function loweredFor(
   guesses: readonly Guess[],
   [before, after]: readonly [CardBill, CardBill],
-  /** What a person has paid of it in the same step. */
-  added: Paise = 0,
 ): readonly Lowered[] {
-  let rest = Math.max(0, tooMuch(after, guesses) - tooMuch(before, guesses) - added)
+  const paidOfIt = Math.min(before.paidLate, Math.max(0, leftWhenDue(before)))
+  const paidNow = paidOfIt === before.paidLate ? after.paidLate : Math.min(paidOfIt, after.paidLate)
+  const tooMuch = Math.max(0, paidOfIt - leftWhenDue(before))
+  let rest = Math.max(0, paidNow - leftWhenDue(after) - tooMuch)
   return guesses
     .toSorted((a, b) => b.enteredAt - a.enteredAt)
     .flatMap(({ id, amount }) => {
@@ -89,6 +84,8 @@ export function assumedLess(
 ): readonly Lowered[] {
   const taken = new Set(steps.map(({ before }) => before?.id))
   const open = assumed.filter(({ id }) => !taken.has(id))
+  const correct = (bill: CardBill, { before, after }: Step): Step =>
+    !pays(before, bill) && pays(after, bill) ? { before, after: null } : { before, after }
   return bills.reduce<readonly Lowered[]>((all, bill) => {
     const guesses = assumedFor(open, bill)
     if (guesses.length === 0) return all
@@ -96,12 +93,8 @@ export function assumedLess(
       const before = open.find((guess) => guess.id === id)
       return before ? [{ before, after: amount === 0 ? null : { ...before, amount } }] : []
     })
-    const [now = bill] = billsAfter([bill], [...steps, ...known], today)
-    const added = steps.reduce(
-      (sum, { before, after }) =>
-        pays(before, bill) || !pays(after, bill) ? sum : sum + (after?.amount ?? 0),
-      0,
-    )
-    return [...all, ...loweredFor(guesses, [bill, now], added)]
+    const corrections = steps.map((step) => correct(bill, step))
+    const [now = bill] = billsAfter([bill], [...corrections, ...known], today)
+    return [...all, ...loweredFor(guesses, [bill, now])]
   }, [])
 }
