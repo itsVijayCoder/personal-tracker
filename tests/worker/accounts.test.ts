@@ -540,6 +540,24 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
   describe("closing", () => {
     const stopsOf = async (name: string) => (await app.account(name)).stops.map(({ kind }) => kind)
 
+    it.each([
+      ["nothing on it", {}, 0],
+      ["a bill that was out", { billed: 10_00 }, 10_00],
+    ])("deletes a card with %s whose days were only put right", async (_, billed, owed) => {
+      await app.saveAccount(newAccount("Card", "Credit card", { ...cardDetails, ...billed }, owed))
+      for (const statementDay of [12, 13]) {
+        const { details } = await edit("Card")
+        await app.saveAccount(
+          await edit("Card", { details: { ...details, statementDay, dueDay: 27 } }),
+        )
+      }
+      const { paidFromId } = cardDetails
+      expect(await close("Card")).toMatchObject({ deleted: true })
+      expect(await app.rows("cardStatements")).toEqual([])
+      const payer = (await app.lists()).accounts.find(({ id }) => id === paidFromId)
+      expect(payer).toMatchObject({ used: false })
+    })
+
     it("deletes an account that was never used, with its first check", async () => {
       await app.saveAccount(newAccount("Joint account", "Bank account", {}, 700_00))
       const gone = await close("Joint account")

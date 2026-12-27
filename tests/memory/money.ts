@@ -80,9 +80,12 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
         .map(({ id }) => id)
         .filter(
           (id) =>
-            [checks, statements].some(
-              (rows) => rows.filter(({ accountId }) => accountId === id).length > 1,
-            ) ||
+            checks.filter(({ accountId }) => accountId === id).length > 1 ||
+            statements.filter(
+              ({ accountId, confirmed, reopened, amount }) =>
+                accountId === id && (confirmed || reopened || amount !== 0),
+            ).length > 1 ||
+            statements.filter(({ accountId }) => accountId === id).length > lastBills ||
             entries.some((entry) => touches(entry, id)) ||
             statements.some(({ paidFromId }) => paidFromId === id) ||
             settlements.some(({ itemId }) =>

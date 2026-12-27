@@ -72,17 +72,21 @@ function rowsOf<Table extends SQLiteTable>(table: Table, from: SQL, first?: SQL)
   )
 }
 
-/** Whether an account has a second row in a table, where one came with the account itself. */
-const hasMore = (table: typeof balanceChecks | typeof cardStatements) => sql`EXISTS (
-  SELECT 1 FROM ${table} AS more WHERE more.account_id = ${accounts.id} LIMIT 1 OFFSET 1
+/** Whether an account has more than so many rows, where those came with the account itself. */
+const hasMore = (rows: SQL, than = 1) => sql`EXISTS (
+  SELECT 1 FROM ${rows} AND more.account_id = ${accounts.id} LIMIT 1 OFFSET ${than}
 )`
 
 type Side = "accountId" | "toAccountId"
 const hasEntry = (side: Side) =>
   sql`EXISTS (SELECT 1 FROM ${transactions} WHERE ${transactions[side]} = ${accounts.id})`
 const isUsed = sql`${or(
-  hasMore(balanceChecks),
-  hasMore(cardStatements),
+  hasMore(sql`${balanceChecks} AS more WHERE true`),
+  // Two that only keep the days of a card say nothing of it, and are read, so they can go with it.
+  hasMore(
+    sql`${cardStatements} AS more WHERE (more.confirmed OR more.reopened OR more.amount <> 0)`,
+  ),
+  hasMore(sql`${cardStatements} AS more WHERE true`, lastBills),
   hasEntry("accountId"),
   hasEntry("toAccountId"),
   // It paid a bill of a card that another account pays since.
