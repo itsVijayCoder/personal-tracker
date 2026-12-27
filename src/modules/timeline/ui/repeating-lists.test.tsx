@@ -120,6 +120,16 @@ describe("a subscription", () => {
     await expect.element(row(/Films/)).toBeVisible()
   })
 
+  it("that has ended has nothing left to change, only its last date to answer", async () => {
+    const ended = itemRow("Films", { ...films, startsOn: "2026-12-09", endsOn: "2026-12-10" })
+    await putBehind({ items: [ended] })
+    await behind.app.settle({ itemId: films.id, date: "2026-12-09", result: "reopened" })
+    await openFilms()
+    await says(sheet("Films"), "Not paid yet, due Wed, 9 Dec")
+    expect(row(/Change it/).elements()).toEqual([])
+    await expect.element(button("Skip this one")).toBeVisible()
+  })
+
   it("is not counted any more once it is always on", async () => {
     await openFilms()
     await userEvent.click(row(/Change it/))

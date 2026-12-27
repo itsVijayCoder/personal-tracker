@@ -186,7 +186,7 @@ const Fact = ({ about, value }: { about: string; value: string | undefined }) =>
 
 /** What a subscription costs and how much it is used, and whether to keep it. */
 function Subscription({ one, today, lists, onDone, onEnd, onChange }: SubscriptionProps) {
-  const { item, details, next, goesOn } = one
+  const { item, details, next, changesOn, goesOn } = one
   const use = useLogUse(one, today)
   const { count } = usesIn(details.uses, today)
   const payer = lists.accounts.find(({ id }) => id === item.accountId)
@@ -204,11 +204,13 @@ function Subscription({ one, today, lists, onDone, onEnd, onChange }: Subscripti
           {details.tracksUse && (
             <Fact about="Used this week" value={count === 0 ? "Not yet" : timesText(count)} />
           )}
-          <SettingRow
-            title="Change it"
-            note="Price, day, account, use and the link to cancel it"
-            onPress={onChange}
-          />
+          {changesOn !== null && (
+            <SettingRow
+              title="Change it"
+              note="Price, day, account, use and the link to cancel it"
+              onPress={onChange}
+            />
+          )}
         </div>
       </div>
       {details.tracksUse && (
