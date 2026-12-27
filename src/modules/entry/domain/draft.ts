@@ -33,6 +33,8 @@ import type { Shortcut } from "./shortcuts"
 interface PaysOff {
   cardId: string
   statementDate: DateKey | null
+  /** The bill that the screen was opened to pay, if that was one. */
+  opened: DateKey | null
 }
 
 /** An entry while it is written, new or changed. */
@@ -200,7 +202,8 @@ function withSide(draft: Draft, side: "from" | "to", id: string | null): Draft {
 
 function withShortcut(draft: Draft, { kind, fromId, toId }: Shortcut): Draft {
   const { keypad, filled, accountId, editing } = draft
-  const paysOff = kind === "pay" && toId !== null ? { cardId: toId, statementDate: null } : null
+  const paysOff =
+    kind === "pay" && toId !== null ? { cardId: toId, statementDate: null, opened: null } : null
   // An entry that is changed keeps its amount: the balance holds it already, so what would be owed
   // without it is not known. The same shortcut again leaves the amount that it stands for.
   const isFree =
@@ -232,7 +235,10 @@ export function withDebt(draft: Draft, figures: Figures | null): Draft {
   return { ...draft, keypad: owed > 0 ? keypadOf(owed) : emptyKeypad, filled: owed > 0 }
 }
 
-function debtOf({ cardId, statementDate }: PaysOff, { lists, snapshot }: Figures): Paise {
+function debtOf(
+  { cardId, statementDate }: Omit<PaysOff, "opened">,
+  { lists, snapshot }: Figures,
+): Paise {
   if (statementDate !== null) {
     const bill = billsOn(snapshot, cardId).find((one) => one.statementDate === statementDate)
     return bill === undefined ? 0 : toPay(bill)
@@ -250,17 +256,23 @@ function withAnswer(draft: Draft, { id }: Match, is: boolean): Draft {
   }
 }
 
-/** An amount that was filled in for the card is then that of the bill, or again all that is owed. */
+/**
+ * An amount that was filled in for the card is then that of the bill. Without it, that of the bill
+ * that was opened to be paid, or all that is owed.
+ */
 function withBillAnswer(
   draft: Draft,
   { cardId, bill: { statementDate } }: Pick<BillOffer, "cardId" | "bill">,
   is: boolean,
 ): Draft {
-  const paysOff = { cardId, statementDate: is ? statementDate : null }
+  const { paysOff } = draft
+  const opened = paysOff?.opened === statementDate ? null : (paysOff?.opened ?? null)
+  const isFilled = is || paysOff?.statementDate === statementDate
   return {
     ...draft,
     bills: { ...draft.bills, [billKey(cardId, statementDate)]: is },
-    ...(draft.paysOff?.cardId === cardId && { paysOff }),
+    ...(paysOff?.cardId === cardId &&
+      isFilled && { paysOff: { ...paysOff, statementDate: is ? statementDate : opened } }),
   }
 }
 

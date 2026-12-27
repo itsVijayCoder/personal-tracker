@@ -36,5 +36,5 @@ export const draftToPay = (
   ...newDraft({ id, mode: "move", today }, lists),
   accountId: paidFromId,
   toAccountId: cardId,
-  paysOff: { cardId, statementDate },
+  paysOff: { cardId, statementDate, opened: statementDate },
 })

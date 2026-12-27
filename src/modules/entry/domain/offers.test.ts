@@ -128,6 +128,10 @@ async function send() {
   return sent
 }
 
+const never = (): never => {
+  throw new Error("nothing is asked")
+}
+
 const forHouse: DraftAction = { do: "category", categoryId: house }
 const toCard: DraftAction = { do: "to", accountId: card }
 const payCard = () => {
@@ -396,6 +400,37 @@ describe("a bill that the app took as paid", () => {
       input: { statementDate: "2026-12-20", entry: { paysBill: "2026-12-20" } },
     })
     expect(await held()).toEqual({ bank: 45_000_00, card: -400_00 })
+  })
+
+  it("leaves the newer bill that was opened to be paid, with its own amount", async () => {
+    await openOn("2027-01-22", "move")
+    const [open] = billsToPay(facts)
+    if (open === undefined) throw new Error("no bill")
+    // More than what is on the bill was bought since.
+    const later = { accountId: card, categoryId: food, amount: 200_00, date: "2027-01-21" } as const
+    await app.saveEntry({
+      ...{ id: idOf("later"), version: 0, kind: "out", toAccountId: null, note: "" },
+      ...{ ...later, beforeCheck: false, toBeforeCheck: false },
+    })
+    await look()
+    now = draftToPay(open, { id: idOf("new"), today: "2027-01-22", lists })
+    const amount = () => amountOf(shown().keypad).amount
+    expect([amount(), asked()]).toEqual([400_00, [["2026-12-20", null]]])
+    sayOfBill(true)
+    expect(amount()).toBe(3_000_00)
+    act({ do: "paysBill", offer: offers().bills[0] ?? never(), is: false })
+    expect([amount(), asked()]).toEqual([
+      400_00,
+      [
+        ["2026-12-20", "no"],
+        ["2027-01-20", "yes"],
+      ],
+    ])
+    expect(await send()).toMatchObject({
+      as: "pay-bill",
+      input: { statementDate: "2027-01-20", entry: { amount: 400_00, paysBill: "2027-01-20" } },
+    })
+    expect(await held()).toEqual({ bank: 44_600_00, card: -200_00 })
   })
 
   it("has no amount to fill in while the figures are being read again", () => {
