@@ -25,7 +25,7 @@ import {
   type SumKey,
   type SumResult,
 } from "./keypad"
-import { billKey, type BillOffer, billsOn, toPay } from "./bill-offers"
+import { type BillOffer, billsOn, type SaidOfBills, toPay, withSaid } from "./bill-offers"
 import type { Match } from "./match-items"
 import type { Shortcut } from "./shortcuts"
 
@@ -69,8 +69,7 @@ export interface Draft {
   /** The item that somebody said it pays, and those that it does not. */
   pays: string | null
   notFor: readonly string[]
-  /** What was said of the bills of cards, by `billKey`. */
-  bills: Readonly<Partial<Record<string, boolean>>>
+  bills: SaidOfBills
   /** Nothing is charged before `date`. Of a subscription, like the link where it is cancelled. */
   isTrial: boolean
   cancelUrl: string
@@ -93,7 +92,7 @@ export type DraftAction =
   | { do: "repeat"; repeat: Repeat | null }
   /** The answer to "This is your rent". */
   | { do: "pays"; match: Match; is: boolean }
-  | { do: "paysBill"; offer: Pick<BillOffer, "cardId" | "bill">; is: boolean }
+  | { do: "paysBill"; offer: Pick<BillOffer, "cardId" | "bill" | "during">; is: boolean }
   /** A trial ends a month from now, unless a day to come was chosen already. */
   | { do: "trial"; is: boolean; today: DateKey }
   | { do: "cancelUrl"; text: string }
@@ -262,15 +261,17 @@ function withAnswer(draft: Draft, { id }: Match, is: boolean): Draft {
  */
 function withBillAnswer(
   draft: Draft,
-  { cardId, bill: { statementDate } }: Pick<BillOffer, "cardId" | "bill">,
+  offer: Pick<BillOffer, "cardId" | "bill" | "during">,
   is: boolean,
 ): Draft {
+  const { cardId, bill } = offer
+  const { statementDate } = bill
   const { paysOff } = draft
   const opened = paysOff?.opened === statementDate ? null : (paysOff?.opened ?? null)
   const isFilled = is || paysOff?.statementDate === statementDate
   return {
     ...draft,
-    bills: { ...draft.bills, [billKey(cardId, statementDate)]: is },
+    bills: withSaid(draft.bills, offer, is),
     ...(paysOff?.cardId === cardId &&
       isFilled && { paysOff: { ...paysOff, statementDate: is ? statementDate : opened } }),
   }

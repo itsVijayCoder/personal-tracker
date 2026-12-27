@@ -10,7 +10,6 @@ import {
 import { type MoneySnapshot, withEntry } from "@/modules/timeline/domain"
 import type { DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
-import type { Draft } from "./draft"
 import { isAlike } from "./match-items"
 
 /** "This pays the bill of the card", with what stands as its answer. Null while it needs one. */
@@ -22,13 +21,34 @@ export interface BillOffer {
   /** What it takes without this entry. */
   amount: Paise
   isAlike: boolean
+  /** The bill in whose time the transfer is, by its statement day. */
+  during: DateKey | undefined
   answer: "yes" | "no" | null
 }
+
+/**
+ * What was said of the bills of cards. An answer holds in the time of the bill that it was given in:
+ * on another day the same words would say something else.
+ */
+export type SaidOfBills = Readonly<
+  Partial<Record<string, { is: boolean; during: DateKey | undefined }>>
+>
 
 /** What a bill takes today. A payment that the app took for made is still to be paid. */
 export const toPay = ({ taken, left }: Pick<CardBill, "taken" | "left">): Paise => taken + left
 
-export const billKey = (cardId: string, statementDate: DateKey) => `${cardId} ${statementDate}`
+interface About {
+  cardId: string
+  bill: Pick<CardBill, "statementDate">
+}
+const keyOf = ({ cardId, bill }: About) => `${cardId} ${bill.statementDate}`
+
+/** With one more answer, in the place of an earlier one about the same bill. */
+export const withSaid = (
+  said: SaidOfBills,
+  { during, ...about }: About & Pick<BillOffer, "during">,
+  is: boolean,
+): SaidOfBills => ({ ...said, [keyOf(about)]: { is, during } })
 
 interface Typed {
   entry: Entry
@@ -49,7 +69,7 @@ function factsFor({ entry, before }: Typed, snapshot: MoneySnapshot): CardFacts 
  * somebody says no. One that the app took as paid needs an answer, whatever the amount is.
  */
 export function billOffersFor(
-  said: Draft["bills"],
+  said: SaidOfBills,
   typed: Typed,
   snapshot: MoneySnapshot,
 ): readonly BillOffer[] {
@@ -59,16 +79,25 @@ export function billOffersFor(
   const { accountId: cardId } = facts
   const name = snapshot.accounts.find(({ account }) => account.id === cardId)?.account.name ?? ""
   const kept = before.find((one) => keepsAnswer(facts, one, entry))
-  const own = billOfDay(facts.bills, entry, facts)?.statementDate
+  const during = billOfDay(facts.bills, entry, facts)?.statementDate
 
   const offers: BillOffer[] = []
   for (const { bill, mustAnswer } of billsAsked(facts, entry, snapshot.today)) {
-    if (kept !== undefined && bill.statementDate !== own) continue
+    if (kept !== undefined && bill.statementDate !== during) continue
     const amount = toPay(bill)
     const usual = kept === undefined ? !mustAnswer || null : !kept.notForBill
-    const is = said[billKey(cardId, bill.statementDate)] ?? usual
+    const given = said[keyOf({ cardId, bill })]
+    const is = given?.during === during ? (given?.is ?? usual) : usual
     const answer = is === null ? null : is ? "yes" : "no"
-    offers.push({ cardId, name, bill, amount, isAlike: isAlike(entry.amount, amount), answer })
+    offers.push({
+      cardId,
+      name,
+      bill,
+      amount,
+      isAlike: isAlike(entry.amount, amount),
+      during,
+      answer,
+    })
     if (answer !== "no") break
   }
   return offers

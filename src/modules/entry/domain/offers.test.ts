@@ -433,6 +433,25 @@ describe("a bill that the app took as paid", () => {
     expect(await held()).toEqual({ bank: 44_600_00, card: -200_00 })
   })
 
+  it("asks again once the day moves into the time of another bill", async () => {
+    await openOn("2027-01-22", "move")
+    act(toCard)
+    typed(3_000_00)
+    sayOfBill(false)
+    const answered = [
+      ["2026-12-20", "no"],
+      ["2027-01-20", "yes"],
+    ]
+    expect(asked()).toEqual(answered)
+    act({ do: "date", date: "2027-01-21" })
+    expect(asked()).toEqual(answered)
+    act({ do: "date", date: "2027-01-08" })
+    expect([asked(), offers().isAsking]).toEqual([[["2026-12-20", null]], true])
+    sayOfBill(true)
+    await send()
+    expect(await held()).toEqual({ bank: 45_000_00, card: -400_00 })
+  })
+
   it("has no amount to fill in while the figures are being read again", () => {
     payCard()
     sayOfBill(true)

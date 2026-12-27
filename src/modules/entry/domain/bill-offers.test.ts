@@ -3,7 +3,7 @@ import type { Entry } from "@/modules/money/domain"
 import type { MoneySnapshot } from "@/modules/timeline/domain"
 import { bank, card, entry, savings } from "../../../../tests/fixtures/money"
 import { bill, type Given, holds, snapshot, today } from "../../../../tests/fixtures/timeline"
-import { billKey, billOffersFor, billPaid } from "./bill-offers"
+import { billOffersFor, billPaid, withSaid } from "./bill-offers"
 
 /* Christmas Day 2026. The card owes ₹3,000 of its bill of 20 December, due on 8 January. */
 
@@ -16,6 +16,7 @@ const facts = (change: Given = {}): MoneySnapshot =>
 const move = (change: Partial<Entry> = {}) =>
   entry({ kind: "move", toAccountId: "card", date: today, amount: 3_000_00, ...change })
 
+const lastBill: Entry["date"] = "2026-12-20"
 interface Asking {
   before?: readonly Entry[]
   said?: Parameters<typeof billOffersFor>[0]
@@ -26,9 +27,9 @@ const paid = (one: Entry, world = facts(), { before = [], said = {} }: Asking = 
   billPaid(offers(one, world, { before, said }), { entry: one, before }, world)
 const answers = (...given: Parameters<typeof offers>) =>
   offers(...given).map(({ bill: { statementDate }, answer }) => [statementDate, answer])
-const says = (statementDate: Entry["date"], is: boolean) => ({
-  [billKey("card", statementDate)]: is,
-})
+/** An answer that was given while the transfer was in the time of a bill, the last one if not told. */
+const says = (statementDate: Entry["date"], is: boolean, during = lastBill) =>
+  withSaid({}, { cardId: "card", bill: { statementDate }, during }, is)
 
 describe("a transfer to a card with an open bill", () => {
   it("is for that bill until somebody says no, whatever the amount and the day it is due", () => {
@@ -134,7 +135,8 @@ describe("a transfer to a card whose bill the app took as paid", () => {
     const said = says("2026-11-20", false)
     expect(answers(move(), quiet, { said })).toEqual([["2026-11-20", "no"]])
     expect(paid(move(), quiet, { said })).toBe("2026-12-20")
-    // In the time of the older bill, "no" is all that there is to say.
-    expect(paid(early, quiet, { said })).toBeNull()
+    // In the time of the older bill, "no" is all that there is to say. It is asked anew there.
+    expect(answers(early, quiet, { said })).toEqual([["2026-11-20", null]])
+    expect(paid(early, quiet, { said: says("2026-11-20", false, "2026-11-20") })).toBeNull()
   })
 })

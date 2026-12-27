@@ -28,7 +28,7 @@ export {
 export { effectText } from "./effect-text"
 export { deletedText, letsGo } from "./let-go"
 export { isPlanned, toItem } from "./planned"
-export { billKey, type BillOffer, billOffersFor, billPaid } from "./bill-offers"
+export { type BillOffer, billOffersFor, billPaid, type SaidOfBills, withSaid } from "./bill-offers"
 export { type Asked, askedOf, type Offer } from "./offers"
 export { entrySent, type Sending, sendingOf } from "./sending"
 export { savedText } from "./saved-text"

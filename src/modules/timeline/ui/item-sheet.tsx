@@ -10,7 +10,7 @@ import type { Sheet } from "@/components/patterns/use-sheet"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
 import { dateText } from "@/components/text/day"
 import { Button } from "@/components/ui/button"
-import { billKey, billOffersFor, billPaid } from "@/modules/entry/domain"
+import { billOffersFor, billPaid, type SaidOfBills, withSaid } from "@/modules/entry/domain"
 import { entryFrom, type MoneyLists } from "@/modules/money/domain"
 import { BeforeCheckRow, useListsOfForm } from "@/modules/money/ui"
 import type { DateKey } from "@/shared/date"
@@ -134,7 +134,7 @@ function HasCome({
   const write = useWriteAmount()
   const [id] = useState(newId)
   const [held, setHeld] = useState({ beforeCheck: false, toBeforeCheck: false })
-  const [said, setSaid] = useState<Record<string, boolean>>({})
+  const [said, setSaid] = useState<SaidOfBills>({})
   const { skip, pay } = useSettleItem(one, today)
   const { item, due, waits } = one.next
   const day = due === today ? "today" : dateText(due, today)
@@ -177,8 +177,8 @@ function HasCome({
       <BillRows
         {...{ bills, today }}
         typed={amount}
-        onAnswer={({ cardId, bill }, is) => {
-          setSaid((before) => ({ ...before, [billKey(cardId, bill.statementDate)]: is }))
+        onAnswer={(offer, is) => {
+          setSaid((before) => withSaid(before, offer, is))
         }}
       />
       <ButtonPair>
