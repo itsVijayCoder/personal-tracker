@@ -20,6 +20,7 @@ import { toLists } from "./listed"
 import { changePayment, paymentsOf, startPayment, type Terms } from "./loan-payment"
 import type { MoneyPorts, MoneyRows, StoredLists } from "./ports"
 import { lastOf, named, newRow, refuseProblems, rowToSave } from "./rows"
+import { reopenedWith } from "./settlements"
 
 /** Only what this behaviour asks for. A form may still hold what was typed for another type. */
 const detailsFor = ({ fields }: Behaviour, details: AccountDetails): AccountDetails =>
@@ -160,11 +161,16 @@ export const makeSaveAccount =
       )
       const [payment, ...earlier] = paymentsOf(stored, id)
       if (terms !== null) {
-        changes.push(
-          ...(payment === undefined
+        const changed =
+          payment === undefined
             ? [startPayment(id, terms, today)]
-            : changePayment([payment, ...earlier], terms, today)),
-        )
+            : changePayment([payment, ...earlier], terms, today)
+        changes.push(...changed)
+        for (const one of changed) {
+          if (one.op === "insert" && payment !== undefined) {
+            changes.push(...reopenedWith(stored, payment, one.row))
+          }
+        }
       }
     }
     changes.push(...choices(stored, row))

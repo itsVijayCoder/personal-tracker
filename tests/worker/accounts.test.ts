@@ -394,6 +394,20 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
       expect(await app.account("Bike loan")).toMatchObject({ payment: { amount: 3_000_00 } })
     })
 
+    it("that has not gone out yet waits for a person with its new terms too", async () => {
+      app.clock.today = "2027-01-10"
+      await app.assumeBills()
+      const [item] = await app.rows("items")
+      if (item === undefined) throw new Error("no payment")
+      await app.settle({ itemId: item.id, date: "2027-02-05", result: "paid" })
+      const early = (await app.rows("transactions")).find(({ date }) => date === "2027-01-10")
+      if (early === undefined) throw new Error("not paid")
+      await app.removeEntry({ id: early.id, version: early.version, bill: "reopened" })
+      await change({ payment: 3_000_00 })
+      app.clock.today = "2027-02-06"
+      expect(await app.assumeBills()).toEqual({ settled: 0 })
+    })
+
     it("happens once in the month in which its day changes", async () => {
       app.clock.today = "2027-02-10"
       await change({ paymentDay: 20 })

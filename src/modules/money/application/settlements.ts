@@ -33,6 +33,23 @@ export function settlementChange(
     : { op: "update", table: "settlements", before, after: { ...before, ...settled, pastSettled } }
 }
 
+/**
+ * What somebody said of dates that go to another item, as the one before it ends: that they have not
+ * gone out yet. Without it time would settle them after all.
+ */
+export const reopenedWith = (
+  { settlements }: Pick<StoredLists, "settlements">,
+  ended: Pick<StoredItem, "id">,
+  started: Pick<StoredItem, "id" | "startsOn">,
+): Change<MoneyRows>[] =>
+  settlements
+    .filter(({ itemId, result }) => itemId === ended.id && result === "reopened")
+    .filter(({ date }) => date >= started.startsOn)
+    .map((before) => ({
+      ...{ op: "update", table: "settlements", before },
+      after: { ...before, itemId: started.id },
+    }))
+
 /** What becomes of the bill that an entry paid and pays no more. Nothing when it paid none. */
 export function letGo(
   stored: StoredLists,
