@@ -1,12 +1,10 @@
 import type { AnyRows, Change } from "@/shared/commit"
 import type { DateKey } from "@/shared/date"
-import { AppError } from "@/shared/errors"
 import { newId } from "@/shared/id"
 import { invariant } from "@/shared/invariant"
 import type { Context } from "@/shared/use-case"
 import {
   type BillInput,
-  billOfDay,
   cardBills,
   type CardFacts,
   type EntrySaved,
@@ -14,11 +12,11 @@ import {
   type StoredEntry,
 } from "../domain"
 import { entryChange, entrySteps, storedAfter } from "./after"
-import { isInTimeOf, oldBillOf } from "./answers"
 import { cardsIn, guessSteps, rowOfBill, upToDate } from "./cards"
 import { reopenLeftOver } from "./close-account"
 import { accountStates } from "./listed"
-import type { MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
+import { type OldBillReader, replacedBy } from "./old-bills"
+import type { MoneyPorts, MoneyRows, StoredLists } from "./ports"
 import { entryOf } from "./rows"
 
 type Changes = readonly Change<MoneyRows>[]
@@ -197,51 +195,12 @@ function together(first: Change<AnyRows>, then: Change<AnyRows>): Change<AnyRows
   return { op: "delete", table, before: first.before }
 }
 
-type FollowReader = Pick<MoneyReader, "lists" | "listsAndEntry" | "billPaidBy">
-
-/**
- * What the app assumed for bills before the last two, where Undo gives the real payment back. Those
- * are not worked out any more, so nothing else would take it away.
- */
-async function replacedBy(
-  money: FollowReader,
-  stored: StoredLists,
-  own: Changes,
-  today: DateKey,
-): Promise<Changes> {
-  const cards = cardsIn(stored, today)
-  const known = new Set(own.flatMap((one) => (one.op === "repoint" ? [] : [rowIn(one).id])))
-  const replaced = new Map<string, StoredEntry>()
-  for (const { after } of entrySteps(own)) {
-    const facts = cards.find(({ accountId }) => accountId === after?.toAccountId)
-    if (after?.kind !== "move" || facts === undefined || after.notForBill) continue
-    if (billOfDay(facts.bills, entryOf(after), facts) !== undefined) continue
-    if (after.assumed && after.itemId === null) {
-      const bill = await money.billPaidBy(after)
-      if (bill === null) continue
-      const isIn = isInTimeOf(bill.statement, bill.checks)
-      const isPaid = bill.transfers.some(
-        (row) => !known.has(row.id) && !row.notForBill && isIn(row),
-      )
-      if (!isPaid) continue
-      throw new AppError(
-        "rule",
-        "A payment of this bill was recorded since, so it cannot be undone.",
-      )
-    }
-    const near = await money.listsAndEntry(today, after.id, after)
-    const payment = oldBillOf(near, after)?.payment
-    if (payment !== undefined) replaced.set(payment.id, payment)
-  }
-  return [...replaced.values()].map((before) => entryChange({ before, after: null }))
-}
-
 /**
  * Changes that somebody else makes, as Undo does, with everything that follows from them. The same
  * list when they have nothing to do with money.
  */
 export const makeFollow =
-  ({ money }: { money: FollowReader }) =>
+  ({ money }: { money: OldBillReader }) =>
   async (
     changes: readonly Change<AnyRows>[],
     { today }: Pick<Context, "today">,

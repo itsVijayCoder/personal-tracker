@@ -85,7 +85,7 @@ export interface OldBill {
 }
 
 /** A bill with the checks of its card, and every transfer to it on its days, whatever each pays. */
-interface PaidBill {
+export interface PaidBill {
   statement: StoredStatement
   checks: readonly StoredCheck[]
   transfers: readonly StoredEntry[]

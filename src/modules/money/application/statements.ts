@@ -1,3 +1,4 @@
+import type { Change } from "@/shared/commit"
 import { AppError } from "@/shared/errors"
 import { invariant } from "@/shared/invariant"
 import type { UseCase } from "@/shared/use-case"
@@ -13,7 +14,8 @@ import {
 import { entryChange } from "./after"
 import { cardsIn, rowOfBill } from "./cards"
 import { billIn } from "./pay-bill"
-import type { MoneyPorts, StoredLists } from "./ports"
+import { type OldBillReader, replacedBy } from "./old-bills"
+import type { MoneyPorts, MoneyRows, StoredLists } from "./ports"
 import { entryOf, newRow } from "./rows"
 import { nothingStored, storeMoney } from "./store"
 
@@ -67,7 +69,10 @@ export const makeStatements =
  * statement go on the next one and stay owed.
  */
 export const makeConfirmStatement =
-  ({ money, commit }: MoneyPorts): UseCase<StatementInput, EntrySaved> =>
+  ({
+    money,
+    commit,
+  }: Pick<MoneyPorts, "commit"> & { money: OldBillReader }): UseCase<StatementInput, EntrySaved> =>
   async ({ accountId, statementDate, amount, nextBill }, context) => {
     const { today, now } = context
     const stored = await money.lists(today)
@@ -107,19 +112,20 @@ export const makeConfirmStatement =
       gap: (workedOut(stored, asked, today) ?? bill.amount) - onNext - amount,
     }
     const after = { ...row, amount, confirmed: true }
+    const changes: Change<MoneyRows>[] = [
+      ...moved.map(entryChange),
+      row.version === 0
+        ? { op: "insert", table: "cardStatements", row: after }
+        : { op: "update", table: "cardStatements", before: row, after },
+      before === undefined
+        ? { op: "insert", table: "balanceChecks", row: check }
+        : { op: "update", table: "balanceChecks", before, after: check },
+    ]
     return storeMoney(
       { commit },
       stored,
       {
-        changes: [
-          ...moved.map(entryChange),
-          row.version === 0
-            ? { op: "insert", table: "cardStatements", row: after }
-            : { op: "update", table: "cardStatements", before: row, after },
-          before === undefined
-            ? { op: "insert", table: "balanceChecks", row: check }
-            : { op: "update", table: "balanceChecks", before, after: check },
-        ],
+        changes: [...changes, ...(await replacedBy(money, stored, changes, today))],
         label: stored.accounts.find(({ id }) => id === accountId)?.name ?? "Card bill",
       },
       context,

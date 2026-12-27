@@ -120,6 +120,7 @@ const money = {
   lists: () => Promise.resolve(stored),
   listsAndEntry: () => Promise.resolve(known),
   listsAndDate: () => Promise.resolve({ ...known, settlement: settled, paidBy: paidRent }),
+  billPaidBy: () => Promise.resolve(null),
 }
 const input = (change: Partial<EntryInput>): EntryInput => ({
   ...{ id: typed.id, version: 1, kind: "out", accountId: "bank", toAccountId: null },

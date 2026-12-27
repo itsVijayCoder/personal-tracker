@@ -42,7 +42,7 @@ export const toCard = ({ kind, toAccountId, date }: EntryInput): ToCard =>
 type Near = Pick<Asked, "oldBills"> & { stored: Pick<StoredLists, "cardChecks"> }
 
 /** The bill in whose time a transfer reached its card, if it is one of these. */
-export const oldBillOf = ({ stored, oldBills }: Near, row: StoredEntry): OldBill | undefined =>
+const oldBillOf = ({ stored, oldBills }: Near, row: StoredEntry): OldBill | undefined =>
   oldBills.find(({ statement }) => isInTimeOf(statement, stored.cardChecks)(row))
 
 /** Whether a transfer reached its card in the time of a bill, however old that is. */

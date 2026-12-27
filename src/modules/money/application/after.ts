@@ -44,8 +44,21 @@ export const settlementSteps = (changes: readonly Change<MoneyRows>[]) =>
     change.table === "settlements" && change.op !== "repoint" ? [stepOf(change)] : [],
   )
 
+/** What it says of the looks at accounts, and of the statements of cards. */
+export const checkSteps = (changes: readonly Change<MoneyRows>[]) =>
+  changes.flatMap((change) =>
+    change.table === "balanceChecks" && change.op !== "repoint" ? [stepOf(change)] : [],
+  )
+export const statementSteps = (changes: readonly Change<MoneyRows>[]) =>
+  changes.flatMap((change) =>
+    change.table === "cardStatements" && change.op !== "repoint" ? [stepOf(change)] : [],
+  )
+
 /** The rows once some of them are changed, in the order that they had. */
-function rowsAfter<Row extends Stored>(rows: readonly Row[], steps: readonly Step<Row>[]): Row[] {
+export function rowsAfter<Row extends Stored>(
+  rows: readonly Row[],
+  steps: readonly Step<Row>[],
+): Row[] {
   if (steps.length === 0) return [...rows]
   const changed = new Map(
     steps.flatMap(({ before, after }) => (before ? [[before.id, after]] : [])),
@@ -103,12 +116,7 @@ export function storedAfter(
       one.table === "accounts" && one.op !== "repoint" ? [stepOf(one)] : [],
     ),
   )
-  const statements = changes.flatMap((one) =>
-    one.table === "cardStatements" && one.op !== "repoint" ? [stepOf(one)] : [],
-  )
-  const looks = changes.flatMap((one) =>
-    one.table === "balanceChecks" && one.op !== "repoint" ? [stepOf(one)] : [],
-  )
+  const looks = checkSteps(changes)
 
   const cards = new Set(accounts.flatMap((one) => (one.statementDay === null ? [] : [one.id])))
   const loans = new Set(
@@ -156,7 +164,7 @@ export function storedAfter(
   return {
     ...stored,
     ...{ accounts, checks, sums, cardEntries },
-    statements: rowsAfter(stored.statements, statements),
+    statements: rowsAfter(stored.statements, statementSteps(changes)),
     settlements: rowsAfter(stored.settlements, settlementSteps(changes)),
     cardChecks: allChecks.filter(({ accountId }) => cards.has(accountId)),
     loanEntries: touching(loans, stored.loanEntries),

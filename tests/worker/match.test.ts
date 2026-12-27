@@ -817,6 +817,50 @@ describe.each(moneyWorlds)("an entry that may pay a bill, in %s", (_, open) => {
         })
       })
 
+      describe("when the statement after it is corrected", () => {
+        /** A payment of the statement day, typed after that statement, on 20 February. */
+        const paidOnTheDay = async () => {
+          await passTo(now)
+          await app.saveEntry(bought(700_00, "2027-01-10"))
+          await passTo("2027-02-20")
+          const seen = await confirm(january, 700_00)
+          app.clock.now += 1
+          const real = transfer({ date: january, amount: 700_00 })
+          await app.saveEntry({ ...real, paysBill: january })
+          expect([await held(), await guesses()]).toEqual([{ bank: 16_300_00, card: 0 }, 1])
+          return { seen, real }
+        }
+
+        it("gives way to a payment that is of its time then, until Undo", async () => {
+          await paidOnTheDay()
+          await passTo("2027-02-21")
+          const before = await held()
+          const saved = await confirm(january, 0)
+          expect([await held(), await guesses()]).toEqual([{ bank: 19_300_00, card: 0 }, 0])
+          app.clock.now += 1
+          await app.undo(saved)
+          expect([await held(), await guesses()]).toEqual([before, 1])
+        })
+
+        it("does so also when the first look at that statement is taken back", async () => {
+          const { seen } = await paidOnTheDay()
+          await passTo("2027-02-21")
+          await app.undo(seen)
+          // The ₹3,000 that December lacks then are on the bill of January, which was due since.
+          const assumed = (await app.rows("transactions")).filter((row) => row.assumed)
+          expect(assumed).toMatchObject([{ date: "2027-02-08", amount: 3_000_00 }])
+          expect(await held()).toEqual({ bank: 16_300_00, card: 0 })
+        })
+
+        it("stays beside one that is not for the bill", async () => {
+          const { real } = await paidOnTheDay()
+          await app.saveEntry({ ...real, version: 1, paysBill: null })
+          await passTo("2027-02-21")
+          await confirm(january, 0)
+          expect(await guesses()).toBe(1)
+        })
+      })
+
       it("refuses one of the days that the bill had, whatever days the card has since", async () => {
         await app.makeStatements()
         await passTo("2027-03-21")
