@@ -1,7 +1,8 @@
 import { behaviourOf } from "./behaviours"
 import type { Entry } from "./entry"
 import type { ListIcon } from "./icons"
-import type { ListedAccount, ListedPerson, MoneyLists } from "./lists"
+import type { OwnAccount, Person } from "./account"
+import type { AccountType, Category } from "./stored"
 import { nameKey } from "./name"
 import { transferName } from "./transfer-name"
 
@@ -15,11 +16,18 @@ export interface EntryLine {
   tone: "in" | "out" | "moved"
 }
 
-type Side = ListedAccount | ListedPerson
-type Lists = Pick<MoneyLists, "accounts" | "people" | "categories" | "types">
+type Own = OwnAccount & { typeId: string | null }
+type Side = Own | Person
+/** As much of the lists as the names of entries need. */
+export interface NamedLists {
+  accounts: readonly Own[]
+  people: readonly Person[]
+  categories: readonly Pick<Category, "id" | "name" | "parentId" | "icon">[]
+  types: readonly Pick<AccountType, "id" | "icon">[]
+}
 
 /** The side that says most about a transfer, by what it does and never by its name. */
-function iconOf(from: Side, to: Side, { types }: Lists): EntryLine["icon"] {
+function iconOf(from: Side, to: Side, { types }: NamedLists): EntryLine["icon"] {
   if (from.holder === "person" || to.holder === "person") return "person"
   const isFromSavings = behaviourOf(from.behaviour).namedAsSource
   const isPayment = behaviourOf(to.behaviour).paymentName !== null
@@ -27,7 +35,7 @@ function iconOf(from: Side, to: Side, { types }: Lists): EntryLine["icon"] {
   return types.find(({ id }) => id === typeId)?.icon ?? "other"
 }
 
-function ofTransfer(entry: Entry, lists: Lists): Omit<EntryLine, "tone"> & { isIn: boolean } {
+function ofTransfer(entry: Entry, lists: NamedLists): Omit<EntryLine, "tone"> & { isIn: boolean } {
   const sideOf = (id: string | null) =>
     [...lists.accounts, ...lists.people].find((one) => one.id === id)
   const [from, to] = [sideOf(entry.accountId), sideOf(entry.toAccountId)]
@@ -42,7 +50,7 @@ function ofTransfer(entry: Entry, lists: Lists): Omit<EntryLine, "tone"> & { isI
   }
 }
 
-export function lineOf(entry: Entry, lists: Lists): EntryLine {
+export function lineOf(entry: Entry, lists: NamedLists): EntryLine {
   const { kind, note, categoryId, accountId } = entry
   if (kind === "move") {
     const { isIn, ...line } = ofTransfer(entry, lists)

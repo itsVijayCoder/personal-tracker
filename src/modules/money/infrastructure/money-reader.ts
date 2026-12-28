@@ -32,7 +32,7 @@ import {
   usage,
 } from "@/platform/database/schema/money"
 import { settings } from "@/platform/database/schema/settings"
-import { settledDays } from "@/modules/timeline/domain"
+import { mostAdded, settledDays, type SpentSum } from "@/modules/timeline/domain"
 import { invariant } from "@/shared/invariant"
 import type { KnownEntry, MoneyReader, StoredLists, ToCard } from "../application"
 import {
@@ -354,6 +354,38 @@ const listReads = (database: Database) =>
     database.select({ settings, ...askedRows }).from(settings),
   ] as const
 
+type Reads = BatchResponse<ReturnType<typeof listReads>>
+
+/** The same with what Home shows beside its figure. */
+const homeReads = (database: Database) => {
+  const { date, enteredAt, assumed, kind, itemId, amount } = transactions
+  return [
+    ...listReads(database),
+    database
+      .select()
+      .from(transactions)
+      .where(and(gte(enteredAt, sql.placeholder("began")), eq(assumed, false)))
+      .orderBy(desc(enteredAt), desc(transactions.id))
+      .limit(mostAdded),
+    database
+      .select({
+        date,
+        kind: sql<SpentSum["kind"]>`${kind}`,
+        amount: sql<number>`sum(${amount})`,
+      })
+      .from(transactions)
+      .where(
+        and(
+          between(date, sql.placeholder("from"), today),
+          inArray(kind, ["out", "back"]),
+          // The plus keeps SQLite from the index of items, where nearly every entry has none.
+          sql`+${itemId} IS NULL`,
+        ),
+      )
+      .groupBy(date, kind),
+  ] as const
+}
+
 const withOld = <Row extends { id: string }>(rows: Row[], old: readonly Row[]): Row[] =>
   old.length === 0 ? rows : [...new Map([...rows, ...old].map((row) => [row.id, row])).values()]
 
@@ -367,7 +399,7 @@ function toStored([
   planned,
   spentToday,
   [row],
-]: BatchResponse<ReturnType<typeof listReads>>): StoredLists {
+]: readonly [...Reads, ...unknown[]]): StoredLists {
   invariant(row !== undefined, "a database without its first rows")
   return {
     types,
@@ -401,7 +433,6 @@ function toStored([
   }
 }
 
-type Reads = BatchResponse<ReturnType<typeof listReads>>
 function toAsked(reads: Reads) {
   const [row] = reads[8]
   invariant(row !== undefined, "a database without its first rows")
@@ -480,6 +511,7 @@ const isAfter = ({ date, enteredAt, id }: EntryPlace) =>
 
 export function makeMoneyReader(database: Database): MoneyReader {
   const read = prepareBatch(database, listReads(database))
+  const readHome = prepareBatch(database, homeReads(database))
   const entry = database
     .select({ row: transactions, due: settlements.date })
     .from(transactions)
@@ -489,6 +521,11 @@ export function makeMoneyReader(database: Database): MoneyReader {
 
   return {
     lists: async (today) => toStored(await read({ ...nothingAsked, today })),
+    home: async (days) => {
+      const rows = await readHome({ ...nothingAsked, ...days })
+      const [, , , , , , , , , added, spent] = rows
+      return { stored: toStored(rows), added, spent }
+    },
     listsAndEntry: async (today, entryId, transfer) => {
       const rows = await read({ ...nothingAsked, ...askedFor(transfer), today, entryId })
       const { entry: found, oldBills } = toAsked(rows)

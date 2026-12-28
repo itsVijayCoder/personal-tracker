@@ -18,10 +18,10 @@ export interface DecisionRule<F> {
 }
 export interface DecisionCard { key: string; area: Area; due: DateKey; title: string; text: string
   yes: Choice; no: Choice }                       // yes is the white button, right swipe
-export interface Choice { label: string; does: { act: string } | { opens: SheetId; with: unknown }; quiet?: { days: number } | { untilWorse: Paise } }
+export interface Choice { label: string; does: { act: string; with: unknown } | { opens: SheetId; with: unknown }; quiet?: { days: number } | { untilWorse: Paise } }
 export const orderCards: (cards: readonly DecisionCard[]) => readonly DecisionCard[]
 
-// GET /api/home -> { snapshot: MoneySnapshot, cards, addedToday, tiles }
+// GET /api/home -> { snapshot: MoneySnapshot, cards (from task 5), addedToday, glance }
 // components/patterns
 <Horizon days value onChange format sky labels /> <SwipeCard> <DecisionStack cards onAnswer /> <GlanceTile …/>
 ```

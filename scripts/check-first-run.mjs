@@ -27,6 +27,7 @@ const budgets = {
   "money/pay-bill": 1.5,
   "timeline/save-item": 7,
   "timeline/money-snapshot": 1.5,
+  home: 1.5,
   "timeline/settle": 1.5,
   "timeline/end-item": 1.6,
   "timeline/log-use": 1.5,
@@ -290,6 +291,7 @@ export async function measure({ bundle, migrations }) {
   })
   // With something in it, as the figures of an empty app run next to nothing.
   await step("timeline/money-snapshot")
+  await step("home")
   await step("timeline/settle", {
     ...{ itemId, date: today, result: "paid" },
     entry: {

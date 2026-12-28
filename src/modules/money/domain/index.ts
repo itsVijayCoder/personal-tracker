@@ -59,7 +59,7 @@ export { type BillInput, type PayBillInput, type StatementInput } from "./bill-i
 export type { Loan } from "./account"
 export { changeOf, type Effect, effect } from "./effect"
 export type { Entry, EntryKind, SeenEntry } from "./entry"
-export { type EntryLine, lineOf } from "./entry-line"
+export { type EntryLine, lineOf, type NamedLists } from "./entry-line"
 export {
   daysOf,
   type EntriesInput,

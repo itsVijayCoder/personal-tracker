@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query"
 import { minutesInto } from "@/shared/date"
 import { isWaiting } from "./changes"
-import { now } from "./clock"
+import { now, zoneHere } from "./clock"
 
 const second = 1000
 const minute = 60 * second
@@ -14,10 +14,7 @@ const untilMidnight = (time: number, timeZone: string): number =>
  * Reads what is on the screen again when another day begins, as "today" is in most of it and only
  * the server says which day it is. The clock of a device can be a little fast, so it asks twice.
  */
-export function followDays(
-  client: QueryClient,
-  timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone,
-): () => void {
+export function followDays(client: QueryClient, timeZone = zoneHere()): () => void {
   let next: ReturnType<typeof setTimeout>
   const read = () => {
     // After a change everything is read again in any case, and before it an answer could miss it.

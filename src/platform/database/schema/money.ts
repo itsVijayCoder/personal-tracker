@@ -219,6 +219,7 @@ export const transactions = sqliteTable(
   (table) => [
     // Each in the order of the list of entries, so that a page of it reads that page only.
     index("transactions_date").on(table.date, table.enteredAt, table.id),
+    index("transactions_entered").on(table.enteredAt, table.id),
     index("transactions_kind").on(table.kind, table.date, table.enteredAt, table.id),
     index("transactions_account").on(table.accountId, table.date, table.enteredAt, table.id),
     index("transactions_to_account").on(table.toAccountId, table.date, table.enteredAt, table.id),

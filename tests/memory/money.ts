@@ -13,7 +13,12 @@ import {
   manyUses,
   spentIn,
 } from "../../src/modules/money/domain"
-import { settledDays, settledState } from "../../src/modules/timeline/domain"
+import {
+  mostAdded,
+  settledDays,
+  settledState,
+  type SpentSum,
+} from "../../src/modules/timeline/domain"
 import type { Rows } from "../../src/platform/database/tables"
 import { addDays } from "../../src/shared/date"
 import { invariant } from "../../src/shared/invariant"
@@ -152,6 +157,18 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
       })
   return {
     lists,
+    home: async ({ today, from, began }) => ({
+      stored: await lists(today),
+      added: store
+        .rows("transactions")
+        .filter(({ enteredAt, assumed }) => enteredAt >= began && !assumed)
+        .sort((a, b) => b.enteredAt - a.enteredAt || b.id.localeCompare(a.id))
+        .slice(0, mostAdded),
+      spent: store.rows("transactions").flatMap(({ kind, itemId, date, amount }): SpentSum[] => {
+        const isSpent = (kind === "out" || kind === "back") && itemId === null
+        return isSpent && date >= from && date <= today ? [{ date, kind, amount }] : []
+      }),
+    }),
     listsAndEntry: async (today, entryId, transfer) => ({
       stored: await lists(today),
       entry: known(entryId),

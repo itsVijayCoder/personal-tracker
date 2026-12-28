@@ -2,6 +2,7 @@
 
 import { type ReactNode, useId, useState } from "react"
 import { call } from "@/client/api"
+import { zoneHere } from "@/client/clock"
 import { FirstRun } from "@/components/patterns/first-run"
 import { FormField } from "@/components/patterns/form-field"
 import { Icon } from "@/components/patterns/icon"
@@ -33,8 +34,7 @@ async function open(kind: PasskeyFormProps["kind"], code: string): Promise<void>
     return
   }
   const answer = await makePasskey(await call(startSetUp, { code }))
-  const { timeZone } = Intl.DateTimeFormat().resolvedOptions()
-  useGate.setState({ codes: await call(finishSetUp, { answer, name, timeZone }) })
+  useGate.setState({ codes: await call(finishSetUp, { answer, name, timeZone: zoneHere() }) })
 }
 
 /** A code from a paper or a password manager, which lets this device make a passkey. */

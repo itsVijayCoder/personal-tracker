@@ -155,7 +155,7 @@ export interface History {
 }
 
 /** The snapshot of a whole history, with what the app takes as paid for the bills of its cards. */
-export function snapshotOf(history: History): MoneySnapshot {
+export function snapshotOf(history: History, isOver = overAt): MoneySnapshot {
   const { accounts, checks, statements, items, settings } = history
   const checksOf = (id: string) => checks.filter(({ accountId }) => accountId === id)
   const isCard = (account: Account): account is CardAccount =>
@@ -164,7 +164,7 @@ export function snapshotOf(history: History): MoneySnapshot {
     const own = statements.filter(({ accountId }) => accountId === account.id)
     const touching = history.entries.filter((entry) => changeOf(entry, account.id) !== 0)
     const record = { account, statements: own, checks: checksOf(account.id), entries: touching }
-    return cardFacts(record, today, overAt)
+    return cardFacts(record, today, isOver)
   })
   const entries = cards
     .flatMap((facts) => followBills(facts, history.entries, today))

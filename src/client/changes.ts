@@ -27,10 +27,17 @@ export interface Change {
   refused?: (why: string, about: { mayBeStored: boolean }) => void
 }
 
+interface Confirmed {
+  key: QueryKey
+  data: unknown
+  /** When the server gave it. What is changed on the device since does not make it newer. */
+  updatedAt: number
+}
+
 /** Changes that wait for their answer, the first one sent, and what the server said before them. */
 interface Line {
   changes: Change[]
-  confirmed: Map<string, { key: QueryKey; data: unknown }>
+  confirmed: Map<string, Confirmed>
   stop: AbortController
 }
 /* Not TanStack's mutations: those keep what was sent for as long as the page is open. */
@@ -64,8 +71,10 @@ function show(client: QueryClient, { confirmed }: Line, change: Change): void {
     },
     (key, data) => {
       const hash = JSON.stringify(key)
-      if (!confirmed.has(hash)) confirmed.set(hash, { key, data: client.getQueryData(key) })
-      client.setQueryData(key, data)
+      const updatedAt = client.getQueryState(key)?.dataUpdatedAt ?? 0
+      if (!confirmed.has(hash))
+        confirmed.set(hash, { key, data: client.getQueryData(key), updatedAt })
+      client.setQueryData(key, data, { updatedAt })
     },
   )
 }
@@ -74,7 +83,10 @@ const confirm = ({ confirmed }: Line, change: Change) => {
   run(
     change,
     (key) => confirmed.get(JSON.stringify(key))?.data,
-    (key, data) => confirmed.set(JSON.stringify(key), { key, data }),
+    (key, data) => {
+      const updatedAt = confirmed.get(JSON.stringify(key))?.updatedAt ?? 0
+      confirmed.set(JSON.stringify(key), { key, data, updatedAt })
+    },
   )
 }
 
@@ -84,7 +96,9 @@ const confirm = ({ confirmed }: Line, change: Change) => {
  * version by now, so sending them could write over what is stored there.
  */
 function takeBack(client: QueryClient, { changes, confirmed }: Line, error: unknown): void {
-  for (const { key, data } of confirmed.values()) client.setQueryData(key, data)
+  for (const { key, data, updatedAt } of confirmed.values()) {
+    client.setQueryData(key, data, { updatedAt })
+  }
   const why = error instanceof ApiError ? error.message : "Something went wrong."
   const message =
     changes.length > 1 ? `${why} What you changed after it was not saved either.` : why

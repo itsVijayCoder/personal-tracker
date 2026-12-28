@@ -1,5 +1,5 @@
 import type { StoredSettings } from "@/modules/settings/domain"
-import type { StoredItem, StoredSettlement, StoredUse } from "@/modules/timeline/domain"
+import type { SpentSum, StoredItem, StoredSettlement, StoredUse } from "@/modules/timeline/domain"
 import type { Committer } from "@/shared/commit"
 import type { DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
@@ -91,8 +91,25 @@ export interface PaidBill {
   transfers: readonly StoredEntry[]
 }
 
+/** The days that Home looks back on, with the moment at which today began. */
+interface HomeDays {
+  today: DateKey
+  from: DateKey
+  began: number
+}
+
+/** The lists with what Home shows beside its figure, from one moment. */
+export interface StoredHome {
+  stored: StoredLists
+  /** Typed since today began, the latest first, up to `mostAdded`. Nothing that was assumed. */
+  added: StoredEntry[]
+  /** Everyday spending of these days, by day and kind. */
+  spent: SpentSum[]
+}
+
 export interface MoneyReader {
   lists: (today: DateKey) => Promise<StoredLists>
+  home: (days: HomeDays) => Promise<StoredHome>
   /**
    * The same, with one entry from the same moment. Null when it is not there. And the stored bills
    * that were taken as paid, of the last two from before a transfer. `oldBillOf` says which it is.

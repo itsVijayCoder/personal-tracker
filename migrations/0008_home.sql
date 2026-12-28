@@ -1,0 +1,1 @@
+CREATE INDEX `transactions_entered` ON `transactions` (`entered_at`,`id`);

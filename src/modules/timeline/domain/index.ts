@@ -9,6 +9,15 @@ export {
   nextToChange,
 } from "./change-item"
 export { timelineContracts } from "./contracts"
+export {
+  type AddedRow,
+  type Glance,
+  glanceDays,
+  type Home,
+  mostAdded,
+  spentByDay,
+  type SpentSum,
+} from "./home"
 export { horizonSky, monthlyPrice } from "./horizon-sky"
 export {
   isLoanPayment,

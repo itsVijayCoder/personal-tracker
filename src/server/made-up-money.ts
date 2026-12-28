@@ -8,6 +8,7 @@ import {
   type StoredLists,
 } from "@/modules/money/application"
 import type { EntryInput, StoredAccount, StoredCheck, StoredEntry } from "@/modules/money/domain"
+import { makeGetHome } from "@/modules/timeline/application"
 import type { StoredItem, StoredSettlement } from "@/modules/timeline/domain"
 import type { DateKey } from "@/shared/date"
 import type { Context } from "@/shared/use-case"
@@ -121,6 +122,12 @@ const money = {
   listsAndEntry: () => Promise.resolve(known),
   listsAndDate: () => Promise.resolve({ ...known, settlement: settled, paidBy: paidRent }),
   billPaidBy: () => Promise.resolve(null),
+  home: () =>
+    Promise.resolve({
+      stored,
+      added: [typed, paidCard],
+      spent: [{ date: today, kind: "out" as const, amount: 100 }],
+    }),
 }
 const input = (change: Partial<EntryInput>): EntryInput => ({
   ...{ id: typed.id, version: 1, kind: "out", accountId: "bank", toAccountId: null },
@@ -133,7 +140,7 @@ interface Commit {
 }
 
 /**
- * Runs what an entry and the scheduled job do to bills once, for `runAhead`. Nothing of it is stored.
+ * Runs Home, and what an entry and the scheduled job do to bills, once for `runAhead`. Nothing of it is stored.
  * The job finds nothing to do, as what it would make needs a new id.
  */
 export async function runMoney(
@@ -141,6 +148,7 @@ export async function runMoney(
 ): Promise<void> {
   const ports = { money, commit }
   const bill = { cardId: "card", statementDate: "2025-12-20" } as const
+  await makeGetHome(ports)({}, context)
   await makeSaveEntry(ports)(input({ ...toCard, paysBill: null }), context)
   await makePayBill(ports)({ ...bill, entry: input(toCard) }, context)
   await makeSettle(ports)(

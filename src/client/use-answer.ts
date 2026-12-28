@@ -1,11 +1,13 @@
 "use client"
 
-import { notifyManager, useQuery, useQueryClient } from "@tanstack/react-query"
+import { notifyManager, type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState, useSyncExternalStore } from "react"
 import type * as z from "zod"
 import type { Contract } from "@/shared/contract"
+import { todayIn } from "@/shared/date"
 import { call } from "./api"
 import { isWaiting } from "./changes"
+import { now, zoneHere } from "./clock"
 import { queryKeys } from "./query-keys"
 
 export type Answer<O> =
@@ -28,6 +30,36 @@ export function useAnswer<I extends z.ZodType, O>(
 }
 
 /**
+ * Something that changes without an answer coming in. The cache tells of everything around it: that
+ * a change was made, that the day has turned or that somebody came back.
+ */
+function useCache(look: (client: QueryClient) => boolean): boolean {
+  const client = useQueryClient()
+  return useSyncExternalStore(
+    (tell) => client.getQueryCache().subscribe(notifyManager.batchCalls(tell)),
+    () => look(client),
+    () => false,
+  )
+}
+
+/**
+ * For a figure that is only right on its day. An answer from before midnight is not given out any
+ * more, also when the phone slept until the morning. The days are those of the clock of this device
+ * alone, so it does not matter whether that is right.
+ */
+export function useAnswerOfToday<I extends z.ZodType, O>(
+  contract: Contract<I, O>,
+  input: z.input<I>,
+): Answer<O> {
+  const answer = useAnswer(contract, input)
+  const isOld = useCache((client) => {
+    const at = client.getQueryState(queryKeys.answer(contract, input))?.dataUpdatedAt ?? 0
+    return todayIn(at, zoneHere()) !== todayIn(now(), zoneHere())
+  })
+  return answer.is === "there" && isOld ? { is: "loading" } : answer
+}
+
+/**
  * Whether an answer may be out of date, as a change is on its way or it is being read again. Such a
  * figure can be looked at for that moment, and is not put into something that is stored.
  */
@@ -35,13 +67,10 @@ export function useMayChange<I extends z.ZodType, O>(
   contract: Contract<I, O>,
   input: z.input<I>,
 ): boolean {
-  const client = useQueryClient()
-  return useSyncExternalStore(
-    (tell) => client.getQueryCache().subscribe(notifyManager.batchCalls(tell)),
-    () =>
+  return useCache(
+    (client) =>
       isWaiting(client) ||
       client.getQueryState(queryKeys.answer(contract, input))?.fetchStatus === "fetching",
-    () => false,
   )
 }
 

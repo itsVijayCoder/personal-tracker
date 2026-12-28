@@ -1,9 +1,8 @@
+import { zoneHere } from "@/client/clock"
 import { addDays, todayIn } from "@/shared/date"
 
-const here = () => Intl.DateTimeFormat().resolvedOptions().timeZone
-
 /** When a device or a passkey was used last, by the day where somebody reads it. */
-export function lastUsed(at: number | null, now: number, timeZone = here()): string {
+export function lastUsed(at: number | null, now: number, timeZone = zoneHere()): string {
   if (at === null) return "Not used yet"
   const day = todayIn(at, timeZone)
   const today = todayIn(now, timeZone)
