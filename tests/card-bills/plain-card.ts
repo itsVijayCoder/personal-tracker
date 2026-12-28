@@ -116,7 +116,10 @@ export function billsOf(facts: Pick<PlainFacts, "terms" | "today">, first: Day):
 }
 
 /** The day that an entry has on the card. */
-function dayOf({ day, typed, isInCheck, leftOutOf }: PlainEntry, { confirmed }: PlainFacts): Day {
+export function dayOf(
+  { day, typed, isInCheck, leftOutOf }: PlainEntry,
+  { confirmed }: Pick<PlainFacts, "confirmed">,
+): Day {
   if (leftOutOf !== null) return next(leftOutOf)
   const statement = confirmed.find((one) => one.day === day)
   const wasMissing = statement !== undefined && typed > statement.typed && !isInCheck

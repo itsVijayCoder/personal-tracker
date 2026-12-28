@@ -554,6 +554,30 @@ describe.each(moneyWorlds)("the bill of a card, in %s", (_, open) => {
       expect(await stored()).toBeUndefined()
     })
 
+    it("is looked at anew only for what was typed for its day on this card", async () => {
+      const cards = [cardRow("Everyday card", { position: 1 }), cardRow("Travel card")]
+      const balanceChecks = [checkRow("Travel card", 0, { date: "2026-12-01" })]
+      app = await open(withRows({ accounts: [accountRow("Main bank"), ...cards], balanceChecks }))
+      const categoryId = startCategories[0]?.id ?? null
+      const tea = {
+        kind: "out",
+        toAccountId: null,
+        categoryId,
+        amount: 60_00,
+        date: billed,
+      } as const
+      await confirm(3_000_00)
+      app.clock.now += 1000
+      await app.saveEntry(transfer({ ...tea, accountId: idOf("Travel card") }))
+      expect(await confirm(3_000_00)).toMatchObject({ changeId: null })
+      await app.saveEntry(transfer({ ...tea, accountId: card }))
+      expect(await held()).toBe(-3_060_00)
+      const saved = await confirm(3_000_00)
+      expect(await held()).toBe(-3_000_00)
+      await app.undo(saved)
+      expect(await held()).toBe(-3_060_00)
+    })
+
     it("that says more, moves what is owed with it", async () => {
       await confirm(3_200_00)
       expect(await left()).toEqual({ open: { [billed]: 3_200_00 }, next: 0 })

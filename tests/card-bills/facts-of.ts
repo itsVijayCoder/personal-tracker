@@ -1,5 +1,5 @@
 import { invariant } from "../../src/shared/invariant"
-import { billsOf, type PlainEntry, type PlainFacts } from "./plain-card"
+import { billsOf, dayOf, type PlainEntry, type PlainFacts } from "./plain-card"
 import type { Step, Story } from "./stories"
 
 const kinds = {
@@ -22,6 +22,10 @@ export function factsOf({
   const entries = new Map<string, PlainEntry>()
   entries.set("shoes", { what: "bought", amount: 3_000, day: "2026-12-10", typed: 1, ...known })
   const confirmed = new Map<string, PlainFacts["checks"][number]>()
+  if (start?.card?.billed !== undefined) {
+    const { billed: amount, date: typedOn } = start.card
+    confirmed.set("2026-12-20", { day: "2026-12-20", amount, typed: 0, typedOn })
+  }
   const notOut: PlainFacts["today"][] = []
   const held = [{ from: "2026-01-01" as PlainFacts["today"], isPaidByBank: true, ...terms }]
   const last = () => held.at(-1) ?? { ...terms, from: today, isPaidByBank: true }
@@ -30,11 +34,13 @@ export function factsOf({
     invariant(entry !== undefined, `nothing is called ${name}`)
     return entry
   }
-  /** Whether two days are in the time of one bill, as somebody sees it today. */
-  const isSameBill = (one: PlainFacts["today"], other: PlainFacts["today"]) =>
-    billsOf({ terms: held, today }, "2026-10-01").some(({ day, end }) =>
-      [one, other].every((date) => date > day && date <= end),
+  /** Whether two entries are in the time of one bill, by their days on the card as seen today. */
+  const isSameBill = (...both: readonly PlainEntry[]) => {
+    const days = both.map((entry) => dayOf(entry, { confirmed: [...confirmed.values()] }))
+    return billsOf({ terms: held, today }, "2026-10-01").some(({ day, end }) =>
+      days.every((date) => date > day && date <= end),
     )
+  }
 
   const take = (step: Step) => {
     typed += 1
@@ -48,10 +54,10 @@ export function factsOf({
     } else if ("fix" in step) {
       const before = entryCalled(step.fix)
       const { amount = before.amount, date: day = before.day, forBill } = step
-      const isKept = day === before.day || isSameBill(day, before.day)
-      const isForElse = forBill === undefined ? isKept && before.isForElse : !forBill
       // On another day it counts as if it had just been typed, and no statement has left it out.
       const moved = day === before.day ? {} : { ...known, typed }
+      const isKept = day === before.day || isSameBill(before, { ...before, ...moved, day })
+      const isForElse = forBill === undefined ? isKept && before.isForElse : !forBill
       const isFromElse = before.isFromElse === true || step.from === "other"
       entries.set(step.fix, { ...before, ...moved, amount, day, isForElse, isFromElse })
     } else if ("remove" in step) entries.delete(step.remove)

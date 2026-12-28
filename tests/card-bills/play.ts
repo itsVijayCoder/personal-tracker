@@ -15,6 +15,7 @@ import { AppError } from "../../src/shared/errors"
 import { newId } from "../../src/shared/id"
 import {
   accountRow,
+  billRow,
   cardRow,
   categoryOf,
   checkRow,
@@ -52,6 +53,10 @@ export function startOf({ start, terms, checks = [] }: Omit<Story, "name" | "end
         checkRow("Everyday card", 0 - owed * 100, { date, checkedAt: early(date) }),
       ),
     ],
+    cardStatements:
+      start?.card?.billed === undefined
+        ? []
+        : [billRow("Everyday card", { amount: start.card.billed * 100 })],
     transactions: [
       entryRow("Shoes", {
         ...{ accountId: card, amount: 3_000_00, date: "2026-12-10", categoryId: food },

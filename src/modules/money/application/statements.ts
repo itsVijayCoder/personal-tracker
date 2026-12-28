@@ -8,6 +8,7 @@ import {
   changeOf,
   chargedLate,
   type EntrySaved,
+  placeOf,
   type StatementInput,
   type StoredCheck,
 } from "../domain"
@@ -79,6 +80,7 @@ export const makeConfirmStatement =
     const cards = cardsIn(stored, today).filter((facts) => isOpen(stored, facts.accountId))
     const asked = { cardId: accountId, statementDate }
     const bill = billIn(cards, asked, today)
+    const facts = cards.find((one) => one.accountId === accountId)
 
     const charges = chargedLate(stored.cardEntries.map(entryOf), accountId, statementDate)
     const late = new Set(charges.map(({ id }) => id))
@@ -100,11 +102,17 @@ export const makeConfirmStatement =
     const before = stored.cardChecks.find(
       (one) => one.accountId === accountId && one.ofStatement && one.date === statementDate,
     )
-    // What was typed for its day since the first look was not on it then, and is now.
-    const isSeenAnew = stored.cardEntries.some(
-      ({ date, enteredAt }) =>
-        date === statementDate && before !== undefined && enteredAt > before.checkedAt,
-    )
+    // What was typed for its day since the last look was not on it then, and is now.
+    const isSeenAnew = stored.cardEntries
+      .map(entryOf)
+      .some(
+        (entry) =>
+          entry.date === statementDate &&
+          [entry.accountId, entry.toAccountId].includes(accountId) &&
+          !nextBill.includes(entry.id) &&
+          facts !== undefined &&
+          placeOf(entry, facts).date !== statementDate,
+      )
     const isSame = row.confirmed && row.amount === amount && moved.length === 0
     if (isSame && !isSeenAnew) return known
 

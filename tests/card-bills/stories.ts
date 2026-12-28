@@ -51,8 +51,8 @@ export interface Story {
   name: string
   /** Looks at the card in between, typed on that day, before anything on it. */
   checks?: readonly { date: DateKey; owed: number }[]
-  /** When the accounts were checked first, and what the card owed then. */
-  start?: { bank?: DateKey; card?: { date: DateKey; owed: number } }
+  /** When the accounts were checked first, what the card owed then, and what of it was on December's bill. */
+  start?: { bank?: DateKey; card?: { date: DateKey; owed: number; billed?: number } }
   terms?: Terms
   steps: readonly Step[]
   ends: Outcome

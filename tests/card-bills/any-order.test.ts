@@ -52,6 +52,7 @@ const anyAct = fc.oneof(
   { weight: 2, arbitrary: fc.record({ act: fc.constant("undo") }) },
 )
 type Act = typeof anyAct extends fc.Arbitrary<infer T> ? T : never
+const anyActs = fc.array(anyAct, { minLength: 6, maxLength: 16, size: "max" })
 
 /**
  * Found by chance: a payment goes to the day of a statement that was confirmed before. So it is of
@@ -75,6 +76,19 @@ const confirmedAgain: Act[] = [
   { act: "type", type: "buy", amount: 100, back: 8 },
   { act: "statement", bill: 1, amount: 1300 },
 ]
+
+/** Found by a reader: the bill that a card was added with is confirmed again in the same way. */
+const openingAgain: Act[] = [
+  { act: "type", type: "pay", amount: 100, back: 15 },
+  { act: "statement", bill: 0, amount: 3000 },
+  { act: "on", later: 5 },
+]
+/** Found by chance: a payment not for the bill goes to the statement day, and stays in its time. */
+const elseOnItsDay: Act[] = [
+  { act: "type", type: "other", amount: 100, back: 0 },
+  { act: "fix", which: 1, amount: 100, back: 15, forBill: undefined },
+]
+const addedWithBill = { card: { date: "2026-12-25", owed: 3000, billed: 3000 } } as const
 
 /** The last day keeps the bill of 20 December among the last two. */
 const lastDay: DateKey = "2027-02-20"
@@ -106,7 +120,7 @@ async function alwaysHolds(app: MoneyApp, now: Played) {
 }
 
 /** Does what somebody drew, and says which facts it leaves. Null when it cannot be done. */
-function actorFor(app: MoneyApp) {
+function actorFor(app: MoneyApp, from: DateKey) {
   const tell = teller(app)
   let today: DateKey = "2027-01-04"
   let typed = 0
@@ -114,7 +128,7 @@ function actorFor(app: MoneyApp) {
   const undo: { changeId: string; without: readonly Step[]; were: ReadonlySet<string> }[] = []
   const dayBack = (days: number) => {
     const day = addDays(today, -days)
-    return day < firstDay ? firstDay : day
+    return day < from ? from : day
   }
   /** An older one had nothing on it. What was assumed for it would be a fact by the end. */
   const bills = async () =>
@@ -231,11 +245,15 @@ describe("a card after anything that people and the job do", () => {
     const seen = new Map<string, number>()
     const count = (what: string) => seen.set(what, (seen.get(what) ?? 0) + 1)
     await fc.assert(
-      fc.property(fc.array(anyAct, { minLength: 6, maxLength: 16, size: "max" }), async (acts) => {
+      fc.property(anyActs, fc.boolean(), async (acts, isAddedWithBill) => {
         const begins: Step = { on: "2027-01-04" }
-        const story = { steps: [begins] as readonly Step[] }
+        const story = {
+          steps: [begins] as readonly Step[],
+          ...(isAddedWithBill && { start: addedWithBill }),
+        }
         const app = await openMoney(startOf(story))
-        const act = actorFor(app)
+        // What is typed for the day of that bill was not on it.
+        const act = actorFor(app, isAddedWithBill ? "2026-12-20" : firstDay)
         let steps = story.steps
         await teller(app)(begins)
         for (const one of acts) {
@@ -250,7 +268,7 @@ describe("a card after anything that people and the job do", () => {
             count(`refused ${one.act}: ${error.message}`)
             continue
           }
-          const { bank, card: held, assumed, left } = plainCard(factsOf({ steps }))
+          const { bank, card: held, assumed, left } = plainCard(factsOf({ ...story, steps }))
           const wanted = { bank, card: held, assumed: assumed.map(({ amount }) => amount), left }
           const now = shown(await app.snapshot())
           expect(now, JSON.stringify(steps)).toEqual(wanted)
@@ -260,11 +278,19 @@ describe("a card after anything that people and the job do", () => {
         const revision = await app.revision()
         await runJob(app)
         expect(await app.revision()).toBe(revision)
-        const { bank, card: held } = plainCard(factsOf({ steps }))
+        const { bank, card: held } = plainCard(factsOf({ ...story, steps }))
         expect((await app.account("Main bank")).balance).toBe(bank * 100)
         expect((await app.account(card)).balance).toBe(held * 100)
       }),
-      { numRuns: Math.ceil(cases / 20), examples: [[typedAfterItsStatement], [confirmedAgain]] },
+      {
+        numRuns: Math.ceil(cases / 20),
+        examples: [
+          [typedAfterItsStatement, false],
+          [confirmedAgain, false],
+          [openingAgain, true],
+          [elseOnItsDay, true],
+        ],
+      },
     )
     await annotate(JSON.stringify(Object.fromEntries(seen)))
     // Each kind has to come up, or the comparison says little.
