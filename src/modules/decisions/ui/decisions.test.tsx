@@ -180,7 +180,7 @@ it("says so when it was confirmed on another device while the entry is open", as
   await expect
     .element(page.getByText("This was recorded already. You will find it under All entries."))
     .toBeVisible()
-  await expect.element(button("Recorded already")).toBeDisabled()
+  await expect.element(button("Nothing to save")).toBeDisabled()
   await expect.element(button("Save and next")).toBeDisabled()
 })
 
