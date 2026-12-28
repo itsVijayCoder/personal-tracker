@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import { addDays, type DateKey } from "../../src/shared/date"
 import { AppError } from "../../src/shared/errors"
 import { newId } from "../../src/shared/id"
+import { cardBills, withoutOldDays } from "../../src/modules/money/domain/card-bills"
 import { afterCheck } from "../../src/modules/timeline/domain"
 import { idOf } from "../fixtures/lists"
 import { rowsFor } from "../helpers/check-balance"
@@ -111,7 +112,13 @@ const firstDay: DateKey = "2026-12-22"
 /** What is always so, whatever anybody did. */
 async function alwaysHolds(app: MoneyApp, now: Played) {
   const rows = (await app.rows("transactions")).filter(({ kind }) => kind === "move")
-  const { cards } = await app.snapshot()
+  const { cards, today } = await app.snapshot()
+  for (const facts of cards) {
+    // What is older than the two bills can be left out of the facts, whatever day is asked for.
+    for (const day of [today, addDays(today, 12), addDays(today, 40)]) {
+      expect(cardBills(withoutOldDays(facts), day), "bills").toEqual(cardBills(facts, day))
+    }
+  }
   const looks = (await app.rows("balanceChecks")).filter(({ ofStatement }) => ofStatement)
   /** What was typed after the statement of its own day was not on it, so it is of the day after. */
   const dayOnCard = ({ date, enteredAt, toBeforeCheck }: (typeof rows)[number]): DateKey =>

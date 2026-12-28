@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import type { CardFacts } from "@/modules/money/domain"
 import { addDays, type DateKey } from "@/shared/date"
 import {
   bank,
@@ -21,7 +22,7 @@ import {
   snapshot,
   today,
 } from "../../../../tests/fixtures/timeline"
-import { type Item, project } from "."
+import { type Item, project, safeToSpend } from "."
 
 /** The balance at the end of some days. */
 function balances(given: Given, ...dates: DateKey[]) {
@@ -48,6 +49,8 @@ const move = (
   change?: Partial<Item>,
 ) => once(startsOn, { entryKind: "move", accountId: from, toAccountId: to, amount, ...change })
 
+const noCushion = { cushion: 0, cardsPaidFrom: "now", monthStart: "payday" } as const
+
 describe("the days ahead", () => {
   it("are today to day 30", () => {
     const days = project(snapshot())
@@ -58,15 +61,138 @@ describe("the days ahead", () => {
   })
 
   it("have a bill leave the account that it was made for, and the next one the present payer", () => {
-    const fromSavings = { ...card, card: { ...card.card, paidFromId: "savings" } }
-    const overdue = { statementDate: "2026-11-20", dueDate: "2026-12-08", reopened: true } as const
+    const own = { ...card, card: { ...card.card, statementDay: 1, dueDay: 10 } }
+    const fromSavings = { ...own, card: { ...own.card, paidFromId: "savings" } }
+    const late = { statementDate: "2026-12-01", dueDate: "2026-12-08", reopened: true } as const
     const accounts = [holds(bank, 20_000_00), holds(fromSavings, -5_000_00)]
-    expect(steps({ accounts, bills: [bill({ ...overdue, paidFromId: "bank" })] }, 40)).toEqual([
+    expect(steps({ accounts, bills: [bill({ ...late, paidFromId: "bank" })] }, 40)).toEqual([
       [today, -3_000_00],
     ])
-    const usual = [holds(bank, 20_000_00), holds(card, -5_000_00)]
-    const ofSavings = bill({ ...overdue, paidFromId: "savings" })
-    expect(steps({ accounts: usual, bills: [ofSavings] }, 40)).toEqual([["2027-01-08", -2_000_00]])
+    const usual = [holds(bank, 20_000_00), holds(own, -5_000_00)]
+    const ofSavings = (change: object) =>
+      steps({ accounts: usual, bills: [bill({ ...late, ...change, paidFromId: "savings" })] }, 40)
+    expect(ofSavings({ dueDate: "2026-12-28", reopened: false })).toEqual([
+      ["2027-01-10", -2_000_00],
+    ])
+    // Nobody pays the late one, so it is on the bill of 1 January, which the bank pays.
+    expect(ofSavings({})).toEqual([["2027-01-10", -5_000_00]])
+  })
+
+  it("do not count on savings for a payment that waits for an answer first", () => {
+    // The bill of 1 December was taken as paid on the 10th, so the app asks what the payment of the
+    // 28th is for. Until somebody says, the next bill is taken in full.
+    const own = { ...card, card: { ...card.card, statementDay: 1, dueDay: 10 } }
+    const bills = [bill({ statementDate: "2026-12-01", dueDate: "2026-12-10" })]
+    const accounts = [holds(bank, 20_000_00), holds(own, -2_000_00)]
+    const from = (id: string) =>
+      steps({ accounts, bills, items: open(move("2026-12-28", id, "card", 1_000_00)) })
+    expect(from("savings")).toEqual([["2027-01-10", -2_000_00]])
+    expect(from("bank")).toEqual([
+      ["2026-12-28", -1_000_00],
+      ["2027-01-10", -1_000_00],
+    ])
+  })
+
+  it("do not count on savings for a bill of the bank after a payment that waits", () => {
+    // The payment of the 28th covers all that is owed, but the app will ask what it was for. Until
+    // somebody says, nobody knows whether savings pay the bill of 1 February, so it leaves in full.
+    const own = { ...card, card: { ...card.card, statementDay: 1, dueDay: 10 } }
+    const bills = [bill({ statementDate: "2026-12-01", dueDate: "2026-12-10" })]
+    const accounts = [holds(bank, 20_000_00), holds(own, -2_000_00)]
+    const items = open(
+      move("2026-12-28", "bank", "card", 2_000_00, { id: "asked" }),
+      once("2027-01-05", { id: "bought", accountId: "card", amount: 2_600_00 }),
+      move("2027-02-09", "savings", "card", 100_00, { id: "theirs" }),
+      move("2027-02-12", "bank", "card", 1_000_00, { id: "later" }),
+    )
+    expect(steps({ accounts, bills, items }, 60)).toEqual([
+      ["2026-12-28", -2_000_00],
+      ["2027-02-10", -2_600_00],
+      ["2027-02-12", -1_000_00],
+    ])
+    // Nor is one of the bank a part payment, for which the rest would wait for the next one.
+    const early = open(move("2027-02-05", "bank", "card", 1_000_00, { id: "early" }))
+    expect(steps({ accounts, bills, items: [...items, ...early] }, 60)).toEqual([
+      ["2026-12-28", -2_000_00],
+      ["2027-02-05", -1_000_00],
+      ["2027-02-10", -1_600_00],
+      ["2027-02-12", -1_000_00],
+    ])
+  })
+
+  it("have what is bought today on a late bill, after a look at the card today", () => {
+    // Nothing was owed in the morning. By the evening it is what is left of the bill again.
+    const own = { ...card, card: { ...card.card, statementDay: 1, dueDay: 10 } }
+    const days = { statementDate: "2026-12-01", dueDate: "2026-12-10" } as const
+    const cards: CardFacts[] = [
+      {
+        accountId: "card",
+        bills: [{ ...days, endsOn: "2027-01-01", paidFromId: "bank", reopened: true, overAt: 0 }],
+        looks: [
+          { owed: 1_000_00, date: "2026-12-01", checkedAt: 1, ofStatement: false },
+          { owed: 0, date: today, checkedAt: 2, ofStatement: false },
+        ],
+        days: [],
+      },
+    ]
+    const accounts = [holds(bank, 20_000_00), holds(own, 0)]
+    const items = open(once(today, { id: "bought", accountId: "card", amount: 1_000_00 }))
+    const known = { ...snapshot({ accounts, items }), cards }
+    const left = project(known, 20).map(({ balance }) => balance)
+    expect(new Set(left)).toEqual(new Set([19_000_00]))
+  })
+
+  it("leave the rest of a bill of savings to the bank, also after a payment that waits", () => {
+    // The payment of the 28th pays a part of the bill of savings, so savings are not assumed to pay
+    // the rest: it is on the bill of 1 January, which the bank pays.
+    const own = { ...card, card: { ...card.card, statementDay: 1, dueDay: 10 } }
+    const late = {
+      statementDate: "2026-12-01",
+      dueDate: "2026-12-30",
+      paidFromId: "savings",
+    } as const
+    const accounts = [holds(bank, 20_000_00), holds(own, -5_000_00)]
+    const asked = move(today, "bank", "card", 1_000_00, { id: "asked" })
+    const settled = {
+      itemId: "asked",
+      date: today,
+      result: "reopened",
+      transactionId: null,
+    } as const
+    const items = [
+      { item: asked, settlements: [settled] },
+      ...open(move("2026-12-28", "bank", "card", 1_000_00, { id: "second" })),
+    ]
+    expect(steps({ accounts, bills: [bill(late)], items })).toEqual([
+      [today, -1_000_00],
+      ["2026-12-28", -1_000_00],
+      ["2027-01-10", -3_000_00],
+    ])
+    // A part that savings pay themselves does the same. Nobody counts on the part.
+    const theirs = open(move("2026-12-28", "savings", "card", 1_000_00, { id: "second" }))
+    const after = { accounts, bills: [bill(late)], items: [...items.slice(0, 1), ...theirs] }
+    expect(steps(after)).toEqual([
+      [today, -1_000_00],
+      ["2027-01-10", -4_000_00],
+    ])
+  })
+
+  it("have a bill taken in full after a payment that waits for an answer", () => {
+    // Of the two payments the first is asked about, as December was taken as paid. So the bill leaves
+    // on the 10th without waiting for the second, and no day shows more than there will be.
+    const own = { ...card, card: { ...card.card, statementDay: 1, dueDay: 10 } }
+    const bills = [bill({ statementDate: "2026-12-01", dueDate: "2026-12-10" })]
+    const accounts = [holds(bank, 20_000_00), holds(own, -3_000_00)]
+    const items = open(
+      move("2027-01-05", "bank", "card", 1_000_00, { id: "first" }),
+      move("2027-01-12", "bank", "card", 2_000_00, { id: "second" }),
+    )
+    const all = [
+      ["2027-01-05", -1_000_00],
+      ["2027-01-10", -2_000_00],
+      ["2027-01-12", -2_000_00],
+    ] as const
+    expect(steps({ accounts, bills, items })).toEqual(all)
   })
 
   it("have a planned payment pay the bill that is still open on its day", () => {
@@ -76,10 +202,11 @@ describe("the days ahead", () => {
     const ofSavings = { statementDate: "2026-12-01", paidFromId: "savings" } as const
     const leaves = (change: Partial<Parameters<typeof bill>[0]>) =>
       steps({ accounts, items, bills: [bill({ ...ofSavings, ...change })] })
-    // An overdue bill waits for a person, and one that was paid in part does too.
+    // An overdue bill waits for a person, and one that was paid in part does too. What is left of it
+    // is on the next one, which the bank pays.
     const both = [
       ["2026-12-28", -1_000_00],
-      ["2027-01-10", -2_000_00],
+      ["2027-01-10", -4_000_00],
     ]
     expect(leaves({ dueDate: "2026-12-08", reopened: true })).toEqual(both)
     const partly = { amount: 3_500_00, paid: 500_00, paidOn: "2026-12-20" } as const
@@ -110,6 +237,46 @@ describe("the days ahead", () => {
       ["2026-12-26", -1_000_00],
       ["2027-01-05", -2_000_00],
     ])
+  })
+
+  it("have a payment for after the due day come on top of the bill", () => {
+    // The bill of 27 December leaves on the 5th in full. By the 12th nothing of it is open.
+    const own = { ...card, card: { ...card.card, statementDay: 27, dueDay: 5 } }
+    const accounts = [holds(bank, 20_000_00), holds(own, -3_000_00)]
+    const later = move("2027-01-12", "bank", "card", 1_000_00)
+    const known = { accounts, settings: noCushion }
+    const both = [
+      ["2027-01-05", -3_000_00],
+      ["2027-01-12", -1_000_00],
+    ]
+    expect(steps({ ...known, items: open(later) })).toEqual(both)
+    expect(safeToSpend(snapshot({ ...known, items: open(later) })).raw).toBe(16_000_00)
+
+    // ₹500 that is bought after the statement is part of what the payment of the 12th pays.
+    const lunch = once("2026-12-28", { id: "lunch", accountId: "card", amount: 500_00 })
+    expect(steps({ ...known, items: open(later, lunch) })).toEqual(both)
+    expect(safeToSpend(snapshot({ ...known, items: open(later, lunch) })).raw).toBe(16_000_00)
+  })
+
+  it("have a late bill leave the account that pays the card by the next statement", () => {
+    const own = { ...card, card: { ...card.card, statementDay: 1, dueDay: 10 } }
+    const late = { statementDate: "2026-12-01", dueDate: "2026-12-10", reopened: true } as const
+    const known = (payer: string, madeFor: string) => ({
+      accounts: [
+        holds(bank, 10_000_00),
+        holds(savings, 0),
+        holds({ ...own, card: { ...own.card, paidFromId: payer } }, -3_000_00),
+      ],
+      bills: [bill({ ...late, paidFromId: madeFor })],
+      settings: noCushion,
+    })
+    const ofSavings = known("bank", "savings")
+    expect(steps(ofSavings)).toEqual([["2027-01-10", -3_000_00]])
+    expect(safeToSpend(snapshot(ofSavings)).raw).toBe(7_000_00)
+    // Turned round, the bank is still asked for it.
+    const ofBank = known("savings", "bank")
+    expect(steps(ofBank)).toEqual([[today, -3_000_00]])
+    expect(safeToSpend(snapshot(ofBank)).raw).toBe(7_000_00)
   })
 
   it("are the same the morning after a transfer that comes every month", () => {
@@ -285,6 +452,27 @@ describe("card bills on the horizon", () => {
   it("count today when they are overdue", () => {
     const overdue = [bill({ dueDate: "2026-12-24", reopened: true })]
     expect(steps({ accounts, bills: overdue })).toEqual([[today, -3_000_00]])
+  })
+
+  it("are paid by a planned payment, once the bill before had nothing on it", () => {
+    // December is taken as paid, and January has nothing. So nothing has to be asked about February:
+    // a payment on 1 February lowers it, one after it is a part of it, and the rest waits.
+    const own = { ...card, card: { ...card.card, statementDay: 1, dueDay: 10 } }
+    const bills = [bill({ statementDate: "2026-12-01", dueDate: "2026-12-28" })]
+    const accounts = [holds(bank, 20_000_00), holds(own, -3_000_00)]
+    const pays = (day: DateKey) =>
+      once(day, { id: day, entryKind: "move", toAccountId: "card", amount: 100_00 })
+    const items = open(
+      once("2027-01-05", { accountId: "card", amount: 500_00 }),
+      ...[pays("2027-02-01"), pays("2027-02-05"), pays("2027-02-12")],
+    )
+    expect(steps({ accounts, bills, items }, 60)).toEqual([
+      ["2026-12-28", -3_000_00],
+      ["2027-02-01", -100_00],
+      ["2027-02-05", -100_00],
+      ["2027-02-10", -200_00],
+      ["2027-02-12", -100_00],
+    ])
   })
 
   it("belong to one card each", () => {

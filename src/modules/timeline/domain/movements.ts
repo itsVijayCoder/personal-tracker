@@ -16,6 +16,7 @@ import {
   type LoanMove,
 } from "@/modules/money/domain"
 import type { Item } from "./item"
+import { entryFor } from "./item-entry"
 import { mustBeConfirmed, openOccurrences } from "./open"
 import type { AccountState, MoneySnapshot } from "./snapshot"
 
@@ -32,6 +33,8 @@ export interface PlannedMove extends Moves {
   due: DateKey
   /** Money that was due by today and that nobody has confirmed. No figure counts on it. */
   awaited: boolean
+  /** Somebody said that it has not happened yet, so time does not settle it. */
+  waits: boolean
 }
 export interface CardBillMove extends Moves {
   of: "card-bill"
@@ -91,8 +94,8 @@ export function plannedUntil(snapshot: MoneySnapshot, until: DateKey): readonly 
     .sort((a, b) => (a.order < b.order ? -1 : 1))
   const dates = inOrder.flatMap(({ state }) => {
     const confirmed = mustBeConfirmed(state.item, counts)
-    return openOccurrences(state, today, until).map(({ due, on }) => {
-      return { item: state.item, due, on, awaited: confirmed && due <= today }
+    return openOccurrences(state, today, until).map(({ due, on, reopened: waits }) => {
+      return { item: state.item, due, on, awaited: confirmed && due <= today, waits }
     })
   })
   return dates
@@ -123,78 +126,39 @@ export const amountDue = (
   plannedUntil(snapshot, snapshot.today).find((move) => move.item.id === itemId && move.due === due)
     ?.amount ?? null
 
-/** The bills of one card up to a day, with the charges that are planned for it. */
+/** What leaves for the bills of one card up to a day, with what is planned on it and paid to it. */
 export function billsOf(
-  { account, balance }: ReturnType<typeof cardsIn>[number],
-  { cards, today }: MoneySnapshot,
+  account: CardAccount,
+  snapshot: MoneySnapshot,
   planned: readonly PlannedMove[],
-  until: DateKey,
+  { until, relyOnOthers }: { until: DateKey; relyOnOthers: boolean },
 ): readonly BillAhead[] {
-  const charges = planned.flatMap(({ on, item, amount, awaited }) =>
-    item.accountId === account.id && item.entryKind !== "in" && !awaited ? [{ on, amount }] : [],
-  )
-  return billsAhead(account, balance, factsOf(account, cards), charges, today, until)
-}
-
-function factsOf({ id }: CardAccount, cards: MoneySnapshot["cards"]) {
-  const facts = cards.find(({ accountId }) => accountId === id)
+  const { cards, today } = snapshot
+  const facts = cards.find(({ accountId }) => accountId === account.id)
   invariant(facts !== undefined, "a card without its facts")
-  return facts
+  const counts = countedIn(snapshot)
+  const entries = planned
+    .filter(({ awaited, item }) => {
+      const isCharge = item.accountId === account.id && item.entryKind !== "in"
+      return !awaited && (isCharge || item.toAccountId === account.id)
+    })
+    .map(({ item, due, on: date, amount, waits }) => ({
+      entry: entryFor(item, { id: `${item.id} ${due}`, amount, date, now: afterAll }),
+      waits,
+    }))
+  return billsAhead(account, facts, entries, { today, until, counts, relyOnOthers })
 }
-
-/**
- * The bills that a payment planned for a day finds open, oldest first, and the one that is out then.
- * Each is followed as time will treat it: it is settled on its due day, unless it waits for a person.
- * What is left of one that waits is on the next bill, and is settled or waits with that one.
- */
-function openOn<Bill extends BillAhead>(bills: readonly Bill[], day: DateKey) {
-  let carried: readonly Bill[] = []
-  for (const [index, bill] of bills.entries()) {
-    if (day <= bill.endsOn) {
-      const isSettled = day > bill.dueDate && !bill.waits
-      if (isSettled) return { open: bills.slice(index + 1) }
-      const open = [...carried, ...bills.slice(index)]
-      return day > bill.statementDate ? { open, out: bill } : { open }
-    }
-    carried = bill.waits ? [...carried, bill] : []
-  }
-  return { open: carried }
-}
-
-/** Pays what a planned payment finds open and may pay, one bill after the other. */
-export function payOn<Bill extends BillAhead>(
-  bills: readonly Bill[],
-  { on, amount }: Pick<PlannedMove, "on" | "amount">,
-  mayPay: (bill: Bill) => boolean = () => true,
-) {
-  const { open, out } = openOn(bills, on)
-  // Somebody pays this one by hand, so time does not settle the rest of it.
-  if (out !== undefined) out.waits = true
-  let rest = amount
-  for (const bill of open.filter(mayPay)) {
-    const taken = Math.min(bill.left, rest)
-    bill.left -= taken
-    rest -= taken
-  }
-}
-
-/** A transfer that is planned to a card takes the place of that much of its next bills. */
-function lessPlanned(bills: readonly BillAhead[], payments: readonly PlannedMove[]) {
-  const left = bills.map((bill) => ({ ...bill }))
-  for (const payment of payments) payOn(left, payment)
-  return left.filter((bill) => bill.left > 0)
-}
+/** What is planned comes after everything that was said of its day. */
+const afterAll = Number.MAX_SAFE_INTEGER
 
 /** Everything that will move up to a day, card bills on their due days, in order. */
 export function movementsUntil(snapshot: MoneySnapshot, until: DateKey): readonly Movement[] {
   const planned = plannedUntil(snapshot, until)
-  const cardBills = cardsIn(snapshot).flatMap((state) => {
-    const { account: card } = state
-    const payments = planned.filter(({ item }) => item.toAccountId === card.id)
-    const bills = lessPlanned(billsOf(state, snapshot, planned, until), payments)
+  const cardBills = cardsIn(snapshot).flatMap(({ account: card }) => {
+    const bills = billsOf(card, snapshot, planned, { until, relyOnOthers: true })
     return bills.map((bill): CardBillMove => {
       const sides = { accountId: bill.paidFromId, toAccountId: card.id }
-      const { on, left: amount } = bill
+      const { on, amount } = bill
       return {
         of: "card-bill",
         on,

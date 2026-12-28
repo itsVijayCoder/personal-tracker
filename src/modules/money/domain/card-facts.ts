@@ -122,13 +122,28 @@ function withEntryOn(day: CardDay, entry: Entry, accountId: string, sign: 1 | -1
 const nothing = { change: 0, paid: 0, paidElse: 0 }
 
 function withOne(facts: CardFacts, entry: Entry, sign: 1 | -1, today: DateKey): CardFacts {
-  const { accountId, days } = facts
+  const { accountId } = facts
   const isHere = entry.accountId === accountId || entry.toAccountId === accountId
   if (!isHere || entry.date > today || isGuess(entry, facts)) return facts
-  const place = placeOf(entry, facts)
-  const others = days.filter((day) => !isSameTime(day, place))
-  const day = days.find((one) => isSameTime(one, place)) ?? { ...place, ...nothing }
-  return { ...facts, days: [...others, withEntryOn(day, entry, accountId, sign)] }
+  return withDay(facts, placeOf(entry, facts), (day) => withEntryOn(day, entry, accountId, sign))
+}
+
+/** Changes the one record that a card has of a time. */
+function withDay(
+  facts: CardFacts,
+  place: Pick<CardDay, "date" | "after">,
+  change: (day: CardDay) => CardDay,
+): CardFacts {
+  const others = facts.days.filter((day) => !isSameTime(day, place))
+  const day = facts.days.find((one) => isSameTime(one, place)) ?? { ...place, ...nothing }
+  return { ...facts, days: [...others, change(day)] }
+}
+
+/** The facts as they were before something was bought today. */
+export function withoutSpending(facts: CardFacts, spent: Paise, date: DateKey): CardFacts {
+  if (spent === 0) return facts
+  const after = facts.looks.filter((look) => look.date === date).length
+  return withDay(facts, { date, after }, (day) => ({ ...day, change: day.change + spent }))
 }
 
 /** The bill in whose time a day is. */

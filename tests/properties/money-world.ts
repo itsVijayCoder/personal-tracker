@@ -1,10 +1,16 @@
 import * as fc from "fast-check"
-import type { CardAccount, CardFacts, OwnAccount } from "@/modules/money/domain"
+import {
+  type CardAccount,
+  cardBills,
+  type CardFacts,
+  type OwnAccount,
+} from "@/modules/money/domain"
 import {
   type Item,
   mainIncomeOf,
   type MoneySettings,
   type MoneySnapshot,
+  type SafeToSpend,
   safeToSpend,
 } from "@/modules/timeline/domain"
 import { addDays, addMonths, type DateKey } from "@/shared/date"
@@ -30,6 +36,10 @@ export interface World {
   need: Paise
   /** What accounts that count are planned to pay it in the window. */
   planned: Paise
+  /** Everything that is planned pays something that is owed on its day, as far as there is a need. */
+  isInTime: boolean
+  /** The last day on which a payment finds the first bill open. */
+  openUntil: DateKey
 }
 
 /** Random numbers that a row makes its change with. */
@@ -181,6 +191,19 @@ export const withItems = (snapshot: MoneySnapshot, ...items: Item[]): MoneySnaps
   items: [...snapshot.items, ...open(...items)],
 })
 
+/** A bill is over once its due day is. One that waits for a person is on the next one, and over with that. */
+export function openUntilOf(
+  { cards }: Pick<MoneySnapshot, "cards">,
+  { id, card }: CardAccount,
+): DateKey {
+  const facts = cards.find(({ accountId }) => accountId === id)
+  const out = facts && cardBills(facts, today).at(-1)
+  if (out === undefined || out.statementDate !== facts?.bills.at(-1)?.statementDate) {
+    return nextOn(card.dueDay, nextOn(card.statementDay, yesterday))
+  }
+  return out.reopened || out.paid > 0 ? nextOn(card.dueDay, out.endsOn) : out.dueDate
+}
+
 /** A household with two banks, an account that is switched off, savings, two cards and a loan. */
 function build(mode: Mode, drawn: typeof facts extends fc.Arbitrary<infer T> ? T : never): World {
   const { balances, cushion, payday, level, plan, moves } = drawn
@@ -219,8 +242,11 @@ function build(mode: Mode, drawn: typeof facts extends fc.Arbitrary<infer T> ? T
     settings: { cushion, cardsPaidFrom: mode, monthStart: "payday" },
     mainIncome: mainIncomeOf(items, today),
   })
-  const { setAside, window } = safeToSpend(bare)
-  const need = setAside.find(({ cardId }) => cardId === card.id)?.amount ?? 0
+  const asideIn = ({ setAside }: SafeToSpend) =>
+    setAside.find(({ cardId }) => cardId === card.id)?.amount ?? 0
+  const without = safeToSpend(bare)
+  const { window } = without
+  const need = asideIn(without)
   const planned = {
     none: 0,
     below: Math.floor((need * plan.part) / 100),
@@ -246,7 +272,16 @@ function build(mode: Mode, drawn: typeof facts extends fc.Arbitrary<infer T> ? T
       ),
   )
   const owed = Math.max(0, -drawn.subject.balance)
-  return { snapshot: whole, subject: subject.account, owed, need, planned }
+  return {
+    ...{ snapshot: whole, subject: subject.account, owed, need, planned },
+    // Only some rows ask, and each answer costs as much as the figure itself.
+    get isInTime() {
+      return asideIn(safeToSpend(whole)) === Math.max(need, planned)
+    },
+    get openUntil() {
+      return openUntilOf(whole, subject.account)
+    },
+  }
 }
 
 export const aWorld = (mode: Mode): fc.Arbitrary<{ world: World; draw: Draw }> =>

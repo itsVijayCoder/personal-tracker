@@ -1,6 +1,6 @@
 import type { DateKey } from "@/shared/date"
 import { type Paise, rupees } from "@/shared/money"
-import { isCounted } from "@/modules/money/domain"
+import { isCounted, withoutSpending } from "@/modules/money/domain"
 import { cardsIn, countedIn, type PlannedMove, plannedUntil } from "./movements"
 import { type CardSetAside, setAsideForCards } from "./set-aside"
 import type { Shortfall } from "./shortfall"
@@ -84,16 +84,17 @@ function loweredToday(
   window: Window,
   setAside: readonly CardSetAside[],
 ): Paise {
+  const { accounts, today } = snapshot
   const spentBy = (accountId: string) => snapshot.everydayToday[accountId] ?? 0
-  const accounts = snapshot.accounts.map((state) => {
-    return { ...state, balance: state.balance + spentBy(state.account.id) }
-  })
-  const cards =
-    total(setAside) - total(setAsideForCards({ ...snapshot, accounts }, planned, window))
-  return accounts.reduce(
+  const spent = accounts.reduce(
     (sum, { account }) => (isCounted(account) ? sum + spentBy(account.id) : sum),
-    cards,
+    0,
   )
+  if (snapshot.cards.every(({ accountId }) => spentBy(accountId) === 0)) return spent
+  const cards = snapshot.cards.map((facts) =>
+    withoutSpending(facts, spentBy(facts.accountId), today),
+  )
+  return spent + total(setAside) - total(setAsideForCards({ ...snapshot, cards }, planned, window))
 }
 
 /** The figure that Home shows, with everything that explains it. */

@@ -249,8 +249,9 @@ describe("a bill that is due", () => {
     act(toCard)
     typed(1_000_00)
     expect(asked()).toEqual([["2026-12-20", "yes"]])
+    // The bill of ₹3,000 leaves besides, so ₹600 more than is owed.
     sayOfBill(false)
-    expect(effect()).toBe("Not new spending.")
+    expect(effect()).toBe("Not new spending. Safe to spend: ₹34,000.")
     sayOfBill(true)
     expect(effect()).toBe("₹2,000 is left on the bill due the 08.01.")
     typed(3_000_00)

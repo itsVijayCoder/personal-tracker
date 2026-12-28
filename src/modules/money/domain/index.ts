@@ -63,6 +63,7 @@ export {
   letGoBy,
   reopened,
   withChange,
+  withoutSpending,
 } from "./card-facts"
 export { type AnsweredRow, type CheckInput, checkInput } from "./check-input"
 export { type BillInput, type PayBillInput, type StatementInput } from "./bill-input"

@@ -58,6 +58,12 @@ const lastStatement = (
   today: DateKey,
 ): DateKey => addMonths(nextOn(statementDay, addDays(today, -1)), -1)
 
+/** The bill of a statement day, by what the card says now. */
+export function billOfTerms({ card }: Pick<CardAccount, "card">, statementDate: DateKey): BillDays {
+  const days = { statementDate, dueDate: nextOn(card.dueDay, statementDate) }
+  return { ...days, endsOn: endOf(card, days), paidFromId: card.paidFromId, reopened: false }
+}
+
 /** The last bills of a card, those that matter for what is assumed. */
 export const lastBills = 2
 
@@ -78,10 +84,7 @@ export function billDays(
     endsOn: endOfRow(row),
     paidFromId: row.paidFromId ?? card.paidFromId,
   })
-  const byTerms = (statementDate: DateKey): BillDays => {
-    const days = { statementDate, dueDate: nextOn(card.dueDay, statementDate) }
-    return { ...days, endsOn: endOf(card, days), paidFromId: card.paidFromId, reopened: false }
-  }
+  const byTerms = (statementDate: DateKey) => billOfTerms({ card }, statementDate)
 
   const [latest] = known.map(daysOf)
   const last = lastStatement(card, today)

@@ -1,7 +1,7 @@
 import { addDays, type DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 import type { CardAccount } from "./account"
-import type { BillDays } from "./bill-days"
+import { type BillDays, billOfTerms, lastBills } from "./bill-days"
 import { type CardDay, type CardFacts, type FactChange, isGuess } from "./card-facts"
 import { changeOf } from "./effect"
 import type { Entry } from "./entry"
@@ -117,6 +117,45 @@ export function cardBills(facts: CardFacts, today: DateKey): readonly CardBill[]
     const left = Math.max(0, Math.min(due - paid, owedAt(all, today) ?? 0))
     return [{ ...own, accountId, amount, paid, left, taken }]
   })
+}
+
+/**
+ * The same facts without what is older than the bills. All of it is in what the card owed when the
+ * first of them was made, so whoever asks for many days does not go through the years each time.
+ */
+export function withoutOldDays(facts: CardFacts): CardFacts {
+  const date = facts.bills[0]?.statementDate
+  if (date === undefined) return facts
+  const owed = owedAt(owedOn(facts, facts.days.toSorted(byDay)), date)
+  if (owed === null) return facts
+  const isLater = (one: { date: DateKey }) => one.date > date
+  const seen = { date, owed, checkedAt: 0, ofStatement: false }
+  return {
+    ...facts,
+    looks: [seen, ...facts.looks.filter(isLater)],
+    days: facts.days.filter(isLater),
+  }
+}
+
+/**
+ * The facts of a card on the morning after its newest bill is over: the next one is out, by what the
+ * card says now, and what was taken as paid for one before the last two is an entry like any other.
+ */
+export function withNextBill(
+  account: Pick<CardAccount, "card">,
+  facts: CardFacts,
+  endsOn: DateKey,
+): CardFacts {
+  // Nobody can have looked at the card on a due day to come, so its moment means nothing.
+  const next = { ...billOfTerms(account, endsOn), overAt: 0 }
+  const old = facts.bills.slice(0, 1 - lastBills)
+  const known = cardBills(facts, endsOn)
+  const settled = old.flatMap((bill) => {
+    const taken = known.find((one) => one.statementDate === bill.statementDate)?.taken ?? 0
+    return taken > 0 ? [takenDay(facts, bill, taken)] : []
+  })
+  const bills = [...facts.bills.slice(1 - lastBills), next]
+  return { ...facts, bills, days: [...facts.days, ...settled] }
 }
 
 /**

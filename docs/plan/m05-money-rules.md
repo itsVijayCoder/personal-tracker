@@ -103,16 +103,16 @@ export const withEntry: (snapshot: MoneySnapshot, change: { before?: Entry; afte
 - The spec's third test: ₹20,000 in the bank, ₹5,000 rent today, ₹20,000 coming on day 3, ₹8,000 on the card, cushion ₹10,000: ₹0 whichever day the bill is due, with `raw` at −₹3,000 and a last line "Short by ₹3,000".
 - Left today, six days, ₹7,433 safe: the share is ₹1,238. After ₹240 of everyday spending the share is still ₹1,238 and ₹998 is left. After ₹1,500 the share is still ₹1,238 and `leftToday` is −₹262. Paying a bill that was set aside changes neither.
 - **Planned payments to a card, "now".** ₹1,000 owed and ₹1,000 planned from the bank: ₹200 from savings changes nothing, ₹200 more from the bank lowers `raw` by ₹200. ₹1,000 owed and ₹1,500 planned: ₹1,500 is set aside. A card whose usual payer does not count, with ₹500 planned from a counted account: ₹500 is set aside, and nothing once that plan comes from the usual payer.
-- **Properties, 2,000 cases each in the normal run and 60,000 in the gate, in both modes unless named.** They are about `raw`, because `amount` stops at ₹0. The generator picks a card's usual payer, the account that really pays and the account a payment is planned from separately, each counted or not. "Counted card" is one whose usual payer counts. "Need" is what is set aside for a card before planned payments are looked at. No payment is larger than what is owed.
+- **Properties, 2,000 cases each in the normal run and 60,000 in the gate, in both modes unless named.** They are about `raw`, because `amount` stops at ₹0. The generator picks a card's usual payer, the account that really pays and the account a payment is planned from separately, each counted or not. "Counted card" is one whose usual payer counts. "Need" is what is set aside for a card before planned payments are looked at. A payment is planned in time when it pays something that is owed on its day. One that is not comes on top, and the rows about planned payments speak of cards where all of them are in time. No payment is larger than what is owed.
 
 | `raw` | When | Only if |
 |---|---|---|
 | Stays | A transfer between counted accounts; the same money split over two banks; a write-off; the day the month starts; planning a card payment from an account that does not count | |
-| Stays | The due day moves ("now") | |
+| Stays | The due day moves ("now") | No payment is planned for after the first bill is over |
 | Stays | A counted account pays any part of a counted card ("now"), or part of a bill due before payday ("next") | What is planned is not above the need that remains |
-| Stays | The same debt over two cards with one payer ("now") | The same, for both cards |
+| Stays | The same debt over two cards with one payer ("now") | The same, for both cards, and no payment is planned for after the first bill is over |
 | Stays | An account that does not count pays a card that is not counted | |
-| Stays | Planning a payment from a counted account | It fits into the need with everything planned already |
+| Stays | Planning a payment from a counted account | It fits into the need with everything planned already, and the first bill is still open on its day |
 | Rises by the amount | An account that does not count pays part of a counted card ("now") | What is planned is not above the need that remains |
 | Falls by the amount | Spending from a counted account; lending; a counted account pays a card that is not counted | |
 | Falls by the amount | Buying by a counted card with nothing in credit ("now") | What is planned is not above the need |

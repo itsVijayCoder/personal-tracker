@@ -1,224 +1,203 @@
 import * as fc from "fast-check"
 import { describe, expect, it } from "vitest"
-import { nextOn } from "../../src/modules/money/domain/month-day"
 import {
+  accountsShort,
+  type MoneySettings,
   type MoneySnapshot,
-  project,
   safeToSpend,
   windowOf,
 } from "../../src/modules/timeline/domain"
-import { cardsIn } from "../../src/modules/timeline/domain/movements"
-import { addDays, addMonths, type DateKey, daysBetween } from "../../src/shared/date"
-import { runJob } from "../card-bills/play"
-import { billRow, idOf, itemRow } from "../fixtures/lists"
-import { openMoney } from "../memory/money-app"
-import type { Start } from "../memory/world"
+import { addDays, type DateKey } from "../../src/shared/date"
 import { cases, time } from "../properties/check-rows"
-import { billsOut, type PlainWorld } from "./plain-check"
-import { anyWorld, momentOf, names, startOfWorld, today } from "./random-world"
+import {
+  anyHousehold,
+  bank,
+  cards,
+  cash,
+  counts,
+  type Held,
+  holdsIn,
+  type Household,
+  isAsked,
+  isLate,
+  leftWaiting,
+  type Morning,
+  plainShort,
+  play,
+  saidOf,
+  savings,
+} from "./nights"
+import { today } from "./random-world"
 
-const counted = [idOf(names.bank), idOf(names.cash)]
-const counts = (id: string | null) => id !== null && counted.includes(id)
+/*
+ * The horizon says today what the app will show on each later day if nobody does anything, and the
+ * scheduled job is the judge. What is left out, and why:
+ *
+ * - Income, and what comes from an account that does not count: "it joins no balance until it is
+ *   confirmed" (spec 5, "Items and occurrences").
+ * - A payment to a card that itself waits for an answer: it stays on the horizon beside the whole
+ *   bill until somebody says, so less is shown and never more ("What becomes of a card bill in the
+ *   days ahead").
+ * - A bill that waits, when another account pays the card since: it is asked of one account and may
+ *   be settled by the other, so later days may turn out higher and never lower (the same).
+ * - Safe to spend from payday on, and the warning about one account after it: both look at the days
+ *   up to payday only.
+ * - A due day after the next statement day: there is none, as a bill ends on the first statement day
+ *   that is not before it is due.
+ */
 
-/** A household whose last bill can have another payer than the card has since. */
-function startWith(world: PlainWorld, [older, since]: readonly [string, string]): Start {
-  const start = startOfWorld(world)
-  const rows = start.cardStatements ?? []
-  const last = billsOut(world)
-    .slice(0, 1)
-    .map(({ day, due, end }) =>
-      billRow(names.card, {
-        ...{ statementDate: day, dueDate: due, endsOn: end, amount: 0, confirmed: false },
-      }),
-    )
-  const isKnown = rows.some(({ statementDate }) => statementDate === last[0]?.statementDate)
-  return {
-    ...start,
-    accounts: (start.accounts ?? []).map((one) =>
-      one.id === idOf(names.card) ? { ...one, paidFromId: since } : one,
-    ),
-    cardStatements: [...rows, ...(isKnown ? [] : last)].map((one) => ({
-      ...one,
-      paidFromId: older,
-    })),
-  }
-}
-
-const out = ({ cards }: MoneySnapshot) => cards[0]?.bills.at(-1)?.dueDate
-/** The days on which the bills after the one that is out are due. */
-const laterDueDays = ({ cards, accounts }: MoneySnapshot): DateKey[] => {
-  const card = cardsIn({ accounts })[0]?.account.card
-  const ends = cards[0]?.bills.at(-1)?.endsOn
-  if (card === undefined || ends === undefined) return []
-  return [0, 1, 2].map((months) => nextOn(card.dueDay, addMonths(ends, months)))
-}
-
-/** Which money pays the cards, and the next payday if there is one. */
-const settingsOfHome = fc.record({
-  cardsPaidFrom: fc.constantFrom("now", "next"),
-  payday: fc.option(fc.integer({ min: 7, max: 60 }).map((days) => addDays(today, days))),
+/** Which money pays the cards, and the next payday. */
+const home = fc.record({
+  cardsPaidFrom: fc.constantFrom<MoneySettings["cardsPaidFrom"]>("now", "next"),
+  payday: fc.integer({ min: 7, max: 60 }).map((days) => addDays(today, days)),
 })
-type HomeSettings = typeof settingsOfHome extends fc.Arbitrary<infer T> ? T : never
+type Home = typeof home extends fc.Arbitrary<infer T> ? T : never
 
-/** The last day that safe to spend looks at when there is no payday. */
-const lastDayOf = ({ today }: MoneySnapshot) => windowOf({ today, mainIncome: null }).to
+const withHome = (snapshot: MoneySnapshot, { cardsPaidFrom, payday }: Home): MoneySnapshot => ({
+  ...snapshot,
+  settings: { ...snapshot.settings, cushion: 0, cardsPaidFrom },
+  mainIncome: { payday, late: null },
+})
 
-const safeOf = (snapshot: MoneySnapshot, { cardsPaidFrom, payday }: HomeSettings) =>
-  safeToSpend({
-    ...snapshot,
-    settings: { ...snapshot.settings, cushion: 0, cardsPaidFrom },
-    mainIncome: { payday, late: null },
-  }).raw
+/** How often each kind of evening was looked at. */
+const seen = { evenings: 0, waiting: 0, asked: 0, short: 0, figures: 0 }
 
-/** What the horizon says of each day up to one by which all is paid. */
-const horizonOf = (snapshot: MoneySnapshot) =>
-  project(snapshot, daysBetween(snapshot.today, addDays(today, 130))).map(({ balance }) => balance)
-
-/** Two payments a week at most, so that some are on both sides of a statement and of a due day. */
-const spread = fc.integer({ min: 1, max: 5 })
-/** So many nights, one of which is looked at now and then. */
-const nights = fc.uniqueArray(fc.integer({ min: 1, max: 45 }), { minLength: 1, maxLength: 5 })
-
-/** Payments to the card that fall before a statement, after a due day and across two bills. */
-const cardPayments = fc.oneof(
-  fc.constant([]),
-  fc.array(
-    fc.record({
-      from: fc.constantFrom(names.bank, names.savings),
-      to: fc.constant(names.card),
-      amount: fc.integer({ min: 1, max: 30 }).map((some) => some * 100),
-      due: fc.integer({ min: 1, max: 45 }).map((days) => addDays(today, days)),
-      is: fc.constant("open" as const),
-    }),
-    { minLength: 1, maxLength: 3 },
-  ),
-)
-
-/** One transfer to the card that comes again and again, as many people pay theirs. */
-const standing = fc.option(
-  fc.record({
-    from: fc.constantFrom(names.bank, names.savings),
-    amount: fc.integer({ min: 1, max: 30 }).map((some) => some * 100_00),
-    startsOn: fc.integer({ min: 1, max: 25 }).map((days) => addDays(today, days)),
-    weeks: fc.option(fc.integer({ min: 1, max: 3 })),
-  }),
-  { freq: 2 },
-)
-type Standing = typeof standing extends fc.Arbitrary<infer T> ? T : never
-
-function withStanding(start: Start, transfer: Standing): Start {
-  if (transfer === null) return start
-  const { from, amount, startsOn, weeks } = transfer
-  const day = Number(startsOn.slice(-2))
-  const item = itemRow("Standing", {
-    ...{ entryKind: "move", label: "move", accountId: idOf(from), toAccountId: idOf(names.card) },
-    ...{ amount, startsOn },
-    rule: weeks === null ? { repeats: "month", every: 1, day } : { repeats: "week", every: weeks },
-  })
-  return { ...start, items: [...(start.items ?? []), item] }
-}
-
-describe("safe to spend and the horizon, overnight", () => {
-  it("are the same in the morning when nobody did anything", time, async ({ annotate }) => {
-    const payer = fc.constantFrom(idOf(names.bank), idOf(names.savings))
-    const seen = { figures: 0, horizons: 0, "after a statement": 0, "with a card payment": 0 }
+describe("the horizon, overnight", () => {
+  it("is what the app shows later when nobody does anything", time, async ({ annotate }) => {
     await fc.assert(
-      fc.property(
-        anyWorld,
-        fc.tuple(payer, payer),
-        settingsOfHome,
-        spread,
-        nights,
-        cardPayments,
-        standing,
-        async (world, payers, home, step, days, payments, transfer) => {
-          const plans = world.plans
-            .filter(({ from, to, is }) => {
-              // One that has not gone out moves on by a day each night.
-              if (is === "waits") return false
-              const [one, other] = [from && idOf(from), to && idOf(to)]
-              // Money that comes in is counted once it is there, and a loan is another matter.
-              return from !== null && to !== names.loan && !(counts(other) && !counts(one))
-            })
-            .map((plan) => {
-              const ahead = daysBetween(today, plan.due)
-              return ahead > 0 ? { ...plan, due: addDays(today, ahead * step) } : plan
-            })
-            .concat(payments.map((one, index) => ({ name: `Payment ${String(index)}`, ...one })))
-          const app = await openMoney(
-            withStanding(startWith({ ...world, plans }, payers), transfer),
-          )
-          app.clock.now = momentOf(world)
-          await runJob(app)
-          const first = await app.snapshot()
-          const [figures, horizon] = [[safeOf(first, home)], horizonOf(first)]
-
-          const dueDays = [out(first), ...laterDueDays(first)]
-          // A payment planned after a due day may be the late one of that bill. Only a person can say
-          // so, and until then safe to spend counts it for what is owed.
-          const isLate = plans.some(
-            ({ from, to, due }) =>
-              to === names.card &&
-              counts(idOf(from ?? "")) &&
-              dueDays.some((day) => day !== undefined && day >= today && due > day),
-          )
-          const ends = first.cards[0]?.bills.at(-1)?.endsOn ?? today
-          for (const day of days.toSorted((a, b) => a - b)) {
-            const date = addDays(today, day)
-            // What is not paid by the next statement goes on that bill, and so to its payer.
-            const isMoved = payers[0] !== payers[1] && date > ends
-            if (isMoved) break
-            app.clock.now += daysBetween(app.clock.today, date) * 86_400_000
-            app.clock.today = date
-            await runJob(app)
-            const snapshot = await app.snapshot()
-            // The app asks which bill a transfer pays that can be for the one before, and until then
-            // it waits.
-            const isAsked = ({ settlements }: MoneySnapshot["items"][number]) =>
-              settlements.some(({ result }) => result === "reopened")
-            if (snapshot.items.some(isAsked)) break
-            const inTheMorning = horizonOf(snapshot)
-            const said = horizon.slice(-inTheMorning.length)
-            // A bill that waits leaves today, or is on the next one once that is made. Its day can move
-            // on then, so no day has less than was said, and in the end it is the same.
-            const isCarried = date > ends
-            expect(
-              inTheMorning.map((balance, index) =>
-                isCarried ? Math.min(balance, said[index] ?? 0) : balance,
-              ),
-              date,
-            ).toEqual(said)
-            expect(inTheMorning.at(-1), date).toBe(said.at(-1))
-            seen.horizons++
-            if (date > ends) seen["after a statement"]++
-            if (plans.some(({ to }) => to === names.card)) seen["with a card payment"]++
-
-            // With a payday the days end on it, and a bill that moves on can be due after it. Without
-            // one they go on, and a later bill comes into them.
-            const isNext = home.cardsPaidFrom === "next"
-            // One that comes again is after some due day, and more of it comes into the days.
-            if (transfer !== null) continue
-            if (isLate || (isNext && (home.payday === null || date > ends))) continue
-            if (home.payday !== null && date >= home.payday) continue
-            const isNewInDays = ({ due }: { due: DateKey }) =>
-              due > lastDayOf(first) && due <= lastDayOf(snapshot)
-            // Without a payday the days move on, and a plan comes into them.
-            if (home.payday === null && plans.some(isNewInDays)) continue
-            figures.push(safeOf(snapshot, home))
-            seen.figures++
-          }
-          // What somebody else is planned to pay changes nothing until it is there. It can only help.
-          const isHelped = plans.some(
-            ({ from, to }) => to === names.card && !counts(idOf(from ?? "")),
-          )
-          const wanted = isHelped
-            ? figures.toSorted((a, b) => a - b)
-            : figures.map(() => figures[0])
-          expect(figures).toEqual(wanted)
-        },
-      ),
-      { numRuns: Math.ceil(cases / 10) },
+      fc.property(anyHousehold, home, fc.nat(), async (household, home, from) => {
+        const mornings = await play(household)
+        // Said today, and once more on some morning after.
+        for (const start of [mornings[0], mornings[1 + (from % (mornings.length - 1))]]) {
+          if (start === undefined) continue
+          const path = comparedDays(household, mornings, start)
+          if (start.date < home.payday) compareShort(household, mornings, { ...start, home, path })
+        }
+        // Safe to spend never falls by itself, up to payday.
+        const figures = mornings
+          .filter(({ date, snapshot }) => date < home.payday && !isAsked(snapshot))
+          .map(({ date, snapshot }) => ({ date, raw: safeToSpend(withHome(snapshot, home)).raw }))
+        seen.figures += figures.length
+        expect(figures).toEqual(figures.toSorted((a, b) => a.raw - b.raw))
+      }),
+      // Each is looked at on some thirty evenings, two times.
+      { numRuns: Math.ceil(cases / 20) },
     )
     await annotate(JSON.stringify(seen))
   })
 })
+
+/** What each account held on some evenings, once the horizon was right about them. */
+type Path = readonly { date: DateKey; held: Held }[]
+
+const hasOnePayer = ({ payers }: Household) => payers[0] === payers[1]
+
+/** Compares each evening that was said on one morning with what the accounts hold by the job. */
+function comparedDays(
+  household: Household,
+  mornings: readonly Morning[],
+  { date: since, snapshot }: Morning,
+): Path {
+  const until = addDays(mornings.at(-1)?.date ?? today, -1)
+  const said = saidOf(snapshot, until)
+  /** The most that waited on one evening so far. */
+  let waited = 0
+  const path = [{ date: since, held: heldIn(snapshot) }]
+  if (!mornings.some(({ date }) => date === addDays(since, 1))) {
+    path.push({ date: since, held: withoutWaiting(heldIn(snapshot), household, since) })
+  }
+  for (const { date, snapshot: then } of mornings.filter(({ date }) => date > since)) {
+    const evening = addDays(date, -1)
+    const about = `said on ${since} of ${evening}`
+    const line = said.get(evening)
+    if (line === undefined) throw new Error("no such day")
+    const now = withoutWaiting(heldIn(then), household, evening)
+    seen.evenings++
+    if (isAsked(snapshot) || isAsked(then)) {
+      seen.asked++
+      expect(line.balance, about).toBeLessThanOrEqual(now.balance)
+      continue
+    }
+    const after = mornings.filter((one) => one.date >= date)
+    const waits = cards.map((id) => leftWaiting(household, id, { since, until, after }))
+    const waiting = waits.reduce((sum, { most }) => sum + most, 0)
+    if (waiting > 0) seen.waiting++
+    waited = Math.max(waited, waiting)
+    if (hasOnePayer(household) && waits.every(({ least, most }) => least === most)) {
+      expect(line, about).toEqual(withRestsPaid(now, then, waits))
+      path.push({ date: evening, held: now })
+      continue
+    }
+    expect(line.balance, about).toBeLessThanOrEqual(now.balance)
+    // A bill of the bank stays off it, also when savings have paid it with their next one: while it
+    // waits the bank is still asked for it.
+    expect(line.balance, about).toBeGreaterThanOrEqual(now.balance - waited)
+    if (waiting === 0 && counts(household.payers[1])) {
+      expect(line.balance, about).toBe(now.balance)
+    }
+  }
+  return path
+}
+
+/** What waits on a card has left the horizon on the day on which it was due. */
+function withRestsPaid(held: Held, then: MoneySnapshot, waits: readonly { most: number }[]): Held {
+  const paid = { ...held }
+  cards.forEach((id, index) => {
+    const rest = waits[index]?.most ?? 0
+    if (rest === 0) return
+    const payer = payerOf(then, id)
+    paid[payer] = (paid[payer] ?? 0) - rest
+    paid[id] = (paid[id] ?? 0) + rest
+    if (counts(payer)) paid.balance -= rest
+  })
+  return paid
+}
+
+/** The warning about one account, where each day until payday is known. */
+function compareShort(
+  household: Household,
+  mornings: readonly Morning[],
+  { date: since, snapshot, home, path }: Morning & { home: Home; path: Path },
+) {
+  if (!hasOnePayer(household) || isAsked(snapshot) || isLate(snapshot)) return
+  const known = withHome(snapshot, home)
+  const { to } = windowOf(known)
+  const isKnown = mornings
+    .filter(({ date }) => date > since && date <= addDays(to, 1))
+    .every(({ date, snapshot }) => {
+      const after = mornings.filter((one) => one.date >= date)
+      const rest = (id: string) => leftWaiting(household, id, { since, until: to, after })
+      return !isAsked(snapshot) && cards.every((id) => rest(id).most === 0)
+    })
+  if (!isKnown) return
+  const short = accountsShort(known).map(({ accountId, date, amount, toMove }) => {
+    return { accountId, date, amount, toMove }
+  })
+  expect(short, `short on ${since}`).toEqual(plainShort(path.filter(({ date }) => date <= to)))
+  seen.short += short.length
+}
+
+/** What waits for a person has left the horizon by its day. In truth it is there still. */
+function withoutWaiting(before: Held, { waiting }: Household, by: DateKey): Held {
+  const held = { ...before }
+  for (const { from, to, on, amount } of waiting) {
+    if (on > by) continue
+    if (held[from] !== undefined) held[from] -= amount
+    if (to !== null && held[to] !== undefined) held[to] += amount
+    if (counts(from)) held.balance -= amount
+    if (counts(to)) held.balance += amount
+  }
+  return held
+}
+
+const payerOf = ({ accounts }: MoneySnapshot, id: string): string => {
+  const account = accounts.find((one) => one.account.id === id)?.account
+  return (account?.holder === "me" && account.card?.paidFromId) || ""
+}
+
+function heldIn(snapshot: MoneySnapshot): Held {
+  const held = Object.fromEntries(
+    [bank, cash, savings, ...cards].map((id) => [id, holdsIn(snapshot, id)]),
+  )
+  return { ...held, balance: holdsIn(snapshot, bank) + holdsIn(snapshot, cash) }
+}
