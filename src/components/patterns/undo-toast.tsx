@@ -6,7 +6,7 @@ const toasts = createToastManager()
 
 /** Stands once in the app. */
 export function UndoToast() {
-  return <Toaster toastManager={toasts} timeout={4000} />
+  return <Toaster toastManager={toasts} />
 }
 
 interface Said {
@@ -15,17 +15,21 @@ interface Said {
   action: { label: string; run: () => void } | null
   /** How long it stays, if not the usual four seconds. */
   timeout?: number
-  data?: { link: ToastLink }
+  data?: { link?: ToastLink }
 }
 
 /** Whether what is shown now is only good news. */
 let isUndo = false
 
-/** A second one takes the place of the first. */
-function say({ message, action, ...stays }: Said): void {
+/**
+ * A second one takes the place of the first. What it does not name stays as it was in the first, so
+ * the time and the link are always named.
+ */
+function say({ message, action, timeout = 4000, data = {} }: Said): void {
   let done = false
   toasts.add({
-    ...stays,
+    timeout,
+    data,
     id: "undo",
     title: message,
     actionProps: action

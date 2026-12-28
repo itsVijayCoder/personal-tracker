@@ -81,8 +81,20 @@ it("leads to a page outside the app beside Undo, and leaves time to choose", asy
   await expect.element(shown).toHaveAttribute("href", link.href)
   await expect.element(shown).toHaveAttribute("rel", "noopener noreferrer")
   await expect.element(undo).toBeVisible()
-  showUndo({ message: "Lunch deleted", onUndo: null })
-  await expect.element(shown).not.toBeInTheDocument()
+})
+
+it("leaves neither the link nor its ten seconds to the one that takes its place", async () => {
+  await userEvent.hover(document.body, { position: { x: 5, y: 5 } })
+  const link = { label: "Open cancel page", href: "https://films.example/cancel" }
+  showUndo({ message: "Films ended here", onUndo: vi.fn(), link })
+  await expect.element(page.getByRole("link")).toBeVisible()
+  showUndo({ message: "Lunch deleted", onUndo: vi.fn() })
+  await expect.element(page.getByText("Lunch deleted").first()).toBeVisible()
+  expect(page.getByRole("link").elements()).toEqual([])
+  await vi.advanceTimersByTimeAsync(4100)
+  // From here the clock stands, so that only the four seconds can have ended it.
+  vi.useRealTimers()
+  await expect.element(undo).not.toBeInTheDocument()
 })
 
 it("can be taken away, as when the app is locked", async () => {
