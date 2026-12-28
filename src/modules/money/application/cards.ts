@@ -55,10 +55,19 @@ export function asRow({ goalId, ...entry }: Entry, row: StoredEntry | null): Sto
 
 /**
  * What is stored, with the assumed payments that the next save or the next run of the job will
- * store. Everything that is worked out for somebody rests on this.
+ * store, and these payments alone. Every bill is worked out for it, so ask once.
  */
+export function withGuesses(
+  stored: StoredLists,
+  today: DateKey,
+): { stored: StoredLists; steps: readonly EntryStep[] } {
+  const steps = guessSteps(stored, today)
+  return { stored: storedAfter(stored, steps.map(entryChange), today), steps }
+}
+
+/** Everything that is worked out for somebody rests on this. */
 export const upToDate = (stored: StoredLists, today: DateKey): StoredLists =>
-  storedAfter(stored, guessSteps(stored, today).map(entryChange), today)
+  withGuesses(stored, today).stored
 
 /** What is stored of a bill, or a new row when nothing is. */
 export function rowOfBill(

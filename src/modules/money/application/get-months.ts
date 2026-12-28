@@ -18,9 +18,10 @@ import {
   usualDay,
 } from "../domain"
 import { earlier, type MonthPorts, readCalendar } from "./calendar"
-import { guessSteps, upToDate } from "./cards"
+import type { EntryStep } from "./after"
+import { withGuesses } from "./cards"
 import { accountStates } from "./listed"
-import type { StoredHistory, StoredLists } from "./ports"
+import type { StoredHistory } from "./ports"
 import { entryOf, seenEntryOf } from "./rows"
 
 /** What a month asks of an account, from its row. */
@@ -67,8 +68,8 @@ export const addedTo =
     some.reduce((sum, one) => sum + changeOf(one, id), 0)
 
 /** What the app takes for paid and has not stored yet, which counts here as everywhere. */
-export function guessesIn(stored: StoredLists, today: DateKey) {
-  const guessed = guessSteps(stored, today).flatMap(({ before, after }) => [
+export function guessesIn(steps: readonly EntryStep[]) {
+  const guessed = steps.flatMap(({ before, after }) => [
     ...(before === null ? [] : [{ entry: entryOf(before), sign: -1 }]),
     ...(after === null ? [] : [{ entry: entryOf(after), sign: 1 }]),
   ])
@@ -84,12 +85,13 @@ function balancesIn(rows: StoredHistory, whole: readonly Span[], today: DateKey)
   // Nothing of the days to come has happened, and no interest was added for them.
   const months = whole.map(({ start, end }) => ({ start, end: earlier(end, today) }))
   const { sums, checks, sinceChecks, loanEntries } = rows
-  const guessed = guessesIn(rows.stored, today)
+  const { stored, steps } = withGuesses(rows.stored, today)
+  const guessed = guessesIn(steps)
   const entries = loanEntries.map(entryOf)
   const inPlace = Map.groupBy(sums, ({ place }) => place)
   const sinceCheck = Map.groupBy(sinceChecks, ({ checkId }) => checkId)
 
-  return accountStates(upToDate(rows.stored, today), today).map(({ account, balance }) => {
+  return accountStates(stored, today).map(({ account, balance }) => {
     const { id } = account
     const own = checks.filter(({ accountId }) => accountId === id)
     if (account.holder === "me" && behaviourOf(account.behaviour).addsInterest) {

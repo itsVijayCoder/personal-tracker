@@ -15,7 +15,7 @@ import {
   stepsIn,
 } from "../domain"
 import { earlier, type MonthPorts, readCalendar } from "./calendar"
-import { upToDate } from "./cards"
+import { withGuesses } from "./cards"
 import { addedTo, guessesIn } from "./get-months"
 import { accountStates } from "./listed"
 import { entryOf } from "./rows"
@@ -28,8 +28,9 @@ export const makeGetAccount =
     const [before, ...months] = lastMonths(today, monthsOfOne)
     const from = before?.start ?? today
     const rows = await ports.money.account({ id, from, before: before?.end ?? today, today })
-    const { stored, checks, sinceChecks, loanEntries } = rows
-    const state = accountStates(upToDate(stored, today), today).find((one) => one.account.id === id)
+    const { checks, sinceChecks, loanEntries } = rows
+    const { stored, steps } = withGuesses(rows.stored, today)
+    const state = accountStates(stored, today).find((one) => one.account.id === id)
     if (state?.account.holder !== "me") {
       throw new AppError("not_found", "This account is not there.")
     }
@@ -46,7 +47,7 @@ export const makeGetAccount =
         return on.map((date, at) => ({ date, amount: ends[at] ?? null }))
       }
       const added = addedTo(id)
-      const guessed = guessesIn(stored, today)
+      const guessed = guessesIn(steps)
       const sums = Map.groupBy(rows.sums, ({ date }) => date)
       const inChecks = Map.groupBy(sinceChecks, ({ checkId }) => checkId)
       const spans = [...(before ? [before] : []), ...months]
