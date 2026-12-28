@@ -11,6 +11,7 @@ import {
   startTypes,
 } from "../fixtures/lists"
 import { add, balanceOf, button, field } from "../helpers/add-screen"
+import { swipe } from "../helpers/finger"
 import { insertMoney } from "../helpers/lists"
 import { expectNothingSideways, look } from "../helpers/look"
 import { expect, test } from "../helpers/story"
@@ -55,23 +56,6 @@ test.beforeEach(async ({ page }) => {
   await topIs(page, "Course fee back was due 2 days ago")
 })
 
-/** A finger on the page. It takes 16 ms for each step and rests before it is lifted. */
-async function swipe(page: Page, from: { x: number; y: number }, dx: number, dy = 0) {
-  const session = await page.context().newCDPSession(page)
-  const touch = (type: "touchStart" | "touchMove" | "touchEnd", part?: number) =>
-    session.send("Input.dispatchTouchEvent", {
-      type,
-      touchPoints: part === undefined ? [] : [{ x: from.x + dx * part, y: from.y + dy * part }],
-    })
-  await touch("touchStart", 0)
-  for (let step = 1; step <= 10; step++) {
-    await touch("touchMove", step / 10)
-    await page.waitForTimeout(16)
-  }
-  await page.waitForTimeout(100)
-  await touch("touchEnd")
-  await session.detach()
-}
 async function onCard(page: Page) {
   const box = await top(page).boundingBox()
   if (box === null) throw new Error("no card")

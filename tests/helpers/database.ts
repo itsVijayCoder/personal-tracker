@@ -94,3 +94,21 @@ export async function ageChecks(state: string, by: keyof typeof ages = "day"): P
     database.exec(`UPDATE balance_checks SET date = date(date, '${ages[by]}')`)
   })
 }
+
+/**
+ * Makes everything that was set up a week older, as the clock of these tests stands still: what was
+ * due on the 31st was due on the 24th. The days of cards and items have to be after the 7th.
+ */
+export async function letAWeekPass(state: string): Promise<void> {
+  const before = (column: string) => `${column} = date(${column}, '-7 days')`
+  await change(state, (database) => {
+    database.exec(`
+      UPDATE items SET ${before("starts_on")},
+        rule = json_set(rule, '$.day', CAST(strftime('%d', starts_on, '-7 days') AS INTEGER));
+      UPDATE accounts SET statement_day = statement_day - 7, due_day = due_day - 7;
+      UPDATE card_statements SET ${before("statement_date")}, ${before("due_date")};
+      UPDATE balance_checks SET ${before("date")}, checked_at = checked_at - 7 * 86400000;
+      UPDATE settings SET ${before("tracking_since")};
+    `)
+  })
+}

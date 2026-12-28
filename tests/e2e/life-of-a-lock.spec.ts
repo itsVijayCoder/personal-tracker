@@ -2,7 +2,7 @@ import type { Browser, Locator, Page, Request } from "@playwright/test"
 import { accessContracts } from "../../src/modules/access/domain"
 import { Fingerprint } from "../helpers/authenticator"
 import { fixedNow } from "../helpers/clock"
-import { madeUpSecrets } from "../helpers/secrets.mjs"
+import { becomeOwner, choosePinAndSaveCodes, expectTitle } from "../helpers/set-up"
 import { pin } from "../helpers/signed-in"
 import { expect, test } from "../helpers/story"
 
@@ -12,8 +12,6 @@ test.use({ stage: "nobody" })
 
 const wrongPin = "739164"
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name })
-const expectTitle = (page: Page, title: string) =>
-  expect(page.getByRole("heading", { level: 1 })).toHaveText(title)
 
 /** The browser writes each refusal of the server into its console. Anything else is a fault. */
 function expectRefusals(problems: string[], ...statuses: number[]) {
@@ -59,27 +57,6 @@ async function newDevice(browser: Browser, at: Page) {
   return { page, fingerprint: await Fingerprint.on(page) }
 }
 
-/** Two steps that come after every new passkey, and what comes after them. Gives back the codes. */
-async function choosePinAndSaveCodes(page: Page, digits: string, next = "Home"): Promise<string[]> {
-  await expectTitle(page, "Choose an MPIN")
-  await expect(page.getByText("Step 2 of 7")).toBeVisible()
-  await page.keyboard.type(digits)
-  await expect(page.getByText("Type it again")).toBeVisible()
-  await page.keyboard.type(digits)
-  await expectTitle(page, "Save these codes")
-  const codes = await page.getByRole("listitem").allTextContents()
-  expect(codes).toHaveLength(8)
-  const folder = process.env.PICTURES
-  if (folder !== undefined) {
-    const width = page.viewportSize()?.width ?? 0
-    await page.screenshot({ path: `${folder}/${width}-codes.png` })
-  }
-  await page.getByRole("checkbox", { name: "I have saved these" }).click()
-  await button(page, "Continue").click()
-  await expectTitle(page, next)
-  return codes
-}
-
 /** The shortest way through the steps about money: one figure. */
 async function setUpMoney(page: Page) {
   await page.getByLabel("In it now").fill("60000")
@@ -98,12 +75,7 @@ async function setUpMoney(page: Page) {
 
 async function setUp(page: Page) {
   followReports(page)
-  const fingerprint = await Fingerprint.on(page)
-  await page.goto("/")
-  await expectTitle(page, "Set up your tracker")
-  await page.getByLabel("Set-up code").fill(madeUpSecrets.SET_UP_CODE)
-  await button(page, "Create passkey").click()
-  const codes = await choosePinAndSaveCodes(page, pin, "Your bank account")
+  const { fingerprint, codes } = await becomeOwner(page)
   await setUpMoney(page)
   return { fingerprint, codes }
 }
