@@ -113,9 +113,12 @@ export function safeToSpend(snapshot: MoneySnapshot): SafeToSpend {
   const income = upToLowest.reduce((sum, change) => sum + Math.max(0, change), 0)
   const bills = upToLowest.reduce((sum, change) => sum + Math.min(0, change), 0)
   const lines: SumLine[] = [
-    ...spendable.map(({ account, balance }): SumLine => {
-      return { of: "account", accountId: account.id, amount: balance }
-    }),
+    ...spendable
+      // Nothing is left to say of one that is closed, unless a change puts something in it again.
+      .filter(({ closed, balance }) => !closed || balance !== 0)
+      .map(({ account, balance }): SumLine => {
+        return { of: "account", accountId: account.id, amount: balance }
+      }),
     ...(income > 0 ? [{ of: "income", amount: income } as const] : []),
     ...(bills < 0 ? [{ of: "bills", amount: bills } as const] : []),
     ...setAside.map((card): SumLine => ({ of: "card", ...card, amount: 0 - card.amount })),

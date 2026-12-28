@@ -489,6 +489,15 @@ describe("when money is short", () => {
     expect(found.short).toEqual({ amount: 700_00, date: today, because: "cards", cards: 1 })
   })
 
+  it("leaves out an account that is closed, unless something is in it again", () => {
+    const accountsIn = (held: number) =>
+      safeToSpend(
+        given({ accounts: [holds(bank, 20_000_00), { ...holds(cash, held), closed: true }] }),
+      ).lines.filter(({ of }) => of === "account")
+    expect(accountsIn(0)).toEqual([{ of: "account", accountId: "bank", amount: 20_000_00 }])
+    expect(accountsIn(300_00)).toHaveLength(2)
+  })
+
   it("is not short at exactly ₹0", () => {
     const found = safeToSpend(given({ accounts: [holds(bank, 10_000_00)] }))
     expect(found).toMatchObject({ amount: 0, raw: 0, short: null })
