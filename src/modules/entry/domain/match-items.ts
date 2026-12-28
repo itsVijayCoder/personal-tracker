@@ -69,8 +69,8 @@ const isOwed = ({ accounts }: MoneySnapshot, id: string | null) =>
       account.id === id && account.holder === "me" && behaviourOf(account.behaviour).owes,
   )
 
-const isLoan = ({ accounts }: MoneySnapshot, id: string | null) =>
-  accounts.some(({ account }) => account.id === id && account.holder === "me" && account.loan)
+const loanIn = ({ accounts }: MoneySnapshot, id: string | null) =>
+  accounts.find(({ account }) => account.id === id && account.holder === "me" && account.loan)
 
 function isAbout(draft: MatchDraft, item: Item, facts: MoneySnapshot): boolean {
   if (draft.kind !== item.entryKind) return false
@@ -92,12 +92,14 @@ function datesFor<Date extends Due>(draft: MatchDraft, dates: readonly Date[], t
 }
 
 /**
- * Whether a date is still to be paid. One of a loan on which nothing was owed then is not, though
- * nobody settled it. The job leaves it out by the same rule.
+ * Whether a date is still to be paid. One of a loan on which nothing is owed, or was owed then, is
+ * not, though nobody settled it. The job leaves it out by the same rule.
  */
 function missingIn(facts: MoneySnapshot, item: Item): (due: DateKey) => boolean {
   const { today } = facts
-  if (!isLoan(facts, item.toAccountId)) return () => true
+  const loan = loanIn(facts, item.toAccountId)
+  if (loan === undefined) return () => true
+  if (loan.balance >= 0) return () => false
   const missed = new Set(
     plannedUntil(facts, today).flatMap((move) => (move.item.id === item.id ? [move.due] : [])),
   )

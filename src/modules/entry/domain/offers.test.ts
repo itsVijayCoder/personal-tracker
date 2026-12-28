@@ -620,6 +620,29 @@ describe("opened for a payment of a loan", () => {
   })
 })
 
+it("offers no date of a loan that is cleared, as the server takes nothing for it", async () => {
+  const loan = idOf("Bike loan")
+  const payment = itemRow("Bike loan", {
+    ...{ entryKind: "move", label: "loan", amount: 2_000_00, toAccountId: loan },
+    ...{ startsOn: "2027-01-05", categoryId: null, rule: { repeats: "month", every: 1, day: 5 } },
+  })
+  const pay = async (owed: number) => {
+    await openOn("2027-01-04", "move", [payment], {
+      accounts: [accountRow("Bike loan", { position: 3, typeId: typeOf("Loan").id })],
+      checks: [checkRow("Bike loan", -owed)],
+    })
+    act({ do: "account", accountId: bank }, { do: "to", accountId: loan })
+    typed(2_000_00)
+  }
+  await pay(3_000_00)
+  expect(asked()).toEqual([[payment.id, "yes"]])
+  await send()
+  await pay(0)
+  expect(asked()).toEqual([])
+  await send()
+  expect(await app.rows("settlements")).toEqual([])
+})
+
 describe("opened for a date of an item", () => {
   /** Nothing in its name or category says what it is. */
   const pay = itemRow("Monthly pay", {
