@@ -31,6 +31,7 @@ import {
   start,
   type,
 } from "../../../../tests/helpers/entry-screen"
+import { answer as reply } from "../../../../tests/helpers/money-server"
 
 /*
  * Christmas Day 2026. Rent of ₹22,000 is due on the 28th. The internet bill of ₹500 was paid on the
@@ -159,6 +160,39 @@ describe("an expense that looks like a bill", () => {
     await gone()
     const entries = await behind.app.rows("transactions")
     expect(entries.filter(({ itemId }) => itemId === idOf("Rent"))).toHaveLength(1)
+  })
+
+  it("pays no second date with a try that was stored though its answer was lost", async () => {
+    // Of a bill every week, the next date is near enough to be asked about at once.
+    const weekly = { repeats: "week", every: 1, weekday: 5 } as const
+    const [stored] = (await behind.app.rows("items")).filter(({ name }) => name === "Rent")
+    await behind.app.saveItem({
+      ...{
+        id: idOf("Rent"),
+        version: stored?.version ?? 0,
+        entryKind: "out",
+        label: "bill",
+        name: "Rent",
+      },
+      ...{ accountId: bank, toAccountId: null, amount: 22_000_00, categoryId: house },
+      ...{ isMainIncome: false, startsOn: "2026-12-25", rule: weekly, trialEnds: null },
+      ...{ cancelUrl: null, tracksUse: false },
+    })
+    await start()
+    await type("22000")
+    await pick("House")
+    await isSaid(rent, "Yes")
+    behind.server.on(timelineContracts.settle, async (input) => {
+      await behind.app.settle(input)
+      throw new TypeError("no answer")
+    })
+    await press("Save ₹22,000")
+    await expect.element(problem).toBeVisible()
+    behind.server.on(timelineContracts.settle, reply(behind.app.settle))
+    await behind.client.invalidateQueries()
+    await press("Save ₹22,000")
+    await gone()
+    expect(await behind.app.rows("settlements")).toHaveLength(2)
   })
 })
 

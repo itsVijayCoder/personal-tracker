@@ -215,7 +215,7 @@ export function useSendEntry() {
           const { unanswered: last } = getState()
           // The last try did it. The same once more brings its answer, and stores nothing. What
           // repeats since is new.
-          const isStored = answered !== null && last?.as === "settle" && !isGone
+          const isStored = last?.as === "settle" && !isGone && draft.editing === null
           const isAsBefore = isStored && !isPlanned(draft, today)
           if (answered !== null && !isStored) {
             // Another device was first, or has changed it since.
@@ -232,7 +232,7 @@ export function useSendEntry() {
             const after = sent.as === "plan" ? null : entryIn(draft, home.snapshot)
             const { answered, match, paysBill } = askedOf(draft, home.snapshot)
             // Home has it already, or the server will refuse it.
-            if (after === null || answered !== null) return null
+            if (after === null || answered !== null || isAsBefore) return null
             return { before: draft.editing, after, match, paysBill }
           })
           const asker = asking(draft, {
