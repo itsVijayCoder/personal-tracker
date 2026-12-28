@@ -632,6 +632,16 @@ describe("opened for a date of an item", () => {
     expect((await held()).bank).toBe(62_000_00)
   })
 
+  it("lets go of the amount when something else is bought, and when it is not this", async () => {
+    await openFor("2026-12-30")
+    const coffee = { note: "Coffee", categoryId: food, accountId: bank, amount: 150_00 }
+    const again = { id: idOf("coffee"), ...coffee }
+    act({ do: "mode", mode: "out" }, { do: "again", entry: again })
+    expect(amountOf(shown().keypad).amount).toBe(150_00)
+    act({ do: "mode", mode: "in" })
+    expect(amountOf(shown().keypad).amount).toBe(150_00)
+  })
+
   it("settles nothing once somebody says no, or makes something else of it", async () => {
     await openFor("2026-12-30")
     act({ do: "category", categoryId: categoryOf("Salary").id })

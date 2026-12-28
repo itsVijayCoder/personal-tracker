@@ -71,9 +71,9 @@ export interface Draft {
   notFor: readonly string[]
   /**
    * The date of an item that the screen was opened for, and the note that came with it. That date is
-   * asked about first, whatever is typed.
+   * asked about first, whatever is typed. `fills` until another amount than that of the date is there.
    */
-  openedFor: (Opened & { note: string }) | null
+  openedFor: (Opened & { note: string; fills: boolean }) | null
   bills: SaidOfBills
   /** Nothing is charged before `date`. Of a subscription, like the link where it is cancelled. */
   isTrial: boolean
@@ -228,10 +228,25 @@ interface Figures {
   snapshot: MoneySnapshot
 }
 
-/** What the date takes now that the screen was opened for, until somebody types an amount. */
+/** Whether the amount stands for what the date takes that the screen was opened for. */
+export const isAsExpected = ({
+  openedFor,
+  filled,
+  mode,
+  toAccountId,
+  notFor,
+  editing,
+}: Draft): boolean =>
+  openedFor?.fills === true &&
+  filled &&
+  editing === null &&
+  mode === openedFor.kind &&
+  toAccountId === openedFor.toAccountId &&
+  !notFor.includes(openedFor.itemId)
+
 function withDue(draft: Draft, snapshot: MoneySnapshot | undefined): Draft {
-  const { openedFor, filled, editing } = draft
-  if (openedFor === null || !filled || editing !== null || !snapshot) return draft
+  const { openedFor } = draft
+  if (openedFor === null || !snapshot || !isAsExpected(draft)) return draft
   const due = amountDue(snapshot, openedFor)
   return due === null ? draft : { ...draft, keypad: keypadOf(due) }
 }
@@ -394,9 +409,15 @@ const withoutBill = (draft: Draft): Draft =>
     ? draft
     : { ...draft, paysOff: null }
 
+/** An amount that came another way, such as with something bought again, is not that of the date. */
+const withoutDue = (before: Draft, after: Draft): Draft =>
+  after.openedFor === null || after.keypad === before.keypad
+    ? after
+    : { ...after, openedFor: { ...after.openedFor, fills: false } }
+
 /** The entry after one thing was done on the screen. */
 export const reduceDraft = (draft: Draft, action: DraftAction, lists: MoneyLists): Draft =>
-  withoutBill(withAnswers(draft, reduce(draft, action, lists)))
+  withoutDue(draft, withoutBill(withAnswers(draft, reduce(draft, action, lists))))
 
 function reduce(draft: Draft, action: DraftAction, lists: MoneyLists): Draft {
   switch (action.do) {
