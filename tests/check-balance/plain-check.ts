@@ -168,17 +168,22 @@ function taken(world: PlainWorld, { to, amount }: Pick<Plan, "to" | "amount">): 
   return Math.max(0, Math.min(amount, -holds(world, to)))
 }
 
-/** A transfer to the card that may be for a bill that was taken as paid, or that no bill waits for. */
-function isUnclear(world: PlainWorld, to: string | null, day: Day): boolean {
-  if (to !== world.card.name) return false
-  const known = lastTwo(world)
-  const own = known.find((bill) => day > bill.day && day <= bill.end)
-  if (own === undefined) return true
+const billOn = (world: PlainWorld, day: Day) =>
+  lastTwo(world).find((bill) => day > bill.day && day <= bill.end)
+
+/** A transfer to the card that may be for a bill that was taken as paid. */
+function isInDoubt(world: PlainWorld, to: string | null, day: Day): boolean {
+  const [known, own] = [lastTwo(world), billOn(world, day)]
+  if (to !== world.card.name || own === undefined) return false
   const isTaken = (due: Day) => billsTaken(world).some((bill) => bill.day === due)
   return known.some(
-    (bill) => isTaken(bill.due) && bill.day <= own.day && !(bill === own && day <= own.due),
+    (bill) => isTaken(bill.due) && bill.day <= own.day && !(bill.day === own.day && day <= own.due),
   )
 }
+
+/** One that somebody has to say more about, or that is for no bill that is known. */
+const isUnclear = (world: PlainWorld, to: string | null, day: Day): boolean =>
+  isInDoubt(world, to, day) || (to === world.card.name && billOn(world, day) === undefined)
 
 const withPlan = (world: PlainWorld, plan: Plan, is: Plan["is"], move?: Move): PlainWorld => {
   const others = Object.fromEntries(Object.entries(world.paid).filter(([of]) => of !== plan.name))
@@ -199,7 +204,7 @@ export function timePassed(world: PlainWorld): PlainWorld {
     const { from, to, due: day } = plan
     const amount = taken(now, plan)
     if (amount === 0) return now
-    if (isUnclear(now, to, day)) return withPlan(now, plan, "waits")
+    if (isInDoubt(now, to, day)) return withPlan(now, plan, "waits")
     return withPlan(now, plan, "assumed", {
       ...{ from, to, amount, day, typed: typedFor(day, now), heldBy: [] },
     })
@@ -348,19 +353,21 @@ function answered(
     if (to === world.card.name) believed = made(believed)
   }
   // Nothing else is planned or taken as paid than before: not a bill either that nobody spoke of.
-  // Only a payment that somebody made takes the place of the one that the app took for made.
+  // Only a payment that somebody made takes the place of the one that the app took for made, and what
+  // it leaves unpaid is taken as paid by nobody.
   for (const bill of lastTwo(world)) {
     if (spokenOf.includes(bill.day)) continue
-    const [was, is] = [believed, asIf].map((one) =>
-      billsTaken(one).find(({ day }) => day === bill.due),
+    const [first = 0, then = 0, is = 0] = [before_, believed, asIf].map(
+      (one) => billsTaken(one).find(({ day }) => day === bill.due)?.amount,
     )
-    if (is?.amount === was?.amount) continue
+    const was = Math.min(first, then)
+    if (is === was) continue
     const { payer: from, name: to } = world.card
     both((one) =>
-      was === undefined
+      was === 0
         ? notOut(one, bill.day)
         : paidBill(one, {
-            ...{ from, to, amount: was.amount, day: bill.due, heldBy: [] },
+            ...{ from, to, amount: was, day: bill.due, heldBy: [] },
             typed: typedFor(bill.due, world),
           }),
     )

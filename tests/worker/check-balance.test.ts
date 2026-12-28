@@ -487,6 +487,37 @@ describe.each(moneyWorlds)("the real figure of an account on %s", (_, open) => {
     expect(await entries()).toMatchObject([{ amount: rupees(made), assumed: false }])
   })
 
+  it("does not take a later bill as paid because an older payment was less than assumed", async () => {
+    // The app took ₹3,000 as paid by the main bank on 17 November. It was a transfer of ₹2,000.
+    const toCard = once("To the card", "2026-11-14", 2_000, {
+      ...{ entryKind: "move", label: "move", toAccountId: card },
+    })
+    const checkedOn = { "Main bank": ago(54), "Everyday card": ago(54), Savings: ago(54) }
+    const given = startWith({
+      ...{ holds: { "Main bank": 20_000, "Everyday card": -3_000, Savings: 9_000 }, checkedOn },
+      items: [toCard],
+      settlements: [
+        settlementRow("To the card", "2026-11-14", { result: "reopened", transactionId: null }),
+      ],
+    })
+    const november = { statementDate: "2026-11-10", dueDate: "2026-11-17" } as const
+    app = await open({
+      ...given,
+      // Savings pay the card since.
+      accounts: (given.accounts ?? []).map((one) =>
+        one.id === card ? { ...one, statementDay: 10, dueDay: 17, paidFromId: savings } : one,
+      ),
+      cardStatements: [billRow("Everyday card", { ...november, paidFromId: bank })],
+    })
+    const all = async () => [await holds(bank), await holds(card), await holds(savings)]
+    expect(await all()).toEqual([17_000, 0, 9_000])
+    await check(card, -1_000, { answers: { "To the card": true } })
+    expect(await all()).toEqual([18_000, -1_000, 9_000])
+    expect([await gap(), await leftOnBill()]).toEqual([0, 1_000])
+    await nextDay()
+    expect(await all()).toEqual([18_000, -1_000, 9_000])
+  })
+
   it("leaves a card bill paid when all that was on it was not bought after all", async () => {
     // ₹3,000 for films on the 20th, a statement on the 21st, and its payment on the 23rd.
     const films = once("Films", ago(5), 3_000, { accountId: card, label: "subscription" })

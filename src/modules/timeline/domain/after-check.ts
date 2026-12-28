@@ -108,12 +108,12 @@ function withAct(facts: MoneySnapshot, act: CheckAct): MoneySnapshot {
 
 /**
  * What keeps the assumed payments of card bills as they were, but for those that somebody spoke of.
- * Without it an answer about one payment would have the app assume another one. `believed` already
- * has every payment that somebody made to a card, as that one takes the place of an assumed one.
+ * Without it an answer about one payment would have the app assume another one. A payment that
+ * somebody made takes the place of an assumed one, so `believed`, which has all of those, can only
+ * lower what was assumed `before`. What it leaves unpaid stays owed, also on a later bill.
  */
 function pinned(
-  believed: MoneySnapshot,
-  answered: MoneySnapshot,
+  { before, believed, answered }: Record<"before" | "believed" | "answered", MoneySnapshot>,
   spokenOf: ReadonlySet<string>,
 ): readonly CheckAct[] {
   const acts: CheckAct[] = []
@@ -121,7 +121,10 @@ function pinned(
   for (const { accountId: cardId, bills } of believed.cards) {
     for (const { statementDate, dueDate: date } of bills) {
       if (spokenOf.has(waitKey(cardId, statementDate))) continue
-      const [was, is] = [believed, after].map((facts) => guessFor(facts, { cardId, date }))
+      const [first, then, is] = [before, believed, after].map((facts) =>
+        guessFor(facts, { cardId, date }),
+      )
+      const was = first && then && (then.amount < first.amount ? then : first)
       if (is?.amount === was?.amount) continue
       const act: CheckAct =
         was === undefined
@@ -209,7 +212,7 @@ export function afterCheck(
       if (entry.amount > 0) pay(entry, { beforeOther, settles: { itemId: id, date } })
     }
   }
-  pinned(believed, unchecked, said).forEach((act) => {
+  pinned({ before, believed, answered: unchecked }, said).forEach((act) => {
     take(act)
   })
 

@@ -58,10 +58,11 @@ const ways = fc.constantFrom<readonly [Holder | null, Holder | null]>(
 )
 const minute = fc.integer({ min: 0, max: 40 })
 const days = (max: number) => fc.oneof(fc.nat(Math.min(6, max)), fc.nat(max))
-/** In days from today, and mostly where a check asks about it. */
+/** In days from today, and mostly where a check asks about it. Some are of the bill before. */
 const due = fc.oneof(
   { weight: 3, arbitrary: fc.integer({ min: -5, max: 0 }) },
   fc.integer({ min: -9, max: 8 }),
+  fc.integer({ min: -50, max: 8 }),
 )
 const aRead = (from: number, to: number, max: number) =>
   fc.record({ amount: fc.integer({ min: from, max: to }), back: days(max), minute })
@@ -150,8 +151,27 @@ const quickBill = fc
       notOut: [],
     }
   })
+/**
+ * A payment of the bill before the last one that nobody has confirmed, on a card that was not looked
+ * at since. It is seldom what the app took as paid, and what is missing is then on the last bill.
+ */
+const oldPayment = fc
+  .record({ rest: drawn, owed: rupees, amount: rupees, due: fc.integer({ min: -44, max: -38 }) })
+  .map(({ rest, owed, amount, due }): Drawn => {
+    const { bank, card } = rest.reads
+    const reads = {
+      ...rest.reads,
+      ...{ bank: { ...bank, back: 50 }, card: { ...card, back: 50, amount: -owed } },
+    }
+    const plan = { way: ["bank", "card"], amount, due, is: "waits" } as const
+    const moves = rest.moves.filter(({ way }) => way[1] !== "card")
+    return {
+      ...{ ...rest, reads, moves, statementDay: 10, dueDay: 17, notOut: [] },
+      plans: [plan, ...rest.plans.slice(0, 2)],
+    }
+  })
 export const anyWorld: fc.Arbitrary<PlainWorld> = fc
-  .oneof({ weight: 7, arbitrary: drawn }, quickBill)
+  .oneof({ weight: 7, arbitrary: drawn }, quickBill, oldPayment)
   .map(worldOf)
 
 const minutesOn = (day: DateKey, minute: number) => startOf(day, timeZone) + minute * 60_000

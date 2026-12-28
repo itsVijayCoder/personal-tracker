@@ -108,7 +108,7 @@ const often = ["untouched", "a bill", "a date", "a date opened again", "two or m
 const rarely = [
   ...["withdrawal", "asks for the other account", "a bill opened again", "unanswered"],
   ...["a bill that nobody spoke of stays open", "a payment is kept"],
-  "answers leave the others alone",
+  ...["answers leave the others alone", "a payment of the bill before"],
 ]
 const anyCheck = fc.record({
   who: fc.constantFrom<Holder>("bank", "bank", "bank", "card", "card", "cash", "savings", "loan"),
@@ -260,6 +260,20 @@ describe("the real figure of an account, in any household", () => {
               expect(beside, "beside an assumed payment").toEqual([])
             }
 
+            // Nobody hears of a payment that the app takes as made because of an answer about another.
+            const [assumedThen, assumedNow] = [snapshot, promised.snapshot].map(
+              (some) => withTimePassed(some, known.now).assumed,
+            )
+            const billsSpokenOf = wanted.filter(
+              (row, index) => row.name === names.card && said[index] !== row.happened,
+            )
+            for (const entry of assumedNow ?? []) {
+              if (entry.toAccountId !== idOf(names.card) || entry.itemId !== null) continue
+              if (billsSpokenOf.some(({ due }) => due === entry.date)) continue
+              const before = assumedThen?.find(({ id }) => id === entry.id)?.amount ?? 0
+              expect(entry.amount, "a payment of a bill").toBeLessThanOrEqual(before)
+            }
+
             // The three promises, without the help of the plain version.
             expect(now.holds[name]).toBe(figure)
             const answered = wanted.filter((row, index) => said[index] !== row.happened)
@@ -325,6 +339,14 @@ describe("the real figure of an account, in any household", () => {
               answered.some((row) => row.name !== names.card && row.happened),
             )
             count("two or more", answered.length > 1)
+            count(
+              "a payment of the bill before",
+              promised.acts.some(
+                (act) =>
+                  act.do === "pay" &&
+                  madeOn.some((day) => day === act.entry.date && day < "2026-12-01"),
+              ),
+            )
             count(
               "a bill that nobody spoke of stays open",
               promised.acts.filter(({ do: act }) => act === "reopen-bill").length >
