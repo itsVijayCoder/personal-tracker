@@ -53,6 +53,20 @@ const anyAct = fc.oneof(
 )
 type Act = typeof anyAct extends fc.Arbitrary<infer T> ? T : never
 
+/**
+ * Found by chance: a payment goes to the day of a statement that was confirmed before. So it is of
+ * the next bill, and what is assumed for the one before comes back.
+ */
+const typedAfterItsStatement: Act[] = [
+  { act: "statement", bill: 0, amount: 800 },
+  { act: "on", later: 10 },
+  { act: "on", later: 10 },
+  { act: "type", type: "pay", amount: 2500, back: 5 },
+  { act: "on", later: 13 },
+  { act: "statement", bill: 1, amount: 2500 },
+  { act: "fix", which: 1, amount: 1900, back: 17, forBill: true },
+]
+
 /** The last day keeps the bill of 20 December among the last two. */
 const lastDay: DateKey = "2027-02-20"
 const firstDay: DateKey = "2026-12-22"
@@ -61,13 +75,19 @@ const firstDay: DateKey = "2026-12-22"
 async function alwaysHolds(app: MoneyApp, now: Played) {
   const rows = (await app.rows("transactions")).filter(({ kind }) => kind === "move")
   const { cards } = await app.snapshot()
+  const looks = (await app.rows("balanceChecks")).filter(({ ofStatement }) => ofStatement)
+  /** What was typed after the statement of its own day was not on it, so it is of the day after. */
+  const dayOnCard = ({ date, enteredAt, toBeforeCheck }: (typeof rows)[number]): DateKey =>
+    looks.some((look) => look.date === date && enteredAt > look.checkedAt) && !toBeforeCheck
+      ? addDays(date, 1)
+      : date
   for (const { statementDate, dueDate, endsOn } of cards[0]?.bills ?? []) {
     const guesses = rows.filter(({ assumed, date }) => assumed && date === dueDate)
     expect(guesses.length, "one assumed payment for a bill").toBeLessThanOrEqual(1)
-    const isPaid = rows.some(
-      ({ assumed, notForBill, date }) =>
-        !assumed && !notForBill && date > statementDate && date <= endsOn,
-    )
+    const isPaid = rows
+      .filter(({ assumed, notForBill }) => !assumed && !notForBill)
+      .map(dayOnCard)
+      .some((day) => day > statementDate && day <= endsOn)
     expect(isPaid && guesses.length > 0, "assumed beside a real payment").toBe(false)
   }
   const dues = (await app.rows("cardStatements")).map(({ dueDate }) => dueDate)
@@ -235,7 +255,7 @@ describe("a card after anything that people and the job do", () => {
         expect((await app.account("Main bank")).balance).toBe(bank * 100)
         expect((await app.account(card)).balance).toBe(held * 100)
       }),
-      { numRuns: Math.ceil(cases / 20) },
+      { numRuns: Math.ceil(cases / 20), examples: [[typedAfterItsStatement]] },
     )
     await annotate(JSON.stringify(Object.fromEntries(seen)))
     // Each kind has to come up, or the comparison says little.
