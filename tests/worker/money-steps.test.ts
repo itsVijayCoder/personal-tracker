@@ -10,6 +10,7 @@ import { moneyWorlds, refusal } from "./money-worlds"
 /* Christmas Day 2026, right after the codes were saved: there are types and categories only. */
 
 const today = "2026-12-25"
+const taken = { changeId: null, isTaken: true }
 const account = (
   name: string,
   type: string,
@@ -68,12 +69,25 @@ describe.each(moneyWorlds)("setting up money, in %s", (_, open) => {
 
     await finish({ step: "accounts" }, income)
     expect(await settings()).toMatchObject({ cushion: 5_000_00, setUpNext: "usual" })
-    // As when the answer was lost, or a second device was still there with another figure.
+    // As when the answer was lost.
     const revision = await app.revision()
-    await finish({ step: "accounts" }, income)
+    expect(await app.finishMoneyStep({ step: "accounts" })).toEqual(taken)
+    expect(await app.finishMoneyStep(income)).toEqual(taken)
     expect(await app.revision()).toBe(revision)
-    await finish({ step: "income", cushion: 0 })
-    expect(await settings()).toMatchObject({ cushion: 0, setUpNext: "usual", trackingSince: null })
+  })
+
+  it("keeps the first answer to a step, whatever an old screen still sends", async () => {
+    await app.saveAccount(bank)
+    const cash = account("Cash", "Cash", 500_00)
+    await app.saveAccount(cash)
+    const income = { step: "income", cushion: 5_000_00 } as const
+    await finish({ step: "accounts" }, income)
+    const other = { step: "income", cushion: 10_000_00 } as const
+    expect(await app.finishMoneyStep(other)).toEqual({ ...taken, isTaken: false })
+    expect(await settings()).toMatchObject({ cushion: 5_000_00, setUpNext: "usual" })
+    await finish(usual(cash.id))
+    expect(await app.finishMoneyStep(usual(bank.id))).toEqual({ ...taken, isTaken: false })
+    expect(await settings()).toMatchObject({ payAccountId: cash.id, setUpNext: "bills" })
   })
 
   it("keeps the day it was finished", async () => {
@@ -83,7 +97,7 @@ describe.each(moneyWorlds)("setting up money, in %s", (_, open) => {
     })
     app.clock.today = "2026-12-26"
     await finish({ step: "bills" }, { step: "income", cushion: 1_000_00 })
-    expect(await settings()).toMatchObject({ cushion: 1_000_00, trackingSince: today })
+    expect(await settings()).toMatchObject({ cushion: 0, trackingSince: today })
   })
 
   it("lets a card be what is paid with most, and it stays that", async () => {

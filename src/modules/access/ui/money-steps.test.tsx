@@ -157,11 +157,16 @@ describe("on another device", () => {
   it("is led on by what the server says, not by what it shows", async () => {
     await startAt("income")
     await comesTo(5, "Cushion and payday")
+    await expect.element(field("Cushion")).toHaveValue("10,000")
     // Meanwhile somebody finished these two on the phone.
     await behind.app.finishMoneyStep({ step: "income", cushion: 5_000_00 })
     await behind.app.finishMoneyStep({ step: "usual", payAccountId: idOf("Everyday card") })
     await press("Continue")
     await comesTo(7, "Bills and subscriptions")
+    expect(await settings()).toMatchObject({ cushion: 5_000_00 })
+    await expect
+      .poll(message)
+      .toBe("This step was done before, and what was chosen then stays as it was.")
   })
 })
 

@@ -8,18 +8,16 @@ import { isBefore, type MoneyStepInput, stepAfter } from "../domain"
 
 type Choice = Partial<Pick<StoredSettings, "cushion" | "payAccountId">>
 
-const nothing = { changeId: null } as const
-
 /**
  * Stores what a step of set-up chose, and which one comes next, so that any device goes on there.
- * The last one sets the day from which averages count. A step that was done before can be sent
- * again, by a second device or because its answer was lost: it never leads back.
+ * The last one sets the day from which averages count. A step that was done before stays as it was:
+ * an old screen, or one whose answer was lost, only hears whether the same is stored.
  */
 export const makeFinishMoneyStep =
   (ports: {
     money: Pick<MoneyReader, "lists">
     commit: Committer<{ settings: StoredSettings }>
-  }): UseCase<MoneyStepInput, { changeId: null }> =>
+  }): UseCase<MoneyStepInput, { changeId: null; isTaken: boolean }> =>
   async (input, context) => {
     const { today } = context
     const stored = await ports.money.lists(today)
@@ -41,19 +39,22 @@ export const makeFinishMoneyStep =
       choice = { payAccountId }
     }
 
+    const isDone = before.trackingSince !== null || input.step !== before.setUpNext
+    if (isDone) {
+      const isTaken =
+        (choice.cushion ?? before.cushion) === before.cushion &&
+        (choice.payAccountId ?? before.payAccountId) === before.payAccountId
+      return { changeId: null, isTaken }
+    }
     const next = stepAfter(input.step)
-    const isNew = before.trackingSince === null && input.step === before.setUpNext
     const after: StoredSettings = {
       ...{ ...before, ...choice },
-      ...(isNew && (next === null ? { trackingSince: today } : { setUpNext: next })),
+      ...(next === null ? { trackingSince: today } : { setUpNext: next }),
     }
-    const isSame =
-      !isNew && after.cushion === before.cushion && after.payAccountId === before.payAccountId
-    if (isSame) return nothing
     await ports.commit.commit(
       [{ op: "update", table: "settings", before, after }],
       { label: "Set-up", undo: false },
       context,
     )
-    return nothing
+    return { changeId: null, isTaken: true }
   }

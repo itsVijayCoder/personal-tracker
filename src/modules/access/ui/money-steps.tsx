@@ -3,6 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query"
 import { type ReactNode, useId, useState } from "react"
 import { useAnswer } from "@/client/use-answer"
+import { useNotice } from "@/client/stores/notice"
 import { useSend } from "@/client/use-change"
 import { AmountInput } from "@/components/patterns/amount-input"
 import { Box } from "@/components/patterns/box"
@@ -40,9 +41,14 @@ function useFinish(): Finish {
     send(
       accessContracts.finishMoneyStep,
       step,
-      { update: () => undefined, message: () => "" },
       {
-        stored: () => {
+        update: () => undefined,
+        message: ({ isTaken }) =>
+          isTaken ? "" : "This step was done before, and what was chosen then stays as it was.",
+      },
+      {
+        stored: (notice) => {
+          if (notice.message !== "") useNotice.setState({ notice })
           void askState(client).then(() => {
             setBusy(false)
           })

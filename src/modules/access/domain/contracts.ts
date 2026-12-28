@@ -221,7 +221,8 @@ export const accessContracts = {
     input: z.object({ version: z.int() }),
     maxBytes,
   }),
-  finishMoneyStep: contract<{ changeId: null }>()({
+  /** `isTaken` is false when the step was done before with another answer, which stays. */
+  finishMoneyStep: contract<{ changeId: null; isTaken: boolean }>()({
     method: "POST",
     path: "/api/access/set-up/money",
     access: "unlocked",
