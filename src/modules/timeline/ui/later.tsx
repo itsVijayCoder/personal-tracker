@@ -8,6 +8,12 @@ export const ItemSheet = dynamic(() => import("./item-sheet").then((file) => fil
   ssr: false,
 })
 
+/** What is below the horizon. The figure comes first. */
+export const HomeLists = dynamic(() => import("./home-lists").then((file) => file.HomeLists), {
+  ssr: false,
+  loading: RowsLoading,
+})
+
 /** The whole page of what repeats. Its frame comes first, so that no other page carries it. */
 export const BillsAndSubscriptions = dynamic(
   () => import("./repeating-lists").then((file) => file.BillsAndSubscriptions),

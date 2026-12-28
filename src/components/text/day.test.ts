@@ -1,6 +1,6 @@
 import { expect, it } from "vitest"
 import type { DateKey } from "@/shared/date"
-import { dayText, shortDayText } from "./day"
+import { dayText, shortDayText, wholeDayText } from "./day"
 
 it.each<[DateKey, string]>([
   ["2026-12-25", "Today"],
@@ -21,4 +21,9 @@ it.each<[DateKey, string]>([
   ["2027-11-25", "25 Nov 2027"],
 ])("leaves the weekday out where there is little room: %s", (date, text) => {
   expect(shortDayText(date, "2026-12-25")).toBe(text)
+})
+
+it("writes a day in full, short enough for a title or to be read out", () => {
+  expect(wholeDayText("2026-12-31")).toBe("Thursday 31 Dec")
+  expect(wholeDayText("2026-12-29", "long")).toBe("Tuesday 29 December")
 })

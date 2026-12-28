@@ -9,6 +9,8 @@ export const buttonVariants = cva(
       variant: {
         default: "bg-primary text-primary-foreground",
         secondary: "bg-secondary text-secondary-foreground",
+        // Floats over the sky.
+        glass: "bg-glass text-foreground",
         destructive: "text-destructive",
         // Words that can be pressed, in the colour of what is around them.
         ghost: "",

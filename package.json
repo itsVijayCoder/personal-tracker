@@ -14,6 +14,9 @@
     "safari 17.5",
     "ios_saf 17.5"
   ],
+  "sideEffects": [
+    "*.css"
+  ],
   "scripts": {
     "prepare": "git config core.hooksPath .githooks; next typegen && pnpm types:worker",
     "dev": "next dev",

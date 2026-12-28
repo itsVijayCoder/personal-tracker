@@ -1,0 +1,53 @@
+import type { DateKey } from "@/shared/date"
+import type { Paise } from "@/shared/money"
+import type { Item } from "./item"
+import { countedIn, type Movement } from "./movements"
+import type { DayProjection } from "./project"
+import type { MoneySnapshot } from "./snapshot"
+
+/** Something that is planned, as a row says it. */
+export interface ComingRow {
+  id: string
+  /** The day it is due, which can have passed. */
+  date: DateKey
+  name: string
+  amount: Paise
+  /** What it does to the money that can be spent. `moved` changes nothing about it. */
+  tone: "in" | "out" | "moved"
+  /** It was due, and only a person can say what became of it. */
+  waits: Item["entryKind"] | null
+}
+
+const rowOf = (
+  move: Movement,
+  { counts, today }: { counts: (accountId: string) => boolean; today: DateKey },
+): ComingRow => {
+  const change = move.effects
+    .filter(({ accountId }) => counts(accountId))
+    .reduce((sum, { amount }) => sum + amount, 0)
+  const tone = change === 0 ? "moved" : change > 0 ? "in" : "out"
+  const { amount } = move
+  if (move.of === "card-bill") {
+    const { card, bill } = move
+    return {
+      ...{ id: `${card.id} ${bill.statementDate}`, date: bill.dueDate, name: `${card.name} bill` },
+      ...{ amount, tone, waits: bill.dueDate < today ? "move" : null },
+    }
+  }
+  const { item, due, awaited } = move
+  return {
+    ...{ id: `${item.id} ${due}`, date: due, name: item.name, amount, tone },
+    waits: awaited || due < today ? item.entryKind : null,
+  }
+}
+
+/** What some days hold, by the day it was due. */
+export function comingIn(
+  days: readonly Pick<DayProjection, "movements">[],
+  snapshot: MoneySnapshot,
+): readonly ComingRow[] {
+  const about = { counts: countedIn(snapshot), today: snapshot.today }
+  return days
+    .flatMap(({ movements }) => movements.map((move) => rowOf(move, about)))
+    .toSorted((one, other) => one.date.localeCompare(other.date))
+}

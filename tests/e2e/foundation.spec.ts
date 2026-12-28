@@ -2,11 +2,11 @@ import { readPages } from "../../scripts/pages.mjs"
 import { expectNoAxeFindings } from "../helpers/axe"
 import { expect, test } from "../helpers/story"
 
-test("the page opens, asks the app and says that it is running", async ({ page }) => {
+test("the page opens, asks the app and says what it knows", async ({ page }) => {
   const response = await page.goto("/")
   expect(response?.headers()["content-security-policy"]).toContain("script-src 'self' 'sha256-")
   await expect(page.getByRole("heading", { name: "Home" })).toBeVisible()
-  await expect(page.getByRole("status")).toHaveText("The app is running.")
+  await expect(page.getByText("Not known yet")).toBeVisible()
   await expectNoAxeFindings(page)
 })
 
@@ -14,15 +14,15 @@ test("the page says so when the app cannot be reached, and tries again", async (
   page,
   problems,
 }) => {
-  await page.route("/api/health", (route) => route.abort())
+  await page.route("/api/home", (route) => route.abort())
   await page.goto("/")
-  await expect(page.getByRole("status")).toContainText("cannot be reached")
+  await expect(page.getByRole("alert")).toContainText("cannot be reached")
   await expectNoAxeFindings(page)
   expect(problems.splice(0)).toEqual([expect.stringContaining("Failed to load resource")])
 
-  await page.unroute("/api/health")
+  await page.unroute("/api/home")
   await page.getByRole("button", { name: "Try again" }).click()
-  await expect(page.getByRole("status")).toHaveText("The app is running.")
+  await expect(page.getByText("Not known yet")).toBeVisible()
 })
 
 test("an unknown address shows the 404 page, and the Worker does not run", async ({
@@ -38,7 +38,7 @@ test("an unknown address shows the 404 page, and the Worker does not run", async
   expect(problems.splice(0)).toEqual([expect.stringContaining("404")])
 
   await page.getByRole("link", { name: "Go to the start" }).click()
-  await expect(page.getByRole("status")).toHaveText("The app is running.")
+  await expect(page.getByText("Not known yet")).toBeVisible()
 })
 
 test("the 404 page refuses a foreign script at any address", async ({ page, problems }) => {
@@ -60,7 +60,7 @@ test("the 404 page refuses a foreign script at any address", async ({ page, prob
 
 test("an address with capital letters leads to its page", async ({ page, problems }) => {
   await page.goto("/Index?q=1")
-  await expect(page.getByRole("status")).toHaveText("The app is running.")
+  await expect(page.getByText("Not known yet")).toBeVisible()
   expect(new URL(page.url()).search).toBe("?q=1")
   expect(problems.splice(0)).toEqual([expect.stringContaining("404")])
 })

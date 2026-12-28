@@ -19,7 +19,9 @@ import { codeList } from "@/components/patterns/code-list.gallery"
 import { colourRow } from "@/components/patterns/colour-row.gallery"
 import { dayPicker } from "@/components/patterns/day-picker.gallery"
 import { firstRun } from "@/components/patterns/first-run.gallery"
+import { flatSky } from "@/components/patterns/flat-sky.gallery"
 import { formField } from "@/components/patterns/form-field.gallery"
+import { glanceTile } from "@/components/patterns/glance-tile.gallery"
 import { horizon } from "@/components/patterns/horizon.gallery"
 import { iconGrid } from "@/components/patterns/icon-grid.gallery"
 import { icon } from "@/components/patterns/icon.gallery"
@@ -29,6 +31,7 @@ import { lineInput } from "@/components/patterns/line-input.gallery"
 import { listEditor } from "@/components/patterns/list-editor.gallery"
 import { listRow } from "@/components/patterns/list-row.gallery"
 import { meter } from "@/components/patterns/meter.gallery"
+import { moreButton } from "@/components/patterns/more-button.gallery"
 import { moreMenu } from "@/components/patterns/more-menu.gallery"
 import { nameChips } from "@/components/patterns/name-chips.gallery"
 import { pageHeader } from "@/components/patterns/page-header.gallery"
@@ -44,6 +47,8 @@ import { settingRow } from "@/components/patterns/setting-row.gallery"
 import { sheetForm } from "@/components/patterns/sheet-form.gallery"
 import { showMore } from "@/components/patterns/show-more.gallery"
 import { sideNav } from "@/components/patterns/side-nav.gallery"
+import { skyFigure } from "@/components/patterns/sky-figure.gallery"
+import { skyFrame } from "@/components/patterns/sky-frame.gallery"
 import { skyScreen } from "@/components/patterns/sky-screen.gallery"
 import { splitBar } from "@/components/patterns/split-bar.gallery"
 import { stepper } from "@/components/patterns/stepper.gallery"
@@ -74,7 +79,9 @@ export const entries: readonly GalleryEntry[] = [
   colourRow,
   dayPicker,
   firstRun,
+  flatSky,
   formField,
+  glanceTile,
   horizon,
   icon,
   iconGrid,
@@ -84,6 +91,7 @@ export const entries: readonly GalleryEntry[] = [
   listEditor,
   listRow,
   meter,
+  moreButton,
   moreMenu,
   nameChips,
   pageHeader,
@@ -99,6 +107,8 @@ export const entries: readonly GalleryEntry[] = [
   sheetForm,
   showMore,
   sideNav,
+  skyFigure,
+  skyFrame,
   skyScreen,
   splitBar,
   stepper,

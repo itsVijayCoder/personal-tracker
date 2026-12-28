@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic"
 import { usePathname } from "next/navigation"
 import { type ReactNode, useState } from "react"
-import { OpenMore } from "./page-header"
+import { OpenMore } from "./more-button"
 import type { Places } from "./places"
 import { SideNav } from "./side-nav"
 import { TabBar } from "./tab-bar"
@@ -49,7 +49,7 @@ export function AppShell({ places, onAdd, onLock, children }: AppShellProps) {
         <div
           id="content"
           tabIndex={-1}
-          className="min-w-0 flex-1 pt-[calc(16px+var(--safe-top))] pr-[calc(20px+var(--safe-right))] pb-[calc(110px+var(--safe-bottom))] pl-[calc(20px+var(--safe-left))] outline-none wide:px-6.5 wide:pt-6.5 wide:pr-[calc(26px+var(--safe-right))] wide:pb-7.5"
+          className="min-w-0 flex-1 pt-(--page-top) pr-(--page-right) pb-[calc(110px+var(--safe-bottom))] pl-(--page-left) outline-none [--page-left:calc(20px+var(--safe-left))] [--page-right:calc(20px+var(--safe-right))] [--page-top:calc(16px+var(--safe-top))] wide:pb-7.5 wide:[--page-left:26px] wide:[--page-right:calc(26px+var(--safe-right))] wide:[--page-top:26px]"
         >
           {children}
         </div>

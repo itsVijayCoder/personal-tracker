@@ -29,3 +29,10 @@ export function dateText(date: DateKey, today: DateKey): string {
   // Put together here, as browsers do not agree on the comma.
   return `${weekdayOf(date)}, ${inThisYear.format(Date.parse(date))}`
 }
+
+const longWeekday = written({ weekday: "long" })
+const month = { short: inThisYear, long: written({ day: "numeric", month: "long" }) }
+
+/** "Thursday 31 Dec" for a title, "Thursday 31 December" to be read out. */
+export const wholeDayText = (date: DateKey, as: "short" | "long" = "short"): string =>
+  `${longWeekday.format(Date.parse(date))} ${month[as].format(Date.parse(date))}`

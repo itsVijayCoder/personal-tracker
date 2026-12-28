@@ -1,3 +1,4 @@
+import { isCounted } from "@/modules/money/domain"
 import { horizonSky } from "./horizon-sky"
 import { type DayProjection, project } from "./project"
 import { type SafeToSpend, safeToSpend } from "./safe-to-spend"
@@ -17,6 +18,10 @@ export interface Ahead {
   /** Today and the thirty days after it. */
   days: readonly DayAhead[]
 }
+
+/** Without an account to spend from there is no figure, and ₹0 would be a wrong one. */
+export const isKnown = ({ accounts }: MoneySnapshot): boolean =>
+  accounts.some(({ account }) => isCounted(account))
 
 export function ahead(snapshot: MoneySnapshot): Ahead {
   const safe = safeToSpend(snapshot)

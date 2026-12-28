@@ -2,7 +2,8 @@
 
 import type { ComponentProps } from "react"
 import type { GalleryEntry } from "@/components/gallery/entry"
-import { OpenMore, PageHeader } from "./page-header"
+import { OpenMore } from "./more-button"
+import { PageHeader } from "./page-header"
 
 const WithMore = (props: ComponentProps<typeof PageHeader>) => (
   <OpenMore value={() => undefined}>

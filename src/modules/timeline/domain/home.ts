@@ -1,6 +1,6 @@
-import type { EntryKind, EntryLine } from "@/modules/money/domain"
+import type { Entry, EntryKind, EntryLine } from "@/modules/money/domain"
 import type { Area } from "@/shared/area"
-import { addDays, type DateKey } from "@/shared/date"
+import { addDays, type DateKey, daysBetween } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 import type { MoneySnapshot } from "./snapshot"
 
@@ -47,3 +47,27 @@ export const spentByDay = (sums: readonly SpentSum[], today: DateKey): Paise[] =
       .filter((one) => one.date === date)
       .reduce((spent, { kind, amount }) => spent + (kind === "out" ? amount : -amount), 0)
   })
+
+/** The rows of today with one more, another one in its place, or one less. */
+export function withAdded(
+  rows: Home["addedToday"],
+  { id, row }: { id: string; row: AddedRow | null },
+): Home["addedToday"] {
+  if (row === null) return rows.filter((one) => one.id !== id)
+  const isThere = rows.some((one) => one.id === id)
+  return isThere ? rows.map((one) => (one.id === id ? row : one)) : [row, ...rows]
+}
+
+type Spending = Pick<Entry, "kind" | "date" | "amount" | "itemId">
+
+/** The days of the chart with an entry added, or taken away again with the sign turned round. */
+export function withSpent(
+  days: readonly Paise[],
+  { kind, date, amount, itemId }: Spending,
+  { sign, today }: { sign: 1 | -1; today: DateKey },
+): readonly Paise[] {
+  if (itemId !== null || (kind !== "out" && kind !== "back")) return days
+  const change = kind === "out" ? sign * amount : -sign * amount
+  const at = days.length - 1 - daysBetween(date, today)
+  return days.map((spent, day) => (day === at ? spent + change : spent))
+}

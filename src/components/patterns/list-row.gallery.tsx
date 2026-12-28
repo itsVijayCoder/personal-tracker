@@ -33,6 +33,18 @@ export const listRow: GalleryEntry = {
         <ListRow lead={<RowMark name="wallet" />} title="Wallet" note="Not used" />
       </Box>
     ),
+    Slim: () => (
+      <Box>
+        <ListRow
+          isSlim
+          lead={<AreaDot area="money" />}
+          title="Vegetables"
+          value={<Amount value={rupees(260)} />}
+          href="/gallery"
+        />
+        <ListRow isSlim lead={<AreaDot area="health" />} title="Weight" value="78.4 kg" />
+      </Box>
+    ),
     Off: () => (
       <Box>
         <ListRow

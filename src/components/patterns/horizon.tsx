@@ -16,6 +16,7 @@ import type { Area } from "@/shared/area"
 import { followFinger } from "./drag"
 import { dayAt, heights, type Room, steppedLine, xOf } from "./horizon-line"
 import { glide, springTo, timeFor } from "./moves"
+import { SkyFrame } from "./sky-frame"
 
 /** A day on the line. */
 export interface HorizonDay {
@@ -274,14 +275,7 @@ export function Horizon({
   const isGuideInSky = guide !== undefined && later.some((height) => height > guideTop)
 
   return (
-    <div
-      onPointerDown={press}
-      className="relative isolate flex min-h-[calc(372px+var(--safe-top))] cursor-ew-resize touch-pan-y flex-col overflow-hidden text-on-sky select-none wide:min-h-82.5"
-    >
-      <div ref={sky} data-slot="sky" aria-hidden className="mark sky absolute inset-0 -z-10" />
-      <div className="relative z-10 pt-[calc(14px+var(--safe-top))] pr-19 pl-5.5 [--ring:var(--on-sky)]">
-        {children}
-      </div>
+    <SkyFrame sky={sky} header={children} onPointerDown={press}>
       <div
         ref={chart}
         role="slider"
@@ -404,6 +398,6 @@ export function Horizon({
           {hint} →
         </p>
       </div>
-    </div>
+    </SkyFrame>
   )
 }

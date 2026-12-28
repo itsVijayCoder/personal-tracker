@@ -2,7 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query"
 import { ApiError, call } from "@/client/api"
-import { lockIfTold } from "@/client/changes"
+import { type Cached, lockIfTold } from "@/client/changes"
 import { finishEntry, useEntryScreen } from "@/client/stores/entry"
 import { useNotice } from "@/client/stores/notice"
 import { type Asker, useChange } from "@/client/use-change"
@@ -14,15 +14,19 @@ import {
   moneyContracts,
   type MoneyLists,
 } from "@/modules/money/domain"
-import { type MoneySnapshot, timelineContracts } from "@/modules/timeline/domain"
+import { type Home, type MoneySnapshot, timelineContracts } from "@/modules/timeline/domain"
 import type { DateKey } from "@/shared/date"
 import { newId } from "@/shared/id"
 import {
   afterNoAnswer,
+  askedOf,
   deletedText,
   type Draft,
   draftOf,
+  entryIn,
   entrySent,
+  homeAfter,
+  type HomeChange,
   isPlanned,
   isWritten,
   reduceDraft,
@@ -59,10 +63,24 @@ const notSent = { open: true, saving: false, next: null }
 const aboutAccounts = ({ reopened }: EntrySaved) =>
   reopened.map((name) => `. ${name} is open again`).join("")
 const quiet = {
-  // What it does to the figures is read again with the answer.
+  // `onHome` shows it. Everything else is read again with the answer.
   update: () => undefined,
   message: aboutAccounts,
 }
+
+/**
+ * Moves the figures of Home at once. What is said of a bill that is paid no more, and what only
+ * comes later, waits for the answer of the server.
+ */
+const onHome =
+  (lists: MoneyLists, bill: BillAnswer | undefined, changeOf: (home: Home) => HomeChange | null) =>
+  (cached: Cached) => {
+    if (bill !== undefined) return
+    cached.update(timelineContracts.home, {}, (home) => {
+      const change = changeOf(home)
+      return change === null ? home : homeAfter(home, change, lists)
+    })
+  }
 
 /**
  * Sends the entry on the screen, or deletes it. The screen waits for the answer, so that nothing
@@ -80,11 +98,17 @@ export function useSendEntry() {
   /** What the screen does with an answer. `words` say what was done. */
   const asking = (
     draft: Draft,
-    { sent, words, stayFor }: { sent: Sending; words: string; stayFor?: () => Draft },
+    {
+      sent,
+      words,
+      update,
+      stayFor,
+    }: Pick<Asker, "update"> & { sent: Sending; words: string; stayFor?: () => Draft },
   ): Asker => {
     const isStillHere = () => getState().draft?.id === draft.id
     setState({ draft, unanswered: sent })
     return {
+      ...(update && { update }),
       stored: (notice) => {
         const said = `${words}${notice.message}`
         const { open, next } = getState()
@@ -187,7 +211,14 @@ export function useSendEntry() {
           const sent = withBill(sendingOf(draft, lists, snapshot), bill)
           const words = savedText(draft, lists, { amount: write, day, snapshot })
           const next = () => reduceDraft(draft, { do: "next", id: newId(), today }, lists)
-          const asker = asking(draft, { sent, words, ...(then === "next" && { stayFor: next }) })
+          const update = onHome(lists, bill, (home) => {
+            const after = sent.as === "plan" ? null : entryIn(draft, home.snapshot)
+            return after && { ...askedOf(draft, home.snapshot), before: draft.editing, after }
+          })
+          const asker = asking(draft, {
+            ...{ sent, words, update },
+            ...(then === "next" && { stayFor: next }),
+          })
           if (sent.as === "plan") saveItem(sent.input, asker)
           else if (sent.as === "settle") settleItem(sent.input, asker)
           else if (sent.as === "pay-bill") payBill(sent.input, asker)
@@ -196,7 +227,7 @@ export function useSendEntry() {
         (sent, draft) => JSON.stringify(sent) === JSON.stringify(sendingOf(draft, lists, snapshot)),
       )
     },
-    remove: (given: Draft, { snapshot, bill }: About) => {
+    remove: (given: Draft, { lists, snapshot, bill }: About & { lists: MoneyLists }) => {
       settle(
         given,
         (draft, isGone) => {
@@ -216,7 +247,12 @@ export function useSendEntry() {
           const sent = { as: "entry", input: toEntry(draftOf(editing)) } as const
           removeEntry(
             { id, version, ...(bill && { bill }) },
-            asking(draft, { sent, words: deleted }),
+            asking(draft, {
+              ...{ sent, words: deleted },
+              update: onHome(lists, bill, () => ({
+                ...{ before: editing, after: null, match: null, paysBill: undefined },
+              })),
+            }),
           )
         },
         () => false,

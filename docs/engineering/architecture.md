@@ -49,7 +49,7 @@ migrations/         SQL written by drizzle-kit, reviewed like code.
 tests/              e2e, fixtures, helpers shared by tests.
 ```
 
-Folders appear with their first file. A unit test sits beside its file as `name.test.ts`. Each folder inside a module has one `index.ts`; code outside that folder imports only that file. There are no other barrels.
+Folders appear with their first file. A unit test sits beside its file as `name.test.ts`. Each folder inside a module has one `index.ts`; code outside that folder imports only that file. There are no other barrels. `package.json` says that importing a file does nothing by itself (`sideEffects`), so an `index.ts` brings only what is used of it into the first load of a page. A file that has to run on its own is imported for something it exports.
 
 ### Who may import what
 

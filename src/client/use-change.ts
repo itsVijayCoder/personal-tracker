@@ -19,6 +19,8 @@ const undoOf = (changeId: string): Change => ({
 
 /** What a form does that waits for the answer. What it leaves out is said as always. */
 export interface Asker {
+  /** Shows more of it at once than the change itself knows. */
+  update?: (cached: Cached) => void
   stored?: (notice: Extract<Notice, { kind: "stored" }>) => void
   refused?: Change["refused"]
 }
@@ -38,11 +40,12 @@ export function useChange<I extends z.ZodType, O extends { changeId: string | nu
   },
 ) {
   const client = useQueryClient()
-  const mutate = (input: z.input<I>, { stored, refused }: Asker = {}) => {
+  const mutate = (input: z.input<I>, { update: more, stored, refused }: Asker = {}) => {
     make(client, {
       ...(refused && { refused }),
       preview: (cached) => {
         update(cached, input)
+        more?.(cached)
       },
       send: async (stopped) => {
         const result = await call(contract, input, { signal: stopped })

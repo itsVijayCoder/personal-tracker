@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest"
 import type { DateKey } from "@/shared/date"
+import { formatAmount } from "@/shared/money"
 import { today } from "../../../../tests/fixtures/timeline"
 import { type Shortfall, shortfallText } from "."
 
-const style = { sign: "₹", grouping: "indian" } as const
+const write = (amount: number) => formatAmount(amount, { sign: "₹", grouping: "indian" })
 const text = (change: Partial<Shortfall>) =>
   shortfallText(
     { amount: 3_000_00, date: "2026-12-29", because: "balance", cards: 0, ...change },
     today,
-    style,
+    write,
   )
 
 describe("the sentence for a shortfall", () => {

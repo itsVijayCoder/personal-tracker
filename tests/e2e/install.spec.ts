@@ -43,7 +43,7 @@ test("an offer that comes on another page is still there in Settings", async ({
   isMobile,
 }) => {
   await page.goto("/")
-  await expect(page.getByRole("status")).toHaveText("The app is running.")
+  await expect(page.getByText("Not known yet")).toBeVisible()
   await page.evaluate(() => {
     const prompt = () => Promise.resolve({ outcome: "dismissed" })
     window.dispatchEvent(Object.assign(new Event("beforeinstallprompt"), { prompt }))

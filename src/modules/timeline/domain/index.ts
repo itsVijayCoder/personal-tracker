@@ -1,5 +1,5 @@
 export { type AccountShort, accountsShort } from "./accounts-short"
-export { type Ahead, ahead, type DayAhead } from "./ahead"
+export { type Ahead, ahead, type DayAhead, isKnown } from "./ahead"
 export { type AssumedPayment, assumedPayments } from "./assumed"
 export { isAskedOf, knownFrom } from "./before-check"
 export {
@@ -9,6 +9,7 @@ export {
   neverHappened,
   nextToChange,
 } from "./change-item"
+export { type ComingRow, comingIn } from "./coming"
 export { timelineContracts } from "./contracts"
 export {
   type AddedRow,
@@ -17,6 +18,8 @@ export {
   type Home,
   mostAdded,
   spentByDay,
+  withAdded,
+  withSpent,
   type SpentSum,
 } from "./home"
 export { horizonSky, monthlyPrice } from "./horizon-sky"

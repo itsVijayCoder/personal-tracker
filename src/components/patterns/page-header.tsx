@@ -1,13 +1,10 @@
 "use client"
 
 import Link from "next/link"
-import { createContext, use } from "react"
-import { Button, buttonVariants } from "@/components/ui/button"
+import { buttonVariants } from "@/components/ui/button"
 import { Icon } from "./icon"
+import { MoreButton } from "./more-button"
 import { goBack } from "./pages-before"
-
-/** Opens what More holds. The shell around the page gives it. */
-export const OpenMore = createContext<(() => void) | undefined>(undefined)
 
 interface PageHeaderProps {
   title: string
@@ -22,7 +19,6 @@ interface PageHeaderProps {
  * desktop mostly has at its side.
  */
 export function PageHeader({ title, back, isInside = false }: PageHeaderProps) {
-  const openMore = use(OpenMore)
   return (
     <header className="mb-3.5 flex items-center gap-3">
       {/* Not in `metadata`, which can arrive after the page. Next then announces the place before. */}
@@ -42,17 +38,7 @@ export function PageHeader({ title, back, isInside = false }: PageHeaderProps) {
         </Link>
       )}
       <h1 className="min-w-0 flex-1 font-display text-3xl wrap-anywhere">{title}</h1>
-      {openMore && (
-        <Button
-          variant="secondary"
-          size="icon"
-          aria-label="More"
-          onClick={openMore}
-          className="wide:hidden"
-        >
-          <Icon name="menu" />
-        </Button>
-      )}
+      <MoreButton />
     </header>
   )
 }

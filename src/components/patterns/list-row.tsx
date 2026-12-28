@@ -14,14 +14,28 @@ interface ListRowProps {
   href?: string
   /** `off` is over or cancelled, and stays to be seen. */
   tone?: "plain" | "off"
+  /** Lower, for something that is only to be seen. */
+  isSlim?: boolean
 }
 
 /**
  * One line of a list. The value goes below when large text leaves no room for it. What holds the row, a Box or ShowMore, draws the lines between rows.
  */
-export function ListRow({ lead, title, note, value, onPress, href, tone = "plain" }: ListRowProps) {
+export function ListRow({
+  lead,
+  title,
+  note,
+  value,
+  onPress,
+  href,
+  tone = "plain",
+  isSlim = false,
+}: ListRowProps) {
   const off = tone === "off" && "text-muted-foreground line-through"
-  const className = "flex min-h-14 w-full flex-wrap items-center gap-x-3 py-2.25 text-left"
+  const className = cn(
+    "flex w-full flex-wrap items-center gap-x-3 text-left",
+    isSlim ? "min-h-11.5 py-1.5" : "min-h-14 py-2.25",
+  )
   const content = (
     <>
       {lead}

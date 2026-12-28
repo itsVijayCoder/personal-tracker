@@ -1,5 +1,5 @@
 import { type DateKey, daysBetween } from "@/shared/date"
-import { type AmountStyle, formatAmount, type Paise } from "@/shared/money"
+import type { Paise } from "@/shared/money"
 
 /** Why there is nothing safe to spend. */
 export interface Shortfall {
@@ -26,14 +26,14 @@ function onDay(date: DateKey, today: DateKey): string {
   return days < 7 ? `on ${weekday.format(day)}` : `on ${day.getUTCDate()} ${month.format(day)}`
 }
 
-export function shortfallText(
-  { amount, date, because, cards }: Shortfall,
+/** "on Tuesday", or "once your card is paid". */
+const shortfallWhen = ({ date, because, cards }: Shortfall, today: DateKey): string =>
+  because === "balance"
+    ? onDay(date, today)
+    : `once your ${cards === 1 ? "card is" : "cards are"} paid`
+
+export const shortfallText = (
+  short: Shortfall,
   today: DateKey,
-  style: AmountStyle,
-): string {
-  const when =
-    because === "balance"
-      ? onDay(date, today)
-      : `once your ${cards === 1 ? "card is" : "cards are"} paid`
-  return `${formatAmount(amount, style)} short ${when}`
-}
+  write: (amount: Paise) => string,
+): string => `${write(short.amount)} short ${shortfallWhen(short, today)}`
