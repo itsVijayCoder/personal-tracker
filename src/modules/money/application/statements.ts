@@ -94,7 +94,7 @@ export const makeConfirmStatement =
     money,
     commit,
   }: Pick<MoneyPorts, "commit"> & { money: OldBillReader }): UseCase<StatementInput, EntrySaved> =>
-  async ({ accountId, statementDate, amount, nextBill }, context) => {
+  async ({ accountId, statementDate, amount, nextBill, onlyFirst }, context) => {
     const { today, now } = context
     const stored = await money.lists(today)
     const cards = cardsIn(stored, today).filter((facts) => isOpen(stored, facts.accountId))
@@ -122,6 +122,13 @@ export const makeConfirmStatement =
     const before = stored.cardChecks.find(
       (one) => one.accountId === accountId && one.ofStatement && one.date === statementDate,
     )
+    if (onlyFirst && before !== undefined) {
+      if (row.amount === amount && moved.length === 0) return known
+      throw new AppError(
+        "conflict",
+        "This bill was compared with its statement already. Nothing was changed.",
+      )
+    }
     // What was typed for its day since the last look was not on it then, and is now.
     const isSeenAnew = stored.cardEntries
       .map(entryOf)

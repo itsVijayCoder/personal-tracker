@@ -141,7 +141,7 @@ describe("the bill of a card that is out", () => {
             contract: moneyContracts.confirmStatement,
             input: {
               ...{ accountId: "card", statementDate: "2026-12-20" },
-              ...{ amount: 3_000_00, nextBill: [] },
+              ...{ amount: 3_000_00, nextBill: [], onlyFirst: true },
             },
             said: "Everyday card bill confirmed",
           },

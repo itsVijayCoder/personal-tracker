@@ -26,5 +26,10 @@ export const statementInput = z.strictObject({
     .max(amountLimits.most, tooMuch),
   /** Of the charges of its last days, those that are not on it. The others are. */
   nextBill: z.array(id).max(mostMoved),
+  /**
+   * Set by who asks about a bill that nobody has compared yet. Refused once somebody has, as an old
+   * screen must not take the place of a newer answer.
+   */
+  onlyFirst: z.literal(true).optional(),
 })
 export type StatementInput = z.infer<typeof statementInput>

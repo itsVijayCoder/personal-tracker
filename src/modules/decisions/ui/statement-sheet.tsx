@@ -47,6 +47,7 @@ export function StatementSheet({ sheet, about, today, onSave }: StatementSheetPr
   const { data, error } = confirmStatement.input.safeParse({
     ...{ accountId: cardId, statementDate, amount: amount ?? Number.NaN },
     nextBill: isLower ? notOnIt : [],
+    onlyFirst: true,
   })
   const problem = hasTried ? error?.issues[0]?.message : undefined
 

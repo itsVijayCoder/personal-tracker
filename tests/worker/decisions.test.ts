@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import { findCards } from "../../src/modules/decisions/domain"
+import type { StatementInput } from "../../src/modules/money/domain"
 import { waitKey } from "../../src/modules/timeline/domain"
 import { addDays } from "../../src/shared/date"
 import {
@@ -98,13 +99,42 @@ describe.each(moneyWorlds)("the cards of Home, in %s", (_, open) => {
     if (found === undefined || !("does" in found.yes)) throw new Error("no card to confirm")
     expect(found.yes.does.input).toEqual({
       ...{ accountId: card, statementDate: bill.statementDate },
-      ...{ amount: 3_000_00, nextBill: [] },
+      ...{ amount: 3_000_00, nextBill: [], onlyFirst: true },
     })
     await app.confirmStatement({
       ...{ accountId: card, statementDate: bill.statementDate },
       ...{ amount: 3_000_00, nextBill: [] },
     })
     expect(await keyOf(ready)).toBe("")
+  })
+
+  it("take the place of no statement that somebody entered in the meantime", async () => {
+    const bill = { accountId: card, statementDate: "2026-12-20" } as const
+    const [, old] = await cards()
+    if (old === undefined || !("does" in old.yes)) throw new Error("no card to confirm")
+    const matches = old.yes.does.input as StatementInput
+    const { charges } = await app.lateCharges({ cardId: card, statementDate: bill.statementDate })
+    const real = { ...bill, amount: 2_500_00, nextBill: charges.map(({ id }) => id) }
+    await app.confirmStatement({ ...real, onlyFirst: true })
+    const stored = async () => [
+      await app.rows("cardStatements"),
+      await app.rows("balanceChecks"),
+      await app.rows("transactions"),
+    ]
+    const before = await stored()
+
+    // Another device still shows the card.
+    const already = "This bill was compared with its statement already. Nothing was changed."
+    expect(await refusal(app.confirmStatement(matches))).toBe(already)
+    expect(await stored()).toEqual(before)
+    // The same answer once more, as when the first one was lost.
+    expect(await app.confirmStatement({ ...real, onlyFirst: true })).toMatchObject({
+      changeId: null,
+    })
+    expect(await stored()).toEqual(before)
+    // Whoever enters a statement again means it.
+    await app.confirmStatement({ ...bill, amount: 3_000_00, nextBill: [] })
+    expect(await app.rows("cardStatements")).toMatchObject([{ amount: 3_000_00 }])
   })
 
   it("know since when a bill waits that somebody said has not gone out", async () => {

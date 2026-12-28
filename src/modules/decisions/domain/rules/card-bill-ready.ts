@@ -26,7 +26,7 @@ export const cardBillReady: DecisionRule = {
             label: "It matches",
             does: act(
               moneyContracts.confirmStatement,
-              { accountId: cardId, statementDate, amount, nextBill: [] },
+              { accountId: cardId, statementDate, amount, nextBill: [], onlyFirst: true },
               `${name} bill confirmed`,
             ),
           },
