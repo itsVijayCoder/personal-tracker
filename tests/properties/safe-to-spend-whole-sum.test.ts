@@ -158,13 +158,19 @@ describe("what is left today", () => {
     amount: fc.oneof(fc.integer({ min: 1, max: 80 }), fc.integer({ min: 1, max: 6_000_00 })),
   })
   const purchases = fc.array(purchase, { minLength: 1, maxLength: 4 })
+  /** What came back on a card today, before anything was bought. */
+  const refund = fc.option(fc.integer({ min: 1, max: 6_000_00 }))
 
   it.each(["now", "next"] as const)(
     "falls by what is spent, whoever pays, %s",
     time,
     async (mode) => {
       await fc.assert(
-        fc.property(aWorld(mode), purchases, ({ world: { snapshot } }, bought) => {
+        fc.property(aWorld(mode), purchases, refund, ({ world }, bought, back) => {
+          const cameBack = { kind: "in", accountId: card.id, id: "refund", date: today } as const
+          const known = { ...cameBack, amount: back ?? 0, enteredAt: at(25, 11) }
+          const snapshot =
+            back === null ? world.snapshot : withEntry(world.snapshot, { after: entry(known) })
           const spent = bought.reduce((sum, { amount }) => sum + amount, 0)
           const after = bought.reduce((so, one, index) => {
             const after = entry({

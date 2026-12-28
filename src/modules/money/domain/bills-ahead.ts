@@ -36,9 +36,10 @@ export function billsAhead(
   until: DateKey,
 ): readonly BillAhead[] {
   const open = openBill(cardBills(facts, today))
-  const left = open?.left ?? 0
+  // `balance` can be the one before today's spending, and a bill is never more than what is owed.
+  const left = Math.min(open?.left ?? 0, Math.max(0, -balance))
   const ahead: BillAhead[] = []
-  if (open !== undefined) {
+  if (open !== undefined && left > 0) {
     const { statementDate, dueDate, paidFromId } = open
     ahead.push({ statementDate, dueDate, on: dueDate < today ? today : dueDate, left, paidFromId })
   }

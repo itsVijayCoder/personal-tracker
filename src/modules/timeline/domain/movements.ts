@@ -151,7 +151,7 @@ export function owedBy(
 ): { bill: { accountId: string; amount: Paise }; rest: { accountId: string; amount: Paise } } {
   const open = openBill(cardBills(factsOf(account, cards), today))
   const { paidFromId } = account.card
-  const amount = open?.left ?? 0
+  const amount = Math.min(open?.left ?? 0, Math.max(0, 0 - balance))
   return {
     bill: { accountId: open?.paidFromId ?? paidFromId, amount },
     rest: { accountId: paidFromId, amount: 0 - balance - amount },

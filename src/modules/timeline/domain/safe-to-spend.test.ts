@@ -31,6 +31,7 @@ import {
   type MoneySettings,
   type SafeToSpend,
   safeToSpend,
+  withEntry,
 } from "."
 
 /** A snapshot whose main income follows from its items. */
@@ -204,6 +205,24 @@ describe("what is left today, with six days and ₹7,433 safe", () => {
     // ₹240 from an account that does not count: spent today, but the share is of what is safe.
     const other = { accounts: [holds(bank, 38_400_00)], everydayToday: { cash: 240_00 } }
     expect(after(0, other).leftToday).toBe(998_00)
+  })
+
+  it.each(["now", "next"] as const)("keeps the share when a refund is spent again, %s", (mode) => {
+    // Six days, ₹20,000, and a bill of ₹3,000 due on the 28th. ₹600 came back on the card today.
+    const settings = { ...next, cardsPaidFrom: mode }
+    const refund = entry({ kind: "in", accountId: "card", amount: 600_00, date: today })
+    const before = withEntry(
+      given({
+        accounts: [holds(bank, 20_000_00), holds(card, -3_000_00, "2026-12-24")],
+        bills: [bill({ dueDate: "2026-12-28" })],
+        ...{ settings, items: open(salary()) },
+      }),
+      { after: { ...refund, id: "refund" } },
+    )
+    expect(safeToSpend(before)).toMatchObject({ share: 1_266_00, leftToday: 1_266_00 })
+    const lunch = entry({ accountId: "card", amount: 600_00, date: today })
+    const after = withEntry(before, { after: { ...lunch, id: "lunch" } })
+    expect(safeToSpend(after)).toMatchObject({ share: 1_266_00, leftToday: 666_00 })
   })
 
   it("has no share below zero", () => {
