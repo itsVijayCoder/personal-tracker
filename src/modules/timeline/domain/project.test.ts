@@ -69,6 +69,35 @@ describe("the days ahead", () => {
     expect(steps({ accounts: usual, bills: [ofSavings] }, 40)).toEqual([["2027-01-08", -2_000_00]])
   })
 
+  it("have a planned payment pay the bill that is still open on its day", () => {
+    const own = { ...card, card: { ...card.card, statementDay: 1, dueDay: 10 } }
+    const accounts = [holds(bank, 20_000_00), holds(own, -5_000_00)]
+    const items = open(move("2026-12-28", "bank", "card", 1_000_00))
+    const ofSavings = { statementDate: "2026-12-01", paidFromId: "savings" } as const
+    const leaves = (change: Partial<Parameters<typeof bill>[0]>) =>
+      steps({ accounts, items, bills: [bill({ ...ofSavings, ...change })] })
+    // An overdue bill waits for a person, and one that was paid in part does too.
+    const both = [
+      ["2026-12-28", -1_000_00],
+      ["2027-01-10", -2_000_00],
+    ]
+    expect(leaves({ dueDate: "2026-12-08", reopened: true })).toEqual(both)
+    const partly = { amount: 3_500_00, paid: 500_00, paidOn: "2026-12-20" } as const
+    expect(leaves({ dueDate: "2026-12-27", ...partly })).toEqual(both)
+    // What is left of it goes on the next bill, which is taken as paid on the 10th.
+    const late = open(move("2027-01-12", "savings", "card", 1_000_00))
+    const ofBank = bill({ statementDate: "2026-12-01", dueDate: "2026-12-08", reopened: true })
+    expect(steps({ accounts, items: late, bills: [ofBank] })).toEqual([
+      [today, -3_000_00],
+      ["2027-01-10", -2_000_00],
+    ])
+    // Any other is taken as paid on its day.
+    expect(leaves({ dueDate: "2026-12-27" })).toEqual([
+      ["2026-12-28", -1_000_00],
+      ["2027-01-10", -1_000_00],
+    ])
+  })
+
   it("have a bill leave on its day, and an overdue one today", () => {
     expect(steps({ items: open(item({ startsOn: "2026-12-05" })) })).toEqual([
       [today, -22_000_00],

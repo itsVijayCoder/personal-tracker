@@ -318,14 +318,26 @@ describe("a planned payment to a card with two payers", () => {
   const both = ["now", "next"] as const
   /** ₹3,000 on a bill of one payer and ₹2,000 since of another, of which the next bill is due. */
   const found = (
-    change: { billOf: "bank" | "savings"; dueDate: DateKey; mode: "now" | "next" },
+    change: {
+      billOf: "bank" | "savings"
+      dueDate: DateKey
+      mode: "now" | "next"
+      paid?: number
+      reopened?: boolean
+    },
     ...plans: Item[]
   ) => {
-    const { billOf, dueDate, mode } = change
+    const { billOf, dueDate, mode, paid = 0, reopened = dueDate < today } = change
     const since = billOf === "bank" ? fromSavings : card
     const payer = { ...since, card: { ...since.card, statementDay: 1, dueDay: 10 } }
     const statementDate = "2026-12-01"
-    const known = { statementDate, dueDate, reopened: dueDate < today, paidFromId: billOf } as const
+    const days = {
+      statementDate,
+      dueDate,
+      reopened,
+      paidOn: "2026-12-20",
+    } as const
+    const known = { ...days, paid, amount: 3_000_00 + paid, paidFromId: billOf }
     return safeToSpend(
       given({
         accounts: [holds(bank, 20_000_00), holds(savings, 9_000_00), holds(payer, -5_000_00)],
@@ -364,6 +376,34 @@ describe("a planned payment to a card with two payers", () => {
     const overdue = { ...theirs, dueDate: "2026-12-08" } as const
     const plans = [toCard("savings", 3_000_00, today), toCard("bank", 1_000_00, "2026-12-28")]
     expect(found(overdue, ...plans).raw).toBe(8_000_00)
+  })
+
+  it.each(both)("finds an overdue bill open on any day, whoever pays it, %s", (mode) => {
+    const overdue = { dueDate: "2026-12-08", mode } as const
+    for (const day of [today, "2026-12-26", "2027-01-05"] as const) {
+      const plan = toCard("bank", 1_000_00, day)
+      expect(found({ ...overdue, billOf: "savings" }, plan).raw).toBe(7_000_00)
+      expect(found({ ...overdue, billOf: "bank" }, plan).raw).toBe(7_000_00)
+    }
+  })
+
+  it.each(both)("finds a bill open after its day when a part of it was paid, %s", (mode) => {
+    // Time never settles such a bill, so the payment of the 28th is still for it.
+    const partly = { dueDate: "2026-12-27", mode, paid: 500_00 } as const
+    const plan = toCard("bank", 1_000_00, "2026-12-28")
+    expect(found({ ...partly, billOf: "savings" }, plan).raw).toBe(7_000_00)
+    expect(found({ ...partly, billOf: "bank" }, plan).raw).toBe(7_000_00)
+    // The first of two payments does the same.
+    const theirs = { ...partly, billOf: "savings", paid: 0 } as const
+    const first = toCard("bank", 500_00, "2026-12-26")
+    expect(found(theirs, first, plan).raw).toBe(6_500_00)
+  })
+
+  it.each(both)("finds a bill open that is known not to have gone out, %s", (mode) => {
+    const waits = { dueDate: "2026-12-27", mode, reopened: true } as const
+    const plan = toCard("bank", 1_000_00, "2026-12-28")
+    expect(found({ ...waits, billOf: "savings" }, plan).raw).toBe(7_000_00)
+    expect(found({ ...waits, billOf: "bank" }, plan).raw).toBe(7_000_00)
   })
 
   it.each(both)("comes on top of the own bill once that is paid, %s", (mode) => {

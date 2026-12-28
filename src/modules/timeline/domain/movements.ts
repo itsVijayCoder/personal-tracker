@@ -142,18 +142,27 @@ function factsOf({ id }: CardAccount, cards: MoneySnapshot["cards"]) {
   return facts
 }
 
+/** The bills that a payment planned for a day finds open, oldest first. */
+export const openOn = <Bill extends BillAhead>(bills: readonly Bill[], day: DateKey) =>
+  bills.filter(({ dueDate, waits, nextDue }) => (waits ? nextDue : dueDate) >= day)
+
+/** Pays bills one after the other, and says what is left of the money. */
+export function payBills(bills: readonly BillAhead[], amount: Paise): Paise {
+  let rest = amount
+  for (const bill of bills) {
+    const taken = Math.min(bill.left, rest)
+    if (taken === 0) continue
+    bill.left -= taken
+    bill.waits = true
+    rest -= taken
+  }
+  return rest
+}
+
 /** A transfer that is planned to a card takes the place of that much of its next bills. */
 function lessPlanned(bills: readonly BillAhead[], payments: readonly PlannedMove[]) {
   const left = bills.map((bill) => ({ ...bill }))
-  for (const { on, amount } of payments) {
-    let rest = amount
-    for (const bill of left) {
-      if (bill.on < on) continue
-      const taken = Math.min(bill.left, rest)
-      bill.left -= taken
-      rest -= taken
-    }
-  }
+  for (const { on, amount } of payments) payBills(openOn(left, on), amount)
   return left.filter((bill) => bill.left > 0)
 }
 

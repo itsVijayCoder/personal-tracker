@@ -12,6 +12,13 @@ export interface BillAhead {
   /** The day it leaves: today, when it is overdue. */
   on: DateKey
   left: Paise
+  /**
+   * Whether it stays open until somebody says that it is paid. Time settles a bill once its day is
+   * over, but not one that a part was paid of, or that is known not to have gone out.
+   */
+  waits: boolean
+  /** The due day of the bill after it. What is left of this one is on that one by then. */
+  nextDue: DateKey
   /** One that is out keeps its payer, whichever pays the card since. */
   paidFromId: string
 }
@@ -39,24 +46,31 @@ export function billsAhead(
   // `balance` can be the one before today's spending, and a bill is never more than what is owed.
   const left = Math.min(open?.left ?? 0, Math.max(0, -balance))
   const ahead: BillAhead[] = []
-  if (open !== undefined && left > 0) {
-    const { statementDate, dueDate, paidFromId } = open
-    ahead.push({ statementDate, dueDate, on: dueDate < today ? today : dueDate, left, paidFromId })
-  }
   const { dueDay, paidFromId } = account.card
   let { statementDate, dueDate } = nextBill(account, facts, { owed: -balance, left }, today)
+  if (open !== undefined && left > 0) {
+    const isLate = open.dueDate < today
+    ahead.push({
+      ...{ statementDate: open.statementDate, dueDate: open.dueDate, nextDue: dueDate },
+      ...{ on: isLate ? today : open.dueDate, left, paidFromId: open.paidFromId },
+      waits: isLate || open.paid > 0 || open.reopened,
+    })
+  }
   let waiting = charges
   let owed = -balance - left
   while (dueDate <= until) {
-    const last = statementDate
+    const [last, due] = [statementDate, dueDate]
+    statementDate = addMonths(statementDate, 1)
+    dueDate = nextOn(dueDay, statementDate)
     owed = waiting.reduce((sum, { on, amount }) => (on <= last ? sum + amount : sum), owed)
     waiting = waiting.filter(({ on }) => on > last)
     if (owed > 0) {
-      ahead.push({ statementDate, dueDate, on: dueDate, left: owed, paidFromId })
+      ahead.push({
+        ...{ statementDate: last, dueDate: due, nextDue: dueDate, on: due },
+        ...{ left: owed, waits: false, paidFromId },
+      })
       owed = 0
     }
-    statementDate = addMonths(statementDate, 1)
-    dueDate = nextOn(dueDay, statementDate)
   }
   return ahead.filter(({ on }) => on <= until)
 }

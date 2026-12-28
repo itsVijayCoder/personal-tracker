@@ -23,6 +23,9 @@ interface PlainBill {
   due: DateKey
   payer: string
   left: number
+  /** Such a bill is open until the one after it is due, unless somebody says that it is paid. */
+  waits: boolean
+  nextDue: DateKey
 }
 
 /** Pays the bills in order, and says what is over. */
@@ -30,6 +33,7 @@ const pay = (bills: PlainBill[], amount: number) =>
   bills.reduce((rest, bill) => {
     const taken = Math.min(bill.left, rest)
     bill.left -= taken
+    if (taken > 0) bill.waits = true
     return rest - taken
   }, amount)
 
@@ -50,7 +54,9 @@ function billsIn(
     .reduce((sum, one) => sum + one.paid, 0)
   const onBill = Math.max(0, Math.min(billed - paid, -balance))
 
-  const bills = out ? [{ due: out.dueDate, payer: out.paidFromId, left: onBill }] : []
+  const waits = out !== undefined && (out.dueDate < today || out.reopened || paid > 0)
+  const known = out && { due: out.dueDate, payer: out.paidFromId, left: onBill, waits }
+  const bills = known ? [{ ...known, nextDue: nextOn(dueDay, out.endsOn) }] : []
   const charges = moves.filter(({ accountId }) => accountId === id)
   let growing = -balance - onBill
   let from: DateKey = "2000-01-01"
@@ -62,6 +68,8 @@ function billsIn(
       due: nextOn(dueDay, statement),
       payer: paidFromId,
       left: Math.max(0, growing),
+      waits: false,
+      nextDue: nextOn(dueDay, addMonths(statement, 1)),
     })
     // What a card has in credit waits for the next one.
     growing = Math.min(0, growing)
@@ -105,10 +113,7 @@ function plainSum(snapshot: MoneySnapshot) {
       .sort((a, b) => (a.on < b.on ? -1 : a.on > b.on ? 1 : 0))
     let leaves = 0
     for (const { on, amount, accountId } of payments) {
-      const isOver = ({ due, payer }: (typeof bills)[number]) =>
-        // What is overdue leaves today, but nobody can tell when somebody else pays it.
-        counts(payer) ? due < on && today < on : due < on && due >= today
-      const open = bills.filter((bill) => !isOver(bill))
+      const open = bills.filter(({ due, waits, nextDue }) => (waits ? nextDue : due) >= on)
       if (counts(accountId)) {
         leaves += amount
         const over = pay(open, amount)
