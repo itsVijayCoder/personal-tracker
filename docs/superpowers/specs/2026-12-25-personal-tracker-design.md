@@ -371,7 +371,7 @@ Two separate things. **Signing in** proves who you are on a new device and is ra
 - The accounts you spend from and your cards appear as a stack of cards, in your order and colours. The one in front shows its amount, actions and latest entries. The others show their amounts, and a tap brings one forward.
 - Actions depend on the account: Pay bill for a card, Transfer for the rest, then Adjust (check the balance) and Edit.
 - A credit card also shows its bill so far, when it closes, when it leaves which account, and how much of the limit is used. A bill that is overdue leaves the account that it was made for, also when the card is paid from another one since. Pay bill waits until the bill is known.
-- Below: savings, investments and loans as a list, then **Over time**, six months of what you have, what you owe, or the difference, and the sum that makes it up. People who owe you, and whom you owe, are part of that sum.
+- Below: savings, investments and loans as a list, then **Over time**, six months of what you have, what you owe, or the difference, and the sum that makes it up. People who owe you, and whom you owe, are part of that sum. A card in credit is owed to you, and takes nothing off what another card owes.
 - Each account has its own page with six months of its balance and all its entries.
 
 **Accounts are yours to define**

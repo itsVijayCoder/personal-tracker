@@ -29,6 +29,18 @@ describe("what is had and owed", () => {
     expect(differenceOf(wealth)).toBe(-270)
   })
 
+  it("does not take money on one card off what is owed on another", () => {
+    const other = own("other card", "card")
+    const wealth = wealthIn([
+      { ...card, balance: -1_000 },
+      { ...other, balance: 200 },
+      { ...loan, balance: 30 },
+    ])
+    expect(oweIn(wealth)).toBe(1_000)
+    expect(wealth.owedToYou).toBe(230)
+    expect(differenceOf(wealth)).toBe(-770)
+  })
+
   it("leaves nothing out and counts nothing twice", async () => {
     await fc.assert(
       fc.property(

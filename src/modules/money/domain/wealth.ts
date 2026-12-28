@@ -8,8 +8,9 @@ import type { MoneyHistory } from "./months"
 export interface Wealth {
   /** Money to spend and money set aside. */
   inAccounts: Paise
-  /** By people, and to people. */
+  /** By people, and by the bank of a card or a loan on which too much was paid. */
   owedToYou: Paise
+  /** To people. */
   youOwe: Paise
   cards: Paise
   loans: Paise
@@ -20,7 +21,9 @@ type Holder = Pick<OwnAccount, "id" | "holder" | "behaviour"> | Pick<Person, "id
 function partOf(holder: Holder, balance: Paise): keyof Wealth {
   if (holder.holder === "person") return balance < 0 ? "youOwe" : "owedToYou"
   const { owes, addsInterest } = behaviourOf(holder.behaviour)
-  return owes ? (addsInterest ? "loans" : "cards") : "inAccounts"
+  if (!owes) return "inAccounts"
+  // Money on one card pays nothing of what is owed on another.
+  return balance > 0 ? "owedToYou" : addsInterest ? "loans" : "cards"
 }
 
 export function wealthIn(all: readonly (Holder & { balance: Paise })[]): Wealth {
