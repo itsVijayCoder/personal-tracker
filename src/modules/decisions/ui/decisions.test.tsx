@@ -234,6 +234,27 @@ it.each(["is listed as settled", "is so old that nobody lists it any more"])(
   },
 )
 
+it("stores what repeats when that was chosen after a stored try whose answer was lost", async () => {
+  await show()
+  await press("It arrived")
+  await amountIs("₹80,000")
+  behind.server.on(timelineContracts.settle, async (input) => {
+    await behind.app.settle(input)
+    throw new TypeError("no answer")
+  })
+  await press("Save ₹80,000")
+  await expect.element(page.getByRole("alert").first()).toBeVisible()
+  behind.server.on(timelineContracts.settle, answer(behind.app.settle))
+  await behind.client.invalidateQueries()
+  await press("Repeat No")
+  await userEvent.click(page.getByRole("radio", { name: "Monthly" }))
+  await press("Save ₹80,000")
+  await gone()
+  expect(await balance("Main bank")).toBe(1_30_000_00)
+  expect(await behind.app.rows("transactions")).toHaveLength(2)
+  expect(await behind.app.rows("items")).toHaveLength(2)
+})
+
 it("says where it is when the stored try was changed on another device meanwhile", async () => {
   await show()
   await press("It arrived")

@@ -213,8 +213,10 @@ export function useSendEntry() {
           }
           const { answered } = askedOf(draft, snapshot)
           const { unanswered: last } = getState()
-          // The last try did it. The same once more brings its answer, and stores nothing.
+          // The last try did it. The same once more brings its answer, and stores nothing. What
+          // repeats since is new.
           const isStored = answered !== null && last?.as === "settle" && !isGone
+          const isAsBefore = isStored && !isPlanned(draft, today)
           if (answered !== null && !isStored) {
             // Another device was first, or has changed it since.
             giveBack(answered === "stored" ? lastWasSaved : answeredWords[answered], {
@@ -223,7 +225,7 @@ export function useSendEntry() {
             void client.invalidateQueries()
             return
           }
-          const sent = isStored ? last : withBill(sendingOf(draft, lists, snapshot), bill)
+          const sent = isAsBefore ? last : withBill(sendingOf(draft, lists, snapshot), bill)
           const words = savedText(draft, lists, { amount: write, day, snapshot })
           const next = () => reduceDraft(draft, { do: "next", id: newId(), today }, lists)
           const update = onHome(lists, bill, (home) => {
