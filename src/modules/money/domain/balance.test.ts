@@ -262,6 +262,17 @@ describe("what a loan takes of a payment", () => {
     expect(takes(paid("2027-01-04", 2_000_00), [paid("2027-01-07", 505_00)])).toBe(0)
   })
 
+  it("is nothing of what was borrowed after it", () => {
+    const more = entry({
+      ...{ kind: "move", accountId: "loan", toAccountId: "bank", amount: 500_00 },
+      date: "2027-01-04",
+    })
+    expect(takes(paid("2027-01-03", 1_000_00), [more])).toBe(500_00)
+    expect(takes(paid("2027-01-04", 2_000_00), [more])).toBe(1_000_00)
+    const cleared = [paid("2027-01-03", 500_00), more]
+    expect(takes(paid("2027-01-03", 100_00), cleared)).toBe(0)
+  })
+
   it("is all of one that the last check has in it already", () => {
     expect(takes(paid("2026-12-04", 2_000_00))).toBe(2_000_00)
     const over = { ...lent, amount: 5_00 }
@@ -269,21 +280,28 @@ describe("what a loan takes of a payment", () => {
     expect(loanTakes(state, paid("2026-12-04", 2_000_00), "2027-01-09")).toBe(2_000_00)
   })
 
-  it("is the most that leaves nothing paid too much, whatever was paid when", async () => {
-    const day = fc.integer({ min: 0, max: 400 }).map((days) => addDays("2026-12-05", days))
+  it("is the most that is never too much on any day since, whatever moved when", async () => {
+    const day = fc.integer({ min: 0, max: 90 }).map((days) => addDays("2026-12-05", days))
     const move = fc.record({ date: day, amount: fc.integer({ min: 1, max: 400_00 }) })
+    const moves = fc.array(fc.record({ move, isDraw: fc.boolean() }), { maxLength: 5 })
     await fc.assert(
-      fc.property(fc.array(move, { maxLength: 5 }), day, move, (moves, on, { amount }) => {
-        const entries = moves.map((one, index) => ({
-          ...paid(one.date, one.amount),
+      fc.property(moves, day, move, (moves, on, { amount }) => {
+        const entries = moves.map(({ move, isDraw }, index) => ({
+          ...paid(move.date, move.amount),
+          ...(isDraw && { accountId: "loan", toAccountId: "bank" }),
           id: `${index}`,
         }))
-        const [state, today] = [{ account: loan, check: lent, entries }, addDays("2026-12-05", 400)]
-        const left = (amount: number) =>
-          balanceOf(loan, lent, [...entries, paid(on, amount)], today)
+        const [state, today] = [{ account: loan, check: lent, entries }, addDays("2026-12-05", 90)]
+        const most = (amount: number) => {
+          const all = [...entries, paid(on, amount)]
+          let highest = Number.NEGATIVE_INFINITY
+          for (let day = on; day <= today; day = addDays(day, 1))
+            highest = Math.max(highest, balanceOf(loan, lent, all, day))
+          return highest
+        }
         const taken = loanTakes(state, paid(on, amount), today)
-        if (taken > 0) expect(left(taken)).toBeLessThanOrEqual(0)
-        if (taken < amount) expect(left(taken + 1)).toBeGreaterThan(0)
+        if (taken > 0) expect(most(taken)).toBeLessThanOrEqual(0)
+        if (taken < amount) expect(most(taken + 1)).toBeGreaterThan(0)
       }),
     )
   })

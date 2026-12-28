@@ -607,6 +607,30 @@ describe.each(moneyWorlds)("settling a date, in %s", (_, open) => {
       })
     })
 
+    it.each(["without an entry", "with one that a screen filled in"])(
+      "takes nothing of what was borrowed after the day of the payment, %s",
+      async (how) => {
+        app = await open(owing(500_00))
+        app.clock.today = "2027-01-04"
+        const move = { kind: "move", categoryId: null, amount: 500_00 } as const
+        await app.saveEntry(
+          entryFor({ ...move, accountId: loan, toAccountId: bank, date: "2027-01-04" }),
+        )
+        const paid = { itemId: payment.id, date: due, result: "paid" } as const
+        if (how === "without an entry") await app.settle(paid)
+        else {
+          const to = { ...move, accountId: bank, toAccountId: loan, date: due } as const
+          const filled = (amount: number) => ({
+            ...paid,
+            ...{ entry: entryFor({ ...to, amount }), asExpected: true as const },
+          })
+          expect(await refusal(app.settle(filled(1_000_00)))).toMatch(/^Less is owed/)
+          await app.settle(filled(500_00))
+        }
+        expect(await held("Bike loan")).toBe(-500_00)
+      },
+    )
+
     it("that was checked at zero since takes the real payment only for its old day", async () => {
       const assumed = entryRow("Loan guess", {
         ...{ kind: "move", accountId: bank, toAccountId: loan, amount: 500_00, date: due },

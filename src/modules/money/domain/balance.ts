@@ -84,20 +84,25 @@ export function balanceOf(
 }
 
 /**
- * How much of a payment a loan takes on the day of that payment: never so much that more is paid
- * than is owed today, with the interest and the payments since. An earlier day saves interest.
+ * How much of a payment a loan takes: never so much that more is paid than is owed on its day, or
+ * on a day since, with the interest and the payments since. What was borrowed later is not paid
+ * by it. An earlier day saves interest.
  */
 export function loanTakes(
   { account, check, entries }: { account: Account; check: BalanceCheck; entries: readonly Entry[] },
   payment: Entry,
   today: DateKey,
 ): Paise {
-  const after = (amount: Paise) =>
-    balanceOf(account, check, [...entries, { ...payment, amount }], today)
-  const isTooMuch = (amount: Paise) => after(amount) > 0
-  // The last check has one before it already, so it changes nothing.
-  const isInCheck = after(payment.amount) === balanceOf(account, check, entries, today)
-  if (isInCheck || !isTooMuch(payment.amount)) return payment.amount
+  // The last check has it already.
+  if (!countsAfter(check, payment)) return payment.amount
+  // Only an entry can leave less owed than the day before.
+  const since = entries.map(({ date }) => date).filter((on) => on > payment.date && on <= today)
+  const days = [...new Set([payment.date, ...since])]
+  const isTooMuch = (amount: Paise) => {
+    const all = [...entries, { ...payment, amount }]
+    return days.some((day) => balanceOf(account, check, all, day) > 0)
+  }
+  if (!isTooMuch(payment.amount)) return payment.amount
   let [most, tooMuch] = [0, payment.amount]
   while (tooMuch - most > 1) {
     const half = Math.floor((most + tooMuch) / 2)
