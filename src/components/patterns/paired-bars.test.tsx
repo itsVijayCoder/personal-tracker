@@ -10,13 +10,13 @@ const pairs: BarPair[] = [
   { key: "11", label: "Nov", name: "November", values: [80_000_00, 100_00] },
   { key: "12", label: "Dec", name: "December", values: [0, 40_000_00] },
 ]
-function Example() {
+function Example({ own = pairs }: { own?: readonly BarPair[] }) {
   const [key, setKey] = useState("12")
   return (
     <PairedBars
       title="In and out"
       names={["Came in", "Went out"]}
-      pairs={pairs}
+      pairs={own}
       value={key}
       onChange={setKey}
     />
@@ -47,6 +47,13 @@ it("draws both on one scale, and nothing where nothing is known", () => {
   expect(heights).toHaveLength(3)
   expect(half).toBeCloseTo(most / 2)
   expect(small).toBeGreaterThanOrEqual(2)
+})
+
+it("keeps its scale when more came back than went out", () => {
+  const back = { key: "10", label: "Oct", name: "October", values: [0, -90_000_00] } as const
+  show(<Example own={[back, ...pairs.slice(1)]} />)
+  const [most = 0, , half = 0] = bars().map((bar) => bar.getBBox().height)
+  expect(half).toBeCloseTo(most / 2)
 })
 
 it("has a table, and says no amount while they are hidden", () => {

@@ -47,3 +47,17 @@ it("shows the current value, and opens more when there is no control", async () 
   await userEvent.click(page.getByRole("button", { name: "Locks after 1 minute" }))
   expect(onPress).toHaveBeenCalledOnce()
 })
+
+it("has its control at the edge, and what is wrong below both", () => {
+  const row = (error?: string) => (
+    <SettingRow title="Card bill" note="Has this been paid?" control={<i>Yes</i>} error={error} />
+  )
+  show(row())
+  const control = () => page.getByText("Yes", { exact: true }).element().getBoundingClientRect()
+  const edge = document.querySelector("[data-slot=setting]")?.getBoundingClientRect()
+  expect(control().right).toBeCloseTo(edge?.right ?? 0)
+  show(row("Say yes or no."))
+  expect(control().right).toBeCloseTo(edge?.right ?? 0)
+  const alert = page.getByRole("alert").element().getBoundingClientRect()
+  expect(alert.top).toBeGreaterThanOrEqual(control().bottom)
+})

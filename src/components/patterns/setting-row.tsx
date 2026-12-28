@@ -44,6 +44,7 @@ export function SettingRow({ title, note, control, value, error, ...row }: Setti
   }
   return (
     <Field.Root
+      data-slot="setting"
       invalid={error !== undefined}
       className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1.5 py-1.5"
     >
@@ -54,7 +55,10 @@ export function SettingRow({ title, note, control, value, error, ...row }: Setti
         )}
       </span>
       {control}
-      <FieldAlert>{error}</FieldAlert>
+      {/* On a line of its own, and with nothing to say it takes no room. */}
+      <div className={error === undefined ? "absolute" : "basis-full"}>
+        <FieldAlert>{error}</FieldAlert>
+      </div>
     </Field.Root>
   )
 }

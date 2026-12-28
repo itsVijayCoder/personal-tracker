@@ -46,7 +46,8 @@ export function PairedBars({ title, names, pairs, value, onChange }: PairedBarsP
   const foot = room?.height ?? 0
   const width = Math.min(widest, slot / 2 - 6)
   const top = heightsBetween(
-    pairs.flatMap(({ values }) => values ?? []),
+    // A bar rises from the foot, so more that came back than went out leaves the others as they are.
+    pairs.flatMap(({ values }) => (values ?? []).map((amount) => Math.max(0, amount))),
     { foot, top: above },
   )
 
