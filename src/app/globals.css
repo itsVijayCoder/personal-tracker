@@ -87,6 +87,15 @@
   --color-account-plum: var(--account-plum);
   --color-account-clay: var(--account-clay);
   --color-on-account: var(--on-account);
+  --color-wallet-ink: var(--wallet-ink);
+  --color-wallet-blue: var(--wallet-blue);
+  --color-wallet-steel: var(--wallet-steel);
+  --color-wallet-indigo: var(--wallet-indigo);
+  --color-wallet-teal: var(--wallet-teal);
+  --color-wallet-violet: var(--wallet-violet);
+  --color-wallet-plum: var(--wallet-plum);
+  --color-wallet-clay: var(--wallet-clay);
+  --color-wallet-sheen: var(--wallet-sheen);
   --color-part-1: var(--part-1);
   --color-part-2: var(--part-2);
   --color-part-3: var(--part-3);
@@ -101,6 +110,7 @@
   --shadow-bar: var(--bar-shadow);
   --shadow-toast: var(--toast-shadow);
   --shadow-raised: var(--raised-shadow);
+  --shadow-wallet: var(--wallet-shadow);
 
   --animate-shake: shake var(--time-content);
   @keyframes shake {
@@ -125,6 +135,14 @@
     to {
       stroke-dasharray: 60;
       stroke-dashoffset: 0;
+    }
+  }
+
+  /* A bar grows out of the ground. */
+  --animate-grow: grow var(--time-fill) var(--ease-out) both;
+  @keyframes grow {
+    from {
+      transform: scaleY(0);
     }
   }
 

@@ -39,7 +39,9 @@ If a screen needs a look that no pattern has, extend a pattern. If two modules d
 | `SearchField` | Finds something in the list below it | M7 |
 | `Horizon`, `SwipeCard`, `DecisionStack`, `GlanceTile` in `GlanceTiles` | Home | M9 |
 | `SkyFrame`, `FlatSky`, `SkyFigure`, `MoreButton` | The sky of Home around its line, the same without a figure, the figure between its words, and More at the top right of every page of a phone | M9 |
-| `Skyline`, `PairedBars`, `TrendLine`, `WalletStack` | Money charts | M10 |
+| `ChartFrame` | A chart with all it shows in a table for a screen reader. Every chart stands in one. | M10 |
+| `Skyline`, `PairedBars`, `TrendLine` | Days as bars under the sky, two amounts for each month, and how something went over time. One scale for all in `chart-scale.ts`, with zero always in it. | M10 |
+| `WalletStack` | Accounts as cards over each other, one of them whole | M10 |
 
 `/gallery` shows every pattern in every state, by day and night. It exists in development and tests only: `pnpm dev`, or `pnpm build:gallery` into `out-gallery/`. A pattern `<name>.tsx` describes its states in `<name>.gallery.tsx`, which `src/app/gallery/entries.ts` lists. A pattern without a gallery entry is not finished. Every state there is checked for contrast, focus, 200% text, forced colours and calm movement, so a state that is not shown is not checked.
 

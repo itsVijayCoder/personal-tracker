@@ -9,14 +9,14 @@ import {
   useEffectEvent,
   useLayoutEffect,
   useRef,
-  useState,
 } from "react"
 import { flushSync } from "react-dom"
 import type { Area } from "@/shared/area"
 import { followFinger } from "./drag"
-import { dayAt, heights, type Room, steppedLine, xOf } from "./horizon-line"
+import { dayAt, heights, steppedLine, xOf } from "./horizon-line"
 import { glide, springTo, timeFor } from "./moves"
 import { SkyFrame } from "./sky-frame"
+import { useRoom } from "./use-room"
 
 /** A day on the line. */
 export interface HorizonDay {
@@ -68,25 +68,6 @@ const arrows: Partial<Record<string, number>> = {
   ArrowUp: 1,
   ArrowLeft: -1,
   ArrowDown: -1,
-}
-
-/** How large the drawing is. Nothing is drawn before that is known. */
-function useRoom(place: React.RefObject<HTMLElement | null>): Room | null {
-  const [room, setRoom] = useState<Room | null>(null)
-  useLayoutEffect(() => {
-    const element = place.current
-    if (element === null) return
-    const measure = () => {
-      setRoom({ width: element.clientWidth, height: element.clientHeight })
-    }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(element)
-    return () => {
-      observer.disconnect()
-    }
-  }, [place])
-  return room
 }
 
 /**

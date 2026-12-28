@@ -10,6 +10,7 @@ import { areaDot } from "@/components/patterns/area-dot.gallery"
 import { box } from "@/components/patterns/box.gallery"
 import { buttonPair } from "@/components/patterns/button-pair.gallery"
 import { categoryGrid } from "@/components/patterns/category-grid.gallery"
+import { chartFrame } from "@/components/patterns/chart-frame.gallery"
 import { checkRow } from "@/components/patterns/check-row.gallery"
 import { chipRow } from "@/components/patterns/chip-row.gallery"
 import { choiceList } from "@/components/patterns/choice-list.gallery"
@@ -36,6 +37,7 @@ import { moreButton } from "@/components/patterns/more-button.gallery"
 import { moreMenu } from "@/components/patterns/more-menu.gallery"
 import { nameChips } from "@/components/patterns/name-chips.gallery"
 import { pageHeader } from "@/components/patterns/page-header.gallery"
+import { pairedBars } from "@/components/patterns/paired-bars.gallery"
 import { panelChips } from "@/components/patterns/panel-chips.gallery"
 import { pinPad } from "@/components/patterns/pin-pad.gallery"
 import { quickActions } from "@/components/patterns/quick-actions.gallery"
@@ -51,13 +53,16 @@ import { sideNav } from "@/components/patterns/side-nav.gallery"
 import { skyFigure } from "@/components/patterns/sky-figure.gallery"
 import { skyFrame } from "@/components/patterns/sky-frame.gallery"
 import { skyScreen } from "@/components/patterns/sky-screen.gallery"
+import { skyline } from "@/components/patterns/skyline.gallery"
 import { splitBar } from "@/components/patterns/split-bar.gallery"
 import { stepper } from "@/components/patterns/stepper.gallery"
 import { swipeCard } from "@/components/patterns/swipe-card.gallery"
 import { tabBar } from "@/components/patterns/tab-bar.gallery"
 import { tryAgain } from "@/components/patterns/try-again.gallery"
 import { transferSides } from "@/components/patterns/transfer-sides.gallery"
+import { trendLine } from "@/components/patterns/trend-line.gallery"
 import { undoToast } from "@/components/patterns/undo-toast.gallery"
+import { walletStack } from "@/components/patterns/wallet-stack.gallery"
 
 /** Every pattern of docs/engineering/ui.md. A test finds the ones that are missing. */
 export const entries: readonly GalleryEntry[] = [
@@ -72,6 +77,7 @@ export const entries: readonly GalleryEntry[] = [
   box,
   buttonPair,
   categoryGrid,
+  chartFrame,
   checkRow,
   chipRow,
   choiceList,
@@ -98,6 +104,7 @@ export const entries: readonly GalleryEntry[] = [
   moreMenu,
   nameChips,
   pageHeader,
+  pairedBars,
   panelChips,
   pinPad,
   quickActions,
@@ -112,12 +119,15 @@ export const entries: readonly GalleryEntry[] = [
   sideNav,
   skyFigure,
   skyFrame,
+  skyline,
   skyScreen,
   splitBar,
   stepper,
   swipeCard,
   tabBar,
-  tryAgain,
   transferSides,
+  trendLine,
+  tryAgain,
   undoToast,
+  walletStack,
 ]
