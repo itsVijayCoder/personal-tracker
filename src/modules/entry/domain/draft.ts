@@ -69,8 +69,11 @@ export interface Draft {
   /** The item that somebody said it pays, and those that it does not. */
   pays: string | null
   notFor: readonly string[]
-  /** The date of an item that the screen was opened for. It is asked about first, whatever is typed. */
-  openedFor: { itemId: string; due: DateKey } | null
+  /**
+   * The date of an item that the screen was opened for, and the note that came with it. That date is
+   * asked about first, whatever is typed.
+   */
+  openedFor: { itemId: string; due: DateKey; note: string } | null
   bills: SaidOfBills
   /** Nothing is charged before `date`. Of a subscription, like the link where it is cancelled. */
   isTrial: boolean
@@ -463,7 +466,8 @@ function isChanged(draft: Draft, entry: SeenEntry): boolean {
 /** Whether there is something that nobody wants to type again. */
 export const isWritten = (draft: Draft): boolean =>
   draft.editing === null
-    ? (draft.keypad.written !== "" && !draft.filled) || draft.note.trim() !== ""
+    ? (draft.keypad.written !== "" && !draft.filled) ||
+      !["", draft.openedFor?.note].includes(draft.note.trim())
     : isChanged(draft, draft.editing)
 
 /** Nobody knows a refund before it is there, and an entry that is stored has happened. */

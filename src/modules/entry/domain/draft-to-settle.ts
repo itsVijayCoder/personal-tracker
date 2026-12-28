@@ -15,5 +15,5 @@ export const draftToSettle = (
   filled: true,
   note,
   categoryId: item.categoryId,
-  openedFor: { itemId, due },
+  openedFor: { itemId, due, note },
 })

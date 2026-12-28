@@ -27,6 +27,7 @@ import {
   draftToPay,
   draftToSettle,
   effectText,
+  isWritten,
   keypadOf,
   letsGo,
   newDraft,
@@ -578,5 +579,13 @@ describe("opened for a date of an item", () => {
     await openFor("2026-12-30")
     act({ do: "mode", mode: "out" }, { do: "category", categoryId: food })
     expect(asked()).toEqual([])
+  })
+
+  it("holds nothing that anybody would have to type again, until they write", async () => {
+    await openFor("2026-12-30")
+    expect(now.note).toBe("Monthly pay")
+    expect(isWritten(now)).toBe(false)
+    act({ do: "note", note: "Monthly pay, and the bonus" })
+    expect(isWritten(now)).toBe(true)
   })
 })
