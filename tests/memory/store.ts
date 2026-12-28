@@ -16,13 +16,20 @@ import { invariant } from "../../src/shared/invariant"
 
 type Table = Map<string, Stored>
 
+/** A row that nobody can change, so that it can be handed out as often as it is read. */
+function frozen<T>(value: T): T {
+  if (typeof value !== "object" || value === null) return value
+  Object.values(value).forEach(frozen)
+  return Object.freeze(value)
+}
+
 function apply(table: Table, change: Change<AnyRows>, now: number): void {
   if (change.op === "repoint") {
     const { column, ids, from, to } = change
     for (const id of ids) {
       const row = table.get(id)
       if (row === undefined || new Map(Object.entries(row)).get(column) !== from) continue
-      table.set(id, { ...stamp(row, { now }), [column]: to })
+      table.set(id, frozen({ ...stamp(row, { now }), [column]: to }))
     }
     return
   }
@@ -32,14 +39,17 @@ function apply(table: Table, change: Change<AnyRows>, now: number): void {
   }
   const row = change.op === "insert" ? change.row : change.after
   if (change.op === "insert" && table.has(row.id)) throw new BrokenConstraint("The id is taken")
-  table.set(row.id, structuredClone(row))
+  table.set(row.id, frozen(structuredClone(row)))
 }
 
 /** Tables as plain objects, with the same `commit` as the database. Both pass the same tests. */
 export function memoryStore<R>(start: { [T in keyof R & string]: readonly (R[T] & Stored)[] }) {
   const first = Object.entries<readonly Stored[]>(start)
   let tables = new Map<string, Table>(
-    first.map(([name, rows]) => [name, new Map(rows.map((row) => [row.id, row]))]),
+    first.map(([name, rows]) => [
+      name,
+      new Map(rows.map((row) => [row.id, frozen(structuredClone(row))])),
+    ]),
   )
   tables.set("changes", new Map())
   let revision = 0
@@ -88,11 +98,11 @@ export function memoryStore<R>(start: { [T in keyof R & string]: readonly (R[T] 
     const row = tables.get(name)?.get(id)
     const after = row === undefined ? null : change(structuredClone(row))
     if (after === null) return false
-    tables.get(name)?.set(id, after)
+    tables.get(name)?.set(id, frozen(structuredClone(after)))
     return true
   }
 
-  const rowsOf = (name: string) => structuredClone([...(tables.get(name)?.values() ?? [])])
+  const rowsOf = (name: string) => [...(tables.get(name)?.values() ?? [])]
 
   return {
     commit: (async (...given) =>
