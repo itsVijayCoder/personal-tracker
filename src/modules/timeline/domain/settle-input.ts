@@ -13,6 +13,8 @@ export const settleInput = z
     result: z.enum(["paid", "skipped", "reopened"]),
     /** What really left or came. Without it, the amount and the day are those of the item. */
     entry: entryInput.optional(),
+    /** Nobody typed the amount, so of a loan it must not be more than what is owed now. */
+    asExpected: z.literal(true).optional(),
   })
   .refine(({ result, entry }) => result === "paid" || entry === undefined, {
     path: ["entry"],

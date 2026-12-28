@@ -1,7 +1,7 @@
 import type { EntryInput, MoneyLists, PayBillInput } from "@/modules/money/domain"
 import type { MoneySnapshot, SaveItemInput, SettleInput } from "@/modules/timeline/domain"
 import { invariant } from "@/shared/invariant"
-import { type Draft, toEntry } from "./draft"
+import { type Draft, isAsExpected, toEntry } from "./draft"
 import { askedOf } from "./offers"
 import { isPlanned, toItem } from "./planned"
 
@@ -25,7 +25,9 @@ export function sendingOf(draft: Draft, lists: MoneyLists, snapshot: MoneySnapsh
   invariant(answered === null, "something that is not open any more")
   const entry = { ...toEntry(draft), ...said }
   if (match !== null) {
-    return { as: "settle", input: { itemId: match.id, date: match.due, result: "paid", entry } }
+    const expected = isAsExpected(draft) && { asExpected: true as const }
+    const about = { itemId: match.id, date: match.due, result: "paid" } as const
+    return { as: "settle", input: { ...about, entry, ...expected } }
   }
   // An amount that was filled in is all that is left. One that was typed is what was paid.
   const { paysOff } = draft

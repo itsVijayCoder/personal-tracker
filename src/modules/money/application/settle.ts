@@ -37,13 +37,20 @@ export const entryOfItem = (
   })
 }
 
-/** What a date of an item takes today: the last payment of a loan is no more than what is owed. */
-function amountNow(stored: StoredLists, item: StoredItem, today: DateKey): Paise {
+/**
+ * The most that a date of an item takes today, of an amount: the last payment of a loan is no more
+ * than what is owed. `assumed` is the payment that gives way, so the loan owes that much more.
+ */
+function mostOf(
+  amount: Paise,
+  { stored, item, assumed }: { stored: StoredLists; item: StoredItem; assumed?: Paise },
+  today: DateKey,
+): Paise {
   const target = accountStates(stored, today).find(({ account }) => account.id === item.toAccountId)
-  if (target?.account.holder !== "me" || target.account.loan === null) return item.amount
-  const amount = loanPayment(target.balance, item.amount)
-  if (amount === 0) throw new AppError("rule", "Nothing is owed on it any more.")
-  return amount
+  if (target?.account.holder !== "me" || target.account.loan === null) return amount
+  const most = loanPayment(target.balance - (assumed ?? 0), amount)
+  if (most === 0) throw new AppError("rule", "Nothing is owed on it any more.")
+  return most
 }
 
 /** Refuses an entry that cannot be what the item is about. */
@@ -72,7 +79,7 @@ export const makeSettle =
   }: Pick<MoneyPorts, "commit"> & {
     money: Pick<MoneyReader, "listsAndDate">
   }): UseCase<SettleInput, EntrySaved> =>
-  async ({ itemId, date, result, entry: input }, context) => {
+  async ({ itemId, date, result, entry: input, asExpected }, context) => {
     const { today, now } = context
     const {
       stored,
@@ -116,7 +123,7 @@ export const makeSettle =
     if (input === undefined) {
       if (paidBy !== null) return nothing()
       const on = date < today ? date : today
-      const amount = amountNow(stored, item, today)
+      const amount = mostOf(item.amount, { stored, item }, today)
       const row = entryOfItem(itemOf(item), { amount, date: on, assumed: false, now })
       refuseTwice(stored, { after: row, oldBills }, today)
       return store([entryChange({ before: null, after: row }), settled(row.id)])
@@ -129,6 +136,15 @@ export const makeSettle =
     const opened = isItsOwn ? [] : turned(stored, known, input, context)
     if (paidBy !== null && !isItsOwn && !paidBy.assumed) {
       throw paidAlready()
+    }
+    // One that was there already is among what the loan has.
+    if (known === null) {
+      const assumed = paidBy?.amount ?? 0
+      const most = mostOf(input.amount, { stored, item, assumed }, today)
+      if (asExpected && most < input.amount) {
+        const words = "Less is owed on it now. Look at the amount and save it again."
+        throw new AppError("conflict", words)
+      }
     }
     const { before } = typed
     const replaced: EntryStep[] =

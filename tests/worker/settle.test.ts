@@ -538,6 +538,46 @@ describe.each(moneyWorlds)("settling a date, in %s", (_, open) => {
       expect(await refusal(app.settle(paid))).toBe("Nothing is owed on it any more.")
     })
 
+    describe("with an entry from a screen that knows less", () => {
+      const last = (change: Partial<EntryInput> = {}) =>
+        entryFor({
+          ...{ kind: "move", accountId: bank, toAccountId: loan, categoryId: null },
+          ...{ amount: 500_00, date: due, ...change },
+        })
+      const paid = { itemId: payment.id, date: due, result: "paid" } as const
+
+      it("takes nothing once it is cleared", async () => {
+        app = await open(owing(0))
+        expect(await refusal(app.settle({ ...paid, entry: last() }))).toBe(
+          "Nothing is owed on it any more.",
+        )
+        expect(await entries()).toEqual([])
+      })
+
+      it("takes no more than is owed, unless somebody typed the amount", async () => {
+        app = await open(owing(200_00))
+        const entry = last()
+        expect(await refusal(app.settle({ ...paid, entry, asExpected: true }))).toBe(
+          "Less is owed on it now. Look at the amount and save it again.",
+        )
+        expect(await entries()).toEqual([])
+        await app.settle({ ...paid, entry })
+        expect(await entries()).toMatchObject([{ amount: 500_00 }])
+        // The same once more, when no answer came.
+        await app.settle({ ...paid, entry, asExpected: true })
+        expect(await entries()).toHaveLength(1)
+      })
+
+      it("takes the place of one that was assumed, though that cleared it", async () => {
+        app = await open(owing(500_00))
+        await app.assumeBills()
+        expect(await held("Bike loan")).toBe(0)
+        await app.settle({ ...paid, entry: last(), asExpected: true })
+        expect(await entries()).toMatchObject([{ amount: 500_00, assumed: false }])
+        expect(await held("Bike loan")).toBe(0)
+      })
+    })
+
     it.each(["skipped", "reopened"] as const)(
       "can be closed when all that happened was that a date was %s",
       async (result) => {

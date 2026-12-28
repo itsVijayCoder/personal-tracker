@@ -594,8 +594,21 @@ describe("opened for a payment of a loan", () => {
     await correct(2_800_00)
     expect(amountOf(shown().keypad).amount).toBe(200_00)
     expect(offers().match).toMatchObject({ amount: 200_00, isAlike: true })
+    // Only of an amount that nobody typed the server has to be sure.
+    expect(sendingOf(shown(), lists, facts)).toMatchObject({ input: { asExpected: true } })
     typed(500_00)
     expect(amountOf(shown().keypad).amount).toBe(500_00)
+    expect(sendingOf(shown(), lists, facts).input).not.toHaveProperty("asExpected")
+  })
+
+  it("is refused, and right the next time, when less was owed before it was sent", async () => {
+    await openIt()
+    await app.saveEntry({ ...paid(2_800_00), version: 1 })
+    await expect(send()).rejects.toThrow("Less is owed on it now.")
+    await look()
+    await send()
+    const toLoan = (await app.rows("transactions")).filter((row) => row.toAccountId === loan)
+    expect(toLoan.map(({ amount }) => amount)).toEqual([2_800_00, 200_00])
   })
 
   it("saves nothing once nothing is owed", async () => {
