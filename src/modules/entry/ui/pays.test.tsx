@@ -209,6 +209,21 @@ describe("an expense that looks like a bill", () => {
       expect(settled()).toHaveLength(1)
       expect(await rents()).toMatchObject([{ amount: 22_000_00 }])
     })
+
+    it.each(["Yes", "No"] as const)(
+      "asks what it pays when it repeats now, and goes on after %s",
+      async (said) => {
+        await behind.client.invalidateQueries()
+        await press("Repeat, payback No")
+        await userEvent.click(page.getByRole("radio", { name: "Monthly" }))
+        await answer(rent, said)
+        await press("Save ₹22,000")
+        await gone()
+        expect(await rents()).toHaveLength(1)
+        expect(await behind.app.rows("settlements")).toHaveLength(2)
+        expect(await behind.app.rows("items")).toHaveLength(said === "Yes" ? 2 : 3)
+      },
+    )
   })
 })
 

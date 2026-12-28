@@ -233,8 +233,8 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
         <Categories key={draft.mode === "out" ? "out" : "in"} {...{ draft, lists, change }} />
       )}
       <Right>
-        {/* What was sent is not known to be open any more. */}
-        {unanswered === null && <Pays {...{ asked, amount, today, change }} />}
+        {/* What was sent is not known to be open any more, so only what has to be said is asked. */}
+        {(unanswered === null || asked.isAsking) && <Pays {...{ asked, amount, today, change }} />}
         <BeforeCheck {...{ draft, lists, snapshot, change }} />
         <Panels {...{ draft, lists, isOld, change, today, panel }} />
       </Right>
