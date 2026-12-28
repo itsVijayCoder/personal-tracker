@@ -66,7 +66,25 @@ describe("how the figure is worked out", () => {
     expect(rows[1]).toEqual([
       "Owed on Everyday card",
       "−₹4,049",
-      "₹3,400 now, ₹649 due on it before payday",
+      "₹3,400 now, ₹649 planned for it before payday",
+    ])
+  })
+
+  it("says what is planned to be paid on top of what is owed", () => {
+    // The bill leaves on the 27th, so the payment of the next day pays only what came after it.
+    const plan = {
+      entryKind: "move",
+      label: "move",
+      toAccountId: "card",
+      amount: 1_000_00,
+    } as const
+    const items = open(once("2026-12-28", plan))
+    const bills = [bill({ dueDate: "2026-12-27" })]
+    const { rows } = how({ ...untilPayday, accounts: withCard, bills, items })
+    expect(rows[1]).toEqual([
+      "Owed on Everyday card",
+      "−₹4,000",
+      "₹3,400 now, ₹600 planned for it before payday",
     ])
   })
 

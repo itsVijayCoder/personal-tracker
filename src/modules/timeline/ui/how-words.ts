@@ -56,7 +56,7 @@ function cardRow(
     ...{ ...row, title: `Owed on ${name}` },
     ...withOther(
       coming > 0 && owed >= 0
-        ? `${write(owed)} now, ${write(coming)} due on it ${until}`
+        ? `${write(owed)} now, ${write(coming)} planned for it ${until}`
         : undefined,
     ),
   }
