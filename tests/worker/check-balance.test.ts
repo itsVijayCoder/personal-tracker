@@ -465,6 +465,28 @@ describe.each(moneyWorlds)("the real figure of an account on %s", (_, open) => {
     })
   })
 
+  it.each([
+    [3_000, 17_000, 0],
+    [2_000, 18_000, 1_000],
+  ])("a transfer of ₹%d that was made is the payment the app assumed", async (made, left, more) => {
+    // Its day was opened again, and then the app took the whole bill as paid on the 17th.
+    const toCard = once("To the card", ago(10), made, {
+      ...{ entryKind: "move", label: "move", toAccountId: card },
+    })
+    await start({
+      ...{ holds: { "Main bank": 17_000 }, items: [toCard], billDue: ago(8) },
+      checkedOn: { "Main bank": ago(15), "Everyday card": ago(15) },
+      settlements: [
+        settlementRow("To the card", ago(10), { result: "reopened", transactionId: null }),
+      ],
+    })
+    expect([await holds(bank), await holds(card)]).toEqual([17_000, 0])
+    expect(await rows(card, 0)).toEqual([["To the card", false, "may"]])
+    await check(card, 0, { answers: { "To the card": true } })
+    expect([await holds(bank), await holds(card), await gap()]).toEqual([left, 0, more])
+    expect(await entries()).toMatchObject([{ amount: rupees(made), assumed: false }])
+  })
+
   it("leaves a card bill paid when all that was on it was not bought after all", async () => {
     // ₹3,000 for films on the 20th, a statement on the 21st, and its payment on the 23rd.
     const films = once("Films", ago(5), 3_000, { accountId: card, label: "subscription" })

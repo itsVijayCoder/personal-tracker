@@ -244,6 +244,22 @@ describe("the real figure of an account, in any household", () => {
               ].find((entry) => entry.id === id)?.amount
             expect(appShown(promised.snapshot, amountOf), "what the sheet showed").toEqual(now)
 
+            // A payment that was assumed never stands beside one that somebody made for its bill.
+            const madeOn = promised.acts.flatMap((act) =>
+              act.do === "pay" && act.entry.toAccountId === idOf(names.card)
+                ? [act.entry.date]
+                : [],
+            )
+            for (const act of promised.acts) {
+              if (act.do !== "keep") continue
+              const [facts] = snapshot.cards
+              const kept = facts?.bills.find(({ dueDate }) => dueDate === act.entry.date)
+              if (kept === undefined) throw new Error("a payment for no bill")
+              const { statementDate, endsOn } = kept
+              const beside = madeOn.filter((date) => date > statementDate && date <= endsOn)
+              expect(beside, "beside an assumed payment").toEqual([])
+            }
+
             // The three promises, without the help of the plain version.
             expect(now.holds[name]).toBe(figure)
             const answered = wanted.filter((row, index) => said[index] !== row.happened)

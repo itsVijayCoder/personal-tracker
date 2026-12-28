@@ -107,20 +107,21 @@ function withAct(facts: MoneySnapshot, act: CheckAct): MoneySnapshot {
 }
 
 /**
- * What keeps the assumed payments of card bills as they are, but for those that somebody spoke of.
- * Without it an answer about one payment would have the app assume another one.
+ * What keeps the assumed payments of card bills as they were, but for those that somebody spoke of.
+ * Without it an answer about one payment would have the app assume another one. `believed` already
+ * has every payment that somebody made to a card, as that one takes the place of an assumed one.
  */
 function pinned(
-  before: MoneySnapshot,
+  believed: MoneySnapshot,
   answered: MoneySnapshot,
   spokenOf: ReadonlySet<string>,
 ): readonly CheckAct[] {
   const acts: CheckAct[] = []
   let after = answered
-  for (const { accountId: cardId, bills } of before.cards) {
+  for (const { accountId: cardId, bills } of believed.cards) {
     for (const { statementDate, dueDate: date } of bills) {
       if (spokenOf.has(waitKey(cardId, statementDate))) continue
-      const [was, is] = [before, after].map((facts) => guessFor(facts, { cardId, date }))
+      const [was, is] = [believed, after].map((facts) => guessFor(facts, { cardId, date }))
       if (is?.amount === was?.amount) continue
       const act: CheckAct =
         was === undefined
@@ -163,7 +164,7 @@ export function afterCheck(
   if (typeof answered === "string") return answered
 
   const acts: CheckAct[] = []
-  let [stored, unchecked] = [snapshot, before]
+  let [stored, unchecked, believed] = [snapshot, before, before]
   const take = (act: CheckAct, uncounted = act) => {
     acts.push(act)
     stored = withAct(stored, act)
@@ -179,6 +180,8 @@ export function afterCheck(
       entry: held(entry, (id) => (id === accountId ? isInCheck : beforeOther)),
     })
     take(payment(entry.date === today), payment(false))
+    const isToCard = before.cards.some((card) => card.accountId === entry.toAccountId)
+    if (isToCard) believed = withAct(believed, payment(false))
   }
 
   // What time has settled on this account is stored now. The job would work it out from the new
@@ -206,7 +209,7 @@ export function afterCheck(
       if (entry.amount > 0) pay(entry, { beforeOther, settles: { itemId: id, date } })
     }
   }
-  pinned(before, unchecked, said).forEach((act) => {
+  pinned(believed, unchecked, said).forEach((act) => {
     take(act)
   })
 

@@ -310,7 +310,8 @@ function answered(
   isInFigure: boolean,
 ): PlainWorld {
   const before_ = timePassed(world)
-  let [now, asIf] = [world, before_]
+  // `believed` has what the app takes as paid once every payment to the card is known.
+  let [now, asIf, believed] = [world, before_, before_]
   // What is over is settled on this account before its new figure counts.
   for (const plan of before_.plans) {
     const { from, to, is } = plan
@@ -341,12 +342,16 @@ function answered(
     const amount = "bill" in of ? row.amount : Math.min(row.amount, taken(asIf, { ...of, to }))
     if (amount === 0) continue
     const move = { from, to, amount, day, typed: typedFor(day, world), heldBy }
-    both((one) => ("bill" in of ? paidBill(one, move) : withPlan(one, of, "done", move)))
+    const made = (one: PlainWorld) =>
+      "bill" in of ? paidBill(one, move) : withPlan(one, of, "done", move)
+    both(made)
+    if (to === world.card.name) believed = made(believed)
   }
   // Nothing else is planned or taken as paid than before: not a bill either that nobody spoke of.
+  // Only a payment that somebody made takes the place of the one that the app took for made.
   for (const bill of lastTwo(world)) {
     if (spokenOf.includes(bill.day)) continue
-    const [was, is] = [before_, asIf].map((one) =>
+    const [was, is] = [believed, asIf].map((one) =>
       billsTaken(one).find(({ day }) => day === bill.due),
     )
     if (is?.amount === was?.amount) continue
