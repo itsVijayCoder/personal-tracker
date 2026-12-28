@@ -49,15 +49,18 @@ export function setAsideForCards(
     const all = billsWith(planned)
     const amount = paid + besides(all)
     if (amount === 0 && balance >= 0) return []
-    const unpaid = paid === 0 ? all : billsWith(planned.filter((move) => !payments.includes(move)))
-    const isPaidHere = counts(account.card.paidFromId) || unpaid.has("here")
+    const unpaid = () =>
+      paid === 0 ? all : billsWith(planned.filter((move) => !payments.includes(move)))
+    const bills = snapshot.cards.find(({ accountId }) => accountId === account.id)?.bills ?? []
+    const isAllHere = [account.card, ...bills].every(({ paidFromId }) => counts(paidFromId))
+    const isPaidHere = counts(account.card.paidFromId) || unpaid().has("here")
     // Nothing that is still to be bought is owed now.
-    const [theirs] = isPaidHere ? (billsWith(payments).get("elsewhere") ?? []) : []
+    const [theirs] = isPaidHere && !isAllHere ? (billsWith(payments).get("elsewhere") ?? []) : []
     const card = {
       ...{ cardId: account.id, amount },
       ...(theirs && { elsewhere: { accountId: theirs.paidFromId, amount: theirs.amount } }),
     }
-    if (amount === paid && paid > besides(unpaid)) return [{ ...card, note: "planned" }]
+    if (amount === paid && paid > besides(unpaid())) return [{ ...card, note: "planned" }]
     if (!isPaidHere) return [{ ...card, note: "not-counted" }]
     return [{ ...card, note: isNow ? "now" : "due" }]
   })

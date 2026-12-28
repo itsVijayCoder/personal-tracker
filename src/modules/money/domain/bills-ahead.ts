@@ -152,8 +152,8 @@ export function billsAhead(
     }
 
     playUntil(endsOn)
-    const left = last(then.facts, endsOn)
-    if (left !== undefined && left.taken === 0) open = lowerTo(open, left.left)
+    // Only what waits is in `open` by now, and what was paid since comes off it.
+    if (open.length > 0) open = lowerTo(open, last(then.facts, endsOn)?.left ?? 0)
     if (endsOn >= until) break
     then = { ...then, facts: withNextBill(account, then.facts, endsOn) }
     // Nothing is on the card any more, and nothing will be.
