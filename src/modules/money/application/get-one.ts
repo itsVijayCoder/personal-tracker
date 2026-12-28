@@ -86,7 +86,9 @@ export const makeGetCategory =
         const own = sums.filter(({ place, due }) =>
           due === null ? place === at : due >= month.start && due <= month.end,
         )
-        const parts = [...Map.groupBy(own, (sum) => sum.categoryId)]
+        // What was lent for lunch is in the list of Food, and was not spent.
+        const counted = own.filter(({ kind }) => kind !== "move")
+        const parts = [...Map.groupBy(counted, (sum) => sum.categoryId)]
           .map(([part, some]) => ({
             id: part,
             amount: some.reduce(

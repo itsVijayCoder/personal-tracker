@@ -186,7 +186,11 @@ function homeOf(draw: Draw): Household {
     return entryRow("any", {
       ...{ ...rest, id: idAt(3, order), kind, accountId: at(from) },
       toAccountId: kind === "move" ? at(to) : null,
-      categoryId: kind === "out" || kind === "back" ? categoryId(category) : null,
+      // What was lent for lunch is about food as well, and is not spent.
+      categoryId:
+        kind === "out" || kind === "back" || (kind === "move" && to === "friend")
+          ? categoryId(category)
+          : null,
       itemId: isBill && kind === "out" ? bill.id : null,
     })
   })
