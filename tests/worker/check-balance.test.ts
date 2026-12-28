@@ -465,6 +465,27 @@ describe.each(moneyWorlds)("the real figure of an account on %s", (_, open) => {
     })
   })
 
+  it("leaves a card bill paid when all that was on it was not bought after all", async () => {
+    // ₹3,000 for films on the 20th, a statement on the 21st, and its payment on the 23rd.
+    const films = once("Films", ago(5), 3_000, { accountId: card, label: "subscription" })
+    const given = startWith({
+      ...{ holds: { "Main bank": 20_000 }, items: [films], assumed: ["Films"] },
+      checkedOn: { "Main bank": ago(15), "Everyday card": ago(15) },
+    })
+    app = await open({
+      ...given,
+      balanceChecks: (given.balanceChecks ?? []).map((one) =>
+        one.accountId === card ? { ...one, amount: 0 } : one,
+      ),
+      accounts: (given.accounts ?? []).map((one) =>
+        one.id === card ? { ...one, statementDay: 21, dueDay: 23 } : one,
+      ),
+    })
+    expect([await holds(bank), await holds(card)]).toEqual([17_000, 0])
+    await check(card, 0, { answers: { Films: false } })
+    expect([await holds(bank), await holds(card)]).toEqual([17_000, 0])
+  })
+
   describe("is taken back as a whole", () => {
     it.each<[string, Given, string, number, Said]>([
       [

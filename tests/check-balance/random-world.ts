@@ -135,7 +135,24 @@ function worldOf({ reads, moves, plans, statementDay, dueDay, notOut }: Drawn): 
   const waiting = notOut.flatMap((index) => known[index]?.day ?? [])
   return { ...world, card: { ...world.card, notOut: waiting } }
 }
-export const anyWorld: fc.Arbitrary<PlainWorld> = drawn.map(worldOf)
+
+/**
+ * A bill that came and was paid within days, with something on it that is still asked about. When
+ * that was not bought after all, the bill shrinks or goes, and its payment has to stay.
+ */
+const quickBill = fc
+  .record({ rest: drawn, amount: rupees, due: fc.integer({ min: -5, max: -4 }), paid: fc.nat(2) })
+  .map(({ rest, amount, due, paid }): Drawn => {
+    const card = { ...rest.reads.card, back: rest.reads.card.back + 10 }
+    return {
+      ...{ ...rest, reads: { ...rest.reads, card }, statementDay: 21, dueDay: 22 + paid },
+      plans: [{ way: ["card", null], amount, due, is: "open" }, ...rest.plans.slice(0, 4)],
+      notOut: [],
+    }
+  })
+export const anyWorld: fc.Arbitrary<PlainWorld> = fc
+  .oneof({ weight: 7, arbitrary: drawn }, quickBill)
+  .map(worldOf)
 
 const minutesOn = (day: DateKey, minute: number) => startOf(day, timeZone) + minute * 60_000
 /** The moment of a world, as the server has it. */

@@ -108,6 +108,7 @@ const often = ["untouched", "a bill", "a date", "a date opened again", "two or m
 const rarely = [
   ...["withdrawal", "asks for the other account", "a bill opened again", "unanswered"],
   ...["a bill that nobody spoke of stays open", "a payment is kept"],
+  "answers leave the others alone",
 ]
 const anyCheck = fc.record({
   who: fc.constantFrom<Holder>("bank", "bank", "bank", "card", "card", "cash", "savings", "loan"),
@@ -156,6 +157,8 @@ describe("the real figure of an account, in any household", () => {
           app.clock.now = momentOf(first) - 60_000
           if (jobRan) await runJob(app)
           let world = jobRan ? timePassed(first) : first
+          // Until a loan is owed again, as the next run then has something to store.
+          let isAllStored = jobRan
           expect(await stored(app), "the household").toEqual(plainShown(world))
           for (const one of checks) {
             app.clock.now = momentOf(world)
@@ -244,11 +247,13 @@ describe("the real figure of an account, in any household", () => {
             // The three promises, without the help of the plain version.
             expect(now.holds[name]).toBe(figure)
             const answered = wanted.filter((row, index) => said[index] !== row.happened)
+            // A loan that was not cleared after all takes a payment again that found nothing to pay.
+            const isOwedAgain = who === "loan" && holds(timePassed(world), name) >= 0
             if (answered.length === 0 && !isTaken) {
               const { checks: added, ...others } = await tablesOf(app)
               const { checks: older, ...before } = were
               // Any change stores what the job would have, so it says nothing before the job ran.
-              if (jobRan) expect(others, "nothing but one check").toEqual(before)
+              if (isAllStored) expect(others, "nothing but one check").toEqual(before)
               expect(added.length - older.length).toBe(1)
               // Whatever is planned or was paid, also once the job has run.
               const [then, later] = [snapshot, after].map((some) => {
@@ -258,11 +263,26 @@ describe("the real figure of an account, in any household", () => {
                 )
                 return { holds: { ...holds, [name]: null }, plans, taken }
               })
-              // A loan that was not cleared after all takes a payment again that found nothing to pay.
-              const isOwedAgain = who === "loan" && holds(timePassed(world), name) >= 0
               if (!isOwedAgain) expect(later, "the rest").toEqual(then)
               count("untouched")
             }
+            if (isOwedAgain) isAllStored = false
+            // Also with answers: an account that none of them was about holds what it held. Before the
+            // job ran, a transfer to a card whose bill was opened again waits for a person instead.
+            const [held, holdsNow] = [snapshot, after].map(
+              (some) => appShown(withTimePassed(some, known.now), () => undefined).holds,
+            )
+            const spokenOf = rows.filter((row, index) => said[index] !== row.happened)
+            const quiet = all.filter(
+              (other) =>
+                other !== name &&
+                other !== names.loan &&
+                !(isTaken && other === withdrawal.name) &&
+                !spokenOf.some(({ otherId }) => otherId === idOf(other)),
+            )
+            if (isAllStored)
+              for (const other of quiet) expect(holdsNow?.[other], other).toBe(held?.[other])
+            count("answers leave the others alone", isAllStored && spokenOf.length > 0)
             const revision = await app.revision()
             await app.checkBalance(whole)
             expect(await app.revision(), "the same request again").toBe(revision)

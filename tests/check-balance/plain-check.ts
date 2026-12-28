@@ -349,7 +349,7 @@ function answered(
     const [was, is] = [before_, asIf].map((one) =>
       billsTaken(one).find(({ day }) => day === bill.due),
     )
-    if (is === undefined || is.amount === was?.amount) continue
+    if (is?.amount === was?.amount) continue
     const { payer: from, name: to } = world.card
     both((one) =>
       was === undefined

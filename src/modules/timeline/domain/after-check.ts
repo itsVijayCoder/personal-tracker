@@ -121,7 +121,7 @@ function pinned(
     for (const { statementDate, dueDate: date } of bills) {
       if (spokenOf.has(waitKey(cardId, statementDate))) continue
       const [was, is] = [before, after].map((facts) => guessFor(facts, { cardId, date }))
-      if (is === undefined || is.amount === was?.amount) continue
+      if (is?.amount === was?.amount) continue
       const act: CheckAct =
         was === undefined
           ? { do: "reopen-bill", cardId, statementDate }
