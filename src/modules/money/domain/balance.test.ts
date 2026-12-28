@@ -262,6 +262,13 @@ describe("what a loan takes of a payment", () => {
     expect(takes(paid("2027-01-04", 2_000_00), [paid("2027-01-07", 505_00)])).toBe(0)
   })
 
+  it("is all of one that the last check has in it already", () => {
+    expect(takes(paid("2026-12-04", 2_000_00))).toBe(2_000_00)
+    const over = { ...lent, amount: 5_00 }
+    const state = { account: loan, check: over, entries: [] }
+    expect(loanTakes(state, paid("2026-12-04", 2_000_00), "2027-01-09")).toBe(2_000_00)
+  })
+
   it("is the most that leaves nothing paid too much, whatever was paid when", async () => {
     const day = fc.integer({ min: 0, max: 400 }).map((days) => addDays("2026-12-05", days))
     const move = fc.record({ date: day, amount: fc.integer({ min: 1, max: 400_00 }) })

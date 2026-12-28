@@ -607,6 +607,34 @@ describe.each(moneyWorlds)("settling a date, in %s", (_, open) => {
       })
     })
 
+    it("that was checked at zero since takes the real payment only for its old day", async () => {
+      const assumed = entryRow("Loan guess", {
+        ...{ kind: "move", accountId: bank, toAccountId: loan, amount: 500_00, date: due },
+        ...{ assumed: true, itemId: payment.id },
+      })
+      const { balanceChecks = [], ...others } = owing(500_00)
+      app = await open({
+        ...others,
+        transactions: [assumed],
+        settlements: [settlementRow("Bike loan", due, { transactionId: assumed.id })],
+        balanceChecks: [
+          ...balanceChecks.filter(({ accountId }) => accountId !== loan),
+          checkRow("Bike loan", 0, { date: "2026-12-23" }),
+        ],
+      })
+      const paid = (date: EntryInput["date"]) => ({
+        ...({ itemId: payment.id, date: due, result: "paid" } as const),
+        entry: entryFor({
+          ...{ kind: "move", accountId: bank, toAccountId: loan, categoryId: null },
+          ...{ amount: 500_00, date },
+        }),
+      })
+      expect(await refusal(app.settle(paid("2026-12-24")))).toBe("Nothing is owed on it any more.")
+      await app.settle(paid(due))
+      expect(await entries()).toMatchObject([{ assumed: false, date: due }])
+      expect(await held("Bike loan")).toBe(0)
+    })
+
     it.each(["skipped", "reopened"] as const)(
       "can be closed when all that happened was that a date was %s",
       async (result) => {

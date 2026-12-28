@@ -92,9 +92,12 @@ export function loanTakes(
   payment: Entry,
   today: DateKey,
 ): Paise {
-  const isTooMuch = (amount: Paise) =>
-    balanceOf(account, check, [...entries, { ...payment, amount }], today) > 0
-  if (!isTooMuch(payment.amount)) return payment.amount
+  const after = (amount: Paise) =>
+    balanceOf(account, check, [...entries, { ...payment, amount }], today)
+  const isTooMuch = (amount: Paise) => after(amount) > 0
+  // The last check has one before it already, so it changes nothing.
+  const isInCheck = after(payment.amount) === balanceOf(account, check, entries, today)
+  if (isInCheck || !isTooMuch(payment.amount)) return payment.amount
   let [most, tooMuch] = [0, payment.amount]
   while (tooMuch - most > 1) {
     const half = Math.floor((most + tooMuch) / 2)
