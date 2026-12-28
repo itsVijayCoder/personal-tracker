@@ -184,6 +184,20 @@ it("jumps in calm movement, and draws the line at once", async () => {
   expect(chosen).toEqual([9])
 })
 
+it("writes zero in the colour of what is behind it", async () => {
+  await device({ "prefers-reduced-motion": "reduce" })
+  const colour = () => getComputedStyle(page.getByText("Zero", { exact: true }).element()).fill
+  const [few, many] = [Array<number>(5).fill(-5_000), Array<number>(26).fill(-9_000)]
+  // Above the line at the end, so the ground is behind it.
+  show(<Example all={[...few, ...Array<number>(26).fill(60_000)]} />)
+  await expect.element(page.getByText("Zero", { exact: true })).toBeInTheDocument()
+  const onGround = colour()
+  show(<Example all={[...few, ...many]} />)
+  const line = within(document.body, "[data-slot=zero] line")
+  expect(colour()).toBe(getComputedStyle(line).stroke)
+  expect(colour()).not.toBe(onGround)
+})
+
 it("keeps every value inside its room, and shows zero when something is below it", async () => {
   await device({ "prefers-reduced-motion": "reduce" })
   show(

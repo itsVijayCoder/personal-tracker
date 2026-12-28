@@ -292,8 +292,8 @@ export function Horizon({
   const isTaken = (height: number) => height > guideTop && height < guideTop + 34
   const later = top === null ? [] : days.slice(last / 2).map(({ amount }) => top(amount))
   const isGuideHigh = later.some(isTaken) || (isBelowZero && isTaken(zero))
-  // Its name stands in the later half, where the line can be lower than the guide.
-  const isGuideInSky = guide !== undefined && later.some((height) => height > guideTop)
+  // The names stand in the later half, where the line can be lower than what they name.
+  const isInSky = (height: number) => later.some((line) => line > height)
 
   return (
     <SkyFrame sky={sky} header={children} onPointerDown={press}>
@@ -342,7 +342,7 @@ export function Horizon({
                   x={room.width - x(0)}
                   y={zero + 16}
                   textAnchor="end"
-                  className="fill-muted-foreground text-xs"
+                  className={cn("text-xs", isInSky(zero) ? "fill-on-sky" : "fill-muted-foreground")}
                 >
                   Zero
                 </text>
@@ -363,7 +363,7 @@ export function Horizon({
                   textAnchor="end"
                   className={cn(
                     "text-xs",
-                    isGuideInSky ? "fill-on-sky" : "fill-muted-foreground",
+                    isInSky(guideTop) ? "fill-on-sky" : "fill-muted-foreground",
                   )}
                 >
                   {guide.label}
