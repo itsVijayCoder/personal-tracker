@@ -28,16 +28,16 @@ export function HomeLists({ home }: { home: Home | null }) {
       {/* On a phone there is only room for what the day holds. */}
       <div className={chosen === undefined ? "min-w-0" : "min-w-0 max-wide:hidden"}>
         <Decisions home={home} />
-        <Section title="At a glance">
-          <div className="grid grid-cols-2 gap-2.5">
-            {tiles.map(({ id, Tile }) => (
-              <Tile key={id} glance={glance} />
-            ))}
-          </div>
-        </Section>
       </div>
       {chosen === undefined ? (
         <div className="min-w-0">
+          <Section title="At a glance">
+            <div className="grid grid-cols-2 gap-2.5">
+              {tiles.map(({ id, Tile }) => (
+                <Tile key={id} glance={glance} />
+              ))}
+            </div>
+          </Section>
           <Section title="Coming up">
             <Box>
               <ComingUp rows={comingIn(days, snapshot)} />

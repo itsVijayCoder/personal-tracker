@@ -68,6 +68,11 @@ test("Home at rest and on a day ahead", async ({ page, isMobile }) => {
   await expect(page.getByText("until payday, about ₹1,663 a day")).toBeVisible()
   await expect(slider(page)).toHaveAttribute("aria-valuetext", "Today, ₹9,983 safe to spend")
   await expect(part(page, "Coming up").getByRole("listitem")).toHaveCount(3)
+  // Where there is room, only the questions stand on the left.
+  const leftOf = async (name: string) => (await part(page, name).boundingBox())?.x ?? 0
+  const glance = await leftOf("At a glance")
+  expect(await leftOf("Coming up")).toBe(glance)
+  if (!isMobile) expect(await leftOf("Decisions")).toBeLessThan(glance - 100)
   await look(page, "home")
   await expectNothingSideways(page, isMobile)
 
