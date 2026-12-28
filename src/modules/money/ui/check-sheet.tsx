@@ -157,10 +157,11 @@ function CheckForm({ account, owes, snapshot, open, onDone }: CheckFormProps) {
               title={`Did you take out ${write(offered.amount)} in cash?`}
               note={`${offered.name} is short of it.`}
               label={`Did you take out ${write(offered.amount)} in cash?`}
-              value={draft.withdrawal}
-              isMissing={false}
-              onChange={(withdrawal) => {
-                change({ withdrawal })
+              value={offered.answer}
+              isMissing={tried && offered.mustAnswer}
+              onChange={(yes) => {
+                const { accountId: cash, amount } = offered
+                change({ withdrawal: { yes, accountId: cash, amount } })
               }}
             />
           )}

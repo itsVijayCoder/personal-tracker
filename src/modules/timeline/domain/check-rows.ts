@@ -34,6 +34,8 @@ export interface CheckRow {
   amount: Paise
   /** What it does to the account that is checked. */
   change: Paise
+  /** The account on its other side, whose balance an answer changes as well. */
+  otherId: string | null
   /** What the app believes: whether it has happened. */
   happened: boolean
   /** The figure speaks against what the app believes, so nobody but a person can say. */
@@ -108,7 +110,10 @@ interface Asked {
   accountId: string
   now: number
 }
-type Found = Omit<PlannedRow, "mustAnswer" | "asksAbout">
+type Found = Omit<PlannedRow, "mustAnswer" | "asksAbout" | "otherId">
+
+const otherSide = ({ accountId, toAccountId }: Entry, id: string): string | null =>
+  accountId === id ? toAccountId : accountId
 
 /** The dates of items that are open, and those that the app took as settled. */
 function datesOf(facts: MoneySnapshot, { accountId, now }: Asked): Found[] {
@@ -212,8 +217,7 @@ function askedAbout(
   accountId: string,
 ): CheckRow["asksAbout"] {
   if (happened) return null
-  const other = entry.accountId === accountId ? entry.toAccountId : entry.accountId
-  const state = stateOf(facts, other)
+  const state = stateOf(facts, otherSide(entry, accountId))
   const isAsked =
     state !== undefined &&
     countsAfter(state.check, entry) &&
@@ -242,6 +246,7 @@ export function plannedRows(
   return [...datesOf(facts, asked), ...billsOf(facts, asked)]
     .map((row) => ({
       ...row,
+      otherId: otherSide(row.entry, asked.accountId),
       mustAnswer: speaksAgainst(off, row),
       asksAbout: askedAbout(facts, row, asked.accountId),
     }))

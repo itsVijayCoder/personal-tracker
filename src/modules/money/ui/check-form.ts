@@ -14,18 +14,21 @@ export interface CheckDraft {
   /** Of the check, which stays the same for as long as the sheet is open. */
   id: string
   figure: string
-  /** By the key of a row: whether it has happened, and whether its other account had it already. */
+  /** By row: whether it has happened, and whether its other account had it already. */
   happened: Readonly<Partial<Record<string, boolean>>>
   before: Readonly<Partial<Record<string, boolean>>>
-  /** "Did you take out cash?" */
-  withdrawal: boolean | null
+  /** "Did you take out ₹800 in cash?", with what was asked. */
+  withdrawal: ({ yes: boolean } & Withdrawal) | null
 }
+type Withdrawal = NonNullable<CheckInput["missedWithdrawal"]>
 
 export const startCheck = (id: string): CheckDraft => ({
   ...{ id, figure: "", happened: {}, before: {}, withdrawal: null },
 })
 
-interface AskedRow extends Pick<CheckRow, "key" | "of" | "name" | "due" | "amount"> {
+interface AskedRow extends Pick<CheckRow, "of" | "name" | "due" | "amount"> {
+  /** Of this row as it is shown, so that an answer is never taken for one about another payment. */
+  key: string
   comesIn: boolean
   /** Null while somebody has to choose. */
   answer: boolean | null
@@ -42,7 +45,7 @@ interface CheckForm {
   /** What nobody could explain, once everything is answered. Above zero for more than expected. */
   gap: Paise | null
   /** Cash that may have been taken out. */
-  offered: { name: string; amount: Paise } | null
+  offered: ({ name: string; answer: boolean | null; mustAnswer: boolean } & Withdrawal) | null
   /** What can be sent, once nothing is open. */
   input: CheckInput | null
 }
@@ -52,6 +55,8 @@ interface About {
   /** What is typed is then what is owed. */
   owes: boolean
 }
+
+const keyOf = ({ key, amount, otherId }: CheckRow) => `${key} ${amount} ${otherId ?? "none"}`
 
 /** What the sheet shows for what was typed and answered so far, by the rule of the server. */
 export function checkForm(
@@ -65,14 +70,15 @@ export function checkForm(
   const typed = readAmount(figure)
   const amount = typed === null ? null : owes ? 0 - typed : typed
   const planned = rowsShown(plannedRows(known, { accountId, now, amount })).map((row) => {
-    const answer = happened[row.key] ?? (row.mustAnswer ? null : row.happened)
+    const answer = happened[keyOf(row)] ?? (row.mustAnswer ? null : row.happened)
     const isAsked = answer !== null && answer !== row.happened && row.asksAbout !== null
-    return { row, answer, beforeOther: isAsked ? before[row.key] === true : null }
+    return { row, answer, beforeOther: isAsked ? before[keyOf(row)] === true : null }
   })
   const form = {
     expected,
     rows: planned.map(({ row, answer, beforeOther }): AskedRow => {
-      const { key, of, name, due, asksAbout } = row
+      const { of, name, due, asksAbout } = row
+      const key = keyOf(row)
       const other =
         beforeOther === null || asksAbout === null
           ? null
@@ -82,9 +88,10 @@ export function checkForm(
     ...{ problem: null, gap: null, offered: null, input: null },
   }
 
-  const rows = planned.flatMap(({ row: { key, amount, happened: was }, answer, beforeOther }) =>
-    answer === null ? [] : [{ key, amount, was, happened: answer, beforeOther }],
-  )
+  const rows = planned.flatMap(({ row, answer, beforeOther }) => {
+    const { key, amount, otherId, happened: was } = row
+    return answer === null ? [] : [{ key, amount, otherId, was, happened: answer, beforeOther }]
+  })
   const read = checkInput.shape.amount.safeParse(amount)
   if (!read.success) return { ...form, problem: read.error.issues[0]?.message ?? null }
   if (rows.length < planned.length) return form
@@ -95,11 +102,15 @@ export function checkForm(
   }
   const first = outcomeOf(asked)
   if (typeof first === "string") return form
-  const { withdrawal: offered, check } = first
-  if (offered === null || withdrawal !== true) {
-    return { ...form, gap: check.gap, offered, input: asked }
-  }
-  const { accountId: cash, amount: missing } = offered
+  if (first.withdrawal === null) return { ...form, gap: first.check.gap, input: asked }
+  const { accountId: cash, amount: missing } = first.withdrawal
+  // A yes was about one amount and one account. After another figure it is asked again.
+  const isSame = withdrawal?.accountId === cash && withdrawal.amount === missing
+  const mustAnswer = withdrawal?.yes === true && !isSame
+  const answer = withdrawal === null || mustAnswer ? null : withdrawal.yes
+  const offered = { ...first.withdrawal, answer, mustAnswer }
+  if (mustAnswer) return { ...form, offered }
+  if (answer !== true) return { ...form, gap: first.check.gap, offered, input: asked }
   const input = { ...asked, missedWithdrawal: { accountId: cash, amount: missing } }
   return { ...form, gap: 0, offered, input }
 }

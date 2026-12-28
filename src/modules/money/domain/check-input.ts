@@ -12,6 +12,8 @@ const mostRows = 200
 const answeredRow = z.strictObject({
   key: rowKey,
   amount: z.int().min(1),
+  /** The account on its other side. Null for what was bought or came in. */
+  otherId: id.nullable(),
   /** What the app believed: whether it had happened. */
   was: z.boolean(),
   happened: z.boolean(),

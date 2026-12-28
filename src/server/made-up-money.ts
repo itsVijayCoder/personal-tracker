@@ -199,7 +199,10 @@ export async function runMoney(
   await makeCheckBalance(ports)(
     {
       ...{ id: "new", accountId: "bank", date: soon, amount: 0, missedWithdrawal: null },
-      rows: [`card ${bill.statementDate}`, "rent 2026-01-05"].map((key) => ({ ...taken, key })),
+      rows: [
+        { ...taken, key: `card ${bill.statementDate}`, otherId: "card" },
+        { ...taken, key: "rent 2026-01-05", otherId: null },
+      ],
     },
     { ...context, today: soon },
   )

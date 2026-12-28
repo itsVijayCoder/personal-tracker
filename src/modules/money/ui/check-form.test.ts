@@ -24,7 +24,9 @@ const about = { accountId: bank.id, owes: false }
 const id = "00000000-0000-4000-8000-000000000001"
 const form = (change: Partial<CheckDraft>, on = facts(), of = about) =>
   checkForm(on, of, { ...startCheck(id), ...change }, now)
-const key = `power ${today}`
+const planned = `power ${today}`
+/** An answer is about the row as it was shown. */
+const key = `${planned} 120000 none`
 
 describe("the sheet for the real figure of an account", () => {
   it("shows what is planned around today, with what the app believes, before anything is typed", () => {
@@ -77,7 +79,7 @@ describe("the sheet for the real figure of an account", () => {
     })
     const accounts = [holds(bank, 20_000_00, "2026-12-20"), holds(cash, 2_100_00)]
     const on = facts({ accounts, items: open(toCash) })
-    const row = `atm ${today}`
+    const row = `atm ${today} 200000 ${cash.id}`
     expect(form({ figure: "18000" }, on).rows[0]?.other).toBeNull()
     const said = { figure: "18000", happened: { [row]: true } }
     expect(form(said, on).rows[0]?.other).toEqual({ name: "Cash", before: false })
@@ -94,9 +96,29 @@ describe("the sheet for the real figure of an account", () => {
       ...{ offered: { name: "Cash", amount: 800_00 }, gap: -800_00 },
       input: { missedWithdrawal: null },
     })
-    expect(form({ ...said, withdrawal: true }, on)).toMatchObject({
+    const withdrawal = { yes: true, accountId: cash.id, amount: 800_00 }
+    expect(form({ ...said, withdrawal }, on)).toMatchObject({
       ...{ gap: 0, input: { missedWithdrawal: { accountId: cash.id, amount: 800_00 } } },
+      offered: { answer: true },
     })
+    // Another figure is another withdrawal. Nobody has said yes to that one.
+    expect(form({ ...said, withdrawal, figure: "17000" }, on)).toMatchObject({
+      ...{ input: null, gap: null, offered: { amount: 1_800_00, answer: null, mustAnswer: true } },
+    })
+    // No stays no, and nothing is asked once nothing is missing.
+    const no = { ...withdrawal, yes: false }
+    expect(form({ ...said, withdrawal: no, figure: "17000" }, on)).toMatchObject({
+      ...{ input: { missedWithdrawal: null }, offered: { answer: false } },
+    })
+    expect(form({ ...said, withdrawal, figure: "18800" }, on)).toMatchObject({
+      ...{ input: { missedWithdrawal: null }, offered: null },
+    })
+  })
+
+  it("asks again about a row that has become another one", () => {
+    const said = { figure: "18800", happened: { [key]: true } }
+    const dearer = once(today, { id: "power", name: "Electricity", amount: 1_300_00 })
+    expect(form(said, facts({ items: open(dearer) })).rows[0]?.answer).toBeNull()
   })
 
   it("brings a salary that is still to come only when the figure can be one", () => {

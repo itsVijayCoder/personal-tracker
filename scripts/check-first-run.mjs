@@ -364,7 +364,7 @@ export async function measure({ bundle, migrations }) {
     rows: [
       {
         ...{ key: `${filmsId} ${today}`, amount: 649_00, was: false, happened: true },
-        beforeOther: null,
+        ...{ otherId: null, beforeOther: null },
       },
     ],
   })

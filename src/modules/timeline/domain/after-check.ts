@@ -49,8 +49,11 @@ function answeredRows(
   shown: readonly PlannedRow[],
   answers: Asked["rows"],
 ): readonly { row: PlannedRow; beforeOther: boolean }[] | CheckProblem {
-  const isKnown = answers.every(({ key, amount, was }) =>
-    shown.some((row) => row.key === key && row.amount === amount && row.happened === was),
+  const isKnown = answers.every(({ key, amount, otherId, was }) =>
+    shown.some(
+      (row) =>
+        row.key === key && row.amount === amount && row.otherId === otherId && row.happened === was,
+    ),
   )
   if (!isKnown) return "changed"
   const answerTo = new Map(answers.map((answer) => [answer.key, answer]))

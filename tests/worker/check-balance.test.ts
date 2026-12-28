@@ -537,6 +537,22 @@ describe.each(moneyWorlds)("the real figure of an account on %s", (_, open) => {
       expect(await entries()).toHaveLength(1)
     })
 
+    it("when a bill leaves another account than it did", async () => {
+      await start({
+        holds: { "Main bank": 20_000, Savings: 10_000, "Everyday card": -3_000 },
+        billDue: "2027-01-08",
+      })
+      const said = { answers: { "Everyday card": true } }
+      const asked = checkFor(await app.snapshot(), { accountId: card, amount: 0 }, said)
+      const { id, version, name, typeId, behaviour, colour } = await app.account("Everyday card")
+      await app.saveAccount({
+        ...{ id, version, name, typeId, behaviour, colour, opening: null },
+        details: { statementDay: 10, dueDay: 8, paidFromId: savings },
+      })
+      expect(await refusal(app.checkBalance(asked))).toMatch(/has changed/)
+      expect([await holds(bank), await holds(savings)]).toEqual([20_000, 10_000])
+    })
+
     it("a closed account, and somebody else's", async () => {
       const asked = await input(20)
       expect(await refusal(app.checkBalance({ ...asked, accountId: ravi }))).toMatch(
