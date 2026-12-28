@@ -17,8 +17,8 @@ export interface BillAhead {
    * over, but not one that a part was paid of, or that is known not to have gone out.
    */
   waits: boolean
-  /** The due day of the bill after it. What is left of this one is on that one by then. */
-  nextDue: DateKey
+  /** The next statement day. What is left by then is on that bill. */
+  endsOn: DateKey
   /** One that is out keeps its payer, whichever pays the card since. */
   paidFromId: string
 }
@@ -31,8 +31,9 @@ interface Charge {
 
 /**
  * The bills of one card that leave up to a day: the open one, then the one that is growing, then
- * those after it. A charge is on the first statement that ends on its day or later. `balance` is
- * signed, and what a card has in credit is used up before anything is due.
+ * those after it, also when nothing is on them yet. A charge is on the first statement that ends on
+ * its day or later. `balance` is signed, and what a card has in credit is used up before anything is
+ * due.
  */
 export function billsAhead(
   account: CardAccount,
@@ -51,7 +52,7 @@ export function billsAhead(
   if (open !== undefined && left > 0) {
     const isLate = open.dueDate < today
     ahead.push({
-      ...{ statementDate: open.statementDate, dueDate: open.dueDate, nextDue: dueDate },
+      ...{ statementDate: open.statementDate, dueDate: open.dueDate, endsOn: open.endsOn },
       ...{ on: isLate ? today : open.dueDate, left, paidFromId: open.paidFromId },
       waits: isLate || open.paid > 0 || open.reopened,
     })
@@ -64,13 +65,11 @@ export function billsAhead(
     dueDate = nextOn(dueDay, statementDate)
     owed = waiting.reduce((sum, { on, amount }) => (on <= last ? sum + amount : sum), owed)
     waiting = waiting.filter(({ on }) => on > last)
-    if (owed > 0) {
-      ahead.push({
-        ...{ statementDate: last, dueDate: due, nextDue: dueDate, on: due },
-        ...{ left: owed, waits: false, paidFromId },
-      })
-      owed = 0
-    }
+    ahead.push({
+      ...{ statementDate: last, dueDate: due, endsOn: statementDate, on: due },
+      ...{ left: Math.max(0, owed), waits: false, paidFromId },
+    })
+    owed = Math.min(0, owed)
   }
   return ahead.filter(({ on }) => on <= until)
 }

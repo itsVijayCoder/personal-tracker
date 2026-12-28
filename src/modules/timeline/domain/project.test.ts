@@ -98,6 +98,52 @@ describe("the days ahead", () => {
     ])
   })
 
+  it("have a bill settled on its day, though something was paid before its statement", () => {
+    const own = { ...card, card: { ...card.card, statementDay: 27, dueDay: 5 } }
+    const accounts = [holds(bank, 2_500_00), holds(own, -3_000_00)]
+    const items = open(
+      move("2026-12-26", "bank", "card", 1_000_00),
+      move("2027-01-06", "savings", "card", 1_000_00),
+    )
+    // The first makes the bill smaller. The second finds it paid, and what it was too much for is not.
+    expect(steps({ accounts, items })).toEqual([
+      ["2026-12-26", -1_000_00],
+      ["2027-01-05", -2_000_00],
+    ])
+  })
+
+  it("are the same the morning after a transfer that comes every month", () => {
+    const own = { ...card, card: { ...card.card, statementDay: 20, dueDay: 10 } }
+    const rule = { repeats: "month", every: 1, day: 15 } as const
+    const at = (day: DateKey, startsOn: DateKey, held: number, owed: number) =>
+      project(
+        snapshot({
+          today: day,
+          accounts: [holds(bank, held, day), holds(own, -owed, day)],
+          bills: [bill({ statementDate: "2027-01-20", dueDate: "2027-02-10", amount: 0 })],
+          items: open(move(startsOn, "bank", "card", 1_000_00, { rule })),
+        }),
+      ).find(({ date }) => date === "2027-03-17")?.balance
+    expect(at("2027-02-15", "2027-02-15", 20_000_00, 5_000_00)).toBe(14_000_00)
+    expect(at("2027-02-16", "2027-03-15", 19_000_00, 4_000_00)).toBe(14_000_00)
+  })
+
+  it("have what is left of a bill wait on the next one, once a part of that was paid", () => {
+    const own = { ...card, card: { ...card.card, statementDay: 1, dueDay: 10 } }
+    const accounts = [holds(bank, 3_500_00), holds(own, -3_000_00)]
+    const days = { statementDate: "2026-12-01", dueDate: "2026-12-08", reopened: true } as const
+    const items = open(
+      move("2027-01-05", "bank", "card", 1_000_00, { id: "first" }),
+      move("2027-01-12", "bank", "card", 1_000_00, { id: "second" }),
+    )
+    // The bill of 1 January holds the ₹3,000, and is not settled on the 10th after the first part.
+    expect(steps({ accounts, items, bills: [bill(days)] })).toEqual([
+      [today, -1_000_00],
+      ["2027-01-05", -1_000_00],
+      ["2027-01-12", -1_000_00],
+    ])
+  })
+
   it("have a bill leave on its day, and an overdue one today", () => {
     expect(steps({ items: open(item({ startsOn: "2026-12-05" })) })).toEqual([
       [today, -22_000_00],

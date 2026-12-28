@@ -142,27 +142,46 @@ function factsOf({ id }: CardAccount, cards: MoneySnapshot["cards"]) {
   return facts
 }
 
-/** The bills that a payment planned for a day finds open, oldest first. */
-export const openOn = <Bill extends BillAhead>(bills: readonly Bill[], day: DateKey) =>
-  bills.filter(({ dueDate, waits, nextDue }) => (waits ? nextDue : dueDate) >= day)
+/**
+ * The bills that a payment planned for a day finds open, oldest first, and the one that is out then.
+ * Each is followed as time will treat it: it is settled on its due day, unless it waits for a person.
+ * What is left of one that waits is on the next bill, and is settled or waits with that one.
+ */
+function openOn<Bill extends BillAhead>(bills: readonly Bill[], day: DateKey) {
+  let carried: readonly Bill[] = []
+  for (const [index, bill] of bills.entries()) {
+    if (day <= bill.endsOn) {
+      const isSettled = day > bill.dueDate && !bill.waits
+      if (isSettled) return { open: bills.slice(index + 1) }
+      const open = [...carried, ...bills.slice(index)]
+      return day > bill.statementDate ? { open, out: bill } : { open }
+    }
+    carried = bill.waits ? [...carried, bill] : []
+  }
+  return { open: carried }
+}
 
-/** Pays bills one after the other, and says what is left of the money. */
-export function payBills(bills: readonly BillAhead[], amount: Paise): Paise {
+/** Pays what a planned payment finds open and may pay, one bill after the other. */
+export function payOn<Bill extends BillAhead>(
+  bills: readonly Bill[],
+  { on, amount }: Pick<PlannedMove, "on" | "amount">,
+  mayPay: (bill: Bill) => boolean = () => true,
+) {
+  const { open, out } = openOn(bills, on)
+  // Somebody pays this one by hand, so time does not settle the rest of it.
+  if (out !== undefined) out.waits = true
   let rest = amount
-  for (const bill of bills) {
+  for (const bill of open.filter(mayPay)) {
     const taken = Math.min(bill.left, rest)
-    if (taken === 0) continue
     bill.left -= taken
-    bill.waits = true
     rest -= taken
   }
-  return rest
 }
 
 /** A transfer that is planned to a card takes the place of that much of its next bills. */
 function lessPlanned(bills: readonly BillAhead[], payments: readonly PlannedMove[]) {
   const left = bills.map((bill) => ({ ...bill }))
-  for (const { on, amount } of payments) payBills(openOn(left, on), amount)
+  for (const payment of payments) payOn(left, payment)
   return left.filter((bill) => bill.left > 0)
 }
 

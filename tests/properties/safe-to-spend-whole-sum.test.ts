@@ -20,29 +20,18 @@ import { aWorld, counted, nextOn, plannedTo, withItems } from "./money-world"
 const counts = (id: string | null) => counted.some((one) => one === id)
 
 interface PlainBill {
+  statement: DateKey
   due: DateKey
   payer: string
   left: number
-  /** Such a bill is open until the one after it is due, unless somebody says that it is paid. */
-  waits: boolean
-  nextDue: DateKey
 }
-
-/** Pays the bills in order, and says what is over. */
-const pay = (bills: PlainBill[], amount: number) =>
-  bills.reduce((rest, bill) => {
-    const taken = Math.min(bill.left, rest)
-    bill.left -= taken
-    if (taken > 0) bill.waits = true
-    return rest - taken
-  }, amount)
 
 /** What is on each bill of a card with all that is planned on it: the one that is out comes first. */
 function billsIn(
   { today, accounts, cards }: MoneySnapshot,
   id: string,
   moves: readonly { accountId: string; on: DateKey; amount: number }[],
-): PlainBill[] {
+): { bills: PlainBill[]; isOut: boolean; waits: boolean } {
   const { account, balance = Number.NaN } = accounts.find((one) => one.account.id === id) ?? {}
   if (account?.holder !== "me" || !account.card) throw new Error("no card")
   const { statementDay, dueDay, paidFromId } = account.card
@@ -55,8 +44,9 @@ function billsIn(
   const onBill = Math.max(0, Math.min(billed - paid, -balance))
 
   const waits = out !== undefined && (out.dueDate < today || out.reopened || paid > 0)
-  const known = out && { due: out.dueDate, payer: out.paidFromId, left: onBill, waits }
-  const bills = known ? [{ ...known, nextDue: nextOn(dueDay, out.endsOn) }] : []
+  const bills = out
+    ? [{ statement: out.statementDate, due: out.dueDate, payer: out.paidFromId, left: onBill }]
+    : []
   const charges = moves.filter(({ accountId }) => accountId === id)
   let growing = -balance - onBill
   let from: DateKey = "2000-01-01"
@@ -65,18 +55,75 @@ function billsIn(
     const onIt = charges.filter(({ on }) => on > from && on <= statement)
     growing = onIt.reduce((sum, { amount }) => sum + amount, growing)
     bills.push({
-      due: nextOn(dueDay, statement),
-      payer: paidFromId,
-      left: Math.max(0, growing),
-      waits: false,
-      nextDue: nextOn(dueDay, addMonths(statement, 1)),
+      ...{ statement, due: nextOn(dueDay, statement) },
+      ...{ payer: paidFromId, left: Math.max(0, growing) },
     })
     // What a card has in credit waits for the next one.
     growing = Math.min(0, growing)
     from = statement
     statement = addMonths(statement, 1)
   }
-  return bills
+  return { bills, isOut: out !== undefined, waits }
+}
+
+/**
+ * What the accounts that count need for a card, found by going through the days. On each the bill of
+ * that day is paid, or takes over what was left of the one before.
+ */
+function plainAside(
+  snapshot: MoneySnapshot,
+  id: string,
+  moves: readonly { accountId: string; toAccountId: string | null; on: DateKey; amount: number }[],
+): number {
+  const { today, settings } = snapshot
+  const { days, to } = windowOf(snapshot)
+  const { bills, isOut, ...first } = billsIn(snapshot, id, moves)
+  const need = bills
+    .filter(({ payer }) => counts(payer))
+    .filter(({ due }) => settings.cardsPaidFrom === "now" || due <= to)
+    .reduce((sum, { left }) => sum + left, 0)
+
+  let waits = first.waits
+  let later = [...bills]
+  let isPaid = false
+  let out: { due: DateKey; parts: PlainBill[] } | null = null
+  const comesOut = () => {
+    const [bill, ...others] = later
+    if (bill === undefined) return
+    out = { due: bill.due, parts: [...(out && !isPaid ? out.parts : []), bill] }
+    later = others
+  }
+  if (isOut) comesOut()
+
+  let [planned, ofOthers] = [0, 0]
+  for (let passed = 0; passed < days; passed++) {
+    const day = addDays(today, passed)
+    const before = out as { due: DateKey } | null
+    if (before !== null && day > before.due && !waits) isPaid = true
+    if (later[0] !== undefined && day > later[0].statement) {
+      comesOut()
+      ;[waits, isPaid] = [false, false]
+    }
+    const known = out as { due: DateKey; parts: PlainBill[] } | null
+    const payments = moves.filter(({ toAccountId, on }) => toAccountId === id && on === day)
+    // On the same day, those that lower the figure come first.
+    for (const isHere of [true, false]) {
+      for (const { accountId, amount } of payments) {
+        if (counts(accountId) !== isHere) continue
+        if (isHere) planned += amount
+        let rest = amount
+        for (const bill of [...(known !== null && !isPaid ? known.parts : []), ...later]) {
+          if (!isHere && counts(bill.payer)) continue
+          const taken = Math.min(rest, bill.left)
+          bill.left -= taken
+          rest -= taken
+          if (isHere && !counts(bill.payer)) ofOthers += taken
+        }
+        if (!isPaid) waits = true
+      }
+    }
+  }
+  return Math.max(planned, need + ofOthers)
 }
 
 /** The same rules as slowly and plainly as possible: every item is asked again on every day. */
@@ -102,33 +149,7 @@ function plainSum(snapshot: MoneySnapshot) {
   const total = (some: typeof moves) => some.reduce((sum, { amount }) => sum + amount, 0)
 
   const cards = [card.id, secondCard.id]
-  const setAside = cards.map((id) => {
-    const bills = billsIn(snapshot, id, moves).filter(
-      ({ payer, due }) => !counts(payer) || settings.cardsPaidFrom === "now" || due <= to,
-    )
-    const payments = moves
-      .filter(({ toAccountId }) => toAccountId === id)
-      // On the same day, those that lower the figure come first.
-      .sort((a, b) => Number(counts(b.accountId)) - Number(counts(a.accountId)))
-      .sort((a, b) => (a.on < b.on ? -1 : a.on > b.on ? 1 : 0))
-    let leaves = 0
-    for (const { on, amount, accountId } of payments) {
-      const open = bills.filter(({ due, waits, nextDue }) => (waits ? nextDue : due) >= on)
-      if (counts(accountId)) {
-        leaves += amount
-        const over = pay(open, amount)
-        pay(
-          bills.filter(({ payer }) => counts(payer)),
-          over,
-        )
-      } else
-        pay(
-          open.filter(({ payer }) => !counts(payer)),
-          amount,
-        )
-    }
-    return bills.reduce((sum, { payer, left }) => (counts(payer) ? sum + left : sum), leaves)
-  })
+  const setAside = cards.map((id) => plainAside(snapshot, id, moves))
 
   const evenings = Array.from({ length: days }, (_, day) => {
     const evening = addDays(today, day)

@@ -1,7 +1,7 @@
 import { addMonths, type DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 import type { BillAhead } from "@/modules/money/domain"
-import { billsOf, cardsIn, countedIn, openOn, payBills, type PlannedMove } from "./movements"
+import { billsOf, cardsIn, countedIn, payOn, type PlannedMove } from "./movements"
 import type { MoneySnapshot } from "./snapshot"
 import type { Window } from "./window"
 
@@ -24,29 +24,27 @@ const left = (bills: readonly { left: Paise }[]) => bills.reduce((sum, bill) => 
 type CardBill = BillAhead & { isHere: boolean }
 
 /**
- * What the payments that are planned for a card leave of its bills, oldest first. One from an account
- * that counts pays whichever bill is open on its day, and so perhaps one that another account would
- * have paid. What is over may be the late payment of a bill that was due before. One from an account
- * that does not count never pays for those that do.
+ * What planned payments from accounts that count pay of bills that another account would have paid,
+ * and how much of that is on the first of those. One from an account that does not count never pays
+ * for those that do.
  */
-function afterPayments(
+function paidForOthers(
   bills: readonly CardBill[],
   payments: readonly PlannedMove[],
   counts: (accountId: string) => boolean,
 ) {
   const all = bills.map((bill) => ({ ...bill }))
-  const [here, theirs] = [all.filter(({ isHere }) => isHere), all.filter(({ isHere }) => !isHere)]
-  let paidOfTheirs = 0
-  for (const { on, amount, item } of payments) {
-    if (!counts(item.accountId)) {
-      payBills(openOn(theirs, on), amount)
-      continue
-    }
-    const before = theirs[0]?.left ?? 0
-    payBills(here, payBills(openOn(all, on), amount))
-    paidOfTheirs += before - (theirs[0]?.left ?? 0)
+  const others = all.filter(({ isHere }) => !isHere)
+  const paid = { first: 0, all: 0 }
+  for (const payment of payments) {
+    const isFromHere = counts(payment.item.accountId)
+    const before = { first: left(others.slice(0, 1)), all: left(others) }
+    payOn(all, payment, ({ isHere }) => isFromHere || !isHere)
+    if (!isFromHere) continue
+    paid.first += before.first - left(others.slice(0, 1))
+    paid.all += before.all - left(others)
   }
-  return { left: left(here), paidOfTheirs }
+  return paid
 }
 
 /**
@@ -82,20 +80,20 @@ export function setAsideForCards(
     const known = billsOf(state, snapshot, planned, addMonths(to, 3)).map((bill) => {
       return { ...bill, isHere: counts(bill.paidFromId) }
     })
-    const bills = known.filter(({ isHere, on }) => isNow || !isHere || on <= to)
     const payments = planned.filter(({ item }) => item.toAccountId === account.id)
-    const after = afterPayments(bills, payments, counts)
+    const forOthers = paidForOthers(known, payments, counts)
 
-    const need = left(bills.filter(({ isHere }) => isHere))
+    const need = left(known.filter(({ isHere, on }) => isHere && (isNow || on <= to)))
     // This money leaves an account that counts, whoever usually pays the card.
     const paid = total(payments.filter(({ item }) => counts(item.accountId)))
-    const amount = paid + after.left
+    // The rest of it is for what is needed here, also when it is late for that.
+    const amount = Math.max(paid, need + forOthers.all)
     const isPaidHere =
       counts(account.card.paidFromId) ||
       known.some(({ isHere, statementDate }) => isHere && statementDate < today)
     const card = {
       ...{ cardId: account.id, amount },
-      ...(isPaidHere && elsewhereOf(0 - balance, known, { paid: after.paidOfTheirs, today })),
+      ...(isPaidHere && elsewhereOf(0 - balance, known, { paid: forOthers.first, today })),
     }
     if (amount === 0 && balance >= 0) return []
     if (paid > need && amount === paid) return [{ ...card, note: "planned" }]
