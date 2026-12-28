@@ -98,6 +98,21 @@ describe("how the figure is worked out", () => {
     expect(how({ ...given, settings: next }).rows[1]).toEqual(row)
   })
 
+  it("takes off what the other one pays what is planned from here", () => {
+    const fromSavings = { ...card, card: { ...card.card, paidFromId: "savings" } }
+    const accounts = [holds(bank, 38_400_00), holds(fromSavings, -3_400_00), holds(savings, 0)]
+    // By the 29th the bill has left the bank, so this pays ₹300 of the ₹400 that came after it.
+    const plan = once("2026-12-29", {
+      ...{ entryKind: "move", label: "move", toAccountId: "card", amount: 300_00 },
+    })
+    const bills = [bill({ dueDate: "2026-12-28", paidFromId: "bank" })]
+    const given = { ...untilPayday, accounts, bills, items: open(plan) }
+    const said = "Savings pays ₹100 more, which is not part of this"
+    expect(how(given).rows[1]).toEqual(["Owed on Everyday card", "−₹3,300", said])
+    const row = ["Bill of Everyday card", "−₹3,300", said]
+    expect(how({ ...given, settings: next }).rows[1]).toEqual(row)
+  })
+
   it("names a card that another account pays, and a payment that is planned", () => {
     const elsewhere = { ...card, card: { ...card.card, paidFromId: "savings" } }
     const accounts = [holds(bank, 38_400_00), holds(elsewhere, -3_400_00), holds(savings, 9_000_00)]

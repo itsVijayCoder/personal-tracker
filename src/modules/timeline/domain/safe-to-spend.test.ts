@@ -312,6 +312,69 @@ describe("a bill that is out, of a card that another account pays since", () => 
   })
 })
 
+describe("a planned payment to a card with two payers", () => {
+  const fromSavings = { ...card, card: { ...card.card, paidFromId: "savings" } }
+  const settingsOf = (mode: "now" | "next") => ({ ...next, cardsPaidFrom: mode })
+  const both = ["now", "next"] as const
+  /** ₹3,000 on a bill of one payer and ₹2,000 since of another, of which the next bill is due. */
+  const found = (
+    change: { billOf: "bank" | "savings"; dueDate: DateKey; mode: "now" | "next" },
+    ...plans: Item[]
+  ) => {
+    const { billOf, dueDate, mode } = change
+    const since = billOf === "bank" ? fromSavings : card
+    const payer = { ...since, card: { ...since.card, statementDay: 1, dueDay: 10 } }
+    const statementDate = "2026-12-01"
+    const known = { statementDate, dueDate, reopened: dueDate < today, paidFromId: billOf } as const
+    return safeToSpend(
+      given({
+        accounts: [holds(bank, 20_000_00), holds(savings, 9_000_00), holds(payer, -5_000_00)],
+        bills: [bill(known)],
+        settings: settingsOf(mode),
+        items: open(...plans),
+      }),
+    )
+  }
+
+  it.each(both)("does not cover the rest while it pays the open bill of savings, %s", (mode) => {
+    const overdue = { billOf: "savings", dueDate: "2026-12-08", mode } as const
+    expect(found(overdue).raw).toBe(8_000_00)
+    const { raw, setAside } = found(overdue, toCard("bank", 1_000_00, today))
+    expect(raw).toBe(7_000_00)
+    const elsewhere = { accountId: "savings", amount: 2_000_00 }
+    const note = mode === "now" ? "now" : "due"
+    expect(setAside).toEqual([{ cardId: "card", amount: 3_000_00, note, elsewhere }])
+    // All of the bill, and half of what came after it.
+    expect(found(overdue, toCard("bank", 4_000_00, today))).toMatchObject({
+      raw: 5_000_00,
+      setAside: [{ cardId: "card", amount: 5_000_00 }],
+    })
+    expect(found(overdue, toCard("bank", 6_000_00, today))).toMatchObject({
+      raw: 4_000_00,
+      setAside: [{ cardId: "card", amount: 6_000_00, note: "planned" }],
+    })
+  })
+
+  it.each(both)("covers the rest once savings have paid their bill, %s", (mode) => {
+    // Theirs is due on the 27th and taken as paid from then on.
+    const theirs = { billOf: "savings", dueDate: "2026-12-27", mode } as const
+    expect(found(theirs, toCard("bank", 1_000_00, "2026-12-27")).raw).toBe(7_000_00)
+    expect(found(theirs, toCard("bank", 1_000_00, "2026-12-28")).raw).toBe(8_000_00)
+    // Or once they have paid it with a transfer of their own.
+    const overdue = { ...theirs, dueDate: "2026-12-08" } as const
+    const plans = [toCard("savings", 3_000_00, today), toCard("bank", 1_000_00, "2026-12-28")]
+    expect(found(overdue, ...plans).raw).toBe(8_000_00)
+  })
+
+  it.each(both)("comes on top of the own bill once that is paid, %s", (mode) => {
+    const own = { billOf: "bank", dueDate: "2026-12-27", mode } as const
+    expect(found(own).raw).toBe(7_000_00)
+    expect(found(own, toCard("bank", 1_000_00, "2026-12-27")).raw).toBe(7_000_00)
+    // By then the bill has left, so this pays what savings would have paid.
+    expect(found(own, toCard("bank", 1_000_00, "2026-12-28")).raw).toBe(6_000_00)
+  })
+})
+
 describe("what is set aside for cards", () => {
   const withCards = (change: Given) =>
     safeToSpend(given({ items: open(salary()), ...change })).setAside

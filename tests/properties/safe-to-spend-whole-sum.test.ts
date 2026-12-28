@@ -15,9 +15,61 @@ import {
 } from "../fixtures/money"
 import { today } from "../fixtures/timeline"
 import { cases, time } from "./check-rows"
-import { aWorld, counted } from "./money-world"
+import { aWorld, counted, nextOn, plannedTo, withItems } from "./money-world"
 
 const counts = (id: string | null) => counted.some((one) => one === id)
+
+interface PlainBill {
+  due: DateKey
+  payer: string
+  left: number
+}
+
+/** Pays the bills in order, and says what is over. */
+const pay = (bills: PlainBill[], amount: number) =>
+  bills.reduce((rest, bill) => {
+    const taken = Math.min(bill.left, rest)
+    bill.left -= taken
+    return rest - taken
+  }, amount)
+
+/** What is on each bill of a card with all that is planned on it: the one that is out comes first. */
+function billsIn(
+  { today, accounts, cards }: MoneySnapshot,
+  id: string,
+  moves: readonly { accountId: string; on: DateKey; amount: number }[],
+): PlainBill[] {
+  const { account, balance = Number.NaN } = accounts.find((one) => one.account.id === id) ?? {}
+  if (account?.holder !== "me" || !account.card) throw new Error("no card")
+  const { statementDay, dueDay, paidFromId } = account.card
+  const facts = cards.find(({ accountId }) => accountId === id)
+  const out = facts?.bills.at(-1)
+  const billed = facts?.looks.findLast(({ date }) => out && date <= out.statementDate)?.owed ?? 0
+  const paid = (facts?.days ?? [])
+    .filter(({ date }) => out && date > out.statementDate)
+    .reduce((sum, one) => sum + one.paid, 0)
+  const onBill = Math.max(0, Math.min(billed - paid, -balance))
+
+  const bills = out ? [{ due: out.dueDate, payer: out.paidFromId, left: onBill }] : []
+  const charges = moves.filter(({ accountId }) => accountId === id)
+  let growing = -balance - onBill
+  let from: DateKey = "2000-01-01"
+  let statement = out?.endsOn ?? nextOn(statementDay, addDays(today, -1))
+  for (let month = 0; month < 4; month++) {
+    const onIt = charges.filter(({ on }) => on > from && on <= statement)
+    growing = onIt.reduce((sum, { amount }) => sum + amount, growing)
+    bills.push({
+      due: nextOn(dueDay, statement),
+      payer: paidFromId,
+      left: Math.max(0, growing),
+    })
+    // What a card has in credit waits for the next one.
+    growing = Math.min(0, growing)
+    from = statement
+    statement = addMonths(statement, 1)
+  }
+  return bills
+}
 
 /** The same rules as slowly and plainly as possible: every item is asked again on every day. */
 function plainSum(snapshot: MoneySnapshot) {
@@ -43,28 +95,34 @@ function plainSum(snapshot: MoneySnapshot) {
 
   const cards = [card.id, secondCard.id]
   const setAside = cards.map((id) => {
-    const { account } = accounts.find(({ account }) => account.id === id) ?? {}
-    const payer = account?.holder === "me" ? account.card?.paidFromId : undefined
-    const owed = Math.max(
-      0,
-      total(moves.filter(({ accountId }) => accountId === id)) - balanceOf(id),
+    const bills = billsIn(snapshot, id, moves).filter(
+      ({ payer, due }) => !counts(payer) || settings.cardsPaidFrom === "now" || due <= to,
     )
-    // A bill that is out leaves its own payer, and all the rest the one that pays the card now.
-    const facts = snapshot.cards.find(({ accountId }) => accountId === id)
-    const out = facts?.bills.at(-1)
-    const billed = facts?.looks.findLast(({ date }) => out && date <= out.statementDate)?.owed ?? 0
-    const paid =
-      facts?.days.reduce(
-        (sum, one) => (out && one.date > out.statementDate ? sum + one.paid : sum),
-        0,
-      ) ?? 0
-    const onBill = Math.max(0, Math.min(billed - paid, -balanceOf(id)))
-    const here =
-      (counts(out?.paidFromId ?? null) ? onBill : 0) + (counts(payer ?? null) ? owed - onBill : 0)
-    const isToCard = moves.filter(
-      ({ toAccountId, accountId }) => toAccountId === id && counts(accountId),
-    )
-    return Math.max(here, total(isToCard))
+    const payments = moves
+      .filter(({ toAccountId }) => toAccountId === id)
+      // On the same day, those that lower the figure come first.
+      .sort((a, b) => Number(counts(b.accountId)) - Number(counts(a.accountId)))
+      .sort((a, b) => (a.on < b.on ? -1 : a.on > b.on ? 1 : 0))
+    let leaves = 0
+    for (const { on, amount, accountId } of payments) {
+      const isOver = ({ due, payer }: (typeof bills)[number]) =>
+        // What is overdue leaves today, but nobody can tell when somebody else pays it.
+        counts(payer) ? due < on && today < on : due < on && due >= today
+      const open = bills.filter((bill) => !isOver(bill))
+      if (counts(accountId)) {
+        leaves += amount
+        const over = pay(open, amount)
+        pay(
+          bills.filter(({ payer }) => counts(payer)),
+          over,
+        )
+      } else
+        pay(
+          open.filter(({ payer }) => !counts(payer)),
+          amount,
+        )
+    }
+    return bills.reduce((sum, { payer, left }) => (counts(payer) ? sum + left : sum), leaves)
   })
 
   const evenings = Array.from({ length: days }, (_, day) => {
@@ -88,20 +146,59 @@ function plainSum(snapshot: MoneySnapshot) {
 /** Who pays the card from now on, when that has changed while a bill was out. */
 const anyPayer = fc.option(fc.constantFrom(bank.id, secondBank.id, savings.id))
 
+const withPayer = (drawn: MoneySnapshot, payer: string | null): MoneySnapshot => ({
+  ...drawn,
+  accounts: drawn.accounts.map(({ account, ...state }) =>
+    payer !== null && account.id === card.id && account.holder === "me" && account.card
+      ? { ...state, account: { ...account, card: { ...account.card, paidFromId: payer } } }
+      : { ...state, account },
+  ),
+})
+
 describe("raw", () => {
-  it(
-    "is the lowest evening less the cards and the cushion, as a plain sum finds it",
+  it.each(["now", "next"] as const)(
+    "is the lowest evening less the cards and the cushion, as a plain sum finds it, %s",
     time,
-    async () => {
+    async (mode) => {
       await fc.assert(
-        fc.property(aWorld("now"), anyPayer, ({ world: { snapshot: drawn } }, payer) => {
-          const accounts = drawn.accounts.map(({ account, ...state }) =>
-            payer !== null && account.id === card.id && account.holder === "me" && account.card
-              ? { ...state, account: { ...account, card: { ...account.card, paidFromId: payer } } }
-              : { ...state, account },
-          )
-          const snapshot = { ...drawn, accounts }
+        fc.property(aWorld(mode), anyPayer, ({ world: { snapshot: drawn } }, payer) => {
+          const snapshot = withPayer(drawn, payer)
           expect(safeToSpend(snapshot).raw).toBe(plainSum(snapshot))
+        }),
+        { numRuns: cases },
+      )
+    },
+  )
+
+  it.each(["now", "next"] as const)(
+    "is the same once a payment to a card that is planned today was made, whoever pays it, %s",
+    time,
+    async (mode) => {
+      const payment = fc.record({
+        from: fc.constantFrom(...counted, savings.id),
+        amount: fc.oneof(fc.integer({ min: 1, max: 80 }), fc.integer({ min: 1, max: 6_000_00 })),
+      })
+      await fc.assert(
+        fc.property(aWorld(mode), anyPayer, payment, ({ world }, payer, { from, amount }) => {
+          const known = withPayer(world.snapshot, payer)
+          // Nothing else is planned for the card, as what is over would come off that.
+          const items = known.items.filter(({ item }) => item.toAccountId !== card.id)
+          const snapshot = { ...known, items }
+          const owed = -(
+            snapshot.accounts.find(({ account }) => account.id === card.id)?.balance ?? 0
+          )
+          fc.pre(amount <= owed)
+          const planned = withItems(snapshot, plannedTo(card.id, from, amount, today, "now"))
+          const after = entry({
+            ...{ id: "made", kind: "move", accountId: from, toAccountId: card.id },
+            ...{ amount, date: today, enteredAt: at(25, 12) },
+          })
+          const [before, made] = [planned, withEntry(snapshot, { after })].map(
+            (some) => safeToSpend(some).raw,
+          )
+          if (counts(from)) expect(before).toBe(made)
+          // What is planned from elsewhere changes nothing before it is there.
+          else expect(before).toBeLessThanOrEqual(made ?? Number.NaN)
         }),
         { numRuns: cases },
       )

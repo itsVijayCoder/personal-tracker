@@ -5,7 +5,6 @@ import {
   type BillAhead,
   billsAhead,
   type CardAccount,
-  cardBills,
   changeOf,
   countsAfter,
   type Effect,
@@ -15,7 +14,6 @@ import {
   isCounted,
   leastOwed,
   type LoanMove,
-  openBill,
 } from "@/modules/money/domain"
 import type { Item } from "./item"
 import { mustBeConfirmed, openOccurrences } from "./open"
@@ -142,20 +140,6 @@ function factsOf({ id }: CardAccount, cards: MoneySnapshot["cards"]) {
   const facts = cards.find(({ accountId }) => accountId === id)
   invariant(facts !== undefined, "a card without its facts")
   return facts
-}
-
-/** What a card owes now, by who pays it: the bill that is out, and all that came after it. */
-export function owedBy(
-  { account, balance }: ReturnType<typeof cardsIn>[number],
-  { cards, today }: MoneySnapshot,
-): { bill: { accountId: string; amount: Paise }; rest: { accountId: string; amount: Paise } } {
-  const open = openBill(cardBills(factsOf(account, cards), today))
-  const { paidFromId } = account.card
-  const amount = Math.min(open?.left ?? 0, Math.max(0, 0 - balance))
-  return {
-    bill: { accountId: open?.paidFromId ?? paidFromId, amount },
-    rest: { accountId: paidFromId, amount: 0 - balance - amount },
-  }
 }
 
 /** A transfer that is planned to a card takes the place of that much of its next bills. */
