@@ -82,6 +82,17 @@ pnpm exec wrangler deploy --env="" --secrets-file .dev.vars.release
 3. Sign in on a second device, or add a second passkey under **Settings**, **Privacy and lock**. Then one lost phone is no trouble.
 4. Remove the file with the secrets: `rm .dev.vars.release`. The code is worth nothing now, as there is an owner, and Cloudflare keeps the key.
 
+### 7. Enter real balances
+
+Set-up goes on with your accounts, cushion, payday and bills. [Getting started](../guides/getting-started.md) goes through it, and through the first week. Have your bank app and your last card bill beside you.
+
+1. For each account enter what is in it **now**, as the bank shows it. For a card enter all that you owe on it today.
+2. On Home press **How?**. Every line of the sum should be a figure that you know.
+3. After two or three days open **Money**, **Accounts**, and compare each account with the bank. If one differs, look for the entry before you save the bank's figure.
+4. Then open **Settings**, **Your data**, and keep the first copy.
+
+*Take back:* a wrong first figure is changed with **Adjust** on the page of the account. The records of the app never touch your bank.
+
 ## Every later release
 
 Take a commit of `main` that has a tag and a passed gate.

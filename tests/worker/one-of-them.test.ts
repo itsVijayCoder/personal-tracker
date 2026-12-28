@@ -5,11 +5,14 @@ import {
   makeGetCategory,
   makeGetEntries,
   makeGetHistory,
+  makeGetLists,
   makeGetMonth,
 } from "../../src/modules/money/application"
 import { type AccountView, manyEntries } from "../../src/modules/money/domain"
 import { makeMoneyReader } from "../../src/modules/money/infrastructure"
-import { addDays, type DateKey } from "../../src/shared/date"
+import { makeGetHome } from "../../src/modules/timeline/application"
+import { ahead } from "../../src/modules/timeline/domain"
+import { addDays, type DateKey, daysBetween } from "../../src/shared/date"
 import {
   accountRow,
   categoryOf,
@@ -115,10 +118,14 @@ describe.each(moneyWorlds)("one account and one category in %s", (_, open) => {
     expect(split).toBeGreaterThan(10)
   }, 240_000)
 
-  it("agree with Spending and Accounts to the paisa", async () => {
-    for (const { home, monthStart } of await monthSets(30, seed + 1)) {
+  it("agree with Home, Spending and Accounts to the paisa", async () => {
+    let [balances, spent] = [0, 0]
+    for (const { home, monthStart } of await monthSets(200, seed + 1)) {
       const { money } = await open(home.rows)
       const ports = { money, monthStart }
+      const lists = await makeGetLists({ money })({}, context)
+      const { snapshot, glance } = await makeGetHome({ money })({}, context)
+      const { lines } = ahead(snapshot).safe
       const history = await makeGetHistory(ports)({ months: 6 }, context)
       const month = await makeGetMonth(ports)({}, context)
       for (const { accountId, ends } of history.balances) {
@@ -127,6 +134,18 @@ describe.each(moneyWorlds)("one account and one category in %s", (_, open) => {
         expect(view.months.map(({ name }) => name)).toEqual(history.months.map(({ name }) => name))
         const atEnds = view.months.map(({ end }) => shownOn(view, end < today ? end : today))
         expect([view.balances[0]?.amount, ...atEnds], `seed ${String(seed)}`).toEqual(ends)
+        const listed = lists.accounts.find(({ id }) => id === accountId)
+        expect(ends.at(-1), `seed ${String(seed)}`).toBe(listed?.balance)
+        const onHome = lines.find((line) => line.of === "account" && line.accountId === accountId)
+        if (onHome === undefined) continue
+        balances++
+        expect(onHome.amount, `seed ${String(seed)}`).toBe(ends.at(-1))
+      }
+      for (const { date, everyday } of month.totals.byDay) {
+        const back = daysBetween(date, today)
+        if (back < 0 || back >= glance.money.days.length) continue
+        if (everyday !== 0) spent++
+        expect(glance.money.days.at(-1 - back), `seed ${String(seed)}`).toBe(everyday)
       }
       for (const { id, amount } of month.totals.byCategory) {
         if (id === null) continue
@@ -134,6 +153,8 @@ describe.each(moneyWorlds)("one account and one category in %s", (_, open) => {
         expect(view.months.at(-1)?.amount, `seed ${String(seed)}`).toBe(amount)
       }
     }
+    expect(balances).toBeGreaterThan(100)
+    expect(spent).toBeGreaterThan(100)
   }, 240_000)
 
   it("an income category has what came in, in the month in which it was due", async () => {

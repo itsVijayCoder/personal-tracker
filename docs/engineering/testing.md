@@ -14,6 +14,8 @@ A test exists because a realistic mistake would break it. One that repeats the c
 
 - **Time is an input.** Tests use a fixed clock and time zone `Asia/Kolkata`. Nothing calls `Date.now()` outside `platform/clock.ts` and `client/clock.ts`, and a lint rule checks it.
 - **Made-up data only,** from `tests/fixtures`. The people are Ravi and Meena, the bank is "Main bank".
+- **Every route has a line in `tests/worker/every-route.test.ts`.** It sends one request on ten years of entries and counts statements, rows and the size of the answer. A route without a line fails the test.
+- **A task that an owner has in the first days is in `tests/e2e/first-days.spec.ts`,** which begins on Home and finds its way by the words on the screen.
 - **No sleeping.** Wait for something to be true.
 - **Each browser test starts from its own database state,** so any one can run alone and in any order.
 - **A story writes to the database only through `tests/helpers/database.ts`.** That is a second process beside the app, and SQLite refuses a second writer at once, which the app answers with 500. So the stories reach the app through `tests/helpers/front.ts`: a write waits until the app has finished what it was asked, and what a page asks meanwhile waits too.

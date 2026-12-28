@@ -16,4 +16,5 @@ Status: the design is approved and the app is being built, one milestone at a ti
 | How it is built | [Architecture](docs/engineering/architecture.md), [decisions](docs/adr/README.md) |
 | What comes next | [Plan](docs/plan/README.md) |
 | How it goes on Cloudflare | [First test](docs/runbooks/first-test-on-cloudflare.md), [release](docs/runbooks/release.md) |
+| How to use it | [Getting started](docs/guides/getting-started.md) |
 | How to work on it | [AGENTS.md](AGENTS.md), for people and coding agents |

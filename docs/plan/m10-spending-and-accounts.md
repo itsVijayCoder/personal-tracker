@@ -70,7 +70,7 @@
 #### 9. `test(money): live a month in ten minutes`
 
 - **Story:** the navigation check of spec section 8, step 3, as a test: every task done from Home by looking for words on screen. Then a balance check that finds a mistake.
-- `tests/fixtures/ten-years.ts` and the limits test over every route so far.
+- `tests/worker/ten-years.ts`, as it writes to a real database, and the limits test over every route so far.
 - `docs/guides/getting-started.md`: from installing on a phone to the first week, in plain words.
 
 ## Review focus
