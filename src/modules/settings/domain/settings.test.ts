@@ -28,7 +28,7 @@ describe("every definition", () => {
 
   it("offers exactly what its schema allows", () => {
     const { control } = definitions.sky
-    const values = control.kind === "choice" ? control.options.map(({ value }) => value) : []
+    const values = control.kind === "swatches" ? control.options.map(({ value }) => value) : []
     expect(values).toEqual(looks.sky)
   })
 })

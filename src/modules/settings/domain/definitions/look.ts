@@ -9,6 +9,7 @@ function choice<K extends keyof Look, V extends Look[K] & string>(
   title: string,
   values: readonly V[],
   labels: Record<V, string>,
+  kind: "choice" | "swatches" = "choice",
 ) {
   return {
     key,
@@ -17,7 +18,7 @@ function choice<K extends keyof Look, V extends Look[K] & string>(
     schema: z.enum(values),
     initial: initialLook[key],
     control: {
-      kind: "choice",
+      kind,
       options: values.map((value) => ({ value, label: labels[value] })),
     },
   } as const
@@ -26,13 +27,25 @@ function choice<K extends keyof Look, V extends Look[K] & string>(
 /** How things are drawn. None of these is used in a rule. */
 export const lookSettings: Pick<Definitions, keyof Look> = {
   theme: choice("theme", "Theme", looks.theme, { auto: "Auto", day: "Day", night: "Night" }),
-  sky: choice("sky", "Sky", looks.sky, { blue: "Blue", sea: "Sea", dawn: "Dawn", slate: "Slate" }),
-  buttons: choice("buttons", "Buttons", looks.buttons, {
-    ink: "Ink",
-    blue: "Blue",
-    green: "Green",
-    violet: "Violet",
-  }),
+  sky: choice(
+    "sky",
+    "Sky",
+    looks.sky,
+    { blue: "Blue", sea: "Sea", dawn: "Dawn", slate: "Slate" },
+    "swatches",
+  ),
+  buttons: choice(
+    "buttons",
+    "Buttons",
+    looks.buttons,
+    {
+      ink: "Ink",
+      blue: "Blue",
+      green: "Green",
+      violet: "Violet",
+    },
+    "swatches",
+  ),
   sign: choice("sign", "Currency sign", signs, {
     "₹": "₹",
     Rs: "Rs",

@@ -7,6 +7,7 @@ import { followDays } from "@/client/day-turn"
 import { useLock } from "@/client/stores/lock"
 import { useAnswer } from "@/client/use-answer"
 import { SkyCover, SkyScreen } from "@/components/patterns/sky-screen"
+import { takeStored } from "@/components/preferences/preferences"
 import { Button } from "@/components/ui/button"
 import { settingsContracts } from "@/modules/settings/domain"
 import { askState, followLock, useGate } from "./gate"
@@ -82,7 +83,10 @@ export function AccessGate({ children }: { children: ReactNode }) {
   )
 }
 
-/** Reports to the server while somebody is there, and follows the days. Draws nothing. */
+/**
+ * Reports to the server while somebody is there, follows the days, and takes over the look that was
+ * chosen, also on another device. Draws nothing.
+ */
 function StayOpen() {
   const client = useQueryClient()
   const settings = useAnswer(settingsContracts.get, {})
@@ -93,6 +97,10 @@ function StayOpen() {
       cover: settings.is !== "there" || settings.data.cover,
     })
   }, [settings])
+  const chosen = settings.is === "there" ? settings.data : undefined
+  useEffect(() => {
+    if (chosen !== undefined) takeStored(chosen)
+  }, [chosen])
   useEffect(() => stayOpen(client, () => rules.current()), [client])
   useEffect(() => followDays(client), [client])
   return null

@@ -1,5 +1,6 @@
 import { expect, it } from "vitest"
 import { page } from "vitest/browser"
+import { setPreferences } from "@/components/preferences/preferences"
 import { show, within } from "../../../tests/helpers/show"
 import { Meter } from "./meter"
 
@@ -33,4 +34,12 @@ it.each([
   const found = await drawn(value, max)
   expect(found.part).toBeCloseTo(part, 2)
   expect(found.says).toBe(says)
+})
+
+it("says no number while amounts are hidden", () => {
+  setPreferences({ hidden: true })
+  show(<Meter label="Of the limit" value={30} max={100} />)
+  const text = page.getByRole("meter").element().getAttribute("aria-valuetext")
+  setPreferences({ hidden: false })
+  expect(text).toBe("hidden")
 })

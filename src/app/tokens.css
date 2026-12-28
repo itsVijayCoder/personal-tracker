@@ -18,10 +18,6 @@
   --border: light-dark(#dfe6eb, #262b30);
   --ring: var(--money);
 
-  /* Main buttons. data-buttons changes them below. */
-  --primary: light-dark(#0e1b2a, #f3f6f8);
-  --primary-foreground: light-dark(#ffffff, #0b0f13);
-
   /* An area, as a dot or a line, and as a solid ground that is the same by day and by night */
   --money: light-dark(#1f5eff, #6b9bff);
   --health: light-dark(#00856b, #2fb894);
@@ -56,9 +52,7 @@
   --toast-foreground: light-dark(#ffffff, #0b0f13);
   --scrim: rgba(6, 10, 14, 0.42);
 
-  /* The sky, from top to bottom: clear, chosen by data-sky, and tight, the same in all four */
-  --sky-top: light-dark(#8fc3f7, #0a1f42);
-  --sky-bottom: light-dark(#dcedfb, #1f4c86);
+  /* The tight sky, from top to bottom. The clear one is chosen by data-sky, below. */
   --sky-tight-top: light-dark(#f5a873, #3a1408);
   --sky-tight-bottom: light-dark(#fde3cb, #96431a);
   --on-sky: light-dark(#0e1b2a, #ffffff);
@@ -136,6 +130,12 @@
   color-scheme: dark;
 }
 
+/* The starting ones by name as well, for a swatch that stands in a page with another one. */
+:root,
+[data-sky="blue"] {
+  --sky-top: light-dark(#8fc3f7, #0a1f42);
+  --sky-bottom: light-dark(#dcedfb, #1f4c86);
+}
 [data-sky="sea"] {
   --sky-top: light-dark(#86d2cf, #04282d);
   --sky-bottom: light-dark(#dcf4f0, #105a60);
@@ -149,6 +149,11 @@
   --sky-bottom: light-dark(#e8eef3, #36424f);
 }
 
+:root,
+[data-buttons="ink"] {
+  --primary: light-dark(#0e1b2a, #f3f6f8);
+  --primary-foreground: light-dark(#ffffff, #0b0f13);
+}
 [data-buttons="blue"] {
   --primary: #1f5eff;
   --primary-foreground: #ffffff;

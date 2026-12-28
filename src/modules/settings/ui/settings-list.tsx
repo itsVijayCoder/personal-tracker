@@ -5,14 +5,22 @@ import type { IconName } from "@/components/patterns/icon"
 import { RowIcon } from "@/components/patterns/list-row"
 import { SettingRow } from "@/components/patterns/setting-row"
 import { useListsInWords } from "@/modules/money/ui"
-import type { Settings } from "../domain"
+import { definitions, type Settings } from "../domain"
 import { InstallRow } from "./install-row"
 import { useSettings } from "./use-settings"
 
-const inWords = ({ lockAfter }: Settings) =>
+const lockInWords = ({ lockAfter }: Settings) =>
   lockAfter === 0
     ? "Locks at once"
     : `Locks after ${lockAfter} ${lockAfter === 1 ? "minute" : "minutes"}`
+
+const labelOf = <K extends "theme" | "sky">(key: K, chosen: Settings[K]) => {
+  const { control } = definitions[key]
+  const options = control.kind === "switch" ? [] : control.options
+  return options.find(({ value }) => value === chosen)?.label ?? ""
+}
+const lookInWords = ({ theme, sky }: Settings) =>
+  `${labelOf("theme", theme)}, ${labelOf("sky", sky).toLowerCase()} sky`
 
 interface SettingsPage {
   title: string
@@ -26,12 +34,18 @@ interface SettingsPage {
 export function SettingsList() {
   const settings = useSettings()
   const pages: SettingsPage[] = [
+    {
+      title: "Look",
+      href: "/settings/look",
+      icon: "look",
+      note: settings.is === "there" ? lookInWords(settings.data) : undefined,
+    },
     { title: "Money", href: "/settings/money", icon: "money", note: useListsInWords() },
     {
       title: "Privacy and lock",
       href: "/settings/privacy",
       icon: "lock",
-      note: settings.is === "there" ? inWords(settings.data) : undefined,
+      note: settings.is === "there" ? lockInWords(settings.data) : undefined,
     },
   ]
   return (

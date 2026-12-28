@@ -44,13 +44,16 @@ const button = (name: string) => page.getByRole("button", { name })
 const placeOf = (element: Element) => element.getBoundingClientRect().x
 
 type Point = readonly [x: number, y: number]
-const touch = (type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel", point?: Point) => {
+type Touch = "touchStart" | "touchMove" | "touchEnd" | "touchCancel"
+/** At a time that the test says, in seconds, or else whenever the computer gets to it. */
+const touch = (type: Touch, point?: Point, timestamp?: number) => {
   // The page of a test stands in a frame of the browser.
   const frame = window.frameElement?.getBoundingClientRect()
   const touchPoints = point
     ? [{ x: point[0] + (frame?.x ?? 0), y: point[1] + (frame?.y ?? 0) }]
     : []
-  return cdp().send("Input.dispatchTouchEvent", { type, touchPoints })
+  const at = timestamp === undefined ? {} : { timestamp }
+  return cdp().send("Input.dispatchTouchEvent", { type, touchPoints, ...at })
 }
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -62,12 +65,15 @@ async function drag(
 ): Promise<void> {
   const box = top().element().getBoundingClientRect()
   const [x, y] = [box.x + box.width / 2, box.y + 60]
-  await touch("touchStart", [x, y])
+  // A busy computer sends them later, and a finger that was fast would seem to have rested.
+  const start = (performance.timeOrigin + performance.now()) / 1000
+  const after = (step: number) => start + step * 0.016
+  await touch("touchStart", [x, y], after(0))
   for (let step = 1; step <= steps; step++) {
-    await touch("touchMove", [x + (dx * step) / steps, y + (dy * step) / steps])
+    await touch("touchMove", [x + (dx * step) / steps, y + (dy * step) / steps], after(step))
   }
-  if (!isFlung) await wait(120)
-  await touch(isCancelled ? "touchCancel" : "touchEnd")
+  const last = after(steps + 1) + (isFlung ? 0 : 0.12)
+  await touch(isCancelled ? "touchCancel" : "touchEnd", undefined, last)
 }
 
 describe("a swipe", () => {

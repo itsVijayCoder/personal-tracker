@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
+import { setPreferences, usePreferences } from "@/components/preferences/preferences"
 import { useNotice } from "@/client/stores/notice"
 import { show } from "../../tests/helpers/show"
 import { Notices } from "./notices"
@@ -9,6 +10,7 @@ const stored = (onUndo: () => void) =>
   ({ kind: "stored", message: "Gym cancelled", onUndo }) as const
 
 beforeEach(() => {
+  setPreferences(usePreferences.getInitialState())
   useNotice.setState({ notice: null })
 })
 
@@ -35,4 +37,19 @@ it("takes the message away with the notice, as when the app is locked", async ()
   await expect.element(button("Undo")).toBeVisible()
   useNotice.setState({ notice: null })
   await expect.element(button("Undo")).not.toBeInTheDocument()
+})
+
+it("takes away what was said when amounts are hidden, and keeps a refusal", async () => {
+  show(<Notices />)
+  useNotice.setState({ notice: { ...stored(vi.fn()), message: "₹240 at Corner shop saved" } })
+  await expect.element(button("Undo")).toBeVisible()
+  setPreferences({ hidden: true })
+  await expect.element(button("Undo")).not.toBeInTheDocument()
+  expect(document.body.textContent).not.toContain("₹240")
+
+  setPreferences({ hidden: false })
+  useNotice.setState({ notice: { kind: "refused", message: "Not today.", onRetry: vi.fn() } })
+  await expect.element(button("Try again")).toBeVisible()
+  setPreferences({ hidden: true })
+  await expect.element(button("Try again")).toBeVisible()
 })

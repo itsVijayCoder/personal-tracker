@@ -44,6 +44,7 @@ If a screen needs a look that no pattern has, extend a pattern. If two modules d
 | `ChartFrame` | A chart with all it shows in a table for a screen reader. Every chart stands in one. | M10 |
 | `Skyline`, `PairedBars`, `MonthBars`, `TrendLine` | Days as bars under the sky, two amounts or one for each month, and how something went over time, by month or in steps by day. One scale for all in `chart-scale.ts`, with zero always in it. | M10 |
 | `WalletStack` | Accounts as cards over each other, one of them whole | M10 |
+| `SwatchRow`, `LookPreview` | Colours of the app chosen by looking at them, and a small Home in the look that is chosen | M10 |
 
 `/gallery` shows every pattern in every state, by day and night. It exists in development and tests only: `pnpm dev`, or `pnpm build:gallery` into `out-gallery/`. A pattern `<name>.tsx` describes its states in `<name>.gallery.tsx`, which `src/app/gallery/entries.ts` lists. A pattern without a gallery entry is not finished. Every state there is checked for contrast, focus, 200% text, forced colours and calm movement, so a state that is not shown is not checked.
 
@@ -53,8 +54,9 @@ If a screen needs a look that no pattern has, extend a pattern. If two modules d
 
 - Colours carry meaning: blue is money, green is health, orange is ideas, violet is documents. Amber means close to a budget, red means over or delete.
 - Day and night stand side by side in `light-dark(day, night)`, so a theme is one line of CSS and follows the device without a script.
-- `data-theme`, `data-sky`, `data-buttons` and `data-motion` on `<html>` choose a set. A component never asks which one is active.
-- `components/preferences` keeps the choices on the device. It is with the components because `Amount` reads the sign and the grouping. A script in the page sets the attributes before anything is drawn.
+- `data-theme`, `data-sky`, `data-buttons` and `data-motion` on `<html>` choose a set. A component never asks which one is active. The first of each set has its name in `tokens.css` as well, so that a swatch can show it inside a page that has another one.
+- `components/preferences` keeps the choices on the device. It is with the components because `Amount` reads the sign and the grouping. A script in the page sets the attributes before anything is drawn. Once the app is unlocked, what is stored for the owner takes its place, so a choice follows them to every device.
+- Hidden amounts are hidden everywhere: `Amount` and `useWriteAmount` write dots, a chart keeps its shape and loses its numbers, and nothing says which way an amount goes. Only what somebody types can be read. `tests/e2e/hidden-amounts.spec.ts` follows every link and opens every sheet to look for a figure.
 - What cannot read a CSS variable gets its colour from the same file through `scripts/tokens.mjs`: the theme colours and the manifest in `next.config.ts`, and the app's icon, which `node scripts/icons.mjs` draws again.
 - Sizes and corners use Tailwind's names, such as `text-3xl` for the title of a page. `cn` does not know other names and would drop them.
 - Text contrast is at least 4.5, dots and lines at least 3. A test measures every pair in the token file.

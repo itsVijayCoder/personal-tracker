@@ -16,7 +16,7 @@ const withoutComments = (css) => css.replaceAll(/\/\*.*?\*\//gs, "")
 function blocks(css) {
   const outside = withoutComments(css).replaceAll(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*\s*\}/g, "")
   return [...outside.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector = "", body = ""]) => ({
-    selector: selector.trim(),
+    selectors: selector.split(",").map((one) => one.trim()),
     values: Object.fromEntries(
       [...body.matchAll(/--([\w-]+):\s*([^;]+);/g)].map(([, name = "", value = ""]) => [
         name,
@@ -35,9 +35,9 @@ const rules = blocks(readFileSync(file, "utf8"))
  * @returns {string}
  */
 export function token(name, look) {
-  const selectors = [":root", `[data-sky="${look.sky}"]`, `[data-buttons="${look.buttons}"]`]
+  const active = [":root", `[data-sky="${look.sky}"]`, `[data-buttons="${look.buttons}"]`]
   const value = rules
-    .filter(({ selector }) => selectors.includes(selector))
+    .filter(({ selectors }) => selectors.some((one) => active.includes(one)))
     .map(({ values }) => values[name])
     .findLast((found) => found !== undefined)
   if (value === undefined) throw new Error(`tokens.css has no --${name}.`)

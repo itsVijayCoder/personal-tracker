@@ -1,5 +1,6 @@
 import { expect, it } from "vitest"
 import { page } from "vitest/browser"
+import { setPreferences } from "@/components/preferences/preferences"
 import { show } from "../../../tests/helpers/show"
 import { SplitBar } from "./split-bar"
 
@@ -53,4 +54,13 @@ it("says every part, also one of zero, in percents that make 100", () => {
 
 it("writes a percent only where there is room for it", () => {
   expect(draw([80, 13, 7]).texts).toEqual(["80%", "", ""])
+})
+
+it("keeps its shape and loses its percents while amounts are hidden", () => {
+  setPreferences({ hidden: true })
+  const { parts, texts, says } = draw([80, 20])
+  setPreferences({ hidden: false })
+  expect(parts).toHaveLength(2)
+  expect(texts).toEqual(["", ""])
+  expect(says).toBe("This month: Bills, Spending")
 })

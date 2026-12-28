@@ -6,11 +6,13 @@ import { openEntry } from "@/client/stores/entry"
 import { AppShell } from "@/components/patterns/app-shell"
 import { lockNow } from "@/modules/access/ui"
 import { EntryScreen } from "@/modules/entry/ui"
+import { useHideAmounts } from "@/modules/settings/ui"
 import { places } from "../places"
 
 /** The navigation around every place, and what opens from it. */
 export function Shell({ children }: { children: ReactNode }) {
   const client = useQueryClient()
+  const hide = useHideAmounts()
   return (
     <>
       <AppShell
@@ -21,6 +23,7 @@ export function Shell({ children }: { children: ReactNode }) {
         onLock={() => {
           lockNow(client)
         }}
+        onHide={hide}
       >
         {children}
       </AppShell>

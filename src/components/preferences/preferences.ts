@@ -42,3 +42,8 @@ export function setPreferences(change: Partial<Look>): void {
     // Storage is refused or full. The choice holds until the page is closed.
   }
 }
+
+/** Follows what is stored for the owner. It may be a whole answer, of which only the look is kept. */
+export const takeStored = (settings: Look): void => {
+  setPreferences(preferences.parse(settings))
+}

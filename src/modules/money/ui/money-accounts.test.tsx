@@ -322,3 +322,15 @@ it("gives no amount away while amounts are hidden", async () => {
   await partSays("Savings and loans", "Bike loan")
   expect(document.body.textContent).not.toMatch(/₹ ?\d/)
 })
+
+it("does not tell a card with money on it from one that owes, while amounts are hidden", async () => {
+  await putBehind({
+    ...behindIt,
+    balanceChecks: [checkRow("Everyday card", 250_00), ...balanceChecks.slice(1)],
+  })
+  await show()
+  await expect.poll(() => words(stack)).toContain("In credit")
+  setPreferences({ hidden: true })
+  await expect.poll(() => words(stack)).toContain("Closes 26 Dec, leaves your bank 15 Jan")
+  expect(words({ query: () => document.body })).not.toMatch(/in credit|\d% of/i)
+})

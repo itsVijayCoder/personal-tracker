@@ -76,6 +76,16 @@ it("changes a choice with the keyboard", async () => {
   expect(server.asked(save)).toEqual([{ key: "theme", value: "day" }])
 })
 
+it("offers a colour as itself, with its name", async () => {
+  open()
+  const skies = page.getByRole("radiogroup", { name: "Sky" })
+  await expect.element(skies.getByRole("radio", { name: "Blue" })).toBeChecked()
+  await userEvent.click(skies.getByRole("radio", { name: "Sea" }))
+  await expect.poll(message).toBe("Sky: Sea")
+  expect(server.asked(save)).toEqual([{ key: "sky", value: "sea" }])
+  expect(skies.element().querySelectorAll("[data-sky]")).toHaveLength(4)
+})
+
 it("does not say what is chosen before it knows", async () => {
   server.on(get, () => new Promise(() => undefined))
   open()

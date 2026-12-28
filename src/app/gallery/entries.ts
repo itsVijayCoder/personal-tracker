@@ -50,6 +50,8 @@ import { searchField } from "@/components/patterns/search-field.gallery"
 import { section } from "@/components/patterns/section.gallery"
 import { sectionLink } from "@/components/patterns/section-link.gallery"
 import { settingRow } from "@/components/patterns/setting-row.gallery"
+import { swatchRow } from "@/components/patterns/swatch-row.gallery"
+import { lookPreview } from "@/components/patterns/look-preview.gallery"
 import { sheetForm } from "@/components/patterns/sheet-form.gallery"
 import { showMore } from "@/components/patterns/show-more.gallery"
 import { sideNav } from "@/components/patterns/side-nav.gallery"
@@ -121,6 +123,8 @@ export const entries: readonly GalleryEntry[] = [
   section,
   sectionLink,
   settingRow,
+  swatchRow,
+  lookPreview,
   sheetForm,
   showMore,
   sideNav,

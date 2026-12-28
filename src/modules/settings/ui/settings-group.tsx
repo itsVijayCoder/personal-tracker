@@ -4,6 +4,7 @@ import type { ReactNode } from "react"
 import { Box } from "@/components/patterns/box"
 import { ChoiceRow } from "@/components/patterns/choice-row"
 import { SettingRow } from "@/components/patterns/setting-row"
+import { SwatchRow } from "@/components/patterns/swatch-row"
 import { TryAgain } from "@/components/patterns/try-again"
 import { Switch } from "@/components/ui/switch"
 import {
@@ -35,17 +36,19 @@ function controlFor<K extends SettingKey>(
         />
       )
     case "choice":
-      return (
-        <ChoiceRow
-          label={title}
-          value={String(now)}
-          options={control.options.map(({ value, label }) => ({ value: String(value), label }))}
-          onChange={(chosen) => {
-            const option = control.options.find(({ value }) => String(value) === chosen)
-            if (option !== undefined) choose({ key, value: option.value })
-          }}
-        />
-      )
+    case "swatches": {
+      const row = {
+        label: title,
+        value: String(now),
+        options: control.options.map(({ value, label }) => ({ value: String(value), label })),
+        onChange: (chosen: string) => {
+          const option = control.options.find(({ value }) => String(value) === chosen)
+          if (option !== undefined) choose({ key, value: option.value })
+        },
+      }
+      if (control.kind === "choice") return <ChoiceRow {...row} />
+      return <SwatchRow of={key === "sky" ? "sky" : "buttons"} {...row} />
+    }
   }
 }
 
@@ -78,6 +81,7 @@ export function SettingsGroup({ group, children }: SettingsGroupProps) {
             key={definition.key}
             title={definition.title}
             note={definition.note}
+            wide={definition.control.kind !== "switch"}
             // Until the answer is there, the row says nothing about what is chosen.
             control={settings.is === "there" ? controlFor(definition, settings.data, mutate) : null}
           />

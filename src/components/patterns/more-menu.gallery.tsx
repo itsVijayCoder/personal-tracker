@@ -4,6 +4,7 @@ import { useState } from "react"
 import type { GalleryEntry } from "@/components/gallery/entry"
 import { samplePlaces } from "@/components/gallery/places"
 import { Button } from "@/components/ui/button"
+import { setPreferences } from "@/components/preferences/preferences"
 import { MoreMenu } from "./more-menu"
 
 function Opens() {
@@ -23,6 +24,9 @@ function Opens() {
         open={open}
         onOpenChange={setOpen}
         onLock={() => undefined}
+        onHide={(hidden) => {
+          setPreferences({ hidden })
+        }}
       />
     </>
   )

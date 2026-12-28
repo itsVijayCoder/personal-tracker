@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import { page, userEvent } from "vitest/browser"
 import { closeApp } from "@/client/changes"
 import { openEntry, useEntryScreen } from "@/client/stores/entry"
+import { setPreferences } from "@/components/preferences/preferences"
 import { type EntryInput, moneyContracts as routes } from "@/modules/money/domain"
 import { timelineContracts } from "@/modules/timeline/domain"
 import {
@@ -359,6 +360,14 @@ describe("saving", () => {
     await amountIs("₹0")
     expect(message()).toBe("₹570 saved to Food")
     expect(await balance("Everyday card")).toBe(-(1_801_00 + 570_00))
+  })
+
+  it("names no amount when they were hidden before the answer came", async () => {
+    const { storeIt } = await closeBeforeTheAnswer()
+    setPreferences({ hidden: true })
+    storeIt()
+    await expect.poll(message).toBe("₹•••• saved to Food")
+    setPreferences({ hidden: false })
   })
 
   it("is not lost to a lock that comes before the answer", async () => {

@@ -18,11 +18,12 @@ interface AppShellProps {
   places: Places
   onAdd: () => void
   onLock: () => void
+  onHide: (hidden: boolean) => void
   children: ReactNode
 }
 
 /** Around every place: the navigation, and what opens from anywhere. */
-export function AppShell({ places, onAdd, onLock, children }: AppShellProps) {
+export function AppShell({ places, onAdd, onLock, onHide, children }: AppShellProps) {
   const path = usePathname()
   const [isMoreOpen, setMoreOpen] = useState(false)
 
@@ -60,7 +61,13 @@ export function AppShell({ places, onAdd, onLock, children }: AppShellProps) {
           <TabBar places={places.bar} path={path} onAdd={onAdd} />
         </nav>
       </div>
-      <MoreMenu open={isMoreOpen} onOpenChange={setMoreOpen} places={places.more} onLock={onLock} />
+      <MoreMenu
+        open={isMoreOpen}
+        onOpenChange={setMoreOpen}
+        places={places.more}
+        onLock={onLock}
+        onHide={onHide}
+      />
     </OpenMore>
   )
 }

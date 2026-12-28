@@ -47,7 +47,7 @@ export function OneAccount({ account, lists }: OneAccountProps) {
   const isOwed = owes && (hidden || balance < 0)
   const about = [
     isOwed && "Owed now",
-    accountNote(account, snapshot, write) ?? (balance > 0 && !hidden && "In credit"),
+    accountNote(account, snapshot, { write, hidden }) ?? (balance > 0 && !hidden && "In credit"),
   ].filter((words) => words !== false)
   const count = past.is === "there" ? past.data.entries : undefined
 

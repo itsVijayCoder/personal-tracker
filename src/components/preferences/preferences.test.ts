@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { readStored, setPreferences, usePreferences } from "./preferences"
+import { readStored, setPreferences, takeStored, usePreferences } from "./preferences"
 
 const look = () => Object.fromEntries(Object.entries(document.documentElement.dataset))
 
@@ -28,6 +28,15 @@ describe("preferences", () => {
 
     expect(usePreferences.getState()).toMatchObject({ theme: "night", hidden: true })
     expect(readStored()).toEqual(usePreferences.getState())
+  })
+
+  it("take what is stored for the owner, and nothing else of it", () => {
+    const stored = { ...usePreferences.getInitialState(), sky: "dawn", hidden: true } as const
+    takeStored(Object.assign({ lockAfter: 5 }, stored))
+    expect(look()).toMatchObject({ sky: "dawn" })
+    expect(readStored()).toEqual(stored)
+    expect(localStorage.getItem("preferences")).not.toContain("lockAfter")
+    expect(Object.keys(usePreferences.getState())).not.toContain("lockAfter")
   })
 
   it("lose only the choice that cannot be read", () => {

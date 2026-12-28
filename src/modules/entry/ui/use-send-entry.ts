@@ -99,7 +99,7 @@ export function useSendEntry() {
   const { mutate: payBill } = useChange(moneyContracts.payBill, quiet)
   const { mutate: removeEntry } = useChange(moneyContracts.removeEntry, quiet)
 
-  /** What the screen does with an answer. `words` say what was done. */
+  /** What the screen does with an answer. `words` say what was done, in the way of that moment. */
   const asking = (
     draft: Draft,
     {
@@ -107,14 +107,14 @@ export function useSendEntry() {
       words,
       update,
       stayFor,
-    }: Pick<Asker, "update"> & { sent: Sending; words: string; stayFor?: () => Draft },
+    }: Pick<Asker, "update"> & { sent: Sending; words: () => string; stayFor?: () => Draft },
   ): Asker => {
     const isStillHere = () => getState().draft?.id === draft.id
     setState({ draft, unanswered: sent })
     return {
       ...(update && { update }),
       stored: (notice) => {
-        const said = `${words}${notice.message}`
+        const said = `${words()}${notice.message}`
         const { open, next } = getState()
         if (stayFor !== undefined && isStillHere() && open && next === null) {
           setState({
@@ -232,7 +232,7 @@ export function useSendEntry() {
             return
           }
           const sent = isAsBefore ? last : withBill(sendingOf(draft, lists, snapshot), bill)
-          const words = savedText(draft, lists, { amount: write, day, snapshot })
+          const words = () => savedText(draft, lists, { amount: write, day, snapshot })
           const next = () => reduceDraft(draft, { do: "next", id: newId(), today }, lists)
           const update = onHome(lists, bill, (home) => {
             const after = sent.as === "plan" ? null : entryIn(draft, home.snapshot)
@@ -274,7 +274,7 @@ export function useSendEntry() {
           removeEntry(
             { id, version, ...(bill && { bill }) },
             asking(draft, {
-              ...{ sent, words: deleted },
+              ...{ sent, words: () => deleted },
               update: onHome(lists, bill, () => ({
                 ...{ before: editing, after: null, match: null, paysBill: undefined },
               })),

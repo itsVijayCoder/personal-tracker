@@ -4,6 +4,7 @@ import { page, userEvent } from "vitest/browser"
 import { closeApp } from "@/client/changes"
 import { makeQueryClient } from "@/client/query-client"
 import { useLock } from "@/client/stores/lock"
+import { setPreferences, usePreferences } from "@/components/preferences/preferences"
 import { readSettings, type Settings, settingsContracts } from "@/modules/settings/domain"
 import { useAnswer } from "@/client/use-answer"
 import { settingsRow } from "../../../../tests/fixtures/settings"
@@ -301,6 +302,54 @@ describe("putting the app away", () => {
     await expect.element(heading("Money")).toBeVisible()
     leave()
     expect(useGate.getState().covered).toBe(true)
+  })
+})
+
+describe("the look that was chosen", () => {
+  const { dataset } = document.documentElement
+  afterEach(() => {
+    setPreferences(usePreferences.getInitialState())
+  })
+
+  it("comes from another device once this one is open, and the lock keeps it", async () => {
+    settings = { ...settings, theme: "night", sky: "sea", sign: "Rs", hidden: true }
+    state = locked()
+    start()
+    await expect.element(heading("Hello again")).toBeVisible()
+    // Before that, nobody has said who is here.
+    expect(server.asked(settingsContracts.get)).toEqual([])
+    expect(usePreferences.getState().hidden).toBe(false)
+    await vi.waitFor(() => {
+      expect(passkeys.asked).toHaveLength(1)
+    })
+    passkeys.refuse(undefined)
+    await userEvent.click(page.getByRole("button", { name: /^Unlock with/ }))
+    await expect.poll(() => usePreferences.getState().hidden).toBe(true)
+    expect(dataset).toMatchObject({ theme: "night", sky: "sea" })
+    expect(usePreferences.getState().sign).toBe("Rs")
+
+    lockNow(client)
+    await expect.element(heading("Hello again")).toBeVisible()
+    expect(dataset).toMatchObject({ theme: "night", sky: "sea" })
+  })
+
+  it("follows a change that was made elsewhere, when it is read again", async () => {
+    start()
+    await expect.element(page.getByText("57000 left")).toBeVisible()
+    settings = { ...settings, buttons: "violet" }
+    await client.invalidateQueries()
+    await expect.poll(() => dataset.buttons).toBe("violet")
+  })
+
+  it("stays as the device has it while the settings cannot be read", async () => {
+    setPreferences({ hidden: true, sky: "dawn" })
+    server.on(settingsContracts.get, () => refuse("rule", "Not now."))
+    start()
+    await expect.element(heading("Money")).toBeVisible()
+    await vi.waitFor(() => {
+      expect(server.asked(settingsContracts.get)).not.toEqual([])
+    })
+    expect(usePreferences.getState()).toMatchObject({ hidden: true, sky: "dawn" })
   })
 })
 

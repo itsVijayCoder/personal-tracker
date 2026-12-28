@@ -28,6 +28,10 @@ export interface SettingDefinition<K extends SettingKey> {
   initial: Settings[K]
   control:
     | { kind: "switch" }
-    | { kind: "choice"; options: readonly { value: Settings[K]; label: string }[] }
+    | {
+        /** Words in a row, or colours of the app that are chosen by looking at them. */
+        kind: "choice" | "swatches"
+        options: readonly { value: Settings[K]; label: string }[]
+      }
 }
 export type Definitions = { [K in SettingKey]: SettingDefinition<K> }

@@ -40,6 +40,17 @@ it.each([
   await expect.element(row).toHaveAttribute("href", "/settings/privacy")
 })
 
+it.each([
+  [{}, "Look Auto, blue sky"],
+  [{ theme: "night", sky: "sea" }, "Look Night, sea sky"],
+] as const)("says how the app looks: %o", async (chosen, words) => {
+  fakeServer().on(settingsContracts.get, () => ({ ...readSettings(settingsRow()), ...chosen }))
+  open()
+  const look = page.getByRole("link", { name: /^Look/ })
+  await expect.element(look).toHaveTextContent(words)
+  await expect.element(look).toHaveAttribute("href", "/settings/look")
+})
+
 it("says how many accounts and categories there are", async () => {
   const app = await openMoney({
     accountTypes: startTypes,

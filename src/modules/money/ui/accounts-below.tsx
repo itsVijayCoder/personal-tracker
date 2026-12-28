@@ -11,6 +11,7 @@ import { Section } from "@/components/patterns/section"
 import { useSheet } from "@/components/patterns/use-sheet"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
 import { WalletStack } from "@/components/patterns/wallet-stack"
+import { usePreferences } from "@/components/preferences/preferences"
 import { Button } from "@/components/ui/button"
 import { cashToExplain, draftOfCashOut } from "@/modules/entry/domain"
 import { timelineContracts } from "@/modules/timeline/domain"
@@ -67,6 +68,7 @@ interface InFrontProps {
 
 function InFront({ front, stack, lists, onEdit }: InFrontProps) {
   const write = useWriteAmount()
+  const { hidden } = usePreferences()
   const home = useAnswerOfToday(timelineContracts.home, {})
   const snapshot = home.is === "there" ? home.data.snapshot : null
   return (
@@ -84,7 +86,9 @@ function InFront({ front, stack, lists, onEdit }: InFrontProps) {
             balance: <Balance account={account} />,
             // What is owed has no minus. Below zero an account to spend from does.
             amount: behaviourOf(behaviour).owes ? Math.abs(balance) : balance,
-            note: accountNote(account, snapshot, write) ?? (balance > 0 ? "In credit" : "Owed"),
+            note:
+              accountNote(account, snapshot, { write, hidden }) ??
+              (balance > 0 && !hidden ? "In credit" : "Owed"),
           }
         })}
       />
@@ -134,6 +138,7 @@ interface SavingsAndLoansProps {
 
 function SavingsAndLoans({ lists, accounts, onAdd }: SavingsAndLoansProps) {
   const write = useWriteAmount()
+  const { hidden } = usePreferences()
   return (
     <Section
       title="Savings and loans"
@@ -153,7 +158,7 @@ function SavingsAndLoans({ lists, accounts, onAdd }: SavingsAndLoansProps) {
             key={account.id}
             lead={<RowMark name={iconOf(lists, account)} colour={account.colour} />}
             title={account.name}
-            note={accountNote(account, null, write)}
+            note={accountNote(account, null, { write, hidden })}
             value={<Balance account={account} />}
             href={`/money/account?id=${account.id}`}
           />

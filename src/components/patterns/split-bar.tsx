@@ -1,3 +1,7 @@
+"use client"
+
+import { usePreferences } from "@/components/preferences/preferences"
+
 /** Names from tokens.css: an account keeps its own colour, the parts of a plan have four. */
 const colours = {
   "account-ink": "bg-account-ink text-on-account",
@@ -36,13 +40,16 @@ function percents(values: readonly number[]): number[] {
   )
 }
 
-/** What one amount is made of. The parts are named beside it, so colour is not the only sign. */
+/**
+ * What one amount is made of. The parts are named beside it, so colour is not the only sign. While
+ * amounts are hidden, only the shape is left.
+ */
 export function SplitBar({ parts, label }: { parts: readonly Part[]; label: string }) {
+  const { hidden } = usePreferences()
   const percent = percents(parts.map(({ value }) => Math.max(value, 0)))
   const drawn = parts.map((part, index) => ({ ...part, percent: percent[index] ?? 0 }))
-  const inWords = drawn.map(
-    (part) =>
-      `${part.label} ${part.value > 0 && part.percent === 0 ? "less than 1" : part.percent}%`,
+  const inWords = drawn.map(({ label, value, percent }) =>
+    hidden ? label : `${label} ${value > 0 && percent === 0 ? "less than 1" : percent}%`,
   )
 
   return (
@@ -59,7 +66,7 @@ export function SplitBar({ parts, label }: { parts: readonly Part[]; label: stri
             className={`flex min-w-1 basis-0 items-center overflow-hidden rounded-xs text-xs font-semibold ${colours[part.colour]}`}
             style={{ flexGrow: part.value }}
           >
-            {part.percent > 13 && <span className="pl-2">{part.percent}%</span>}
+            {part.percent > 13 && !hidden && <span className="pl-2">{part.percent}%</span>}
           </span>
         ))}
     </div>
