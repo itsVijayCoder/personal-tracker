@@ -81,6 +81,7 @@ export {
   isShown,
   kindFilters,
   placeText,
+  addsToCategory,
   spentIn,
 } from "./entry-page"
 export { digitsOf, isFound, searchFor, type SearchWord } from "./entry-search"

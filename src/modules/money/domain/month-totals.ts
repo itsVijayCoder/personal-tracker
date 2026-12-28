@@ -5,6 +5,7 @@ import type { OwnAccount, Person } from "./account"
 import { behaviourOf } from "./behaviours"
 import { effect } from "./effect"
 import type { Entry } from "./entry"
+import { spentOf } from "./entry-page"
 import type { MoneyMonth } from "./money-month"
 
 /** A part of the month's spending. The id is null for what has no category. */
@@ -86,7 +87,7 @@ export function addUpMonth(
     if (kind === "in") sums.income += amount
     if (kind === "in" || kind === "move") continue
 
-    const spent = kind === "out" ? amount : -amount
+    const spent = spentOf(entry)
     const everyday = entry.itemId === null ? spent : 0
     sums.spending += spent
     sums.everyday += everyday

@@ -61,12 +61,19 @@ export const isShown = (entry: Entry, show: EntryFilter): boolean =>
   entry.accountId === show ||
   entry.toAccountId === show
 
+type Sum = Pick<Entry, "kind" | "amount">
+
+/** What an entry adds to spending. A refund lowers it, and a transfer is not spent. */
+export const spentOf = ({ kind, amount }: Sum): Paise =>
+  kind === "out" ? amount : kind === "back" ? -amount : 0
+
+/** What it adds to its category, where income is what came in. */
+export const addsToCategory = (entry: Sum): Paise =>
+  entry.kind === "in" ? entry.amount : spentOf(entry)
+
 /** Expenses less what came back. */
-export const spentIn = (entries: readonly Pick<Entry, "kind" | "amount">[]): Paise =>
-  entries.reduce(
-    (sum, { kind, amount }) => sum + (kind === "out" ? amount : kind === "back" ? -amount : 0),
-    0,
-  )
+export const spentIn = (entries: readonly Sum[]): Paise =>
+  entries.reduce((sum, entry) => sum + spentOf(entry), 0)
 
 export interface EntryDay {
   date: DateKey

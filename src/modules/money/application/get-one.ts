@@ -4,6 +4,7 @@ import { AppError } from "@/shared/errors"
 import type { UseCase } from "@/shared/use-case"
 import {
   type AccountView,
+  addsToCategory,
   balancesByDay,
   behaviourOf,
   type categoryAsked,
@@ -88,14 +89,11 @@ export const makeGetCategory =
           due === null ? place === at : due >= month.start && due <= month.end,
         )
         // What was lent for lunch is in the list of Food, and was not spent.
-        const counted = own.filter(({ kind }) => kind !== "move")
+        const counted = own.filter((sum) => addsToCategory(sum) !== 0)
         const parts = [...Map.groupBy(counted, (sum) => sum.categoryId)]
           .map(([part, some]) => ({
             id: part,
-            amount: some.reduce(
-              (sum, { kind, amount }) => sum + (kind === "back" ? -amount : amount),
-              0,
-            ),
+            amount: some.reduce((sum, one) => sum + addsToCategory(one), 0),
           }))
           .sort((a, b) => b.amount - a.amount)
         const isKnown = knownSince !== null && month.end >= knownSince
