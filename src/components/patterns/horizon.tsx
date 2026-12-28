@@ -115,7 +115,11 @@ export function Horizon({
   const room = useRoom(chart)
 
   /** Where things are on the screen at this moment, in days and in px. */
-  const now = useRef({ day: value, tops: [] as readonly number[], isHeld: false })
+  const now = useRef({
+    ...{ day: value, isHeld: false },
+    tops: [] as readonly number[],
+    skies: [] as readonly number[],
+  })
   /** The day that the page shows, as far as is known here. */
   const shown = useRef(value)
   const stop = useRef<() => void>(undefined)
@@ -126,14 +130,18 @@ export function Horizon({
   const top = room && heights(guide ? [...every, guide.amount] : every, room)
   const isBelowZero = every.some((amount) => amount < 0)
 
+  const tint = () => {
+    const { day, skies } = now.current
+    sky.current?.style.setProperty("--warmth", String(skies[Math.round(day)] ?? 0))
+  }
   const place = () => {
     const { day, tops } = now.current
+    tint()
     if (room === null) return
     const at = Math.floor(day + hair)
     const where = `translate(${String(xOf(day, room, last))}px, ${String(tops[at] ?? 0)}px)`
     if (marker.current) marker.current.style.transform = where
     if (glow.current) glow.current.style.transform = where
-    sky.current?.style.setProperty("--warmth", String(days[Math.round(day)]?.sky ?? 0))
   }
 
   /** The line, and what stands on it, at some heights. */
@@ -153,6 +161,19 @@ export function Horizon({
     }
     place()
   }
+
+  /**
+   * Safe to spend can change when no day does, and the sky with it. Kept apart from the line, so that
+   * a line on its way has the sky of now too.
+   */
+  const skies = JSON.stringify(days.map((day) => day.sky))
+  const recolour = useEffectEvent(() => {
+    now.current.skies = days.map((day) => day.sky)
+    tint()
+  })
+  useLayoutEffect(() => {
+    recolour()
+  }, [skies])
 
   const target = top && [
     ...days.map(({ amount }) => top(amount)),
@@ -340,7 +361,10 @@ export function Horizon({
                   x={x(last)}
                   y={isGuideHigh ? guideTop - 7 : guideTop + 16}
                   textAnchor="end"
-                  className={cn("text-xs", isGuideInSky ? "fill-on-sky" : "fill-muted-foreground")}
+                  className={cn(
+                    "text-xs",
+                    isGuideInSky ? "fill-on-sky" : "fill-muted-foreground",
+                  )}
                 >
                   {guide.label}
                 </text>

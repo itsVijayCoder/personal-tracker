@@ -6,20 +6,20 @@ import { drag } from "../../../tests/helpers/touch"
 import { Horizon, type HorizonDay } from "./horizon"
 
 const amounts = [18_400, 18_400, 9_000, 9_000, 18_400, ...Array<number>(26).fill(60_000)]
-const daysOf = (all: readonly number[]): HorizonDay[] =>
+const daysOf = (all: readonly number[], today = 0): HorizonDay[] =>
   all.map((amount, day) => ({
-    ...{ amount, withAwaited: amount, sky: amount < 10_000 ? 1 : 0 },
+    ...{ amount, withAwaited: amount, sky: day === 0 ? today : amount < 10_000 ? 1 : 0 },
     name: `Day ${String(day)}, ${String(amount)}`,
   }))
 
 let chosen: number[]
-function Example({ all = amounts }: { all?: readonly number[] }) {
+function Example({ all = amounts, sky = 0 }: { all?: readonly number[]; sky?: number }) {
   const [day, setDay] = useState(0)
   return (
     <div style={{ height: 2000 }}>
       <Horizon
         title="The days ahead"
-        days={daysOf(all)}
+        days={daysOf(all, sky)}
         value={day}
         onChange={(to) => {
           chosen.push(to)
@@ -78,6 +78,22 @@ it("puts the marker at once where a key says", async () => {
   await userEvent.keyboard("{ArrowRight}{ArrowRight}")
   expect(markedDay()).toBeCloseTo(2)
   expect(warmth()).toBe("1")
+})
+
+it("has the sky of now when only the figure changed and no day did", async () => {
+  const still = () => new Promise((done) => setTimeout(done, 1000))
+  show(<Example />)
+  await still()
+  expect(warmth()).toBe("0")
+  show(<Example sky={0.6} />)
+  await expect.poll(warmth).toBe("0.6")
+  // Also in the middle of a movement of the line.
+  const other = amounts.map((amount) => amount + 1_000)
+  show(<Example all={other} sky={0.6} />)
+  show(<Example all={other} sky={0.2} />)
+  await expect.poll(warmth).toBe("0.2")
+  await still()
+  expect(warmth()).toBe("0.2")
 })
 
 it("is under the finger while it drags, and rests on the nearest day", async () => {
