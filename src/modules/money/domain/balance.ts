@@ -82,3 +82,24 @@ export function balanceOf(
   }
   return sum(counted) - interest
 }
+
+/**
+ * How much of a payment a loan takes on the day of that payment: never so much that more is paid
+ * than is owed today, with the interest and the payments since. An earlier day saves interest.
+ */
+export function loanTakes(
+  { account, check, entries }: { account: Account; check: BalanceCheck; entries: readonly Entry[] },
+  payment: Entry,
+  today: DateKey,
+): Paise {
+  const isTooMuch = (amount: Paise) =>
+    balanceOf(account, check, [...entries, { ...payment, amount }], today) > 0
+  if (!isTooMuch(payment.amount)) return payment.amount
+  let [most, tooMuch] = [0, payment.amount]
+  while (tooMuch - most > 1) {
+    const half = Math.floor((most + tooMuch) / 2)
+    if (isTooMuch(half)) tooMuch = half
+    else most = half
+  }
+  return most
+}

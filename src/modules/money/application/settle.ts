@@ -13,7 +13,8 @@ import {
   type BillInput,
   type EntryInput,
   type EntrySaved,
-  loanPayment,
+  type Entry,
+  loanTakes,
   type StoredEntry,
 } from "../domain"
 import { entryChange, type EntryStep } from "./after"
@@ -21,7 +22,7 @@ import { answered, refuseTwice, toCard } from "./answers"
 import { itemOf } from "./items"
 import { accountStates } from "./listed"
 import type { MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
-import { gone, newEntry } from "./rows"
+import { entryOf, gone, newEntry } from "./rows"
 import { entryToStore } from "./save-entry"
 import { settlementChange, turned } from "./settlements"
 import { nothingStored, storeMoney } from "./store"
@@ -38,19 +39,23 @@ export const entryOfItem = (
 }
 
 /**
- * The most that a date of an item takes today, of an amount: the last payment of a loan is no more
- * than what is owed. `assumed` is the payment that gives way, so the loan owes that much more.
+ * What a payment really takes: of a loan no more than is owed on it, on the day of the payment.
+ * `assumed` is the payment that gives way to it, and is not among what the loan has then.
  */
-function mostOf(
-  amount: Paise,
-  { stored, item, assumed }: { stored: StoredLists; item: StoredItem; assumed?: Paise },
+function takenBy(
+  payment: Entry,
+  { stored, assumed = null }: { stored: StoredLists; assumed?: StoredEntry | null },
   today: DateKey,
 ): Paise {
-  const target = accountStates(stored, today).find(({ account }) => account.id === item.toAccountId)
-  if (target?.account.holder !== "me" || target.account.loan === null) return amount
-  const most = loanPayment(target.balance - (assumed ?? 0), amount)
-  if (most === 0) throw new AppError("rule", "Nothing is owed on it any more.")
-  return most
+  const loan = accountStates(stored, today).find(
+    ({ account }) => account.id === payment.toAccountId,
+  )
+  if (loan?.account.holder !== "me" || loan.account.loan === null) return payment.amount
+  const entries = loan.entries.filter(({ id }) => id !== assumed?.id)
+  const taken =
+    loan.balance >= 0 && assumed === null ? 0 : loanTakes({ ...loan, entries }, payment, today)
+  if (taken === 0 && assumed === null) throw new AppError("rule", "Nothing is owed on it any more.")
+  return taken
 }
 
 /** Refuses an entry that cannot be what the item is about. */
@@ -123,8 +128,9 @@ export const makeSettle =
     if (input === undefined) {
       if (paidBy !== null) return nothing()
       const on = date < today ? date : today
-      const amount = mostOf(item.amount, { stored, item }, today)
-      const row = entryOfItem(itemOf(item), { amount, date: on, assumed: false, now })
+      const about = { amount: item.amount, date: on, assumed: false, now }
+      const planned = entryOfItem(itemOf(item), about)
+      const row = { ...planned, amount: takenBy(entryOf(planned), { stored }, today) }
       refuseTwice(stored, { after: row, oldBills }, today)
       return store([entryChange({ before: null, after: row }), settled(row.id)])
     }
@@ -139,9 +145,8 @@ export const makeSettle =
     }
     // One that was there already is among what the loan has.
     if (known === null) {
-      const assumed = paidBy?.amount ?? 0
-      const most = mostOf(input.amount, { stored, item, assumed }, today)
-      if (asExpected && most < input.amount) {
+      const taken = takenBy(entryOf(typed.after), { stored, assumed: paidBy }, today)
+      if (asExpected && taken < input.amount) {
         const words = "Less is owed on it now. Look at the amount and save it again."
         throw new AppError("conflict", words)
       }

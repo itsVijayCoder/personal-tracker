@@ -1,8 +1,18 @@
 import * as fc from "fast-check"
 import { describe, expect, it } from "vitest"
-import type { DateKey } from "@/shared/date"
-import { at, bank, card, cash, check, entry, ravi, savings } from "../../../../tests/fixtures/money"
-import { type Account, balanceOf, type BalanceCheck, type Entry, latestCheck } from "."
+import { addDays, type DateKey } from "@/shared/date"
+import {
+  at,
+  bank,
+  card,
+  cash,
+  check,
+  entry,
+  loan,
+  ravi,
+  savings,
+} from "../../../../tests/fixtures/money"
+import { type Account, balanceOf, type BalanceCheck, type Entry, latestCheck, loanTakes } from "."
 
 const today = "2026-12-25"
 const bankAfter = (...entries: Entry[]) => balanceOf(bank, check(), entries, today)
@@ -228,6 +238,45 @@ describe("random entries, then edits, deletes and undos", () => {
           )
         expect(found(entries)).toEqual(running)
         expect(found(mixed)).toEqual(running)
+      }),
+    )
+  })
+})
+
+describe("what a loan takes of a payment", () => {
+  const lent = check({
+    accountId: "loan",
+    amount: -500_00,
+    date: "2026-12-05",
+    checkedAt: at(5, 10),
+  })
+  const paid = (date: DateKey, amount: number) =>
+    entry({ kind: "move", toAccountId: "loan", id: `${date} ${amount}`, date, amount })
+  const takes = (payment: Entry, entries: Entry[] = []) =>
+    loanTakes({ account: loan, check: lent, entries }, payment, "2027-01-09")
+
+  it("is what was owed on the day, with the interest of that day", () => {
+    expect(takes(paid("2027-01-04", 2_000_00))).toBe(500_00)
+    expect(takes(paid("2027-01-05", 2_000_00))).toBe(505_00)
+    expect(takes(paid("2027-01-05", 100_00))).toBe(100_00)
+    expect(takes(paid("2027-01-04", 2_000_00), [paid("2027-01-07", 505_00)])).toBe(0)
+  })
+
+  it("is the most that leaves nothing paid too much, whatever was paid when", async () => {
+    const day = fc.integer({ min: 0, max: 400 }).map((days) => addDays("2026-12-05", days))
+    const move = fc.record({ date: day, amount: fc.integer({ min: 1, max: 400_00 }) })
+    await fc.assert(
+      fc.property(fc.array(move, { maxLength: 5 }), day, move, (moves, on, { amount }) => {
+        const entries = moves.map((one, index) => ({
+          ...paid(one.date, one.amount),
+          id: `${index}`,
+        }))
+        const [state, today] = [{ account: loan, check: lent, entries }, addDays("2026-12-05", 400)]
+        const left = (amount: number) =>
+          balanceOf(loan, lent, [...entries, paid(on, amount)], today)
+        const taken = loanTakes(state, paid(on, amount), today)
+        if (taken > 0) expect(left(taken)).toBeLessThanOrEqual(0)
+        if (taken < amount) expect(left(taken + 1)).toBeGreaterThan(0)
       }),
     )
   })

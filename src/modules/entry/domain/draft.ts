@@ -5,15 +5,23 @@ import {
   behaviourOf,
   type EntryInput,
   type EntryKind,
+  entryFrom,
   isHidden,
   isStoredAs,
+  loanTakes,
   type ListedAccount,
   type ListedPerson,
   type MoneyLists,
   type OftenBought,
   type SeenEntry,
 } from "@/modules/money/domain"
-import { amountDue, cancelLink, type MoneySnapshot, type Repeat } from "@/modules/timeline/domain"
+import {
+  amountDue,
+  cancelLink,
+  knownFrom,
+  type MoneySnapshot,
+  type Repeat,
+} from "@/modules/timeline/domain"
 import type { Paise } from "@/shared/money"
 import { categoryMeant } from "./categories"
 import {
@@ -248,7 +256,16 @@ function withDue(draft: Draft, snapshot: MoneySnapshot | undefined): Draft {
   const { openedFor } = draft
   if (openedFor === null || !snapshot || !isAsExpected(draft)) return draft
   const due = amountDue(snapshot, openedFor)
-  return due === null ? draft : { ...draft, keypad: keypadOf(due) }
+  if (due === null) return draft
+  const filled = { ...draft, keypad: keypadOf(due) }
+  const loan = snapshot.accounts.find(
+    ({ account }) => account.id === draft.toAccountId && account.holder === "me" && account.loan,
+  )
+  if (loan === undefined || draft.accountId === null) return filled
+  const written = entryFrom(toEntry(filled), null, knownFrom(snapshot))
+  const payment = { ...written, goalId: null }
+  const taken = loanTakes(loan, payment, snapshot.today)
+  return taken === 0 ? filled : { ...draft, keypad: keypadOf(taken) }
 }
 
 /**

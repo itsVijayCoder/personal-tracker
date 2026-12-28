@@ -559,7 +559,7 @@ it("the salary arrives with its real amount", async () => {
 describe("opened for a payment of a loan", () => {
   const loan = idOf("Bike loan")
   const last = itemRow("Bike loan", {
-    ...{ entryKind: "move", label: "loan", amount: 2_000_00, toAccountId: loan },
+    ...{ entryKind: "move", label: "loan", amount: 2_000_00, toAccountId: loan, rateBps: 0 },
     ...{ startsOn: "2027-01-05", categoryId: null, rule: { repeats: "month", every: 1, day: 5 } },
   })
   const paid = (amount: number) => ({
@@ -609,6 +609,28 @@ describe("opened for a payment of a loan", () => {
     await send()
     const toLoan = (await app.rows("transactions")).filter((row) => row.toAccountId === loan)
     expect(toLoan.map(({ amount }) => amount)).toEqual([2_800_00, 200_00])
+  })
+
+  it("leaves out the interest of the days after the one on which it was paid", async () => {
+    await openOn("2027-01-09", "move", [{ ...last, rateBps: 12_00 }], {
+      accounts: [accountRow("Bike loan", { position: 3, typeId: typeOf("Loan").id })],
+      checks: [checkRow("Bike loan", -500_00, { date: "2026-12-05" })],
+    })
+    const item = facts.items.find((one) => one.item.id === last.id)?.item
+    if (item === undefined) throw new Error("no item")
+    const about = { due: "2027-01-05", date: "2027-01-05", amount: 505_00 } as const
+    await app.settle({ itemId: last.id, date: "2027-01-05", result: "reopened" })
+    await look()
+    now = draftToSettle(item, { id: idOf("new"), ...about })
+    expect(amountOf(shown().keypad).amount).toBe(505_00)
+    act({ do: "date", date: "2027-01-04" })
+    expect(amountOf(shown().keypad).amount).toBe(500_00)
+    act({ do: "date", date: "2027-01-06" })
+    expect(amountOf(shown().keypad).amount).toBe(505_00)
+    act({ do: "date", date: "2027-01-04" })
+    await send()
+    await look()
+    expect(facts.accounts.find(({ account }) => account.id === loan)?.balance).toBe(0)
   })
 
   it("saves nothing once nothing is owed", async () => {

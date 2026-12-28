@@ -538,6 +538,35 @@ describe.each(moneyWorlds)("settling a date, in %s", (_, open) => {
       expect(await refusal(app.settle(paid))).toBe("Nothing is owed on it any more.")
     })
 
+    describe("with interest", () => {
+      /** ₹1,000 on 20 December, and 1% a month from the 22nd on. */
+      const lent = (): Start => {
+        const { items = [], ...others } = owing(1_000_00)
+        return { ...others, items: items.map((item) => ({ ...item, rateBps: 12_00 })) }
+      }
+
+      it("takes what was owed on the day of a payment that is recorded late", async () => {
+        app = await open(lent())
+        app.clock.today = "2027-01-25"
+        await app.settle({ itemId: payment.id, date: due, result: "paid" })
+        expect(await entries()).toMatchObject([{ amount: 1_000_66, date: due }])
+        expect(await held("Bike loan")).toBe(0)
+      })
+
+      it("refuses the amount of today for a day before, unless somebody typed it", async () => {
+        app = await open(lent())
+        app.clock.today = "2027-01-25"
+        const paid = { itemId: payment.id, date: due, result: "paid", asExpected: true } as const
+        const to = { kind: "move", accountId: bank, toAccountId: loan, categoryId: null } as const
+        const on = (amount: number, date: EntryInput["date"]) => entryFor({ ...to, amount, date })
+        expect(await refusal(app.settle({ ...paid, entry: on(1_010_67, due) }))).toMatch(
+          /^Less is owed/,
+        )
+        await app.settle({ ...paid, entry: on(1_000_00, "2026-12-21") })
+        expect(await held("Bike loan")).toBe(0)
+      })
+    })
+
     describe("with an entry from a screen that knows less", () => {
       const last = (change: Partial<EntryInput> = {}) =>
         entryFor({

@@ -8,10 +8,10 @@ import {
   interestAddedUpTo,
   type Loan,
   type LoanState,
-  loanPayment,
   payoff,
   payoffTogether,
 } from "."
+import { loanPayment } from "./loans"
 
 /** ₹1,00,000 owed at 12%, checked on the payment day in December. */
 const start = check({
