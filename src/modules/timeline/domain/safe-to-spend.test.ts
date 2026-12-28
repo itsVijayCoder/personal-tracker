@@ -507,7 +507,7 @@ describe("a payment of a loan whose day has passed", () => {
   const taken = (entries: readonly Entry[], owed = 1_000_00) => {
     const before = check({ accountId: "loan", amount: -owed, date: checked, checkedAt: 0 })
     const state = {
-      ...{ account: free, check: before, entries },
+      ...{ account: free, check: before, entries, closed: false },
       balance: balanceOf(free, before, entries, today),
     }
     const accounts = [holds(bank, 38_400_00), state]

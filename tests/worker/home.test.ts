@@ -146,11 +146,13 @@ describe("Home after ten years of entries", () => {
     expect(sent.length).toBeLessThanOrEqual(12)
     expect(await rowsRead()).toBeLessThanOrEqual(3_000)
 
-    for (const { sql, values } of sent.slice(-2)) {
+    for (const { sql, values } of sent.slice(-3)) {
       const { results } = await env.DB.prepare(`EXPLAIN QUERY PLAN ${sql}`)
         .bind(...values)
         .all<{ detail: string }>()
-      expect(results[0]?.detail).toMatch(/^SEARCH transactions USING INDEX transactions_/)
+      expect(results[0]?.detail).toMatch(
+        /^SEARCH (transactions|decisions) USING INDEX (transactions|decisions)_/,
+      )
     }
   })
 })

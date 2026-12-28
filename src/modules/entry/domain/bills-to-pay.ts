@@ -1,9 +1,9 @@
-import { type MoneyLists, openBill } from "@/modules/money/domain"
+import { openBill } from "@/modules/money/domain"
 import type { MoneySnapshot } from "@/modules/timeline/domain"
 import type { DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 import { billsOn } from "./bill-offers"
-import { type Draft, newDraft } from "./draft"
+import { blankDraft, type Draft } from "./draft"
 
 /** A bill of a card that is out and not paid in full. */
 export interface BillToPay {
@@ -30,11 +30,10 @@ export const billsToPay = (snapshot: MoneySnapshot): readonly BillToPay[] =>
 
 /** The Add screen as it opens to pay all that is left on a bill. */
 export const draftToPay = (
-  { cardId, paidFromId, statementDate }: BillToPay,
-  { id, today, lists }: { id: string; today: DateKey; lists: MoneyLists },
+  { cardId, paidFromId, statementDate }: Pick<BillToPay, "cardId" | "paidFromId" | "statementDate">,
+  { id, today }: { id: string; today: DateKey },
 ): Draft => ({
-  ...newDraft({ id, mode: "move", today }, lists),
-  accountId: paidFromId,
+  ...blankDraft({ id, mode: "move", today, accountId: paidFromId }),
   toAccountId: cardId,
   paysOff: { cardId, statementDate, opened: statementDate },
 })

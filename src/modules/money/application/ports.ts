@@ -1,5 +1,11 @@
 import type { StoredSettings } from "@/modules/settings/domain"
-import type { SpentSum, StoredItem, StoredSettlement, StoredUse } from "@/modules/timeline/domain"
+import type {
+  PutOff,
+  SpentSum,
+  StoredItem,
+  StoredSettlement,
+  StoredUse,
+} from "@/modules/timeline/domain"
 import type { Committer } from "@/shared/commit"
 import type { DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
@@ -105,6 +111,8 @@ export interface StoredHome {
   added: StoredEntry[]
   /** Everyday spending of these days, by day and kind. */
   spent: SpentSum[]
+  /** The cards that are quiet still. They are read here, as Home comes in one batch. */
+  putOff: PutOff[]
 }
 
 export interface MoneyReader {

@@ -1,0 +1,259 @@
+import { describe, expect, it } from "vitest"
+import { page, userEvent } from "vitest/browser"
+import { useNotice } from "@/client/stores/notice"
+import { setPreferences } from "@/components/preferences/preferences"
+import { moneyContracts } from "@/modules/money/domain"
+import { timelineContracts } from "@/modules/timeline/domain"
+import { HomeScreen } from "@/modules/timeline/ui"
+import {
+  accountRow,
+  cardRow,
+  categoryOf,
+  checkRow,
+  entryRow,
+  idOf,
+  itemRow,
+} from "../../../../tests/fixtures/lists"
+import {
+  amountIs,
+  balance,
+  behind,
+  button,
+  field,
+  gone,
+  message,
+  open,
+  press,
+  putBehind,
+  screenForEach,
+  sheet,
+  type,
+} from "../../../../tests/helpers/entry-screen"
+import { refuse } from "../../../../tests/helpers/fake-server"
+import { decisionContracts } from "../domain"
+
+/*
+ * Christmas Day 2026. The salary was due yesterday. The bill of the everyday card from the 20th is
+ * ₹2,301: ₹1,801 that were owed on the 10th, and shoes of the 18th.
+ */
+const salary = itemRow("Salary", {
+  ...{ amount: 80_000_00, entryKind: "in", label: "income", isMainIncome: true },
+  ...{ categoryId: categoryOf("Salary").id, startsOn: "2026-12-24" },
+  rule: { repeats: "month", every: 1, day: 24 },
+})
+const shoes = entryRow("Shoes", {
+  ...{ accountId: idOf("Everyday card"), amount: 500_00, date: "2026-12-18", note: "Shoes" },
+})
+screenForEach({
+  accounts: [accountRow("Main bank"), cardRow("Everyday card", { position: 1 })],
+  balanceChecks: [
+    checkRow("Main bank", 50_000_00, { date: "2026-12-20" }),
+    checkRow("Everyday card", -1_801_00, { date: "2026-12-10" }),
+  ],
+  transactions: [shoes],
+  items: [salary],
+})
+
+const salaryCard = "Salary was due yesterday"
+const billCard = "Everyday card bill is ready"
+const stack = page.getByRole("region", { name: "Decisions" })
+/** Also while a sheet lies over it. */
+const top = () =>
+  document.querySelector(
+    "[aria-label=Decisions] :is(article:not([aria-hidden]), [data-slot=done]) h2",
+  )?.textContent
+const topIs = (title: string) => expect.poll(top, { timeout: 5000 }).toBe(title)
+const show = async (first = salaryCard) => {
+  open(<HomeScreen />)
+  await topIs(first)
+}
+const undo = () => {
+  const { notice } = useNotice.getState()
+  if (notice?.kind !== "stored" || notice.onUndo === null) throw new Error("nothing to undo")
+  notice.onUndo()
+}
+/** Keeps an answer of the server back until it is let go. */
+const hold = () => {
+  const { promise, resolve } = Promise.withResolvers<undefined>()
+  return {
+    wait: promise,
+    release: () => {
+      resolve(undefined)
+    },
+  }
+}
+
+it("asks for nothing more than Home did", async () => {
+  await show()
+  expect(behind.server.asked(moneyContracts.lists)).toEqual([])
+  expect(behind.server.asked(timelineContracts.home)).toHaveLength(1)
+})
+
+describe("an answer", () => {
+  it("counts at once, is said once it is stored, and can be taken back", async () => {
+    const { wait, release } = hold()
+    behind.server.on(decisionContracts.putOff, async (input) => {
+      await wait
+      return behind.app.putOff(input)
+    })
+    await show()
+    await press("Not yet")
+    await topIs(billCard)
+    expect(message()).toBeUndefined()
+    release()
+    await expect.poll(message).toBe("Asks again tomorrow")
+    expect(await behind.app.rows("decisions")).toMatchObject([{ quietUntil: "2026-12-26" }])
+    undo()
+    await topIs(salaryCard)
+  })
+
+  it("brings the card back when it is refused, and says why", async () => {
+    behind.server.on(decisionContracts.putOff, () => refuse("invalid", "That is not possible."))
+    await show()
+    await press("Not yet")
+    await expect.poll(message).toBe("That is not possible.")
+    await topIs(salaryCard)
+  })
+
+  it("counts beside another one of the same second", async () => {
+    await show()
+    await press("Not yet")
+    await press("It matches")
+    await topIs("Nothing needs you")
+    await expect.poll(message).toBe("Everyday card bill confirmed")
+    expect(await behind.app.rows("decisions")).toHaveLength(1)
+    expect(await behind.app.rows("cardStatements")).toMatchObject([
+      { statementDate: "2026-12-20", amount: 2_301_00, confirmed: true },
+    ])
+    await topIs("Nothing needs you")
+  })
+
+  it("that was given on another device takes the card away here", async () => {
+    await show()
+    await behind.app.putOff({ key: `income:${salary.id}:2026-12-24`, until: "2026-12-26" })
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }))
+    await topIs(billCard)
+  })
+})
+
+describe("it arrived", () => {
+  it("opens an entry with what was expected, and the card goes once that is stored", async () => {
+    await show()
+    await press("It arrived")
+    await amountIs("₹80,000")
+    await expect.element(page.getByText("This is your Salary")).toBeVisible()
+    await topIs(salaryCard)
+    await press("Save ₹80,000")
+    await gone()
+    await topIs(billCard)
+    expect(await balance("Main bank")).toBe(1_30_000_00)
+    expect(await behind.app.rows("settlements")).toMatchObject([
+      { itemId: salary.id, date: "2026-12-24", result: "paid" },
+    ])
+    expect(await behind.app.rows("transactions")).toContainEqual(
+      expect.objectContaining({ note: "Salary", date: "2026-12-24", itemId: salary.id }),
+    )
+    undo()
+    await topIs(salaryCard)
+  })
+
+  it("takes another amount for the same salary", async () => {
+    await show()
+    await press("It arrived")
+    await amountIs("₹80,000")
+    for (let digit = 0; digit < 5; digit++) await press("Delete last")
+    await type("30000")
+    await press("Save ₹30,000")
+    await topIs(billCard)
+    expect(await balance("Main bank")).toBe(80_000_00)
+    expect(await behind.app.rows("settlements")).toHaveLength(1)
+  })
+})
+
+describe("the amount of the real statement", () => {
+  const bill = () => behind.server.asked(moneyContracts.confirmStatement)
+  const amount = field("Amount on your statement")
+  const openSheet = async (start?: () => void) => {
+    await putBehind({
+      accounts: [accountRow("Main bank"), cardRow("Everyday card", { position: 1 })],
+      balanceChecks: [
+        checkRow("Main bank", 50_000_00),
+        checkRow("Everyday card", -1_801_00, { date: "2026-12-10" }),
+      ],
+      transactions: [shoes],
+    })
+    start?.()
+    await show(billCard)
+    await press("Enter the amount")
+    await expect.element(sheet("Everyday card bill")).toBeVisible()
+  }
+
+  it("takes the place of what the app counted", async () => {
+    await openSheet()
+    await press("Save")
+    await expect.element(page.getByText("Enter an amount.")).toBeVisible()
+    await userEvent.fill(amount, "2,400")
+    await expect.element(page.getByText("On this bill?")).not.toBeInTheDocument()
+    await press("Save")
+    await topIs("Nothing needs you")
+    await expect.poll(message).toBe("Everyday card bill saved")
+    expect(bill()).toMatchObject([{ amount: 2_400_00, nextBill: [] }])
+    expect(await balance("Everyday card")).toBe(-2_400_00)
+  })
+
+  it("asks which late charges are not on it when it is lower", async () => {
+    await openSheet()
+    await userEvent.fill(amount, "1801")
+    const charge = page.getByRole("checkbox", { name: "Shoes, 18 Dec, ₹500" })
+    await expect.element(charge).toBeChecked()
+    await userEvent.click(charge)
+    await press("Save")
+    await topIs("Nothing needs you")
+    expect(bill()).toMatchObject([{ amount: 1_801_00, nextBill: [shoes.id] }])
+    // It goes on the next bill, and is owed as before.
+    expect(await balance("Everyday card")).toBe(-2_301_00)
+  })
+
+  it("stores nothing before it is known what may be missing", async () => {
+    await openSheet(() => {
+      behind.server.on(moneyContracts.lateCharges, () => refuse("busy", "The app is busy."))
+    })
+    await userEvent.fill(amount, "1801")
+    await expect.element(page.getByText("The app is busy.")).toBeVisible()
+    await press("Save")
+    expect(bill()).toEqual([])
+    behind.server.on(moneyContracts.lateCharges, behind.app.lateCharges)
+    await press("Try again")
+    await expect.element(page.getByText("On this bill?")).toBeVisible()
+  })
+})
+
+it("a bill that was still waiting goes out today, unless another day is chosen", async () => {
+  const rent = itemRow("Rent", {
+    ...{ amount: 8_000_00, startsOn: "2026-12-15", categoryId: categoryOf("House").id },
+    rule: { repeats: "once" },
+  })
+  await putBehind({
+    accounts: [accountRow("Main bank")],
+    balanceChecks: [checkRow("Main bank", 50_000_00, { date: "2026-12-20" })],
+    items: [rent],
+  })
+  const { app } = behind
+  const { now } = app.clock
+  Object.assign(app.clock, { today: "2026-12-21", now: now - 4 * 86_400_000 })
+  await app.settle({ itemId: rent.id, date: "2026-12-15", result: "reopened" })
+  Object.assign(app.clock, { today: "2026-12-25", now })
+  await show("Rent is still waiting")
+  await press("It has gone out")
+  await amountIs("₹8,000")
+  await press("Save ₹8,000")
+  await topIs("Nothing needs you")
+  expect(await balance("Main bank")).toBe(42_000_00)
+})
+
+it("writes no amount while amounts are hidden", async () => {
+  setPreferences({ hidden: true })
+  await show()
+  await expect.element(button("It arrived")).toBeVisible()
+  expect(stack.element().textContent).not.toMatch(/₹[\d,]/)
+})

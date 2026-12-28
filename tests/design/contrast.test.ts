@@ -35,6 +35,8 @@ const texts: Pair[] = [
   on("foreground", "background", "glass", "tab-current"),
   on("toast-foreground", "toast"),
   ...areas.map((area) => on("on-solid", `solid-${area}`)),
+  ...areas.map((area) => on("on-solid", `solid-${area}`, "solid-button")),
+  on("solid-ink", "on-solid"),
   ...accounts.map((account) => on("on-account", `account-${account}`)),
   ...accounts.map((account) => on("on-solid", `wallet-${account}`, "wallet-sheen")),
   ...[1, 2, 3, 4].map((part) => on(`on-part-${part}`, `part-${part}`)),
@@ -97,6 +99,6 @@ describe("contrast", () => {
   })
 
   it("is measured for every pair of the design system page", () => {
-    expect(inBoth([...texts, ...marks])).toHaveLength(152)
+    expect(inBoth([...texts, ...marks])).toHaveLength(162)
   })
 })

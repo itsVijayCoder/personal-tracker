@@ -32,5 +32,6 @@ export const makeGetHome =
         return { id: row.id, area: "money", title, tone, amount: row.amount }
       }),
       glance: { money: { days: spentByDay(rows.spent, today) } },
+      putOff: rows.putOff,
     }
   }

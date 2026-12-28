@@ -222,7 +222,7 @@ The browser and the server run the same `domain` code on the same `MoneySnapshot
 | A form being filled in | The form |
 | Entries waiting to send, names for offline use | IndexedDB, from M16 |
 
-- A write goes through `useChange(contract, { update, message })`. `update` shows it at once with the domain function, `message` says it when it is stored. A refusal puts the old value back and says why.
+- A write goes through `useChange(contract, { update, message })`. `update` shows it at once with the domain function, `message` says it when it is stored. A refusal puts the old value back and says why. A decision card, whose answer can be a write of any module, uses `useSend` with the contract that the card names.
 - A form that must not lose what was typed waits for the answer: `mutate(input, { stored, refused })` hears it in place of the toast. It reads its lists with `useKept`, which keeps the last answer when reading again fails.
 - Changes are sent one after the other, so two quick ones never make each other busy. After the last answer everything is read again, because a change can touch any figure.
 - A refusal also takes back what waits behind it, and says so. Those changes were made on top of the refused one and carry the version it would have made, which may be another device's by now.

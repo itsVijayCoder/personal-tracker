@@ -6,6 +6,7 @@ import {
   desc,
   eq,
   getTableColumns,
+  gt,
   gte,
   inArray,
   isNull,
@@ -19,6 +20,7 @@ import type { BatchResponse } from "drizzle-orm/batch"
 import { alias, type SQLiteTable, union, unionAll } from "drizzle-orm/sqlite-core"
 import type { Database } from "@/platform/database/open"
 import { prepareBatch } from "@/platform/database/prepare-batch"
+import { decisions } from "@/platform/database/schema/decisions"
 import {
   accounts,
   accountTypes,
@@ -383,6 +385,10 @@ const homeReads = (database: Database) => {
         ),
       )
       .groupBy(date, kind),
+    database
+      .select({ key: decisions.id, until: decisions.quietUntil })
+      .from(decisions)
+      .where(gt(decisions.quietUntil, today)),
   ] as const
 }
 
@@ -523,8 +529,8 @@ export function makeMoneyReader(database: Database): MoneyReader {
     lists: async (today) => toStored(await read({ ...nothingAsked, today })),
     home: async (days) => {
       const rows = await readHome({ ...nothingAsked, ...days })
-      const [, , , , , , , , , added, spent] = rows
-      return { stored: toStored(rows), added, spent }
+      const [, , , , , , , , , added, spent, putOff] = rows
+      return { stored: toStored(rows), added, spent, putOff }
     },
     listsAndEntry: async (today, entryId, transfer) => {
       const rows = await read({ ...nothingAsked, ...askedFor(transfer), today, entryId })

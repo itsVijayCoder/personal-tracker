@@ -25,6 +25,7 @@ import {
   type DraftAction,
   draftOf,
   draftToPay,
+  draftToSettle,
   effectText,
   keypadOf,
   letsGo,
@@ -303,7 +304,7 @@ describe("the amount of a bill, once the entry goes elsewhere", () => {
     await openOn("2027-01-04", "move")
     const [bill] = billsToPay(facts)
     if (bill === undefined) throw new Error("no bill")
-    now = draftToPay(bill, { id: idOf("new"), today: "2027-01-04", lists })
+    now = draftToPay(bill, { id: idOf("new"), today: "2027-01-04" })
     act(...actions)
     expect(amountOf(shown().keypad).amount).toBe(3_000_00)
     expect(shown().paysOff).toBeNull()
@@ -413,7 +414,7 @@ describe("a bill that the app took as paid", () => {
       ...{ ...later, beforeCheck: false, toBeforeCheck: false },
     })
     await look()
-    now = draftToPay(open, { id: idOf("new"), today: "2027-01-22", lists })
+    now = draftToPay(open, { id: idOf("new"), today: "2027-01-22" })
     const amount = () => amountOf(shown().keypad).amount
     expect([amount(), asked()]).toEqual([400_00, [["2026-12-20", null]]])
     sayOfBill(true)
@@ -542,4 +543,40 @@ it("the salary arrives with its real amount", async () => {
   expect(asked()).toEqual([[salary.id, "yes"]])
   await send()
   expect(await app.rows("settlements")).toMatchObject([{ date: "2026-12-31", result: "paid" }])
+})
+
+describe("opened for a date of an item", () => {
+  /** Nothing in its name or category says what it is. */
+  const pay = itemRow("Monthly pay", {
+    ...{ entryKind: "in", label: "income", amount: 80_000_00, isMainIncome: true },
+    ...{ startsOn: "2026-11-30", categoryId: null },
+    rule: { repeats: "month", every: 1, day: 30 },
+  })
+  const openFor = async (due: DateKey) => {
+    await openOn("2027-01-04", "in", [pay])
+    const item = facts.items[0]?.item
+    if (item === undefined) throw new Error("no item")
+    now = draftToSettle(item, { id: idOf("new"), due, date: due })
+  }
+
+  it("settles that date, with another amount and on another day too", async () => {
+    await openFor("2026-11-30")
+    expect(amountOf(now.keypad).amount).toBe(80_000_00)
+    act({ do: "category", categoryId: categoryOf("Salary").id }, { do: "date", date: "2027-01-03" })
+    typed(12_000_00)
+    expect(asked()).toEqual([[pay.id, "yes"]])
+    await send()
+    expect(await app.rows("settlements")).toMatchObject([{ date: "2026-11-30", result: "paid" }])
+    expect((await held()).bank).toBe(62_000_00)
+  })
+
+  it("settles nothing once somebody says no, or makes something else of it", async () => {
+    await openFor("2026-12-30")
+    act({ do: "category", categoryId: categoryOf("Salary").id })
+    say(false)
+    expect(asked()).toEqual([[pay.id, "no"]])
+    await openFor("2026-12-30")
+    act({ do: "mode", mode: "out" }, { do: "category", categoryId: food })
+    expect(asked()).toEqual([])
+  })
 })

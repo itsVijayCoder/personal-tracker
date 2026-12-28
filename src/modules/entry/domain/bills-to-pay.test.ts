@@ -63,7 +63,7 @@ it("pays the whole bill from the account that usually does", async () => {
   const [lists, facts] = [await app.lists(), await app.snapshot()]
   const [one] = billsToPay(facts)
   if (one === undefined) throw new Error("no bill")
-  const draft = withDebt(draftToPay(one, { id: newId(), today, lists }), { lists, snapshot: facts })
+  const draft = withDebt(draftToPay(one, { id: newId(), today }), { lists, snapshot: facts })
   const sent = sendingOf(draft, lists, facts)
   expect(sent).toMatchObject({
     as: "pay-bill",

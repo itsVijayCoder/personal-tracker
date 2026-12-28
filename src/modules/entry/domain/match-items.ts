@@ -159,6 +159,20 @@ export function matchItems(draft: MatchDraft, facts: MoneySnapshot): readonly Ma
     .map((match, index) => ({ ...match, isOn: match.isOn && index === 0 }))
 }
 
+/** One date of an item that somebody opened the screen for, for an entry that can still be it. */
+export function matchOpened(
+  entry: Entry,
+  { itemId, due }: { itemId: string; due: DateKey },
+  { items, today }: MoneySnapshot,
+): Match | null {
+  const item = items.find((state) => state.item.id === itemId)?.item
+  const isIt = entry.kind === item?.entryKind && entry.toAccountId === item.toAccountId
+  if (item === undefined || !isIt || entry.date > today) return null
+  const { id, amount } = item
+  const on = { asks: true, isOn: true, isAlike: isAlike(entry.amount, amount) }
+  return { id, item, due, amount, replaces: [], ...on }
+}
+
 /**
  * What an entry may be paying, as if its state before were not there. One that pays something
  * already, or that lies ahead, pays nothing else. What it looked like before is not asked again.

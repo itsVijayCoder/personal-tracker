@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "2dc6859f-1a38-4459-a8ce-9ed9674f25c6",
+  "id": "1330644c-75c4-4550-9cce-1efb10b4f5ee",
   "prevId": "7b8ae4fb-c1ef-4646-aba9-8ef1cc4e84d0",
   "tables": {
     "settings": {
@@ -2315,6 +2315,54 @@
           "value": "\"usage\".\"count\" >= 0"
         }
       }
+    },
+    "decisions": {
+      "name": "decisions",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "quiet_until": {
+          "name": "quiet_until",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "decisions_quiet": {
+          "name": "decisions_quiet",
+          "columns": [
+            "quiet_until"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
     }
   },
   "views": {},

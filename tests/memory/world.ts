@@ -32,6 +32,7 @@ export const openMemory = (start: Start): World & { memory: MemoryStore<Rows> } 
     transactions: [],
     settlements: [],
     usage: [],
+    decisions: [],
     ...start,
   })
   return {

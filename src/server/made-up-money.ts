@@ -127,6 +127,7 @@ const money = {
       stored,
       added: [typed, paidCard],
       spent: [{ date: today, kind: "out" as const, amount: 100 }],
+      putOff: [],
     }),
 }
 const input = (change: Partial<EntryInput>): EntryInput => ({

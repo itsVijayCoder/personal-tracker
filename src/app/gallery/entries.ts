@@ -18,6 +18,7 @@ import { choiceRow } from "@/components/patterns/choice-row.gallery"
 import { codeList } from "@/components/patterns/code-list.gallery"
 import { colourRow } from "@/components/patterns/colour-row.gallery"
 import { dayPicker } from "@/components/patterns/day-picker.gallery"
+import { decisionStack } from "@/components/patterns/decision-stack.gallery"
 import { firstRun } from "@/components/patterns/first-run.gallery"
 import { flatSky } from "@/components/patterns/flat-sky.gallery"
 import { formField } from "@/components/patterns/form-field.gallery"
@@ -52,6 +53,7 @@ import { skyFrame } from "@/components/patterns/sky-frame.gallery"
 import { skyScreen } from "@/components/patterns/sky-screen.gallery"
 import { splitBar } from "@/components/patterns/split-bar.gallery"
 import { stepper } from "@/components/patterns/stepper.gallery"
+import { swipeCard } from "@/components/patterns/swipe-card.gallery"
 import { tabBar } from "@/components/patterns/tab-bar.gallery"
 import { tryAgain } from "@/components/patterns/try-again.gallery"
 import { transferSides } from "@/components/patterns/transfer-sides.gallery"
@@ -78,6 +80,7 @@ export const entries: readonly GalleryEntry[] = [
   codeList,
   colourRow,
   dayPicker,
+  decisionStack,
   firstRun,
   flatSky,
   formField,
@@ -112,6 +115,7 @@ export const entries: readonly GalleryEntry[] = [
   skyScreen,
   splitBar,
   stepper,
+  swipeCard,
   tabBar,
   tryAgain,
   transferSides,

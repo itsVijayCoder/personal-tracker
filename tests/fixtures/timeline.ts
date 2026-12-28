@@ -75,6 +75,7 @@ export const holds = (account: Account, balance: number, date: DateKey = today):
   balance,
   check: check({ accountId: account.id, amount: balance, date }),
   entries: [],
+  closed: false,
 })
 
 /** The end of a day, where the clocks are those of UTC. */
@@ -140,6 +141,7 @@ export const snapshot = ({
   assumed: [],
   settings: { cushion: 10_000_00, cardsPaidFrom: "now", monthStart: "payday" },
   everydayToday: {},
+  waitsSince: {},
   mainIncome: null,
   ...change,
 })
@@ -184,10 +186,10 @@ export function snapshotOf(history: History, isOver = overAt): MoneySnapshot {
       const balance = balanceOf(account, last, entries, today)
       const isLoan = account.holder === "me" && account.loan !== null
       const own = entries.filter((entry) => isLoan && changeOf(entry, account.id) !== 0)
-      return [{ account, balance, check: last, entries: own }]
+      return [{ account, balance, check: last, entries: own, closed: false }]
     }),
     cards,
   } as const
   const assumed = entries.filter((entry) => entry.assumed)
-  return { ...facts, assumed, everydayToday: spentToday(entries, today) }
+  return { ...facts, assumed, everydayToday: spentToday(entries, today), waitsSince: {} }
 }

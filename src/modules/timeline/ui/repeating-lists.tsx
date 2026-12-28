@@ -14,8 +14,6 @@ import { useSheet } from "@/components/patterns/use-sheet"
 import { dateText } from "@/components/text/day"
 import { Button } from "@/components/ui/button"
 import { billsToPay, draftToPay } from "@/modules/entry/domain"
-import type { MoneyLists } from "@/modules/money/domain"
-import { useLists } from "@/modules/money/ui"
 import type { DateKey } from "@/shared/date"
 import { newId } from "@/shared/id"
 import {
@@ -37,26 +35,22 @@ const most = 5
 
 /** Everything that comes again or lies ahead: bills of cards, bills, subscriptions and income. */
 export function BillsAndSubscriptions() {
-  const lists = useLists()
   const figures = useAnswer(timelineContracts.moneySnapshot, {})
-  const failed = [lists, figures].find((answer) => answer.is === "failed")
-  if (failed?.is === "failed") {
+  if (figures.is === "failed") {
     return (
       <Box>
-        <TryAgain why={failed.why} onRetry={failed.retry} />
+        <TryAgain why={figures.why} onRetry={figures.retry} />
       </Box>
     )
   }
-  if (lists.is !== "there" || figures.is !== "there") return <RowsLoading />
-  return <Lists lists={lists.data} snapshot={figures.data} />
+  return figures.is === "loading" ? <RowsLoading /> : <Lists snapshot={figures.data} />
 }
 
-interface ListsProps {
-  lists: MoneyLists
+interface SnapshotProps {
   snapshot: MoneySnapshot
 }
 
-function Lists({ lists, snapshot }: ListsProps) {
+function Lists({ snapshot }: SnapshotProps) {
   const sheet = useSheet<ItemAbout>()
   const { today } = snapshot
   const all = repeatingIn(snapshot)
@@ -77,7 +71,7 @@ function Lists({ lists, snapshot }: ListsProps) {
   const [subscriptions, moves] = [of("subscription"), of("move")]
   return (
     <>
-      <CardBills lists={lists} snapshot={snapshot} />
+      <CardBills snapshot={snapshot} />
       <Section title="Bills" action={add("bill", "Add bill")}>
         <List rows={rows(of("bill"))} isEmpty={of("bill").length === 0}>
           Rent, electricity, insurance: money for what you add here is kept back before its day.
@@ -174,7 +168,7 @@ function noteOf(one: Repeating, today: DateKey): string {
 }
 
 /** The bills of cards that are out, each a tap away from being paid. */
-function CardBills({ lists, snapshot }: ListsProps) {
+function CardBills({ snapshot }: SnapshotProps) {
   const { today } = snapshot
   const bills = billsToPay(snapshot)
   if (bills.length === 0) return null
@@ -192,7 +186,7 @@ function CardBills({ lists, snapshot }: ListsProps) {
               note={isLate ? "Waits until you pay it" : `Bill of ${dateText(statementDate, today)}`}
               value={<Amount value={left} />}
               onPress={() => {
-                openEntryWith(draftToPay(bill, { id: newId(), today, lists }))
+                openEntryWith(draftToPay(bill, { id: newId(), today }))
               }}
             />
           )

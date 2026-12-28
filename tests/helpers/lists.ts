@@ -12,15 +12,21 @@ import {
 import { type ItemInput, timelineContracts } from "../../src/modules/timeline/domain"
 import type { Contract } from "../../src/shared/contract"
 import { newId } from "../../src/shared/id"
+import type { Start } from "../memory/world"
 import { insertRows } from "./database"
 
 /** The name of a column: `nameKey` is `name_key`. */
-const column = (name: string) => name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)
+const column = (name: string) =>
+  name === "limit" ? "credit_limit" : name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)
 const inColumns = (row: object) =>
   Object.fromEntries(
     Object.entries({ ...row, version: 1 }).map(([name, value]: [string, unknown]) => [
       column(name),
-      typeof value === "boolean" ? Number(value) : (value as string | number | null),
+      typeof value === "boolean"
+        ? Number(value)
+        : typeof value === "object" && value !== null
+          ? JSON.stringify(value)
+          : (value as string | number | null),
     ]),
   )
 
@@ -42,6 +48,26 @@ export const readLists = (page: Page): Promise<MoneyLists> =>
     async (address) => (await (await fetch(address)).json()) as MoneyLists,
     moneyContracts.lists.path,
   )
+
+/** Rows as the fixtures make them, for what only time brings about. */
+export async function insertMoney(state: string, start: Start): Promise<void> {
+  const {
+    accountTypes = [],
+    categories = [],
+    accounts = [],
+    balanceChecks = [],
+    items = [],
+    transactions = [],
+  } = start
+  await insertRows(state, {
+    account_types: accountTypes.map(inColumns),
+    categories: categories.map(inColumns),
+    accounts: accounts.map(inColumns),
+    balance_checks: balanceChecks.map(inColumns),
+    items: items.map(inColumns),
+    transactions: transactions.map(inColumns),
+  })
+}
 
 /** Entries as they would be after a while, too many to type. */
 export async function insertEntries(state: string, entries: readonly StoredEntry[]): Promise<void> {

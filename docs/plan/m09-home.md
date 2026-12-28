@@ -12,20 +12,23 @@
 
 ```ts
 // modules/decisions/domain
-export interface DecisionRule<F> {
-  id: string; area: Area
-  find(facts: F, answers: Answers, today: DateKey): readonly DecisionCard[]
+export interface DecisionRule {
+  area: Area
+  find(facts: Facts, about: { today: DateKey; write: (amount: Paise) => string }): readonly DecisionCard[]
 }
 export interface DecisionCard { key: string; area: Area; due: DateKey; title: string; text: string
   yes: Choice; no: Choice }                       // yes is the white button, right swipe
-export interface Choice { label: string; does: { act: string; with: unknown } | { opens: SheetId; with: unknown }; quiet?: { days: number } | { untilWorse: Paise } }
-export const orderCards: (cards: readonly DecisionCard[]) => readonly DecisionCard[]
+export type Choice = { label: string } & ({ does: Act } | { opens: Opening })
+export const act: (contract, input, said) => Act  // a write of any module
+export const notYet: (key, days, today) => Choice // quiet for some days
+export const findCards: (home: Home, write) => readonly DecisionCard[]  // in order
 
-// GET /api/home -> { snapshot: MoneySnapshot, cards (from task 5), addedToday, glance }
+// GET /api/home -> { snapshot: MoneySnapshot, putOff, addedToday, glance }
+// The browser finds the cards in it, as it works out the figure, so both always agree.
 // components/patterns
 <Horizon title days value onChange guide hint isHintShown>figure and words</Horizon>
 // a day: { amount, withAwaited, sky, name, label?, dots? }
-<SwipeCard> <DecisionStack cards onAnswer /> <GlanceTile …/>
+<SwipeCard> <DecisionStack questions onAnswer /> <GlanceTile …/>
 ```
 
 ## Tasks

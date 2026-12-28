@@ -1,0 +1,61 @@
+import { cardBills } from "@/modules/money/domain"
+import { countedIn, mustBeConfirmed, openOccurrences, waitKey } from "@/modules/timeline/domain"
+import { addDays, type DateKey } from "@/shared/date"
+import type { DecisionRule } from "../card"
+import { notYet } from "../not-yet"
+import { accountName, when } from "../words"
+
+/** How long a bill is left alone after somebody said that it has not gone out yet. */
+const quietDays = 3
+
+/** A bill that is over its day and that time does not settle, as somebody said it is not paid. */
+export const billWaits: DecisionRule = {
+  area: "money",
+  find: ({ snapshot }, { today, write }) => {
+    const { items, cards, waitsSince } = snapshot
+    const counts = countedIn(snapshot)
+    /** It counts from the answer. One that was only just given is not here yet. */
+    const isTime = (id: string, date: DateKey, due: DateKey) => {
+      const since = waitsSince[waitKey(id, date)] ?? today
+      return addDays(due > since ? due : since, quietDays) <= today
+    }
+    const ofItems = items
+      .filter(({ item }) => !mustBeConfirmed(item, counts))
+      .flatMap((state) => {
+        const { id: itemId, name, amount, accountId: fromId } = state.item
+        return openOccurrences(state, today, today)
+          .filter(({ due, reopened }) => reopened && isTime(itemId, due, due))
+          .map(({ due }) => ({
+            ...{ id: itemId, date: due, due, name, amount, fromId },
+            // It was still there when somebody looked, so it went out after that.
+            opens: { sheet: "settle" as const, item: state.item, due, date: today },
+          }))
+      })
+    const ofCards = cards.flatMap((facts) => {
+      const { accountId: cardId } = facts
+      return cardBills(facts, today)
+        .filter(({ left, dueDate, statementDate, reopened }) => {
+          // After a part payment nobody was asked, so the rest waits since the day it was due.
+          const isOver = reopened
+            ? isTime(cardId, statementDate, dueDate)
+            : addDays(dueDate, quietDays) <= today
+          return left > 0 && isOver
+        })
+        .map(({ statementDate, dueDate, left, paidFromId }) => ({
+          ...{ id: cardId, date: statementDate, due: dueDate, amount: left, fromId: paidFromId },
+          name: `${accountName(snapshot, cardId)} bill`,
+          opens: { sheet: "pay-bill" as const, cardId, paidFromId, statementDate },
+        }))
+    })
+    return [...ofItems, ...ofCards].map(({ id, date, due, name, amount, fromId, opens }) => {
+      const key = `waits:${id}:${date}`
+      return {
+        ...{ key, due },
+        title: `${name} is still waiting`,
+        text: `${write(amount)} from ${accountName(snapshot, fromId)}, due ${when(due, today)}. It is kept aside until it has gone out.`,
+        yes: { label: "It has gone out", opens },
+        no: notYet(key, quietDays, today),
+      }
+    })
+  },
+}

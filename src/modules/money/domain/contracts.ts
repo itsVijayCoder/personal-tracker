@@ -29,6 +29,14 @@ export interface EntrySaved extends Saved {
   reopened: readonly string[]
 }
 
+/** Something that was bought in the last days of a bill, so it can be on the next one. */
+export interface LateCharge {
+  id: string
+  date: DateKey
+  title: string
+  amount: Paise
+}
+
 export interface EntryFound {
   entry: SeenEntry | null
   /** The date of its item that it paid. Null when it paid none. */
@@ -139,6 +147,13 @@ export const moneyContracts = {
   reopenBill: contract<EntrySaved>()({
     method: "POST",
     path: "/api/money/reopen-bill",
+    access: "unlocked",
+    input: billInput,
+  }),
+  /** What to ask about when the real statement is lower: "On this bill?" */
+  lateCharges: contract<{ charges: readonly LateCharge[] }>()({
+    method: "GET",
+    path: "/api/money/late-charges",
     access: "unlocked",
     input: billInput,
   }),

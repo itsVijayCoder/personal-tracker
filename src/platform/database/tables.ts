@@ -1,6 +1,7 @@
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core"
 import type { AnyRows } from "@/shared/commit"
 import { devices, grants, owner, passkeys, pins, recoveryCodes } from "./schema/access"
+import { decisions } from "./schema/decisions"
 import {
   accountTypes,
   accounts,
@@ -36,6 +37,7 @@ export const tables = {
   transactions,
   settlements,
   usage,
+  decisions,
 } satisfies Record<string, StoredTable>
 
 export type Rows = { [T in keyof typeof tables]: (typeof tables)[T]["$inferSelect"] }

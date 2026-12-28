@@ -6,6 +6,7 @@ import {
   makeFollow,
   makeGetEntries,
   makeGetEntry,
+  makeGetLateCharges,
   makeGetLists,
   makeGetOftenBought,
   makeLogUse,
@@ -28,6 +29,7 @@ import {
   type MoneyReader,
 } from "../../src/modules/money/application"
 import type { ListedAccount } from "../../src/modules/money/domain"
+import { type DecisionReader, makePutOff } from "../../src/modules/decisions/application"
 import { type ChangeReader, makeUndoChange } from "../../src/modules/settings/application"
 import { makeGetHome, makeGetMoneySnapshot } from "../../src/modules/timeline/application"
 import type { AnyRows, Committer } from "../../src/shared/commit"
@@ -35,6 +37,7 @@ import type { UseCase } from "../../src/shared/use-case"
 import { contextOf } from "../helpers/context"
 import { memoryMoneyReader } from "./money"
 import { memoryChangeReader } from "./settings"
+import { memoryDecisionReader } from "./decisions"
 import { openMemory, type Start, type World } from "./world"
 
 /* The use cases of money on any tables, and on those in memory. */
@@ -42,6 +45,7 @@ import { openMemory, type Start, type World } from "./world"
 interface Ports extends World {
   money: MoneyReader
   changes: ChangeReader
+  decisions: DecisionReader
   undoCommit: Committer<AnyRows>
 }
 
@@ -83,10 +87,12 @@ export function appOn(ports: Ports) {
     payBill: asked(makePayBill(ports)),
     reopenBill: asked(makeReopenBill(ports)),
     confirmStatement: asked(makeConfirmStatement(ports)),
+    lateCharges: asked(makeGetLateCharges(ports)),
     makeStatements: () => asked(makeStatements(ports))({}),
     saveItem: asked(makeSaveItem(ports)),
     settle: asked(makeSettle(ports)),
     logUse: asked(makeLogUse(ports)),
+    putOff: asked(makePutOff(ports)),
     assumeBills: () => asked(makeAssumeBills(ports))({}),
     endItem: asked(makeEndItem(ports)),
     showCategory: asked(makeShowCategory(ports)),
@@ -110,6 +116,7 @@ export const openMoney = (start: Start): Promise<MoneyApp> => {
       ...world,
       money: memoryMoneyReader(world.memory),
       changes: memoryChangeReader(world.memory),
+      decisions: memoryDecisionReader(world.memory),
       undoCommit: world.memory,
     }),
   )

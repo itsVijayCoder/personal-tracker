@@ -1,3 +1,4 @@
+import { makeDecisionReader } from "../../src/modules/decisions/infrastructure"
 import { makeMoneyReader } from "../../src/modules/money/infrastructure"
 import { makeChangeReader } from "../../src/modules/settings/infrastructure"
 import { makeUndoCommitter } from "../../src/platform/database/commit"
@@ -12,6 +13,7 @@ export const inD1 = async (start: Start): Promise<MoneyApp> =>
     ...(await openD1(start)),
     money: makeMoneyReader(database),
     changes: makeChangeReader(database),
+    decisions: makeDecisionReader(database),
     undoCommit: makeUndoCommitter(database),
   })
 

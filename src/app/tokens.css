@@ -32,6 +32,11 @@
   --solid-ideas: #b84e08;
   --solid-documents: #6f42c1;
   --on-solid: #ffffff;
+  /* On a solid ground: its lower end, its upper edge, the quieter button, and words on the white one */
+  --solid-shade: rgba(0, 0, 0, 0.17);
+  --solid-edge: rgba(255, 255, 255, 0.22);
+  --solid-button: rgba(0, 0, 0, 0.24);
+  --solid-ink: #0e1b2a;
 
   /* Close to a limit. Over it, and delete. */
   --near: light-dark(#b45309, #f0a24a);

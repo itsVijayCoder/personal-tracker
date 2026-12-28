@@ -98,6 +98,7 @@ export function accountStates(stored: StoredLists, today: DateKey): AccountState
   const loanEntries = stored.loanEntries.map(entryOf)
   return stored.accounts.map((row) => {
     const { id, name, typeId } = row
+    const closed = row.closedAt !== null
     const check = checks.get(id)
     invariant(check !== undefined, "an account that was never checked")
     const type = typeId === null ? null : types.get(typeId)
@@ -106,10 +107,11 @@ export function accountStates(stored: StoredLists, today: DateKey): AccountState
       type === null ? { id, name, holder: "person" } : ownAccount(stored, row, type)
 
     if (type === null || !behaviourOf(type.behaviour).addsInterest) {
-      return { account, check, entries: [], balance: withSums(check, stored.sums) }
+      return { account, check, entries: [], balance: withSums(check, stored.sums), closed }
     }
     const entries = loanEntries.filter((entry) => changeOf(entry, id) !== 0)
-    return { account, check, entries, balance: balanceOf(account, check, entries, today) }
+    const balance = balanceOf(account, check, entries, today)
+    return { account, check, entries, balance, closed }
   })
 }
 

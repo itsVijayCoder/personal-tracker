@@ -39,6 +39,7 @@ import {
   makeFollow,
   makeGetEntries,
   makeGetEntry,
+  makeGetLateCharges,
   makeGetLists,
   makeGetOftenBought,
   makeLogUse,
@@ -59,6 +60,8 @@ import {
   makeShowCategory,
   makeStatements,
 } from "@/modules/money/application"
+import { makePutOff } from "@/modules/decisions/application"
+import { makeDecisionReader } from "@/modules/decisions/infrastructure"
 import { makeMoneyReader } from "@/modules/money/infrastructure"
 import {
   makeClearUndo,
@@ -97,6 +100,7 @@ export function makeStores(env: Pick<Env, "DB">) {
     expired: makeExpiredStore(database),
     settings: makeSettingsReader(database),
     money: makeMoneyReader(database),
+    decisions: makeDecisionReader(database),
     changes: makeChangeReader(database),
     oldChanges: makeChangeCleaner(database),
     commit: makeCommitter(database),
@@ -112,7 +116,7 @@ export type Stores = ReturnType<typeof makeStores>
  * not look at time leaves out the stores.
  */
 export function makeContainer(env: Env, stores: Stores = makeStores(env)) {
-  const { settings, money, commit } = stores
+  const { settings, money, decisions, commit } = stores
   const secrets = makeSecrets(env.HMAC_KEY)
   const access = { ...stores, passkeys: makePasskeyChecker(env.APP_ORIGIN), secrets }
   return {
@@ -183,10 +187,14 @@ export function makeContainer(env: Env, stores: Stores = makeStores(env)) {
       payBill: makePayBill({ money, commit }),
       reopenBill: makeReopenBill({ money, commit }),
       confirmStatement: makeConfirmStatement({ money, commit }),
+      lateCharges: makeGetLateCharges({ money }),
       /** For the scheduled job, after `assumeBills`. No route leads to it. */
       makeStatements: makeStatements({ money, commit }),
       saveType: makeSaveType({ money, commit }),
       removeType: makeRemoveType({ money, commit }),
+    },
+    decisions: {
+      putOff: makePutOff({ decisions, commit }),
     },
     timeline: {
       home: makeGetHome({ money }),

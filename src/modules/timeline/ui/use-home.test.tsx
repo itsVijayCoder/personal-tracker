@@ -19,6 +19,7 @@ const homeOf = (today: Home["snapshot"]["today"]): Home => ({
   snapshot: snapshot({ today }),
   addedToday: [],
   glance: { money: { days: [] } },
+  putOff: [],
 })
 
 function Day() {

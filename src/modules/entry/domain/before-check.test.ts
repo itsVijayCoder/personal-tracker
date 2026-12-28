@@ -12,6 +12,7 @@ const facts = snapshot({
     account,
     balance: 20_000_00,
     entries: [],
+    closed: false,
     check: check({
       accountId: account.id,
       amount: 20_000_00,

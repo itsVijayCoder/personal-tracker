@@ -17,6 +17,7 @@ export {
   glanceDays,
   type Home,
   mostAdded,
+  type PutOff,
   spentByDay,
   withAdded,
   withSpent,
@@ -54,7 +55,13 @@ export {
   stillHappens,
   takenAsPaid,
 } from "./open"
-export { type CardBillMove, type Movement, type PlannedMove, plannedUntil } from "./movements"
+export {
+  type CardBillMove,
+  countedIn,
+  type Movement,
+  type PlannedMove,
+  plannedUntil,
+} from "./movements"
 export { type DayProjection, project } from "./project"
 export { monthlyTotal, type Repeating, repeatingIn } from "./repeating"
 export { everyText, type Repeat, repeatOf, ruleFor } from "./rule-text"
@@ -69,6 +76,7 @@ export {
   type MoneySettings,
   type MoneySnapshot,
   startSettings,
+  waitKey,
 } from "./snapshot"
 export { spentToday } from "./spent-today"
 export { mondayOf, type UseInput, usesIn } from "./uses"

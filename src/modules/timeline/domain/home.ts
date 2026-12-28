@@ -19,12 +19,20 @@ export interface Glance {
   money: { days: readonly Paise[] }
 }
 
+/** A question that somebody will answer later, by the key of its card. */
+export interface PutOff {
+  key: string
+  /** The day on which it asks again. */
+  until: DateKey
+}
+
 /** Everything that Home shows, from one moment. Its figure is worked out from the snapshot. */
 export interface Home {
   snapshot: MoneySnapshot
   /** The latest first. */
   addedToday: readonly AddedRow[]
   glance: Glance
+  putOff: readonly PutOff[]
 }
 
 /** How many days the chart in a tile has. */

@@ -25,22 +25,24 @@ export interface Asker {
   refused?: Change["refused"]
 }
 
+/** How a change is shown at once, and said once it is stored. */
+interface Shown<I, O> {
+  update: (cached: Cached, input: I) => void
+  message: (result: O, input: I) => string
+}
+
 /**
- * Changes something: `update` shows it at once, `message` says it when it is stored, with Undo. A
- * refusal brings the old value back and says why.
+ * Sends a change by any contract: `update` shows it at once, `message` says it when it is stored,
+ * with Undo. A refusal brings the old value back and says why.
  */
-export function useChange<I extends z.ZodType, O extends { changeId: string | null }>(
-  contract: Contract<I, O>,
-  {
-    update,
-    message,
-  }: {
-    update: (cached: Cached, input: z.input<I>) => void
-    message: (result: O, input: z.input<I>) => string
-  },
-) {
+export function useSend() {
   const client = useQueryClient()
-  const mutate = (input: z.input<I>, { update: more, stored, refused }: Asker = {}) => {
+  return <I extends z.ZodType, O extends { changeId: string | null }>(
+    contract: Contract<I, O>,
+    input: z.input<I>,
+    { update, message }: Shown<z.input<I>, O>,
+    { update: more, stored, refused }: Asker = {},
+  ): void => {
     make(client, {
       ...(refused && { refused }),
       preview: (cached) => {
@@ -64,5 +66,17 @@ export function useChange<I extends z.ZodType, O extends { changeId: string | nu
       },
     })
   }
-  return { mutate }
+}
+
+/** The same for one kind of change, wherever it is made. */
+export function useChange<I extends z.ZodType, O extends { changeId: string | null }>(
+  contract: Contract<I, O>,
+  shown: Shown<z.input<I>, O>,
+) {
+  const send = useSend()
+  return {
+    mutate: (input: z.input<I>, asker?: Asker) => {
+      send(contract, input, shown, asker)
+    },
+  }
 }

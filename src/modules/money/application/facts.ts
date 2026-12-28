@@ -5,8 +5,9 @@ import {
   spentToday,
   startSettings,
   stillHappens,
+  waitKey,
 } from "@/modules/timeline/domain"
-import { addDays, type DateKey } from "@/shared/date"
+import { addDays, type DateKey, todayIn } from "@/shared/date"
 import { cardsIn, upToDate } from "./cards"
 import { stateOf } from "./items"
 import { accountStates } from "./listed"
@@ -24,6 +25,23 @@ const detailsOf = ({ items, uses }: StoredLists): MoneySnapshot["details"] =>
         return [id, { version, tracksUse, cancelUrl, uses: weeks }]
       }),
   )
+
+/** Since when somebody waits for what has not happened. The row that says so still has its time. */
+function waitsSince({ settlements, statements, settings }: StoredLists) {
+  const reopened = [
+    ...settlements
+      .filter(({ result }) => result === "reopened")
+      .map(({ itemId, date, updatedAt }) => ({ key: waitKey(itemId, date), updatedAt })),
+    ...statements
+      .filter((row) => row.reopened)
+      .map(({ accountId, statementDate, updatedAt }) => ({
+        ...{ key: waitKey(accountId, statementDate), updatedAt },
+      })),
+  ]
+  return Object.fromEntries(
+    reopened.map(({ key, updatedAt }) => [key, todayIn(updatedAt, settings.timeZone)]),
+  )
+}
 
 /** Everything that the figures rest on, from the rows of one moment. */
 export function factsOf(rows: StoredLists, today: DateKey): MoneySnapshot {
@@ -48,6 +66,7 @@ export function factsOf(rows: StoredLists, today: DateKey): MoneySnapshot {
     assumed: [...stored.assumed, ...ofBills].map(entryOf),
     settings: startSettings,
     everydayToday: spentToday(stored.spentToday.map(entryOf), today),
+    waitsSince: waitsSince(stored),
     mainIncome: mainIncomeOf(items, today),
   }
 }

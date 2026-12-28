@@ -701,7 +701,7 @@ D1 is SQLite. Drizzle defines the tables and writes the migrations. Ids are UUID
 | `ideas` | title, effort, impact, stage (`now`, `next`, `later`), returnsOn?, clientId? | stage; clientId unique |
 | `reminders` | title, area (`health`, `ideas`), date, doneOn?, clientId? | date; clientId unique |
 | `documents` | name, endsOn, clientId? | endsOn; clientId unique |
-| `decisions` | cardKey, choice, amount?, quietUntil? | cardKey |
+| `decisions` | id (the key of the card), quietUntil. What was put off. Every other answer is in the rows that it changes. | id; quietUntil |
 | `changes` | label, list (each row before and after), undone | |
 | `reviews` | date, steps done | date unique |
 | `push_subscriptions` | deviceId, endpoint, keys | endpoint unique |

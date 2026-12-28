@@ -28,6 +28,8 @@ const budgets = {
   "timeline/save-item": 7,
   "timeline/money-snapshot": 1.5,
   home: 1.5,
+  "decisions/put-off": 1.5,
+  "money/late-charges": 1.5,
   "timeline/settle": 1.5,
   "timeline/end-item": 1.6,
   "timeline/log-use": 1.5,
@@ -260,7 +262,7 @@ export async function measure({ bundle, migrations }) {
   /** @param {string} route @param {object} [input] */
   const step = async (route, input) => {
     const body = await send(worker, route, input)
-    rows.push({ route, KB: await count() })
+    rows.push({ route: route.replace(/\?.*/, ""), KB: await count() })
     return body
   }
 
@@ -292,6 +294,8 @@ export async function measure({ bundle, migrations }) {
   // With something in it, as the figures of an empty app run next to nothing.
   await step("timeline/money-snapshot")
   await step("home")
+  const tomorrow = new Date(Date.parse(today) + 86_400_000).toISOString().slice(0, 10)
+  await step("decisions/put-off", { key: `income:${itemId}:${today}`, until: tomorrow })
   await step("timeline/settle", {
     ...{ itemId, date: today, result: "paid" },
     entry: {
@@ -310,6 +314,9 @@ export async function measure({ bundle, migrations }) {
   const { cards: known } = await send(worker, "timeline/money-snapshot")
   const bill = { cardId, statementDate: known[0]?.bills.at(-1)?.statementDate }
   await count()
+  await step(
+    `money/late-charges?${new URLSearchParams({ ...bill, statementDate: bill.statementDate ?? "" })}`,
+  )
   await step("money/confirm-statement", {
     ...{ accountId: cardId, statementDate: bill.statementDate, amount: 3_100_00, nextBill: [] },
   })

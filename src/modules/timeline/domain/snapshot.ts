@@ -12,6 +12,7 @@ export interface AccountState {
   check: BalanceCheck
   /** The entries of a loan since then, as its interest depends on their days. None for others. */
   entries: readonly Entry[]
+  closed: boolean
 }
 
 export interface MoneySettings {
@@ -36,6 +37,9 @@ export interface MainIncomeState {
   late: DateKey | null
 }
 
+/** A date of an item, or the bill of a card by its statement day. */
+export const waitKey = (id: string, date: DateKey): string => `${id} ${date}`
+
 /** Every fact that the figures of Home rest on. The server and the browser work with the same one. */
 export interface MoneySnapshot {
   today: DateKey
@@ -53,6 +57,11 @@ export interface MoneySnapshot {
   settings: MoneySettings
   /** What each account paid today, without bills and subscriptions. Refunds are not taken off. */
   everydayToday: Readonly<Record<string, Paise>>
+  /**
+   * The day on which somebody said that something has not happened yet, by `waitKey`. What was only
+   * just said on this device is left out.
+   */
+  waitsSince: Readonly<Partial<Record<string, DateKey>>>
   /** Null when no item is marked as the main income. */
   mainIncome: MainIncomeState | null
 }

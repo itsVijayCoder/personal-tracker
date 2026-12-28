@@ -55,6 +55,10 @@
   --color-solid-ideas: var(--solid-ideas);
   --color-solid-documents: var(--solid-documents);
   --color-on-solid: var(--on-solid);
+  --color-solid-shade: var(--solid-shade);
+  --color-solid-edge: var(--solid-edge);
+  --color-solid-button: var(--solid-button);
+  --color-solid-ink: var(--solid-ink);
   --color-near: var(--near);
 
   --color-track: var(--track);

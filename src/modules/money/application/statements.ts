@@ -8,6 +8,8 @@ import {
   changeOf,
   chargedLate,
   type EntrySaved,
+  type LateCharge,
+  lineOf,
   placeOf,
   type StatementInput,
   type StoredCheck,
@@ -16,6 +18,7 @@ import { entryChange } from "./after"
 import { cardsIn, rowOfBill } from "./cards"
 import { billIn } from "./pay-bill"
 import { type OldBillReader, replacedBy } from "./old-bills"
+import { toLists } from "./listed"
 import type { MoneyPorts, MoneyRows, StoredLists } from "./ports"
 import { entryOf, newRow } from "./rows"
 import { nothingStored, storeMoney } from "./store"
@@ -62,6 +65,23 @@ export const makeStatements =
       })
     await commit.commit(made, { label: "Card bills", undo: false }, context)
     return { made: made.length }
+  }
+
+/** The latest first. The amount is what the charge added to what is owed. */
+export const makeGetLateCharges =
+  ({ money }: Pick<MoneyPorts, "money">): UseCase<BillInput, { charges: readonly LateCharge[] }> =>
+  async ({ cardId, statementDate }, { today }) => {
+    const stored = await money.lists(today)
+    const names = toLists(stored, today)
+    const charges = chargedLate(stored.cardEntries.map(entryOf), cardId, statementDate)
+    return {
+      charges: charges
+        .map((entry) => ({
+          ...{ id: entry.id, date: entry.date, title: lineOf(entry, names).title },
+          amount: 0 - changeOf(entry, cardId),
+        }))
+        .toSorted((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)),
+    }
   }
 
 /**

@@ -11,7 +11,7 @@ export interface HomeChange extends Pick<Asked, "match" | "paysBill"> {
 
 /** Home as it will be once an entry is stored, so that it says so before the server has answered. */
 export function homeAfter(
-  { snapshot, addedToday, glance }: Home,
+  { snapshot, addedToday, glance, ...home }: Home,
   { before, after, match, paysBill }: HomeChange,
   lists: NamedLists,
 ): Home {
@@ -28,6 +28,7 @@ export function homeAfter(
   const without = before === null ? days : withSpent(days, before, { sign: -1, today })
   const paid = after && { ...after, itemId: match?.id ?? after.itemId }
   return {
+    ...home,
     snapshot: withPaid(snapshot, { entry: after, before, match, paysBill }),
     // One of another day stays out of what was added today when it is changed.
     addedToday: isShown ? withAdded(addedToday, { id, row }) : addedToday,

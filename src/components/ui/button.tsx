@@ -11,6 +11,9 @@ export const buttonVariants = cva(
         secondary: "bg-secondary text-secondary-foreground",
         // Floats over the sky.
         glass: "bg-glass text-foreground",
+        // On the solid colour of an area, the first choice and the other one.
+        solid: "bg-on-solid text-solid-ink",
+        shade: "bg-solid-button text-on-solid",
         destructive: "text-destructive",
         // Words that can be pressed, in the colour of what is around them.
         ghost: "",

@@ -29,6 +29,7 @@ const inOrder = [
   "settlements",
   "usage",
   "cardStatements",
+  "decisions",
 ] as const satisfies (keyof Rows)[]
 
 export const openD1 = async (start: Start): Promise<World> => {

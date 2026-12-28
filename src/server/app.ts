@@ -8,6 +8,7 @@ import { makeContainer, type Stores } from "./container"
 import { defineRoute } from "./define-route"
 import { log } from "./log"
 import { accessRoutes } from "./routes/access"
+import { decisionRoutes } from "./routes/decisions"
 import { moneyRoutes } from "./routes/money"
 import { settingsRoutes } from "./routes/settings"
 import { timelineRoutes } from "./routes/timeline"
@@ -18,6 +19,7 @@ export const routes = [
   ...settingsRoutes,
   ...moneyRoutes,
   ...timelineRoutes,
+  ...decisionRoutes,
 ]
 
 /** Requests that reach no route, and failures outside one. */

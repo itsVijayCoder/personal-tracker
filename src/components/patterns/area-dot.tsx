@@ -1,7 +1,7 @@
 import { cva } from "class-variance-authority"
 import type { Area } from "@/shared/area"
 
-const names: Record<Area, string> = {
+export const areaNames: Record<Area, string> = {
   money: "Money",
   health: "Health",
   ideas: "Ideas",
@@ -25,5 +25,12 @@ const dot = cva("mark inline-block size-2.25 shrink-0 rounded-full", {
  */
 export function AreaDot({ area, isNamed = true }: { area: Area; isNamed?: boolean }) {
   if (!isNamed) return <span aria-hidden className={dot({ area })} />
-  return <span role="img" aria-label={names[area]} title={names[area]} className={dot({ area })} />
+  return (
+    <span
+      role="img"
+      aria-label={areaNames[area]}
+      title={areaNames[area]}
+      className={dot({ area })}
+    />
+  )
 }

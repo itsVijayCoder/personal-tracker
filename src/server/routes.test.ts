@@ -214,6 +214,7 @@ describe("a read", () => {
   /** What to ask, for those that need to be asked something. */
   const examples: Record<string, Record<string, string>> = {
     "GET /api/money/entry": { id: newId() },
+    "GET /api/money/late-charges": { cardId: newId(), statementDate: "2026-12-20" },
   }
 
   it.each(reads)("%s changes nothing", async (name, contract) => {

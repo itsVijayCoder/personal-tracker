@@ -69,6 +69,8 @@ export interface Draft {
   /** The item that somebody said it pays, and those that it does not. */
   pays: string | null
   notFor: readonly string[]
+  /** The date of an item that the screen was opened for. It is asked about first, whatever is typed. */
+  openedFor: { itemId: string; due: DateKey } | null
   bills: SaidOfBills
   /** Nothing is charged before `date`. Of a subscription, like the link where it is cancelled. */
   isTrial: boolean
@@ -277,30 +279,39 @@ function withBillAnswer(
   }
 }
 
-export function newDraft(
-  { id, mode, today }: { id: string; mode: EntryKind; today: DateKey },
-  lists: MoneyLists,
-): Draft {
+/** What every entry that is not stored yet starts with. */
+const unsaid = {
+  ...{ repeat: null, pays: null, notFor: [], openedFor: null, bills: {} },
+  ...{ isTrial: false, cancelUrl: "", editing: null },
+} satisfies Partial<Draft>
+
+/** Nothing but its day and its account, for what fills in the rest. */
+export function blankDraft({
+  today,
+  ...known
+}: Pick<Draft, "id" | "mode" | "accountId"> & { today: DateKey }): Draft {
   return {
-    id,
-    mode,
+    ...known,
     keypad: emptyKeypad,
     filled: false,
     paysOff: null,
     note: "",
     noteChoseCategory: false,
     categoryId: null,
-    accountId: usualFor(mode, lists),
     accountChosen: false,
     toAccountId: null,
     payer: null,
     beforeCheck: false,
     toBeforeCheck: false,
     date: today,
-    ...{ repeat: null, pays: null, notFor: [], bills: {}, isTrial: false, cancelUrl: "" },
-    editing: null,
+    ...unsaid,
   }
 }
+
+export const newDraft = (
+  about: { id: string; mode: EntryKind; today: DateKey },
+  lists: MoneyLists,
+): Draft => blankDraft({ ...about, accountId: usualFor(about.mode, lists) })
 
 /** An entry that is there already, opened to be changed. */
 export function draftOf(entry: SeenEntry): Draft {
@@ -324,7 +335,7 @@ export function draftOf(entry: SeenEntry): Draft {
     beforeCheck,
     toBeforeCheck,
     date,
-    ...{ repeat: null, pays: null, notFor: [], bills: {}, isTrial: false, cancelUrl: "" },
+    ...unsaid,
     editing: entry,
   }
 }

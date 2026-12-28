@@ -1,3 +1,4 @@
+import { decisionContracts } from "../../src/modules/decisions/domain"
 import { moneyContracts } from "../../src/modules/money/domain"
 import { settingsContracts } from "../../src/modules/settings/domain"
 import { timelineContracts } from "../../src/modules/timeline/domain"
@@ -36,6 +37,8 @@ export function moneyServer(app: MoneyApp) {
   server.on(moneyContracts.payBill, answer(app.payBill))
   server.on(moneyContracts.reopenBill, answer(app.reopenBill))
   server.on(moneyContracts.confirmStatement, answer(app.confirmStatement))
+  server.on(moneyContracts.lateCharges, answer(app.lateCharges))
+  server.on(decisionContracts.putOff, answer(app.putOff))
   server.on(timelineContracts.home, answer(app.home))
   server.on(timelineContracts.moneySnapshot, answer(app.snapshot))
   server.on(timelineContracts.saveItem, answer(app.saveItem))

@@ -5,7 +5,7 @@ import { invariant } from "@/shared/invariant"
 import { type BillOffer, billOffersFor, billPaid } from "./bill-offers"
 import { type Draft, toEntry } from "./draft"
 import { amountOf } from "./keypad"
-import { type Match, matchesOf } from "./match-items"
+import { type Match, matchesOf, matchOpened } from "./match-items"
 
 /** "This is your rent", with what stands as its answer. Null while somebody has to give one. */
 export interface Offer {
@@ -40,7 +40,10 @@ function answerOf({ id, asks, isOn }: Match, draft: Draft): Offer["answer"] {
  */
 function itemOffersFor(entry: Entry, draft: Draft, snapshot: MoneySnapshot): readonly Offer[] {
   const offers: Offer[] = []
-  for (const match of matchesOf(entry, draft.editing, snapshot)) {
+  const { openedFor, editing } = draft
+  const opened = openedFor && editing === null ? matchOpened(entry, openedFor, snapshot) : null
+  const others = matchesOf(entry, editing, snapshot)
+  for (const match of opened === null ? others : [opened, ...others]) {
     // Of the dates of one item, only the likeliest is offered.
     if (offers.some((offer) => offer.match.id === match.id)) continue
     const answer = answerOf(match, draft)
