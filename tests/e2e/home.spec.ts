@@ -7,6 +7,7 @@ import {
   startCategories,
   startTypes,
 } from "../fixtures/lists"
+import { ageChecks } from "../helpers/database"
 import { button, choice, openAdd, type } from "../helpers/add-screen"
 import { addAccounts, addItem, insertMoney, insertStartLists, readLists } from "../helpers/lists"
 import { expectNothingSideways, look } from "../helpers/look"
@@ -48,6 +49,7 @@ async function plan(page: Page, bills: readonly Planned[]) {
       categoryId: idOf(categories, "Bills"),
     })
   }
+  await ageChecks(state)
   await page.goto("/")
   await expect(slider(page)).toBeVisible()
   await expect(part(page, "Coming up")).toBeVisible()
@@ -95,7 +97,10 @@ test("Home at rest and on a day ahead", async ({ page, isMobile }) => {
   await openAdd(page)
   await type(page, "260")
   await choice(page, "Food").click()
+  // The figure is there before the answer, and has to be the same once Home was read again.
+  const again = page.waitForResponse(/\/api\/home$/)
   await button(page, "Save ₹260").click()
+  await again
   await expect(part(page, "Added today").getByRole("link")).toHaveText(/Food\s*₹260/)
   await expect(page.getByText("until payday, about ₹1,620 a day")).toBeVisible()
   await look(page, "home-added")
