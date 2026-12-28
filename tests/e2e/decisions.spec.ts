@@ -123,12 +123,15 @@ test("a swipe is an answer, and one that is about something else is none", async
   })
 
   // To the right it asks for the amount first, so the card stays.
-  await swipe(page, await onCard(page), 170)
+  const atRest = await onCard(page)
+  await swipe(page, atRest, 170)
   await expect(field(page, "Amount")).toHaveText("₹3,000")
   await page.keyboard.press("Escape")
   await expect(add(page)).toBeHidden()
   await topIs(page, title)
-  await swipe(page, await onCard(page), -170)
+  // It can be caught on its way back, and the same swipe would then end short of an answer.
+  await expect.poll(() => onCard(page)).toEqual(atRest)
+  await swipe(page, atRest, -170)
   await topIs(page, "Salary was due yesterday")
   await expect(page.getByText("Asks again tomorrow")).toBeVisible()
 })
