@@ -1,7 +1,7 @@
 import { type DateKey, daysBetween } from "@/shared/date"
 import { invariant } from "@/shared/invariant"
 import type { Paise } from "@/shared/money"
-import type { Account } from "./account"
+import type { OwnAccount, Person } from "./account"
 import { behaviourOf } from "./behaviours"
 import { effect } from "./effect"
 import type { Entry } from "./entry"
@@ -35,13 +35,23 @@ export interface MonthTotals {
   writtenOff: Paise
 }
 
+/** What a month asks of an account. */
+type Holder = Pick<OwnAccount, "id" | "holder" | "behaviour"> | Pick<Person, "id" | "holder">
+
 interface Known {
-  accounts: readonly Account[]
+  accounts: readonly Holder[]
   /** The main category of each smaller one. */
   parents: ReadonlyMap<string, string>
-  /** The day each salary was due, by its entry: it belongs to that month, early or late. */
-  salaries: ReadonlyMap<string, DateKey>
 }
+
+/**
+ * An entry, or all of one day that are alike, added up. Its date is the day it counts on: that of a
+ * salary is the day it was due, so that it belongs to that month, early or late.
+ */
+export type MonthEntry = Pick<
+  Entry,
+  "kind" | "accountId" | "toAccountId" | "amount" | "date" | "categoryId" | "itemId"
+>
 
 const add = <Id>(sums: Map<Id, Paise>, id: Id, amount: Paise) =>
   sums.set(id, (sums.get(id) ?? 0) + amount)
@@ -49,11 +59,11 @@ const add = <Id>(sums: Map<Id, Paise>, id: Id, amount: Paise) =>
 const largestFirst = <Id>(sums: ReadonlyMap<Id, Paise>): Part<Id>[] =>
   [...sums].map(([id, amount]) => ({ id, amount })).sort((a, b) => b.amount - a.amount)
 
-/** Everything a month is asked for, added up from the entries alone. */
+/** Everything that is asked about a month. */
 export function addUpMonth(
   { start, end }: MoneyMonth,
-  entries: readonly Entry[],
-  { accounts, parents, salaries }: Known,
+  entries: readonly MonthEntry[],
+  { accounts, parents }: Known,
 ): MonthTotals {
   const holders = new Map(accounts.map((account) => [account.id, account]))
   const isPerson = (id: string) => holders.get(id)?.holder === "person"
@@ -64,8 +74,7 @@ export function addUpMonth(
   const byCategory = new Map<string | null, Map<string | null, Paise>>()
 
   for (const entry of entries) {
-    const { kind, accountId, amount, categoryId } = entry
-    const date = salaries.get(entry.id) ?? entry.date
+    const { kind, accountId, amount, categoryId, date } = entry
     if (date < start || date > end) continue
 
     for (const change of effect(entry)) {

@@ -1,6 +1,8 @@
 import {
   makeAssumeBills,
   makeConfirmStatement,
+  makeGetHistory,
+  makeGetMonth,
   makePayBill,
   makeSaveEntry,
   makeSettle,
@@ -117,7 +119,23 @@ const stored: StoredLists = {
 }
 
 const known = { stored, entry: { row: typed, settlement: null }, oldBills: [] }
+/** By the place of the month, and what a check knows nothing of. */
+const paid = { ...paidRent, place: 5, due: null }
 const money = {
+  monthFacts: () =>
+    Promise.resolve({
+      mainIncome: [{ ...rent, id: "salary", entryKind: "in" as const, isMainIncome: true }],
+      ...{ trackingSince: checks[0]?.date ?? null, firstEntry: null },
+    }),
+  month: () =>
+    Promise.resolve({
+      ...{ sums: [paidRent, typed], accounts: stored.accounts, smaller: [], biggest: [typed] },
+    }),
+  history: () =>
+    Promise.resolve({
+      ...{ stored, sums: [paid], checks: stored.checks, loanEntries: [] },
+      sinceChecks: [{ ...paidCard, checkId: "check of bank" }],
+    }),
   lists: () => Promise.resolve(stored),
   listsAndEntry: () => Promise.resolve(known),
   listsAndDate: () => Promise.resolve({ ...known, settlement: settled, paidBy: paidRent }),
@@ -141,7 +159,7 @@ interface Commit {
 }
 
 /**
- * Runs Home, and what an entry and the scheduled job do to bills, once for `runAhead`. Nothing of it is stored.
+ * Runs Home, the months, and what an entry and the scheduled job do to bills, once for `runAhead`. Nothing of it is stored.
  * The job finds nothing to do, as what it would make needs a new id.
  */
 export async function runMoney(
@@ -150,6 +168,8 @@ export async function runMoney(
   const ports = { money, commit }
   const bill = { cardId: "card", statementDate: "2025-12-20" } as const
   await makeGetHome(ports)({}, context)
+  await makeGetMonth(ports)({}, context)
+  await makeGetHistory(ports)({ months: 6 }, context)
   await makeSaveEntry(ports)(input({ ...toCard, paysBill: null }), context)
   await makePayBill(ports)({ ...bill, entry: input(toCard) }, context)
   await makeSettle(ports)(

@@ -15,7 +15,9 @@ import type {
   EntryFilter,
   EntryPlace,
   EntrySum,
+  MonthEntry,
   OftenBought,
+  Span,
   SearchWord,
   StoredAccount,
   StoredCheck,
@@ -66,6 +68,8 @@ interface EntriesAsked {
   /** None finds everything. */
   words: readonly SearchWord[]
   byAmount: boolean
+  /** One day only, or null for all of them. */
+  on: DateKey | null
   after: EntryPlace | null
   most: number
 }
@@ -115,6 +119,47 @@ export interface StoredHome {
   putOff: PutOff[]
 }
 
+/** What has to be known before anybody can say when a month starts. */
+interface MonthFacts {
+  /** The items that ever were the main income. */
+  mainIncome: StoredItem[]
+  trackingSince: DateKey | null
+  /** The day of the oldest entry. */
+  firstEntry: DateKey | null
+}
+
+/** Entries of one kind between the same accounts, added up. */
+type SumOf<Which> = Which & Pick<EntrySum, "kind" | "accountId" | "toAccountId" | "amount">
+
+/** What a month rests on, up to today. */
+interface StoredMonth {
+  /** By day. Those of the month before are all on its first day. */
+  sums: MonthEntry[]
+  accounts: Pick<StoredAccount, "id" | "holder" | "behaviour">[]
+  /** The categories inside others. */
+  smaller: Pick<Category, "id" | "parentId">[]
+  /** The largest expenses of the month. */
+  biggest: StoredEntry[]
+}
+
+/** What the last months rest on, from one moment and up to today. */
+export interface StoredHistory {
+  /** The lists as far as a balance rests on them: without categories, words and dates of items. */
+  stored: StoredLists
+  /**
+   * By the place of the month they are in, or null for a salary from outside that was due in one
+   * of them. `due` is the day a salary was due.
+   */
+  sums: SumOf<{ place: number | null; due: DateKey | null }>[]
+  /** Since the first month began, and of each account the last ones before that. */
+  checks: StoredCheck[]
+  /** What came after a check, up to the end of its month: at least for the last one of a month and
+   * for that of the first day with any. Not of loans. */
+  sinceChecks: SumOf<{ checkId: string }>[]
+  /** The entries of loans that the first month and all after it rest on. */
+  loanEntries: StoredEntry[]
+}
+
 export interface MoneyReader {
   lists: (today: DateKey) => Promise<StoredLists>
   home: (days: HomeDays) => Promise<StoredHome>
@@ -157,6 +202,11 @@ export interface MoneyReader {
   boughtSince: (from: DateKey, today: DateKey) => Promise<OftenBought[]>
   /** The start of the list of entries, or what follows on a place in it, the latest first. */
   entriesFrom: (asked: EntriesAsked) => Promise<EntriesFound>
+  monthFacts: () => Promise<MonthFacts>
+  /** The month, and the days before it to compare with. */
+  month: (spans: { month: Span; before: Span; today: DateKey }) => Promise<StoredMonth>
+  /** The oldest month first. The end of the first one is all that is wanted of it. */
+  history: (months: readonly Span[], today: DateKey) => Promise<StoredHistory>
   /** Whether the lists to start with were written, or anything else is there. */
   hasLists: () => Promise<boolean>
 }

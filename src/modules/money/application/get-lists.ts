@@ -34,10 +34,11 @@ export const makeGetEntry =
 /** A few entries of the list, and where to go on. */
 export const makeGetEntries =
   (ports: { money: Pick<MoneyReader, "entriesFrom"> }): UseCase<EntriesInput, EntriesPage> =>
-  async ({ show, search, amounts, after = null }, { today }) => {
+  async ({ show, search, amounts, on = null, after = null }, { today }) => {
     const words = searchFor(search)
     // One more than wanted says whether there are more.
-    const asked = { show, words, byAmount: amounts === "shown", after, most: entriesAtOnce + 1 }
+    const byAmount = amounts === "shown"
+    const asked = { show, words, byAmount, on, after, most: entriesAtOnce + 1 }
     const { entries: rows, found } = await ports.money.entriesFrom(asked)
     const entries = rows.slice(0, entriesAtOnce)
     const last = entries.at(-1)

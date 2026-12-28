@@ -28,6 +28,8 @@ const budgets = {
   "timeline/save-item": 7,
   "timeline/money-snapshot": 1.5,
   home: 1.5,
+  "money/month": 1.5,
+  "money/history": 1.5,
   "decisions/put-off": 1.5,
   "money/late-charges": 1.5,
   "timeline/settle": 1.5,
@@ -294,6 +296,8 @@ export async function measure({ bundle, migrations }) {
   // With something in it, as the figures of an empty app run next to nothing.
   await step("timeline/money-snapshot")
   await step("home")
+  await step("money/month")
+  await step("money/history?months=6")
   const tomorrow = new Date(Date.parse(today) + 86_400_000).toISOString().slice(0, 10)
   await step("decisions/put-off", { key: `income:${itemId}:${today}`, until: tomorrow })
   await step("timeline/settle", {

@@ -22,12 +22,11 @@ const parents = new Map([
   ["lunch", "food"],
   ["coffee", "food"],
 ])
-const total = (entries: readonly Entry[], salaries: ReadonlyMap<string, DateKey> = new Map()) =>
-  addUpMonth(december, entries, { accounts, parents, salaries })
+const total = (entries: readonly Entry[]) => addUpMonth(december, entries, { accounts, parents })
 const move = (accountId: string, toAccountId: string, amount: number, change?: Partial<Entry>) =>
   entry({ kind: "move", accountId, toAccountId, amount, ...change })
 
-const salary = entry({ id: "salary", kind: "in", amount: 80_000_00, date: "2026-12-05" })
+const salary = entry({ kind: "in", amount: 80_000_00, date: "2026-12-05" })
 const wholeMonth: readonly Entry[] = [
   salary,
   entry({ amount: 22_000_00, date: "2026-12-05", itemId: "rent", categoryId: "house" }),
@@ -151,18 +150,6 @@ describe("what counts in a month", () => {
     expect([on("2026-11-29"), on("2026-11-30"), on("2026-12-30"), on("2026-12-31")]).toEqual([
       0, 200_00, 200_00, 0,
     ])
-  })
-
-  it("a salary confirmed five days late stays in the month it was due", () => {
-    const late = { ...salary, date: "2027-01-05" } as const
-    expect(total([late]).income).toBe(0)
-    expect(total([late], new Map([["salary", "2026-12-30"]])).income).toBe(80_000_00)
-  })
-
-  it("a salary that came early belongs to the month it is due in", () => {
-    const early = { ...salary, date: "2026-11-28" } as const
-    expect(total([early], new Map([["salary", "2026-11-30"]])).income).toBe(80_000_00)
-    expect(total([salary], new Map([["salary", "2026-12-31"]])).income).toBe(0)
   })
 
   it("is not added up without all of its accounts", () => {

@@ -29,10 +29,13 @@ D1 is SQLite. Drizzle defines the tables in `src/platform/database/schema/`, one
 - A page of entries is 40, and one more to know whether others follow. Income and one account have two indexes to read, so a page of them takes 43 rows at most. Only a search looks at every entry, once, as a word can be anywhere. What is searched is always bound with `instr` and never a pattern, so `%` and `_` are ordinary characters.
 - SQLite chooses the order of a join. Where a few accounts are to lead to their entries, `crossJoin` holds it to the order that is written.
 - Rows of one table that a commit changes share statements, and only the columns that changed are sent. A new order of a hundred categories is three of them, and nineteen for the whole request.
-- One screen is one request. A request is at most three batches: session and revision, the reads, the commit. Only removing a category that has entries needs one more, for their ids.
+- One screen is one request. A request is at most three batches: session and revision, the reads, the commit. A month has its start in the place of the commit. Only removing a category that has entries needs one more, for their ids.
 - Home joins what it needs beyond the snapshot to the batch of the snapshot, so all of it is from one moment. What was typed today is found by `transactions_entered`, as it can be about any day.
 - What belongs to a row and is short comes with it as one JSON value (`rowsOf`): the words of a category, the settlements of an item, the bills, checks and entries of a card.
 - The settled past of an item is not read. A settlement that was stored with every date before it settled for good says so (`pastSettled`), and a read starts at the last of these. What was opened again is found by an index of its own.
+- A month and the six-month charts come added up by SQL, by kind and accounts, and `addUpMonth` does the rest. A month holds its entries by day and category, and the days that it is compared with as one group. When a month starts has to be known first, so these two reads have a small batch before theirs.
+- "Over time" goes back from the balances of today through the sum of each month. A month with checks also needs what came after its first and its last one. Loans go forward from a check, one entry after the other. What the app takes for paid and has not stored yet counts too, so the last point is always what Accounts shows.
+- `tests/months/plain-months.ts` works out the same day by day and shares no code with `src`. `months.test.ts` compares the two on random households, on D1 and in memory.
 - Rows that must belong together come from one batch. Two batches can see two different states.
 
 ## Limits to stay inside

@@ -11,16 +11,19 @@ import {
   lastBills,
   latestCheck,
   manyUses,
+  type MonthEntry,
+  mostBiggest,
   spentIn,
 } from "../../src/modules/money/domain"
 import {
   mostAdded,
+  salariesDue,
   settledDays,
   settledState,
   type SpentSum,
 } from "../../src/modules/timeline/domain"
 import type { Rows } from "../../src/platform/database/tables"
-import { addDays } from "../../src/shared/date"
+import { addDays, type DateKey } from "../../src/shared/date"
 import { invariant } from "../../src/shared/invariant"
 import type { MemoryStore } from "./store"
 
@@ -126,6 +129,13 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
       settings,
     })
   }
+  const salaries = () =>
+    salariesDue(
+      store.rows("items").map((item) => ({
+        item: { ...item, goalId: null },
+        settlements: store.rows("settlements").filter(({ itemId }) => itemId === item.id),
+      })),
+    )
   const known = (id: string | null): KnownEntry | null => {
     const row = store.rows("transactions").find((one) => one.id === id)
     if (row === undefined) return null
@@ -252,7 +262,7 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
           })),
       )
     },
-    entriesFrom: ({ show, words, byAmount, after, most }) => {
+    entriesFrom: ({ show, words, byAmount, on, after, most }) => {
       const lists = {
         accounts: store.rows("accounts"),
         categories: store.rows("categories"),
@@ -262,7 +272,9 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
         .rows("transactions")
         .filter((row) => {
           const entry = { ...row, goalId: null }
-          return isShown(entry, show) && isFound(entry, words, lists)
+          return (
+            isShown(entry, show) && isFound(entry, words, lists) && (on ?? row.date) === row.date
+          )
         })
         .sort(latestFirst)
         .filter((row) => after === null || latestFirst(after, row) < 0)
@@ -271,6 +283,62 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
         entries: entries.slice(0, most),
         found: words.length === 0 ? null : found,
       })
+    },
+    monthFacts: () => {
+      const [first = null] = store
+        .rows("transactions")
+        .map(({ date }) => date)
+        .sort()
+      return Promise.resolve({
+        mainIncome: store.rows("items").filter(({ isMainIncome }) => isMainIncome),
+        trackingSince: store.rows("settings")[0]?.trackingSince ?? null,
+        firstEntry: first,
+      })
+    },
+    month: ({ month, before, today }) => {
+      const past = store.rows("transactions").filter(({ date }) => date <= today)
+      const due = salaries()
+      return Promise.resolve({
+        sums: past.flatMap((row): MonthEntry[] => {
+          const date = due.get(row.id) ?? row.date
+          if (date >= month.start && date <= month.end) return [{ ...row, date }]
+          return row.date >= before.start && row.date <= before.end
+            ? [{ ...row, date: before.start }]
+            : []
+        }),
+        accounts: store.rows("accounts"),
+        smaller: store.rows("categories"),
+        biggest: past
+          .filter(({ kind, date }) => kind === "out" && date >= month.start && date <= month.end)
+          .sort((a, b) => b.amount - a.amount || latestFirst(a, b))
+          .slice(0, mostBiggest),
+      })
+    },
+    history: async (months, today) => {
+      const due = salaries()
+      const past = store.rows("transactions").filter(({ date }) => date <= today)
+      const checks = store.rows("balanceChecks")
+      const placeOf = (date: DateKey) =>
+        months.findIndex(({ start, end }) => date >= start && date <= end)
+      return {
+        stored: await lists(today),
+        sums: past.map((row) => {
+          const place = placeOf(row.date)
+          return { ...row, place: place < 0 ? null : place, due: due.get(row.id) ?? null }
+        }),
+        // All there are, which is more than the database reads and must come to the same.
+        checks,
+        sinceChecks: checks.flatMap((check) =>
+          past
+            .filter(
+              (row) =>
+                row.date <= (months[placeOf(check.date)]?.end ?? "") &&
+                countsAfter(check, { ...row, goalId: null }),
+            )
+            .map((row) => ({ ...row, checkId: check.id })),
+        ),
+        loanEntries: past,
+      }
     },
     hasLists: () => Promise.resolve(store.rows("categories").length > 0),
   }

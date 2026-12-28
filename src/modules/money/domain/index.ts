@@ -141,7 +141,9 @@ export { nameInput, nameKey, shortName } from "./name"
 export { type ListIcon, listIcons } from "./icons"
 export { type AccountColour, accountColours } from "./colours"
 export { type MoneyMonth, moneyMonth, type MonthStart } from "./money-month"
-export { addUpMonth, type MonthTotals, usualDay } from "./month-totals"
+export { balancesBack, loanBalances, type Span } from "./history"
+export { addUpMonth, type MonthEntry, type MonthTotals, usualDay } from "./month-totals"
+export { type HistoryMonth, type MoneyHistory, type MonthView, mostBiggest } from "./months"
 export { startLists } from "./start-lists"
 export type {
   AccountType,

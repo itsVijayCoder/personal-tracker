@@ -21,8 +21,8 @@ export interface BalanceCheck {
 }
 
 /** The one that counts: about the latest day, and of one day the one entered last. */
-export function latestCheck(checks: readonly BalanceCheck[]): BalanceCheck | null {
-  return checks.reduce<BalanceCheck | null>((latest, check) => {
+export function latestCheck<Check extends BalanceCheck>(checks: readonly Check[]): Check | null {
+  return checks.reduce<Check | null>((latest, check) => {
     if (latest === null || check.date > latest.date) return check
     return check.date === latest.date && check.checkedAt > latest.checkedAt ? check : latest
   }, null)

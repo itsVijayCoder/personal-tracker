@@ -8,6 +8,7 @@ import { categoryInput } from "./category-input"
 import type { SeenEntry } from "./entry"
 import { type EntriesPage, entriesInput } from "./entry-page"
 import type { MoneyLists } from "./lists"
+import { historyInput, type MoneyHistory, monthInput, type MonthView } from "./months"
 import type { DateKey } from "@/shared/date"
 import type { OftenBought } from "./often-bought"
 import { billAnswer, entryInput } from "./entry-input"
@@ -117,6 +118,18 @@ export const moneyContracts = {
     path: "/api/money/entries",
     access: "unlocked",
     input: entriesInput,
+  }),
+  month: contract<MonthView>()({
+    method: "GET",
+    path: "/api/money/month",
+    access: "unlocked",
+    input: monthInput,
+  }),
+  history: contract<MoneyHistory>()({
+    method: "GET",
+    path: "/api/money/history",
+    access: "unlocked",
+    input: historyInput,
   }),
   /** One entry as it is stored now, or null when it is not there. */
   entry: contract<EntryFound>()({

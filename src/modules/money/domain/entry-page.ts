@@ -31,6 +31,8 @@ export const entriesInput = z.object({
   search: z.string().max(120).default(""),
   /** While amounts are hidden, finding one would give it away. */
   amounts: z.enum(["shown", "hidden"]).default("shown"),
+  /** Those of one day only. */
+  on: dateKey.optional(),
   /** The last entry that is there already. */
   after: place.optional(),
 })
