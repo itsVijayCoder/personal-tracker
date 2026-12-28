@@ -40,3 +40,7 @@ export function moneyMonth(date: DateKey, starts: number | readonly DateKey[]): 
     end: addDays(startOf(addMonths(sixteenth, 1), starts), -1),
   }
 }
+
+/** The name of the month that starts on this day, for when nothing else is known of it yet. */
+export const monthNamed = (start: DateKey): string =>
+  (start <= addMonths(start, 0, 16) ? start : addMonths(start, 1, 1)).slice(0, 7)

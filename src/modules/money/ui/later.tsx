@@ -35,3 +35,9 @@ export const TypeList = dynamic(() => import("./type-list").then((file) => file.
   ssr: false,
   loading: RowsLoading,
 })
+
+/** What is below the skyline of Spending. The figure comes first. */
+export const SpendingLists = dynamic(
+  () => import("./spending-lists").then((file) => file.SpendingLists),
+  { ssr: false, loading: RowsLoading },
+)

@@ -22,6 +22,8 @@ import { accountRow, categoryOf, checkRow, itemRow } from "../../../../tests/fix
 import { settingsRow } from "../../../../tests/fixtures/settings"
 import { timelineContracts } from "../domain"
 import { HomeScreen } from "./home-screen"
+// Fetched before the first test, so that no test waits for it to be built.
+import "./home-lists"
 
 /*
  * Christmas Day 2026, a Friday, on the lists of the Add screen: ₹31,721 in the bank and in cash,

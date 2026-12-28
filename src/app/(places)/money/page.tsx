@@ -1,19 +1,6 @@
-import { PageHeader } from "@/components/patterns/page-header"
 import { EntryButtons } from "@/modules/entry/ui"
-import { MoneyLinks } from "@/modules/money/ui"
-import { ComingHere } from "../coming-here"
+import { SpendingScreen } from "@/modules/money/ui"
 
 export default function MoneyPage() {
-  return (
-    <>
-      <PageHeader title="Money" />
-      <EntryButtons />
-      <div className="mt-3.5">
-        <MoneyLinks />
-      </div>
-      <div className="mt-3.5">
-        <ComingHere>Your spending, your accounts and your plan.</ComingHere>
-      </div>
-    </>
-  )
+  return <SpendingScreen buttons={<EntryButtons />} />
 }

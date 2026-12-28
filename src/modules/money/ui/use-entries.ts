@@ -9,10 +9,14 @@ import { moneyContracts } from "../domain"
 const contract = moneyContracts.entries
 type Asked = Omit<z.input<typeof contract.input>, "after">
 
-/** The entries that a filter and a search leave, as far down as somebody went. */
-export function useEntries(asked: Asked) {
+/**
+ * The entries that a filter and a search leave, as far down as somebody went. Those that are not
+ * wanted yet are not asked for, and given out if they are there.
+ */
+export function useEntries(asked: Asked, isWanted = true) {
   const { data, error, refetch, fetchNextPage, isFetchNextPageError, isFetchingNextPage } =
     useInfiniteQuery({
+      enabled: isWanted,
       queryKey: queryKeys.answer(contract, asked),
       queryFn: ({ pageParam }) =>
         call(contract, { ...asked, ...(pageParam !== null && { after: pageParam }) }),

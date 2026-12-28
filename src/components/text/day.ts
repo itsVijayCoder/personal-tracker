@@ -20,6 +20,10 @@ export function dayText(date: DateKey, today: DateKey): string {
 export const shortDayText = (date: DateKey, today: DateKey): string =>
   dayText(date, today).replace(/^\w+, /, "")
 
+/** A day by its date alone, also today: "25 Dec" */
+export const plainDayText = (date: DateKey, today: DateKey): string =>
+  dateText(date, today).replace(/^\w+, /, "")
+
 /** `dayText` for the middle of a sentence, where every day has its date. */
 export function dateText(date: DateKey, today: DateKey): string {
   // The next January needs no year in December.
@@ -36,3 +40,15 @@ const month = { short: inThisYear, long: written({ day: "numeric", month: "long"
 /** "Thursday 31 Dec" for a title, "Thursday 31 December" to be read out. */
 export const wholeDayText = (date: DateKey, as: "short" | "long" = "short"): string =>
   `${longWeekday.format(Date.parse(date))} ${month[as].format(Date.parse(date))}`
+
+const inFull = {
+  plain: written({ month: "long" }),
+  withYear: written({ month: "long", year: "numeric" }),
+}
+
+/** "November" for the month "2026-11", with its year where another November could be meant. */
+export function monthText(name: string, today: DateKey): string {
+  const first = Date.parse(`${name}-01`)
+  const isPlain = first > Date.parse(addMonths(today, -11))
+  return inFull[isPlain ? "plain" : "withYear"].format(first)
+}

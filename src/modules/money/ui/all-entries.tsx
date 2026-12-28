@@ -1,7 +1,7 @@
 "use client"
 
 import { useSearchParams } from "next/navigation"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef } from "react"
 import { openEntryToChange } from "@/client/stores/entry"
 import { useEntrySearch } from "@/client/stores/entry-search"
 import { Box } from "@/components/patterns/box"
@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button"
 import { daysOf, type EntryDay, type MoneyLists } from "../domain"
 import { EntryRow } from "./entry-row"
 import { useEntries } from "./use-entries"
+import { useSettled } from "./use-settled"
 import { WithLists } from "./with-lists"
 
 /** Every entry, by day, with what is searched and one filter. */
@@ -37,25 +38,12 @@ function showOnly(id: string) {
   window.history.replaceState(null, "", id === "all" ? pathname : `${pathname}?show=${id}`)
 }
 
-/** What was typed, once nobody has typed for a moment. */
-function useSettled(typed: string): string {
-  const [settled, setSettled] = useState(typed)
-  useEffect(() => {
-    const later = setTimeout(() => {
-      setSettled(typed)
-    }, 250)
-    return () => {
-      clearTimeout(later)
-    }
-  }, [typed])
-  // Everything is there at once when the field is emptied.
-  return typed === "" ? "" : settled
-}
-
 function Entries({ lists }: { lists: MoneyLists }) {
   const { typed } = useEntrySearch()
   const { hidden } = usePreferences()
-  const search = useSettled(typed.trim())
+  const settled = useSettled(typed.trim())
+  // Everything is there at once when the field is emptied.
+  const search = typed.trim() === "" ? "" : settled
   const filters = [...kinds, ...lists.accounts.map(({ id, name }) => ({ id, name }))]
   const wanted = useSearchParams().get("show")
   // An account that is gone shows everything, as its button is gone too.

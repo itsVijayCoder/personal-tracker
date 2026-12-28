@@ -7,7 +7,7 @@ import { formatAmount, type Paise } from "@/shared/money"
 
 export interface AmountProps {
   value: Paise
-  size?: "figure" | "wallet" | "title" | "tile" | "row" | "small" | "note"
+  size?: "figure" | "wallet" | "title" | "sum" | "tile" | "row" | "small" | "note"
   /** What the money does. `moved` stays the owner's, `muted` matters less than what is beside it. */
   tone?: "plain" | "in" | "out" | "moved" | "muted"
   /** `auto` writes a minus below zero and a plus for what comes in, `always` a plus or a minus. */
@@ -20,6 +20,7 @@ const amount = cva("whitespace-nowrap", {
       figure: "font-display text-4xl",
       wallet: "font-display text-3xl",
       title: "font-display text-3xl",
+      sum: "font-display text-2xl",
       // The tile has the font, as its other values are words.
       tile: "",
       row: "text-base tabular-nums",
@@ -54,14 +55,15 @@ export function Amount({ value, size = "row", tone = "plain", sign = "auto" }: A
   // Always four dots, so that they do not tell how large the sum is.
   const digits = hidden ? "••••" : formatAmount(Math.abs(value), { sign: "", grouping })
   const isLead = size === "figure" || size === "wallet" || size === "title"
-  const drawn = isLead ? (
-    <>
-      {before && <span className="mr-[0.06em] font-sans text-[0.7em] font-normal">{before}</span>}
-      {digits}
-    </>
-  ) : (
-    before + digits
-  )
+  const drawn =
+    isLead || size === "sum" ? (
+      <>
+        {before && <span className="mr-[0.06em] font-sans text-[0.7em] font-normal">{before}</span>}
+        {digits}
+      </>
+    ) : (
+      before + digits
+    )
   // A long sum is drawn smaller, never cut or broken over two lines. A page has 20 on each side, and
   // a box in it 16 more. What is narrower says so with `room`.
   const room = `var(--room, ${isLead ? "100vw - 40px" : "100vw - 72px"})`

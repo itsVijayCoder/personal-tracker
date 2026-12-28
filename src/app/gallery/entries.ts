@@ -7,6 +7,7 @@ import { amount } from "@/components/patterns/amount.gallery"
 import { animatedAmount } from "@/components/patterns/animated-amount.gallery"
 import { appShell } from "@/components/patterns/app-shell.gallery"
 import { areaDot } from "@/components/patterns/area-dot.gallery"
+import { betweenArrows } from "@/components/patterns/between-arrows.gallery"
 import { box } from "@/components/patterns/box.gallery"
 import { buttonPair } from "@/components/patterns/button-pair.gallery"
 import { categoryGrid } from "@/components/patterns/category-grid.gallery"
@@ -46,12 +47,14 @@ import { responsiveSheet } from "@/components/patterns/responsive-sheet.gallery"
 import { rowsLoading } from "@/components/patterns/rows-loading.gallery"
 import { searchField } from "@/components/patterns/search-field.gallery"
 import { section } from "@/components/patterns/section.gallery"
+import { sectionLink } from "@/components/patterns/section-link.gallery"
 import { settingRow } from "@/components/patterns/setting-row.gallery"
 import { sheetForm } from "@/components/patterns/sheet-form.gallery"
 import { showMore } from "@/components/patterns/show-more.gallery"
 import { sideNav } from "@/components/patterns/side-nav.gallery"
 import { skyFigure } from "@/components/patterns/sky-figure.gallery"
 import { skyFrame } from "@/components/patterns/sky-frame.gallery"
+import { skyHeader } from "@/components/patterns/sky-header.gallery"
 import { skyScreen } from "@/components/patterns/sky-screen.gallery"
 import { skyline } from "@/components/patterns/skyline.gallery"
 import { splitBar } from "@/components/patterns/split-bar.gallery"
@@ -74,6 +77,7 @@ export const entries: readonly GalleryEntry[] = [
   animatedAmount,
   appShell,
   areaDot,
+  betweenArrows,
   box,
   buttonPair,
   categoryGrid,
@@ -113,12 +117,14 @@ export const entries: readonly GalleryEntry[] = [
   rowsLoading,
   searchField,
   section,
+  sectionLink,
   settingRow,
   sheetForm,
   showMore,
   sideNav,
   skyFigure,
   skyFrame,
+  skyHeader,
   skyline,
   skyScreen,
   splitBar,

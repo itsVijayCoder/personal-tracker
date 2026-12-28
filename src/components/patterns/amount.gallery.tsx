@@ -11,6 +11,7 @@ export const amount: GalleryEntry = {
       <div className="grid justify-items-start gap-2">
         <Amount value={rupees(7433)} size="figure" />
         <Amount value={rupees(7433)} size="title" />
+        <Amount value={rupees(7433)} size="sum" />
         <Amount value={rupees(7433)} />
         <Amount value={rupees(7433)} size="small" />
         <Amount value={rupees(7433)} size="note" />

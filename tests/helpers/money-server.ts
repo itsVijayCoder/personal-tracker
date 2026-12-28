@@ -34,6 +34,8 @@ export function moneyServer(app: MoneyApp) {
   server.on(moneyContracts.savePerson, answer(app.savePerson))
   server.on(moneyContracts.entries, answer(app.entries))
   server.on(moneyContracts.entry, answer(app.entry))
+  server.on(moneyContracts.month, answer(app.month))
+  server.on(moneyContracts.history, answer(app.history))
   server.on(moneyContracts.saveEntry, answer(app.saveEntry))
   server.on(moneyContracts.removeEntry, answer(app.removeEntry))
   server.on(moneyContracts.payBill, answer(app.payBill))

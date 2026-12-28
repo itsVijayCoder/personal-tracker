@@ -1,4 +1,4 @@
-import type { Entry, EntryKind, EntryLine } from "@/modules/money/domain"
+import { type Entry, type EntryKind, type EntryLine, spentIn } from "@/modules/money/domain"
 import type { Area } from "@/shared/area"
 import { addDays, type DateKey, daysBetween } from "@/shared/date"
 import type { Paise } from "@/shared/money"
@@ -51,9 +51,7 @@ export interface SpentSum {
 export const spentByDay = (sums: readonly SpentSum[], today: DateKey): Paise[] =>
   Array.from({ length: glanceDays }, (_, day) => {
     const date = addDays(today, day - glanceDays + 1)
-    return sums
-      .filter((one) => one.date === date)
-      .reduce((spent, { kind, amount }) => spent + (kind === "out" ? amount : -amount), 0)
+    return spentIn(sums.filter((one) => one.date === date))
   })
 
 /** The rows of today with one more, another one in its place, or one less. */

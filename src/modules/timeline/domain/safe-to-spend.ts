@@ -27,7 +27,9 @@ export interface SafeToSpend {
   setAside: readonly CardSetAside[]
   cushion: Paise
   perDay: Paise
-  /** Today's share less today's everyday spending. Below zero when more was spent. */
+  /** What today may cost: safe to spend as it was this morning, divided by the days. */
+  share: Paise
+  /** The share less today's everyday spending. Below zero when more was spent. */
   leftToday: Paise
   /** They always add up to `amount`. */
   lines: readonly SumLine[]
@@ -135,6 +137,7 @@ export function safeToSpend(snapshot: MoneySnapshot): SafeToSpend {
     setAside,
     cushion,
     perDay: aDay(amount, window),
+    share,
     leftToday: Object.values(everydayToday).reduce((left, amount) => left - amount, share),
     lines,
     short:

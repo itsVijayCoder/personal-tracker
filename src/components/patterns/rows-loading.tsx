@@ -1,9 +1,16 @@
 import { Box } from "./box"
 
 /** The shape of a list whose rows are still on their way. */
-export function RowsLoading() {
+export const RowsLoading = () => (
+  <Box>
+    <RowShapes />
+  </Box>
+)
+
+/** The same inside a box that is there already. */
+export function RowShapes() {
   return (
-    <Box>
+    <>
       <p role="status" className="sr-only">
         Reading the list…
       </p>
@@ -13,6 +20,6 @@ export function RowsLoading() {
           <span className={`edge h-3.5 rounded-xs bg-secondary ${width}`} />
         </div>
       ))}
-    </Box>
+    </>
   )
 }

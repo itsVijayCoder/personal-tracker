@@ -24,7 +24,7 @@ export {
   behaviours,
 } from "./behaviours"
 export { type BillAhead, billsAhead } from "./bills-ahead"
-export { leftOfBudget, suggestedBudget } from "./budget"
+export { budgetTone, leftOfBudget, suggestedBudget } from "./budget"
 export {
   billAtStart,
   type BillDays,
@@ -140,10 +140,11 @@ export type {
 export { nameInput, nameKey, shortName } from "./name"
 export { type ListIcon, listIcons } from "./icons"
 export { type AccountColour, accountColours } from "./colours"
-export { type MoneyMonth, moneyMonth, type MonthStart } from "./money-month"
+export { type MoneyMonth, moneyMonth, monthNamed, type MonthStart } from "./money-month"
 export { balancesBack, loanBalances, type Span } from "./history"
 export { addUpMonth, type MonthEntry, type MonthTotals, usualDay } from "./month-totals"
 export { type HistoryMonth, type MoneyHistory, type MonthView, mostBiggest } from "./months"
+export { againstLastMonth, howPaid, type MonthDay, monthDays } from "./month-view"
 export { startLists } from "./start-lists"
 export type {
   AccountType,

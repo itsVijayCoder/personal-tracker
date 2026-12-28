@@ -1,5 +1,4 @@
 export { BeforeCheckRow } from "./before-check-row"
-export { MoneyLinks } from "./money-links"
 export { Balance, OpenWith } from "./balance"
 export {
   AccountList,
@@ -10,6 +9,7 @@ export {
   TypeList,
 } from "./later"
 export { MoneyRows } from "./money-rows"
+export { SpendingScreen } from "./spending-screen"
 export { FirstAccount, OwnAccounts } from "./own-accounts"
 export { useSaveCategory, useSavePerson } from "./use-list-changes"
 export { useLists, useListsOfForm } from "./use-lists"

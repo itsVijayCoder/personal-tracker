@@ -3,7 +3,7 @@
 import { useState } from "react"
 import type { GalleryEntry } from "@/components/gallery/entry"
 import { rupees } from "@/shared/money"
-import { Skyline } from "./skyline"
+import { EmptySkyline, Skyline } from "./skyline"
 
 interface Example {
   /** Rupees of each day, null where nobody knows them. */
@@ -55,6 +55,11 @@ export const skyline: GalleryEntry = {
       <Example amounts={[...usual.slice(0, 20), 90_000, ...none(10)]} usual={4_900} />
     ),
     "Its first day": () => <Example amounts={[450, ...none(30)]} />,
+    "Not known": () => (
+      <div className="mark bg-linear-to-b from-sky-top to-sky-bottom to-88%">
+        <EmptySkyline />
+      </div>
+    ),
     "Nothing spent": () => <Example amounts={[...Array<number>(12).fill(0), ...none(19)]} />,
   },
 }

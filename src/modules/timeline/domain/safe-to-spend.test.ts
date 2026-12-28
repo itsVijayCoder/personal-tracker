@@ -180,12 +180,12 @@ describe("what is left today, with six days and ₹7,433 safe", () => {
     )
 
   it("is the share of the day before anything was spent", () => {
-    expect(after(0)).toMatchObject({ leftToday: 1_238_00, perDay: 1_238_00 })
+    expect(after(0)).toMatchObject({ leftToday: 1_238_00, perDay: 1_238_00, share: 1_238_00 })
   })
 
   it("is ₹998 after ₹240, and ₹262 over after ₹1,500", () => {
-    expect(after(240_00).leftToday).toBe(998_00)
-    expect(after(1_500_00).leftToday).toBe(-262_00)
+    expect(after(240_00)).toMatchObject({ leftToday: 998_00, share: 1_238_00 })
+    expect(after(1_500_00)).toMatchObject({ leftToday: -262_00, share: 1_238_00 })
   })
 
   it("does not grow by overspending, once the figure is held at ₹0", () => {
@@ -201,7 +201,7 @@ describe("what is left today, with six days and ₹7,433 safe", () => {
 
   it("has no share below zero", () => {
     const poor = { accounts: [holds(bank, 5_000_00)], everydayToday: { bank: 100_00 } }
-    expect(after(0, poor).leftToday).toBe(-100_00)
+    expect(after(0, poor)).toMatchObject({ leftToday: -100_00, share: 0 })
   })
 })
 
@@ -438,6 +438,7 @@ describe("someone with no payday, no items, no cards and one account", () => {
       cushion: 10_000_00,
       // 28,400 / 30 = 946.67
       perDay: 946_00,
+      share: 946_00,
       leftToday: 946_00,
       lines: [
         { of: "account", accountId: "bank", amount: 38_400_00 },

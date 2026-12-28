@@ -134,6 +134,15 @@ export function Skyline({ title, days, value, onChange, whole, guide }: SkylineP
   )
 }
 
+/** The ground of a skyline whose days are not known, or not yet, so that nothing jumps. */
+export function EmptySkyline() {
+  return (
+    <div aria-hidden className="mark flex h-37.5 flex-col justify-end wide:h-42.5">
+      <div className="h-6.5 bg-background" />
+    </div>
+  )
+}
+
 interface BarsProps extends Pick<SkylineProps, "days" | "value" | "guide"> {
   room: { width: number; height: number }
   /** The last day that is known. */

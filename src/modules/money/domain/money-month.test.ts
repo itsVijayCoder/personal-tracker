@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { addDays, addMonths, type DateKey } from "@/shared/date"
-import { moneyMonth } from "."
+import { moneyMonth, monthNamed } from "."
 
 /** The due dates of a salary on one day of the month, from November 2026 on. */
 const paydaysOn = (day: number, months = 30): DateKey[] =>
@@ -21,6 +21,13 @@ function monthsOver(starts: Parameters<typeof moneyMonth>[1], from: DateKey, day
 }
 
 describe("a money month", () => {
+  it.each([1, 10, 15, 16, 17, 28])("from the %i is named by its first day alone", (day) => {
+    for (const { start, name } of Array.from({ length: 24 }, (_, months) =>
+      moneyMonth(addMonths("2026-01-20", months), day),
+    ))
+      expect(monthNamed(start)).toBe(name)
+  })
+
   it("from the 1st is the calendar month", () => {
     expect(moneyMonth("2026-12-25", 1)).toEqual({
       name: "2026-12",

@@ -6,6 +6,7 @@ const sizes = {
   figure: { size: "var(--text-4xl)", font: display },
   wallet: { size: "2.375rem", font: display },
   title: { size: "var(--text-3xl)", font: display },
+  sum: { size: "1.625rem", font: display },
   tile: { size: "1.4375rem", font: display },
   row: { size: "var(--text-base)", font: device },
   small: { size: "var(--text-sm)", font: device },
