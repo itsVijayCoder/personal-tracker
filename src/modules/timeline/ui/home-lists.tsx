@@ -12,7 +12,7 @@ import { wholeDayText } from "@/components/text/day"
 import { Button } from "@/components/ui/button"
 import { Decisions } from "@/modules/decisions/ui"
 import type { DateKey } from "@/shared/date"
-import { ahead, type ComingRow, comingIn, type Home } from "../domain"
+import { type ComingRow, comingIn, type Home, project } from "../domain"
 import { tiles } from "./tiles"
 import { dueWords } from "./words"
 
@@ -21,7 +21,7 @@ export function HomeLists({ home }: { home: Home | null }) {
   const day = useHomeView((view) => view.day)
   if (home === null) return <RowsLoading />
   const { snapshot, glance, addedToday } = home
-  const { days } = ahead(snapshot)
+  const days = project(snapshot)
   const chosen = day === 0 ? undefined : days[day]
   return (
     <div className="wide:grid wide:grid-cols-2 wide:gap-x-8.5">
