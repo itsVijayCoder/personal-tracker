@@ -56,6 +56,7 @@ export {
   takenAsPaid,
 } from "./open"
 export {
+  amountDue,
   type CardBillMove,
   countedIn,
   type Movement,

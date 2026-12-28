@@ -3,7 +3,7 @@ import { timelineContracts, type MoneySnapshot, waitKey } from "@/modules/timeli
 import { moneyContracts } from "@/modules/money/domain"
 import { addDays, type DateKey } from "@/shared/date"
 import { formatAmount } from "@/shared/money"
-import { bank, card, savings, secondCard } from "../../../../tests/fixtures/money"
+import { bank, card, loan, savings, secondCard } from "../../../../tests/fixtures/money"
 import {
   bill,
   holds,
@@ -39,7 +39,10 @@ describe("income that should have come", () => {
         text: "₹80,000 into Main bank. It counts once you say that it arrived.",
         yes: {
           label: "It arrived",
-          opens: { sheet: "settle", item: salary(), due: "2026-12-31", date: "2026-12-31" },
+          opens: {
+            ...{ sheet: "settle", item: salary(), amount: 80_000_00 },
+            ...{ due: "2026-12-31", date: "2026-12-31" },
+          },
         },
         no: {
           label: "Not yet",
@@ -210,6 +213,7 @@ describe("a bill that has not gone out", () => {
           opens: {
             sheet: "settle",
             item: once("2026-12-20", { id: "rent", name: "Rent" }),
+            amount: 22_000_00,
             due: "2026-12-20",
             date: "2026-12-25",
           },
@@ -244,6 +248,34 @@ describe("a bill that has not gone out", () => {
         ({ key }) => key,
       ),
     ).toEqual(["income:rent:2026-12-20"])
+  })
+
+  it("asks for no more than is left of a loan, and for nothing once it is paid off", () => {
+    const last = once("2026-12-20", {
+      ...{ id: "bike", name: "Bike loan", label: "loan", amount: 2_000_00 },
+      ...{ entryKind: "move", toAccountId: "loan" },
+    })
+    const facts = (owed: number) => ({
+      accounts: [holds(bank, 38_400_00), holds(loan, -owed)],
+      items: [
+        {
+          item: last,
+          settlements: [
+            {
+              itemId: "bike",
+              date: last.startsOn,
+              result: "reopened",
+              transactionId: null,
+            } as const,
+          ],
+        },
+      ],
+      waitsSince: { [waitKey("bike", last.startsOn)]: "2026-12-20" as const },
+    })
+    const [found] = cardsOn("2026-12-25", facts(500_00))
+    expect(found?.text).toMatch(/^₹500 from Main bank/)
+    expect(found?.yes).toMatchObject({ opens: { sheet: "settle", amount: 500_00 } })
+    expect(cardsOn("2026-12-25", facts(0))).toEqual([])
   })
 
   it("asks for the bill of a card three days after it was due, or after the answer", () => {

@@ -557,7 +557,7 @@ describe("opened for a date of an item", () => {
     await openOn("2027-01-04", "in", [pay])
     const item = facts.items[0]?.item
     if (item === undefined) throw new Error("no item")
-    now = draftToSettle(item, { id: idOf("new"), due, date: due })
+    now = draftToSettle(item, { id: idOf("new"), due, date: due, amount: item.amount })
   }
 
   it("settles that date, with another amount and on another day too", async () => {

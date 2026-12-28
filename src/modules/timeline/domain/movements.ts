@@ -112,6 +112,17 @@ export function plannedUntil(snapshot: MoneySnapshot, until: DateKey): readonly 
     })
 }
 
+/**
+ * What a date that is over still takes: of a loan no more than is owed on it. Null when that is
+ * nothing, or when the date is settled.
+ */
+export const amountDue = (
+  snapshot: MoneySnapshot,
+  { itemId, due }: { itemId: string; due: DateKey },
+): Paise | null =>
+  plannedUntil(snapshot, snapshot.today).find((move) => move.item.id === itemId && move.due === due)
+    ?.amount ?? null
+
 /** The bills of one card up to a day, with the charges that are planned for it. */
 export function billsOf(
   { account, balance }: ReturnType<typeof cardsIn>[number],

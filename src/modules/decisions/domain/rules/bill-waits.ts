@@ -1,5 +1,11 @@
 import { cardBills } from "@/modules/money/domain"
-import { countedIn, mustBeConfirmed, openOccurrences, waitKey } from "@/modules/timeline/domain"
+import {
+  amountDue,
+  countedIn,
+  mustBeConfirmed,
+  openOccurrences,
+  waitKey,
+} from "@/modules/timeline/domain"
 import { addDays, type DateKey } from "@/shared/date"
 import type { DecisionRule } from "../card"
 import { notYet } from "../not-yet"
@@ -22,14 +28,17 @@ export const billWaits: DecisionRule = {
     const ofItems = items
       .filter(({ item }) => !mustBeConfirmed(item, counts))
       .flatMap((state) => {
-        const { id: itemId, name, amount, accountId: fromId } = state.item
+        const { id: itemId, name, accountId: fromId } = state.item
         return openOccurrences(state, today, today)
           .filter(({ due, reopened }) => reopened && isTime(itemId, due, due))
-          .map(({ due }) => ({
-            ...{ id: itemId, date: due, due, name, amount, fromId },
+          .flatMap(({ due }) => {
+            const amount = amountDue(snapshot, { itemId, due })
+            // Nothing is owed any more on the loan that it paid.
+            if (amount === null) return []
             // It was still there when somebody looked, so it went out after that.
-            opens: { sheet: "settle" as const, item: state.item, due, date: today },
-          }))
+            const opens = { sheet: "settle", item: state.item, due, date: today, amount } as const
+            return [{ id: itemId, date: due, due, name, amount, fromId, opens }]
+          })
       })
     const ofCards = cards.flatMap((facts) => {
       const { accountId: cardId } = facts

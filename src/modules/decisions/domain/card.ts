@@ -23,8 +23,8 @@ export const act = <I extends z.ZodType>(
 
 /** What a sheet asks before anything is stored, by the sheet that does. */
 export type Opening =
-  /** `date` is the day that is filled in. */
-  | { sheet: "settle"; item: Item; due: DateKey; date: DateKey }
+  /** `date` and `amount` are filled in. */
+  | { sheet: "settle"; item: Item; due: DateKey; date: DateKey; amount: Paise }
   | { sheet: "pay-bill"; cardId: string; paidFromId: string; statementDate: DateKey }
   | { sheet: "statement"; cardId: string; statementDate: DateKey; amount: Paise }
 

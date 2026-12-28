@@ -39,7 +39,7 @@ export const incomeWaits: DecisionRule = {
           due,
           title: `${name} ${due === today ? "is" : "was"} due ${when(due, today)}`,
           text: `${write(amount)} into ${accountName(snapshot, into)}. It counts once you say that it arrived.`,
-          yes: { label: "It arrived", opens: { sheet: "settle", item, due, date } },
+          yes: { label: "It arrived", opens: { sheet: "settle", item, due, date, amount } },
           no: isLate
             ? {
                 label: "Skip this one",
