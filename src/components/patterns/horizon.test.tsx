@@ -122,6 +122,30 @@ it("goes to the day of a tap, and back when the page says so", async () => {
   expect(now()).toBe(0)
 })
 
+it("keeps the click of a drag to itself, and no other", async () => {
+  const pressed = vi.fn()
+  // As fast as a click that belongs to the drag would come.
+  const press = (name: string) =>
+    page
+      .getByRole("button", { name })
+      .element()
+      .dispatchEvent(new MouseEvent("click", { bubbles: true }))
+  show(
+    <>
+      <Example />
+      <button onClick={pressed}>Elsewhere</button>
+    </>,
+  )
+  const y = box().top + 100
+  await drag([xOfDay(0) + 5, y], [xOfDay(10.4), y])
+  const day = now()
+  press("Back")
+  expect(now()).toBe(day)
+  await drag([xOfDay(10), y], [xOfDay(14.4), y])
+  press("Elsewhere")
+  expect(pressed).toHaveBeenCalledOnce()
+})
+
 it("lets a finger that goes up or down scroll the page", async () => {
   show(<Example />)
   const x = xOfDay(6)

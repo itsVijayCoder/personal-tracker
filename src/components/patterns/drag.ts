@@ -72,9 +72,10 @@ export function followFinger(pressed: Pressed<HTMLElement>, drag: Drag): void {
       click.stopPropagation()
       click.preventDefault()
     }
-    window.addEventListener("click", swallow, { capture: true, once: true })
+    // Only here, as a click anywhere else is somebody's next one.
+    element.addEventListener("click", swallow, { capture: true, once: true })
     setTimeout(() => {
-      window.removeEventListener("click", swallow, { capture: true })
+      element.removeEventListener("click", swallow, { capture: true })
     }, clickAfter)
     drag.drop({ dx: event.clientX - left, speed: speedAt(event.timeStamp) })
   }
