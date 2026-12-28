@@ -8,6 +8,7 @@ import {
   longestGap,
   type MoneySnapshot,
   openOccurrences,
+  plannedUntil,
   settledDays,
   withEntry,
 } from "@/modules/timeline/domain"
@@ -67,6 +68,9 @@ const isOwed = ({ accounts }: MoneySnapshot, id: string | null) =>
       account.id === id && account.holder === "me" && behaviourOf(account.behaviour).owes,
   )
 
+const isLoan = ({ accounts }: MoneySnapshot, id: string | null) =>
+  accounts.some(({ account }) => account.id === id && account.holder === "me" && account.loan)
+
 function isAbout(draft: MatchDraft, item: Item, facts: MoneySnapshot): boolean {
   if (draft.kind !== item.entryKind) return false
   if (draft.kind === "move") {
@@ -86,17 +90,32 @@ function datesFor<Date extends Due>(draft: MatchDraft, dates: readonly Date[], t
   return [...dates.filter(isOverdue), ...nearest.slice(0, 1)]
 }
 
-function datesOf(state: ItemState, from: DateKey, { today, assumed }: MoneySnapshot) {
+/**
+ * Whether a date is still to be paid. One of a loan on which nothing was owed then is not, though
+ * nobody settled it. The job leaves it out by the same rule.
+ */
+function missingIn(facts: MoneySnapshot, item: Item): (due: DateKey) => boolean {
+  const { today } = facts
+  if (!isLoan(facts, item.toAccountId)) return () => true
+  const missed = new Set(
+    plannedUntil(facts, today).flatMap((move) => (move.item.id === item.id ? [move.due] : [])),
+  )
+  return (due) => due >= today || missed.has(due)
+}
+
+function datesOf(state: ItemState, from: DateKey, facts: MoneySnapshot) {
+  const { today, assumed } = facts
   const { item, settlements } = state
   const { amount, rule, isMainIncome } = item
   const half = Math.floor(longestGap(rule) / 2)
   // For the main income, half of its period.
   const reach = isMainIncome && rule.repeats !== "once" ? half : nearby
-  const until = addDays(from, reach)
+  const isMissing = missingIn(facts, item)
+  const dates = openOccurrences(state, today, addDays(from, reach))
   return [
-    ...openOccurrences(state, today, until).map(({ due }) => ({
-      ...{ due, amount, reach, replaces: [] },
-    })),
+    ...dates
+      .filter(({ due }) => isMissing(due))
+      .map(({ due }) => ({ due, amount, reach, replaces: [] })),
     ...settlements.flatMap(({ date: due, transactionId }) => {
       const replaces = assumed.filter(({ id }) => id === transactionId)
       const late = rule.repeats === "once" ? settledDays : Math.max(nearby, half)

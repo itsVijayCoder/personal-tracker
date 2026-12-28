@@ -41,7 +41,7 @@ export {
   stillHappens,
   takenAsPaid,
 } from "./open"
-export type { CardBillMove, Movement, PlannedMove } from "./movements"
+export { type CardBillMove, type Movement, type PlannedMove, plannedUntil } from "./movements"
 export { type DayProjection, project } from "./project"
 export { monthlyTotal, type Repeating, repeatingIn } from "./repeating"
 export { everyText, type Repeat, repeatOf, ruleFor } from "./rule-text"

@@ -276,3 +276,50 @@ describe("an entry", () => {
     expect(doubts({ ...typed, date: "2026-12-26" })).toEqual([])
   })
 })
+
+describe("a payment of a loan that was cleared and borrowed from again", () => {
+  const monthly = item({
+    ...{ id: "pay", name: "Personal loan", entryKind: "move", toAccountId: "loan" },
+    ...{ amount: 4_000_00, startsOn: "2026-09-22", rule: { repeats: "month", every: 1, day: 22 } },
+  })
+  const free = { ...loan, loan: { rateBps: null, paymentDay: 22, since: null, earlier: [] } }
+  const move = (id: string, change: Partial<Entry>) => entry({ id, kind: "move", ...change })
+  const cleared = move("cleared", { toAccountId: "loan", amount: 1_500_00, date: "2026-09-22" })
+  const borrowed = move("borrowed", {
+    ...{ accountId: "loan", toAccountId: "bank", amount: 10_000_00, date: "2026-12-06" },
+  })
+  const assumed = move("assumed", {
+    ...{ toAccountId: "loan", amount: 4_000_00, date: "2026-12-22", itemId: "pay", assumed: true },
+  })
+  const paid = ["2026-09-22", "2026-12-22"] as const
+  /** Its balance and its entries are what the facts hold of a loan. */
+  const since = (entries: readonly Entry[], balance: number, owed = 1_500_00) =>
+    facts({
+      accounts: [holds(bank, 38_400_00), { ...holds(free, -owed, "2026-09-01"), balance, entries }],
+      assumed: [assumed],
+      items: [
+        {
+          item: monthly,
+          settlements: paid.map((date) => ({
+            ...{ itemId: "pay", date, result: "paid" },
+            transactionId: date === "2026-12-22" ? "assumed" : "cleared",
+          })),
+        },
+      ],
+    })
+  const typed = move("typed", { toAccountId: "loan", amount: 4_000_00, date: "2026-12-22" })
+
+  it("takes the place of what was assumed, and is for no day on which nothing was owed", () => {
+    const again = since([cleared, borrowed, assumed], -6_000_00)
+    expect(matchItems(typed, again)).toMatchObject([{ due: "2026-12-22", isOn: true }])
+  })
+
+  it("can still be for a day that was missed while something was owed", () => {
+    const owed = since([cleared, borrowed, assumed], -14_500_00, 10_000_00)
+    expect(matchItems(typed, owed).map(({ due }) => due)).toEqual([
+      "2026-12-22",
+      "2026-11-22",
+      "2026-10-22",
+    ])
+  })
+})
