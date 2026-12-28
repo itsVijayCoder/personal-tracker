@@ -8,6 +8,10 @@ export const ItemSheet = dynamic(() => import("./item-sheet").then((file) => fil
   ssr: false,
 })
 
+export const HowSheet = dynamic(() => import("./how-sheet").then((file) => file.HowSheet), {
+  ssr: false,
+})
+
 /** What is below the horizon. The figure comes first. */
 export const HomeLists = dynamic(() => import("./home-lists").then((file) => file.HomeLists), {
   ssr: false,

@@ -62,7 +62,7 @@ export { type SafeToSpend, safeToSpend, type SumLine } from "./safe-to-spend"
 export type { CardSetAside } from "./set-aside"
 export { type SettleInput, settleInput } from "./settle-input"
 export { isPastSettled, settledDays, type SettledState, settledState } from "./settled"
-export { type Shortfall, shortfallText } from "./shortfall"
+export { onDay, type Shortfall, shortfallText, shortfallWhen } from "./shortfall"
 export {
   type AccountState,
   type MainIncomeState,

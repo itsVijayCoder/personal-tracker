@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { type ReactNode, useEffect } from "react"
+import { type ReactNode, useEffect, useState } from "react"
 import { chooseDay, restHome, useHomeView } from "@/client/stores/home"
 import { Box } from "@/components/patterns/box"
 import { FlatSky } from "@/components/patterns/flat-sky"
@@ -12,7 +12,7 @@ import { useWriteAmount } from "@/components/patterns/use-write-amount"
 import { buttonVariants } from "@/components/ui/button"
 import { ahead, type Home, isKnown, type MoneySnapshot } from "../domain"
 import { daysInWords, wordsFor } from "./home-words"
-import { HomeLists } from "./later"
+import { HomeLists, HowSheet } from "./later"
 import { useHome } from "./use-home"
 
 /** What is safe to spend, the thirty days ahead, and what they hold. */
@@ -60,6 +60,7 @@ function Unknown({ children }: { children: ReactNode }) {
 
 function Known({ home }: { home: Home }) {
   const { snapshot } = home
+  const [isHowOpen, setHowOpen] = useState(false)
   useEffect(() => restHome, [snapshot.today])
   if (!isKnown(snapshot))
     return (
@@ -75,14 +76,20 @@ function Known({ home }: { home: Home }) {
   return (
     <>
       <div className="bleed">
-        <Sky snapshot={snapshot} />
+        <Sky
+          snapshot={snapshot}
+          onHow={() => {
+            setHowOpen(true)
+          }}
+        />
       </div>
       <HomeLists home={home} />
+      <HowSheet snapshot={snapshot} open={isHowOpen} onOpenChange={setHowOpen} />
     </>
   )
 }
 
-function Sky({ snapshot }: { snapshot: MoneySnapshot }) {
+function Sky({ snapshot, onHow }: { snapshot: MoneySnapshot; onHow: () => void }) {
   const { day, hasLooked } = useHomeView()
   const write = useWriteAmount()
   const { cushion } = snapshot.settings
@@ -107,7 +114,13 @@ function Sky({ snapshot }: { snapshot: MoneySnapshot }) {
       hint="Drag to look ahead"
       isHintShown={!hasLooked}
     >
-      <SkyFigure above={above} value={amount} below={below} isFollowing={day !== 0} />
+      <SkyFigure
+        above={above}
+        {...(day === 0 && { ask: { label: "How?", onPress: onHow } })}
+        value={amount}
+        below={below}
+        isFollowing={day !== 0}
+      />
     </Horizon>
   )
 }

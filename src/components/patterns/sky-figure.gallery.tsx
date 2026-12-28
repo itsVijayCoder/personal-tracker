@@ -16,6 +16,7 @@ export const skyFigure: GalleryEntry = {
       <InTheSky>
         <SkyFigure
           above="Safe to spend"
+          ask={{ label: "How?", onPress: () => undefined }}
           value={rupees(7433)}
           below="until payday, about ₹1,238 a day"
         />

@@ -63,6 +63,14 @@ test("Home at rest and on a day ahead", async ({ page, isMobile }) => {
   await look(page, "home")
   await expectNothingSideways(page, isMobile)
 
+  await button(page, "Safe to spend How?").click()
+  const how = page.getByRole("dialog", { name: "How this is worked out" })
+  await expect(how.getByText("Owed on Online card")).toBeVisible()
+  await look(page, "how")
+  await expectNothingSideways(page, isMobile)
+  await button(page, "Got it").click()
+  await expect(how).toBeHidden()
+
   for (let day = 0; day < 6; day++) await slider(page).press("ArrowRight")
   await expect(page.getByText("Payday", { exact: true })).toBeVisible()
   await expect(part(page, "Thursday 31 Dec").getByRole("link")).toHaveCount(1)

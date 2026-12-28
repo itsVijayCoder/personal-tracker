@@ -70,7 +70,7 @@ const key = (name: string) => {
 describe("at rest", () => {
   it("says what is safe to spend, how long it lasts and what is coming", async () => {
     await show()
-    await says("Safe to spend₹11,920₹11,920until payday, about ₹1,986 a day")
+    await says("Safe to spend How?₹11,920₹11,920until payday, about ₹1,986 a day")
     await expect.element(slider).toHaveAttribute("aria-valuetext", "Today, ₹11,920 safe to spend")
     await expect.poll(() => textOf(part("Coming up"))).toMatch(/29 DecRent−₹8,000.*Salary\+₹80,000/)
     await expect.poll(() => textOf(part("At a glance"))).toBe("At a glanceMoney ₹0 spent today")
@@ -139,7 +139,7 @@ describe("a day ahead", () => {
     key("ArrowRight")
     await says("Thursday 31 Dec₹1,03,721Payday")
     await press("Back to today")
-    await says("Safe to spend₹11,920")
+    await says("Safe to spend How?₹11,920")
     await expect.element(slider).toHaveAttribute("aria-valuenow", "0")
     await expect.element(part("Coming up")).toBeVisible()
   })
@@ -153,6 +153,20 @@ describe("a day ahead", () => {
     await press("Back to today")
     expect(isShown()).toBe("0")
   })
+})
+
+it("explains the figure, line by line", async () => {
+  await show()
+  await press("Safe to spend How?")
+  const dialog = page.getByRole("dialog", { name: "How this is worked out" })
+  await expect
+    .poll(() => textOf(dialog))
+    .toContain(
+      "Until payday on Thursday.Main bank₹31,221Cash₹500Bills up to Tue, 29 Dec−₹8,000" +
+        "Owed on Everyday card−₹1,801Your cushion−₹10,000Safe to spend₹11,920",
+    )
+  await press("Got it")
+  await expect.element(dialog).not.toBeInTheDocument()
 })
 
 describe("something new", () => {

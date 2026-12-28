@@ -17,7 +17,7 @@ interface Words {
 }
 
 /** The name of the main income that waits. */
-function lateIncomeName({ items, mainIncome }: MoneySnapshot): string {
+export function lateIncomeName({ items, mainIncome }: MoneySnapshot): string {
   const late = items.find(
     (state) =>
       state.item.isMainIncome &&

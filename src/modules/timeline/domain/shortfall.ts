@@ -19,7 +19,7 @@ const weekday = format({ weekday: "long" })
 const month = format({ month: "short" })
 
 /** "today", "on Tuesday" within a week, then "on 6 Jan". */
-function onDay(date: DateKey, today: DateKey): string {
+export function onDay(date: DateKey, today: DateKey): string {
   const days = daysBetween(today, date)
   if (days === 0) return "today"
   const day = new Date(`${date}T00:00:00Z`)
@@ -27,7 +27,7 @@ function onDay(date: DateKey, today: DateKey): string {
 }
 
 /** "on Tuesday", or "once your card is paid". */
-const shortfallWhen = ({ date, because, cards }: Shortfall, today: DateKey): string =>
+export const shortfallWhen = ({ date, because, cards }: Shortfall, today: DateKey): string =>
   because === "balance"
     ? onDay(date, today)
     : `once your ${cards === 1 ? "card is" : "cards are"} paid`
