@@ -35,12 +35,13 @@ const questions: readonly Question[] = [
   },
 ]
 
-function Answered({ given }: { given: readonly Question[] }) {
+function Answered({ title, given }: { title: string; given: readonly Question[] }) {
   const [gone, setGone] = useState<readonly string[]>([])
   const last = gone.at(-1)
   return (
     <>
       <DecisionStack
+        title={title}
         questions={given.filter(({ key }) => !gone.includes(key))}
         onAnswer={(key, side) => {
           if (given.find((one) => one.key === key)?.[side].asks) return
@@ -66,8 +67,8 @@ function Answered({ given }: { given: readonly Question[] }) {
 export const decisionStack: GalleryEntry = {
   name: "decision-stack",
   states: {
-    "Four questions": () => <Answered given={questions} />,
-    "The last one": () => <Answered given={questions.slice(-1)} />,
-    "Nothing to answer": () => <Answered given={[]} />,
+    "Four questions": () => <Answered title="Four" given={questions} />,
+    "The last one": () => <Answered title="One" given={questions.slice(-1)} />,
+    "Nothing to answer": () => <Answered title="None" given={[]} />,
   },
 }

@@ -22,6 +22,7 @@ function Stack({ given }: { given: readonly Question[] }) {
   }, [])
   return (
     <DecisionStack
+      title="Decisions"
       questions={questions}
       onAnswer={(key, side) => {
         answers.push([key, side])

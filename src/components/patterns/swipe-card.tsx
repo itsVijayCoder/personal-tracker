@@ -115,7 +115,7 @@ function Face({ question, titleId, rest, onAnswer }: FaceProps) {
           key={side}
           aria-hidden
           data-side={side}
-          className="absolute top-4 rounded-lg bg-on-solid px-2.75 py-1 font-bold text-solid-ink opacity-0 data-[side=no]:left-4 data-[side=yes]:right-4"
+          className="edge absolute top-4 rounded-lg bg-on-solid px-2.75 py-1 font-bold text-solid-ink opacity-0 data-[side=no]:left-4 data-[side=yes]:right-4"
         >
           {question[side].label}
         </span>
@@ -261,7 +261,7 @@ export function SwipeCard({ question, rest, at, from, onMove, onAnswer }: SwipeC
       <div
         aria-hidden
         style={{ opacity: at * 0.4 }}
-        className="pointer-events-none absolute inset-0 rounded-3xl bg-scrim transition-opacity duration-(--time-content)"
+        className="mark pointer-events-none absolute inset-0 rounded-3xl bg-scrim transition-opacity duration-(--time-content)"
       />
     </article>
   )

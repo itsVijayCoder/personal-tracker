@@ -34,7 +34,7 @@ export type MoneyStep = "accounts" | "income" | "usual" | "bills"  // steps 4 to
 // components/patterns
 <Horizon title days value onChange guide hint isHintShown>figure and words</Horizon>
 // a day: { amount, withAwaited, sky, name, label?, dots? }
-<SwipeCard> <DecisionStack questions onAnswer /> <GlanceTile …/>
+<SwipeCard> <DecisionStack title questions onAnswer /> <GlanceTile …/>
 ```
 
 ## Tasks

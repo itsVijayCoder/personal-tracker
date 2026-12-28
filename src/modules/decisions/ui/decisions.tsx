@@ -50,6 +50,7 @@ export function Decisions({ home }: { home: Home }) {
   return (
     <>
       <DecisionStack
+        title="Decisions"
         questions={cards.map(({ key, area, title, text, yes, no }) => ({
           ...{ key, area, title, text, yes: shownAs(yes), no: shownAs(no) },
         }))}

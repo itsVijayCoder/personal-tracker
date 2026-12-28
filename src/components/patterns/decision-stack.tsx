@@ -12,6 +12,8 @@ import {
 } from "./swipe-card"
 
 interface DecisionStackProps {
+  /** What it is, for a screen reader. */
+  title: string
   /** The first one is asked. An answered one is left out by who keeps them. */
   questions: readonly Question[]
   onAnswer: (key: string, side: Side) => void
@@ -28,7 +30,7 @@ interface Flying {
 const visible = 3
 
 /** What needs an answer, one question at a time. Up to three of the cards can be seen. */
-export function DecisionStack({ questions, onAnswer }: DecisionStackProps) {
+export function DecisionStack({ title, questions, onAnswer }: DecisionStackProps) {
   const stack = useRef<HTMLElement>(null)
   const [flying, setFlying] = useState<readonly Flying[]>([])
   /** To which side each card went, in case it is taken back. */
@@ -84,7 +86,7 @@ export function DecisionStack({ questions, onAnswer }: DecisionStackProps) {
   return (
     <section
       ref={stack}
-      aria-label="Decisions"
+      aria-label={title}
       className="relative mt-3.5 mr-[calc(-1*var(--page-right,0px))] ml-[calc(-1*var(--page-left,0px))] grid overflow-x-clip pr-[var(--page-right,0px)] pl-[var(--page-left,0px)] wide:mx-0 wide:overflow-x-visible wide:px-0"
       style={{ paddingBottom: Math.max(0, shown.length - 1) * 11 }}
     >
@@ -94,7 +96,7 @@ export function DecisionStack({ questions, onAnswer }: DecisionStackProps) {
           tabIndex={-1}
           className="edge col-start-1 row-start-1 flex items-center gap-3.5 self-start rounded-2xl bg-card p-4.5 shadow-box outline-none"
         >
-          <span className="grid size-10.5 shrink-0 place-items-center rounded-full bg-secondary">
+          <span className="edge grid size-10.5 shrink-0 place-items-center rounded-full bg-secondary">
             <Icon name="check" className="size-5 animate-draw" />
           </span>
           <div>
