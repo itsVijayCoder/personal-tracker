@@ -30,6 +30,7 @@ import {
   type,
 } from "../../../../tests/helpers/entry-screen"
 import { refuse } from "../../../../tests/helpers/fake-server"
+import { answer } from "../../../../tests/helpers/money-server"
 import { decisionContracts } from "../domain"
 
 /*
@@ -193,13 +194,64 @@ it("is not stored beside the answer of another device after a try that was lost"
   })
   await press("Save ₹80,000")
   await expect.element(page.getByRole("alert").first()).toBeVisible()
-  behind.server.on(timelineContracts.settle, behind.app.settle)
+  behind.server.on(timelineContracts.settle, answer(behind.app.settle))
   await behind.app.settle({ itemId: salary.id, date: "2026-12-24", result: "paid" })
   await behind.client.invalidateQueries()
   await press("Save ₹80,000")
   await expect.element(page.getByText(/^This was recorded already/).first()).toBeVisible()
   expect(await balance("Main bank")).toBe(1_30_000_00)
   expect(behind.server.asked(moneyContracts.saveEntry)).toEqual([])
+})
+
+it.each(["is listed as settled", "is so old that nobody lists it any more"])(
+  "goes on when the try was stored though no answer came, and its date %s",
+  async (what) => {
+    await show()
+    await press("It arrived")
+    await amountIs("₹80,000")
+    behind.server.on(timelineContracts.settle, async (input) => {
+      await behind.app.settle(input)
+      throw new TypeError("no answer")
+    })
+    await press("Save ₹80,000")
+    await expect.element(page.getByRole("alert").first()).toBeVisible()
+    behind.server.on(timelineContracts.settle, answer(behind.app.settle))
+    if (what !== "is listed as settled") {
+      behind.server.on(timelineContracts.home, async () => {
+        const home = await behind.app.home()
+        return { ...home, snapshot: { ...home.snapshot, items: [] } }
+      })
+      behind.server.on(timelineContracts.moneySnapshot, async () => ({
+        ...(await behind.app.snapshot()),
+        items: [],
+      }))
+    }
+    await behind.client.invalidateQueries()
+    await topIs(billCard)
+    await press("Save ₹80,000")
+    await gone()
+    expect(await balance("Main bank")).toBe(1_30_000_00)
+  },
+)
+
+it("says where it is when the stored try was changed on another device meanwhile", async () => {
+  await show()
+  await press("It arrived")
+  await amountIs("₹80,000")
+  behind.server.on(timelineContracts.settle, async (input) => {
+    await behind.app.settle(input)
+    if (input.entry) await behind.app.saveEntry({ ...input.entry, note: "Pay", version: 1 })
+    throw new TypeError("no answer")
+  })
+  await press("Save ₹80,000")
+  await expect.element(page.getByRole("alert").first()).toBeVisible()
+  behind.server.on(timelineContracts.settle, answer(behind.app.settle))
+  await behind.client.invalidateQueries()
+  await press("Save ₹80,000")
+  await expect.element(page.getByText(/and was changed since/).first()).toBeVisible()
+  await press("Save ₹80,000")
+  await expect.element(page.getByText(/^The last try was saved/).first()).toBeVisible()
+  expect(await balance("Main bank")).toBe(1_30_000_00)
 })
 
 describe("the amount of the real statement", () => {

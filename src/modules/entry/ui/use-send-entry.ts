@@ -57,6 +57,8 @@ function withBill(sent: Sending, bill: BillAnswer | undefined): Sending {
     : { as: "pay-bill", input: { ...sent.input, entry } }
 }
 
+const lastWasSaved = "The last try was saved. You will find it under All entries."
+
 /** It is on the screen again, to be looked at and saved once more. */
 const notSent = { open: true, saving: false, next: null }
 
@@ -198,7 +200,7 @@ export function useSendEntry() {
       const day = (date: DateKey) => dateText(date, today)
       settle(
         given,
-        (draft) => {
+        (draft, isGone) => {
           if (draft.editing !== null && !isWritten(draft)) {
             // It is stored just as it stands there.
             finishEntry()
@@ -206,19 +208,22 @@ export function useSendEntry() {
           }
           if (draft.editing !== null && isPlanned(draft, today)) {
             // The last try stored it without anything to come.
-            giveBack("The last try was saved. You will find it under All entries.")
+            giveBack(lastWasSaved)
             return
           }
           const { answered } = askedOf(draft, snapshot)
-          if (answered !== null) {
-            // The last try was not stored, and another device was first.
-            giveBack(answeredWords[answered] || "The last try was not saved. Save it again.", {
+          const { unanswered: last } = getState()
+          // The last try did it. The same once more brings its answer, and stores nothing.
+          const isStored = answered !== null && last?.as === "settle" && !isGone
+          if (answered !== null && !isStored) {
+            // Another device was first, or has changed it since.
+            giveBack(answered === "stored" ? lastWasSaved : answeredWords[answered], {
               unanswered: null,
             })
             void client.invalidateQueries()
             return
           }
-          const sent = withBill(sendingOf(draft, lists, snapshot), bill)
+          const sent = isStored ? last : withBill(sendingOf(draft, lists, snapshot), bill)
           const words = savedText(draft, lists, { amount: write, day, snapshot })
           const next = () => reduceDraft(draft, { do: "next", id: newId(), today }, lists)
           const update = onHome(lists, bill, (home) => {

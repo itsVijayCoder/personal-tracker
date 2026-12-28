@@ -7,17 +7,18 @@ import { AppError } from "../../src/shared/errors"
 import type { MoneyApp } from "../memory/money-app"
 import { fakeServer, refuse } from "./fake-server"
 
+/** What a use case throws goes out as the server would send it. */
+export const answer =
+  <I, O>(useCase: (input: I) => Promise<O>) =>
+  (input: I): Promise<O | Response> =>
+    useCase(input).catch((error: unknown) => {
+      if (error instanceof AppError) return refuse(error.code, error.message)
+      throw error
+    })
+
 /** The network of a page with the real use cases of money behind it. */
 export function moneyServer(app: MoneyApp) {
   const server = fakeServer()
-  /** What the app throws goes out as the server would send it. */
-  const answer =
-    <I, O>(useCase: (input: I) => Promise<O>) =>
-    (input: I): Promise<O | Response> =>
-      useCase(input).catch((error: unknown) => {
-        if (error instanceof AppError) return refuse(error.code, error.message)
-        throw error
-      })
 
   server.on(moneyContracts.lists, answer(app.lists))
   server.on(moneyContracts.oftenBought, answer(app.oftenBought))
