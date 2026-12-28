@@ -156,6 +156,12 @@ it("draws the usual day where its amount is", () => {
   expect(within(document.body, "[data-slot=guide] text").textContent).toBe("Usual day")
 })
 
+it("keeps a usual day above every bar inside the chart", () => {
+  show(<Example all={[...Array<number>(8).fill(1_600), ...toCome(2)]} guide={2_000} />)
+  const line = within(document.body, "[data-slot=guide] line")
+  expect(Number(line.getAttribute("y1"))).toBeCloseTo(14)
+})
+
 it("has a table of the days that are known", () => {
   show(<Example all={[null, 0, 550_50, ...toCome(2)]} />)
   const rows = page.getByRole("row").elements()

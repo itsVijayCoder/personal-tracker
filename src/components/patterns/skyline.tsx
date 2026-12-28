@@ -154,7 +154,7 @@ function Bars({ days, value, guide, room, last }: BarsProps) {
   const { slot, middle } = slotsOf(days.length, room)
   const width = Math.min(widest, slot - gap)
   const top = heightsBetween(
-    days.map(({ amount }) => Math.max(0, amount ?? 0)),
+    [guide?.amount ?? 0, ...days.map(({ amount }) => amount ?? 0)].map((one) => Math.max(0, one)),
     { foot, top: above },
   )
   const isOn = (at: number) => (value === null ? days[at]?.isToday === true : at === value)
