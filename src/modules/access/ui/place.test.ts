@@ -1,4 +1,5 @@
 import { expect, it } from "vitest"
+import type { MoneyStep } from "../domain"
 import { type Access, placeFor } from "./place"
 
 const signedOut = (setUpOpen: boolean): Access => ({ is: "signed_out", setUpOpen })
@@ -7,7 +8,10 @@ const locked = (pinTriesLeft: number | null): Access => ({
   pinTriesLeft,
   fingerprintFirst: true,
 })
-const unlocked = (missing: "pin" | "codes" | null): Access => ({ is: "unlocked", missing })
+const unlocked = (missing: "pin" | "codes" | MoneyStep | null): Access => ({
+  is: "unlocked",
+  missing,
+})
 
 it.each<[string, Access, string, string | null]>([
   ["nobody knows yet", { is: "asking" }, "/money", null],
@@ -20,6 +24,9 @@ it.each<[string, Access, string, string | null]>([
   ["a stranger who tries set-up", signedOut(false), "/set-up", "/sign-in"],
   ["set-up without an MPIN", unlocked("pin"), "/", "/set-up"],
   ["set-up without saved codes", unlocked("codes"), "/money", "/set-up"],
+  ["set-up without a bank account", unlocked("accounts"), "/", "/set-up"],
+  ["set-up that was left at its last step", unlocked("bills"), "/money", "/set-up"],
+  ["set-up that goes on", unlocked("income"), "/set-up", "/set-up"],
   ["an open app", unlocked(null), "/money", "/money"],
   ["an open app at the door", unlocked(null), "/sign-in", "/"],
   ["an open app after set-up", unlocked(null), "/set-up", "/"],

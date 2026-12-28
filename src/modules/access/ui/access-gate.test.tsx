@@ -408,7 +408,7 @@ it("goes on with set-up where a refresh interrupted it, with new codes", async (
     return done
   })
   start(<SetUpScreen />)
-  await expect.element(page.getByText("Step 3 of 3")).toBeVisible()
+  await expect.element(page.getByText("Step 3 of 7")).toBeVisible()
   await userEvent.click(button("Show new codes"))
   await expect.element(page.getByText("TEST AAAA TEST AAAA")).toBeVisible()
   // Nobody goes on without having saved them.

@@ -45,15 +45,18 @@ export function newItem(
   const all = accountsFor(entryKind, lists)
   const usual = entryKind === "in" ? lists.incomeAccountId : lists.payAccountId
   const isSubscription = label === "subscription"
+  const isMainIncome = label === "income" && !hasMainIncome
   const own = shownCategories(lists.categories).find(({ starter }) => starter === "subscriptions")
   return {
-    ...{ id: newId(), version: 0, entryKind, label, name: "", amount: "" },
+    ...{ id: newId(), version: 0, entryKind, label, amount: "" },
+    // What it is for most people. Its category follows from that.
+    name: isMainIncome ? "Salary" : "",
     repeat: { unit: "month", every: 1 },
     startsOn: label === "bill" ? addDays(today, 7) : addMonths(today, 1),
     accountId: (all.find(({ id }) => id === usual) ?? all[0])?.id ?? null,
     toAccountId: null,
     categoryId: isSubscription ? (own?.id ?? null) : null,
-    isMainIncome: label === "income" && !hasMainIncome,
+    isMainIncome,
     ...{ isTrial: false, tracksUse: isSubscription, cancelUrl: "" },
   }
 }

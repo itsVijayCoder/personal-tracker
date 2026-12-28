@@ -28,6 +28,7 @@ import {
   makeStatements,
   type MoneyReader,
 } from "../../src/modules/money/application"
+import { makeFinishMoneyStep } from "../../src/modules/access/application"
 import type { ListedAccount } from "../../src/modules/money/domain"
 import { type DecisionReader, makePutOff } from "../../src/modules/decisions/application"
 import { type ChangeReader, makeUndoChange } from "../../src/modules/settings/application"
@@ -76,6 +77,7 @@ export function appOn(ports: Ports) {
     saveAccount: asked(makeSaveAccount(ports)),
     closeAccount: asked(makeCloseAccount(ports)),
     reopenAccount: asked(makeReopenAccount(ports)),
+    finishMoneyStep: asked(makeFinishMoneyStep(ports)),
     reorder: asked(makeReorder(ports)),
     saveType: asked(makeSaveType(ports)),
     removeType: asked(makeRemoveType(ports)),

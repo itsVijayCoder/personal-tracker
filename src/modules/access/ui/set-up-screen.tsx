@@ -1,24 +1,30 @@
 "use client"
 
 import { useQueryClient } from "@tanstack/react-query"
+import { moneySteps } from "../domain"
 import { ChoosePin } from "./choose-pin"
 import { askState, useGate } from "./gate"
+import { MoneySteps } from "./money-steps"
 import { PasskeyForm } from "./passkey-form"
 import { SaveCodes } from "./save-codes"
 
-const of = 3
+/** The passkey, the MPIN and the codes, and then money. */
+const beforeMoney = 3
+const of = beforeMoney + moneySteps.length
 
-/** The first three steps. The server says which is missing, so a refresh goes on where it was. */
+/** The steps of the first run. The server says which is missing, so any device goes on there. */
 export function SetUpScreen() {
   const client = useQueryClient()
   const access = useGate((gate) => gate.access)
   const onDone = () => askState(client)
   if (access.is === "unlocked") {
-    return access.missing === "pin" ? (
-      <ChoosePin step={{ now: 2, of }} onDone={onDone} />
-    ) : (
-      <SaveCodes step={{ now: 3, of }} onDone={onDone} />
-    )
+    const { missing } = access
+    if (missing === "pin") return <ChoosePin step={{ now: 2, of }} onDone={onDone} />
+    if (missing === "codes" || missing === null) {
+      return <SaveCodes step={{ now: beforeMoney, of }} onDone={onDone} />
+    }
+    const now = beforeMoney + 1 + moneySteps.indexOf(missing)
+    return <MoneySteps missing={missing} step={{ now, of }} />
   }
   return (
     <PasskeyForm

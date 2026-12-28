@@ -28,12 +28,14 @@ import { useListsOfForm } from "./use-lists"
 
 interface AccountSheetProps {
   sheet: Sheet<ListedAccount | null>
+  /** What a new one is to begin with. */
+  startType?: ListedType | undefined
   /** For a screen that goes on with it. The sheet then says nothing itself. */
   onSaved?: (account: Pick<ListedAccount, "id" | "behaviour">) => void
 }
 
 /** Adds an account, a card or a loan when it is about nothing yet, and changes one otherwise. */
-export function AccountSheet({ sheet, onSaved }: AccountSheetProps) {
+export function AccountSheet({ sheet, startType, onSaved }: AccountSheetProps) {
   const { about: account, times, open, onOpenChange } = sheet
   const lists = useListsOfForm()
   return (
@@ -48,6 +50,7 @@ export function AccountSheet({ sheet, onSaved }: AccountSheetProps) {
           account={account}
           lists={lists}
           sheet={sheet}
+          startType={startType}
           {...(onSaved && { onSaved })}
         />
       )}
@@ -61,8 +64,8 @@ interface AccountFormProps extends AccountSheetProps {
   lists: MoneyLists
 }
 
-function AccountForm({ account, lists, sheet, onSaved }: AccountFormProps) {
-  const [draft, setDraft] = useState(() => startDraft(account, lists))
+function AccountForm({ account, lists, sheet, startType, onSaved }: AccountFormProps) {
+  const [draft, setDraft] = useState(() => startDraft(account, lists, startType))
   const [tried, setTried] = useState(false)
   const types = useSheet<ListedType | null>()
   const save = useSaveAccount()

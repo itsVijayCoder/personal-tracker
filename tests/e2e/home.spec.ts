@@ -1,6 +1,14 @@
 import type { Page } from "@playwright/test"
+import {
+  accountRow,
+  categoryOf,
+  checkRow,
+  itemRow,
+  startCategories,
+  startTypes,
+} from "../fixtures/lists"
 import { button, choice, openAdd, type } from "../helpers/add-screen"
-import { addAccounts, addItem, insertStartLists, readLists } from "../helpers/lists"
+import { addAccounts, addItem, insertMoney, insertStartLists, readLists } from "../helpers/lists"
 import { expectNothingSideways, look } from "../helpers/look"
 import { expect, test } from "../helpers/story"
 
@@ -23,7 +31,7 @@ async function plan(page: Page, bills: readonly Planned[]) {
   const { accounts, categories } = await readLists(page)
   const idOf = (list: readonly { id: string; name: string }[], name: string) =>
     list.find((one) => one.name === name)?.id ?? ""
-  const nothing = { toAccountId: null, goalId: null, endsOn: null, trialEnds: null }
+  const nothing = { toAccountId: null, trialEnds: null }
   const often = { cancelUrl: null, tracksUse: false }
   await addItem(page, {
     ...{ ...nothing, ...often, entryKind: "in", label: "income", name: "Salary" },
@@ -101,8 +109,8 @@ test("a week that is tight, and one that is short", async ({ page }) => {
       amount: 4_000_00,
       rule: { repeats: "once" },
     },
-    ...{ startsOn: "2026-12-29", endsOn: null, isMainIncome: false, trialEnds: null },
-    ...{ toAccountId: null, goalId: null, cancelUrl: null, tracksUse: false },
+    ...{ startsOn: "2026-12-29", isMainIncome: false, trialEnds: null },
+    ...{ toAccountId: null, cancelUrl: null, tracksUse: false },
     accountId: accounts.find(({ name }) => name === "Main bank")?.id ?? "",
     categoryId: categories.find(({ name }) => name === "House")?.id ?? "",
   })
@@ -112,7 +120,21 @@ test("a week that is tight, and one that is short", async ({ page }) => {
 })
 
 test("nothing overlaps with ten digits and text at 200%", async ({ page, isMobile }) => {
-  await plan(page, [{ name: "House", rupees: 4_99_99_99_999, on: "2026-12-28" }])
+  await insertMoney(state, {
+    accountTypes: startTypes,
+    categories: startCategories,
+    accounts: [accountRow("Main bank")],
+    balanceChecks: [checkRow("Main bank", -4_99_99_99_999_00)],
+    items: [
+      itemRow("Salary", {
+        ...{ entryKind: "in", label: "income", amount: 85_000_00, isMainIncome: true },
+        ...{ startsOn: "2026-12-31", categoryId: categoryOf("Salary").id },
+        rule: { repeats: "month", every: 1, day: 31 },
+      }),
+    ],
+  })
+  await page.goto("/")
+  await expect(slider(page)).toBeVisible()
   for (let day = 0; day < 3; day++) await slider(page).press("ArrowRight")
   for (const width of isMobile ? [360, 390] : [900, 1100]) {
     for (const text of ["100%", "200%"]) {
@@ -122,7 +144,7 @@ test("nothing overlaps with ten digits and text at 200%", async ({ page, isMobil
       }, text)
       const words = [
         page.locator("p", { hasText: /^Monday 28 Dec$/ }),
-        page.getByText(/^−₹4,99,96,/).first(),
+        page.locator("p", { hasText: /^−₹[45],\d\d,\d\d,\d\d,\d{3}$/ }),
         page.locator("p", { hasText: /^balance that day/ }),
         ...(isMobile ? [button(page, "More")] : []),
       ]

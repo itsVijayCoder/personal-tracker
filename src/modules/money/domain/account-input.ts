@@ -4,17 +4,13 @@ import type { Paise } from "@/shared/money"
 import { type AccountField, type Behaviour, behaviourOf } from "./behaviours"
 import { isToSpend, lastSpendable } from "./closing"
 import { accountColours } from "./colours"
-import { amountInput, amountLimits, tooMuch } from "./limits"
+import { amountInput, zeroOrMore } from "./limits"
 import type { ListedAccount, MoneyLists } from "./lists"
 import { nameInput, nameKey } from "./name"
 import { behaviourInput } from "./type-input"
 
 const everyMonth = "Use days from 1 to 28, so every month has them."
 const day = z.int(everyMonth).min(1, everyMonth).max(28, everyMonth)
-const zeroOrMore = z
-  .int("Enter an amount, or 0.")
-  .min(0, "Enter an amount, or 0.")
-  .max(amountLimits.most, tooMuch)
 const payer = "Choose the account that pays it."
 const rate = "Use a rate from 0 to 100."
 

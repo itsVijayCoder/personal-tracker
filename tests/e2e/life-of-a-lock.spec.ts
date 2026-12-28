@@ -59,10 +59,10 @@ async function newDevice(browser: Browser, at: Page) {
   return { page, fingerprint: await Fingerprint.on(page) }
 }
 
-/** Two steps that come after every new passkey. Gives back the codes. */
-async function choosePinAndSaveCodes(page: Page, digits: string): Promise<string[]> {
+/** Two steps that come after every new passkey, and what comes after them. Gives back the codes. */
+async function choosePinAndSaveCodes(page: Page, digits: string, next = "Home"): Promise<string[]> {
   await expectTitle(page, "Choose an MPIN")
-  await expect(page.getByText("Step 2 of 3")).toBeVisible()
+  await expect(page.getByText("Step 2 of 7")).toBeVisible()
   await page.keyboard.type(digits)
   await expect(page.getByText("Type it again")).toBeVisible()
   await page.keyboard.type(digits)
@@ -76,8 +76,24 @@ async function choosePinAndSaveCodes(page: Page, digits: string): Promise<string
   }
   await page.getByRole("checkbox", { name: "I have saved these" }).click()
   await button(page, "Continue").click()
-  await expectTitle(page, "Home")
+  await expectTitle(page, next)
   return codes
+}
+
+/** The shortest way through the steps about money: one figure. */
+async function setUpMoney(page: Page) {
+  await page.getByLabel("In it now").fill("60000")
+  for (const title of [
+    "Anything else?",
+    "Cushion and payday",
+    "What do you pay with most?",
+    "Bills and subscriptions",
+  ]) {
+    await button(page, "Continue").click()
+    await expectTitle(page, title)
+  }
+  await button(page, "Finish").click()
+  await expectTitle(page, "Home")
 }
 
 async function setUp(page: Page) {
@@ -87,7 +103,9 @@ async function setUp(page: Page) {
   await expectTitle(page, "Set up your tracker")
   await page.getByLabel("Set-up code").fill(madeUpSecrets.SET_UP_CODE)
   await button(page, "Create passkey").click()
-  return { fingerprint, codes: await choosePinAndSaveCodes(page, pin) }
+  const codes = await choosePinAndSaveCodes(page, pin, "Your bank account")
+  await setUpMoney(page)
+  return { fingerprint, codes }
 }
 
 async function lock(page: Page) {

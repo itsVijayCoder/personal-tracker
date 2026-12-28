@@ -31,16 +31,13 @@ export function HowSheet({ snapshot, open, onOpenChange }: HowSheetProps) {
           <ListRow
             key={id}
             isSlim
+            tone="sum"
             title={title}
             {...(note !== undefined && { note })}
             value={<Amount value={amount} />}
           />
         ))}
-        <ListRow
-          isSlim
-          title={<strong className="font-bold">Safe to spend</strong>}
-          value={<Amount value={safe.amount} />}
-        />
+        <ListRow isSlim tone="sum" title="Safe to spend" value={<Amount value={safe.amount} />} />
       </div>
       {note !== undefined && <p className="mt-3 text-muted-foreground">{note}</p>}
       <Button

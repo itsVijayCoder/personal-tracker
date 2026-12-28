@@ -26,4 +26,5 @@ export const accessRoutes = [
   defineRoute(accessContracts.removePasskey, (use) => use.access.removePasskey),
   defineRoute(accessContracts.newCodes, (use) => use.access.newCodes),
   defineRoute(accessContracts.codesSaved, (use) => use.access.codesSaved),
+  defineRoute(accessContracts.finishMoneyStep, (use) => use.access.finishMoneyStep),
 ]

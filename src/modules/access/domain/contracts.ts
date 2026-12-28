@@ -1,7 +1,9 @@
 import * as z from "zod"
+import { zeroOrMore } from "@/modules/money/domain"
 import { contract } from "@/shared/contract"
 import { timeZone } from "@/shared/date"
 import { id } from "@/shared/id"
+import type { MoneyStep } from "./money-steps"
 import { addAnswerInput, type AddOptions, useAnswerInput, type UseOptions } from "./passkey"
 import { pinInput } from "./pin"
 
@@ -21,7 +23,16 @@ export type AccessState =
   /** `pinTriesLeft` is `null` when there is no MPIN. `fingerprintFirst` is chosen in Settings. */
   | { is: "locked"; pinTriesLeft: number | null; fingerprintFirst: boolean }
   /** `missing` is the step of set-up that is still to do. */
-  | { is: "unlocked"; missing: "pin" | "codes" | null }
+  | { is: "unlocked"; missing: "pin" | "codes" | MoneyStep | null }
+
+/** A step about money that is done, with what was chosen in it. Accounts and items are stored already. */
+const moneyStepInput = z.discriminatedUnion("step", [
+  z.object({ step: z.literal("accounts") }),
+  z.object({ step: z.literal("income"), cushion: zeroOrMore }),
+  z.object({ step: z.literal("usual"), payAccountId: id }),
+  z.object({ step: z.literal("bills") }),
+])
+export type MoneyStepInput = z.infer<typeof moneyStepInput>
 
 /** Shown once. `version` says which ones they are, for when somebody says that they are saved. */
 export interface NewCodes {
@@ -208,6 +219,13 @@ export const accessContracts = {
     path: "/api/access/codes-saved",
     access: "unlocked",
     input: z.object({ version: z.int() }),
+    maxBytes,
+  }),
+  finishMoneyStep: contract<{ changeId: null }>()({
+    method: "POST",
+    path: "/api/access/set-up/money",
+    access: "unlocked",
+    input: moneyStepInput,
     maxBytes,
   }),
 }

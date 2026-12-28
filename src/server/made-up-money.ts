@@ -111,7 +111,7 @@ const stored: StoredLists = {
   words: [],
   settings: {
     ...{ ...row("settings"), timeZone: "UTC", payAccountId: "bank", incomeAccountId: "bank" },
-    ...{ look: {}, layout: {} },
+    ...{ look: {}, layout: {}, cushion: 0, setUpNext: "bills", trackingSince: today },
     lockAfter: 5,
   },
 }

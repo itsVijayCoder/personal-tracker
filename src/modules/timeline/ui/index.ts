@@ -1,3 +1,4 @@
+export { AddRepeating } from "./add-repeating"
 export { HomeScreen } from "./home-screen"
 export { CancelLink, HowOften, repeatName } from "./how-often"
 export { BillsAndSubscriptions } from "./later"

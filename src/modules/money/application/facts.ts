@@ -64,7 +64,7 @@ export function factsOf(rows: StoredLists, today: DateKey): MoneySnapshot {
     details: detailsOf(stored),
     cards: cardsIn(stored, today),
     assumed: [...stored.assumed, ...ofBills].map(entryOf),
-    settings: startSettings,
+    settings: { ...startSettings, cushion: stored.settings.cushion },
     everydayToday: spentToday(stored.spentToday.map(entryOf), today),
     waitsSince: waitsSince(stored),
     mainIncome: mainIncomeOf(items, today),

@@ -60,6 +60,14 @@ export async function insertRows(
   })
 }
 
+/** Writes into the one row of settings. */
+export async function changeSettings(state: string, values: Row): Promise<void> {
+  await change(state, (database) => {
+    const names = Object.keys(values).map((name) => `${name} = ?`)
+    database.prepare(`UPDATE settings SET ${names.join(", ")}`).run(...Object.values(values))
+  })
+}
+
 /** Empties the database, and starts it again. */
 export async function emptyDatabase(state: string): Promise<void> {
   await change(state, (database) => {

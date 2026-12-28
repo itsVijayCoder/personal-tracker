@@ -18,3 +18,9 @@ export const amountInput = (missing: string) =>
     .int(missing)
     .min(amountLimits.least, `${amountAdvice["too-little"]}.`)
     .max(amountLimits.most, tooMuch)
+
+/** What is there or owed, and that can be nothing. */
+export const zeroOrMore = z
+  .int("Enter an amount, or 0.")
+  .min(0, "Enter an amount, or 0.")
+  .max(amountLimits.most, tooMuch)

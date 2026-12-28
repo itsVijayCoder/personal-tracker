@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
 import { useNotice } from "@/client/stores/notice"
-import { show } from "../../../tests/helpers/show"
+import { show } from "../../tests/helpers/show"
 import { Notices } from "./notices"
 
 const button = (name: string) => page.getByRole("button", { name })

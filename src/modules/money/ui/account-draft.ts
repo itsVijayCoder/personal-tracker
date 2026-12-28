@@ -14,6 +14,7 @@ import {
   canPay,
   fieldsOf,
   type ListedAccount,
+  type ListedType,
   type MoneyLists,
 } from "../domain"
 
@@ -43,16 +44,25 @@ export interface AccountDraft {
 
 const text = (value: number | null | undefined) => (value == null ? "" : String(value))
 
-/** The form as it opens, for an account that is there or for a new one. */
-export function startDraft(account: ListedAccount | null, lists: MoneyLists): AccountDraft {
+/**
+ * The form as it opens, for an account that is there or for a new one. A new one can start with its
+ * type, and is then called after it while that says enough: a bank or cash, and no card.
+ */
+export function startDraft(
+  account: ListedAccount | null,
+  lists: MoneyLists,
+  startType?: ListedType,
+): AccountDraft {
   const { accounts, types, payAccountId } = lists
   const usual = accounts.find(({ id }) => id === payAccountId)
-  const first = types[0]
+  const first = startType ?? types[0]
+  const startName =
+    startType !== undefined && behaviourOf(startType.behaviour).mayCount ? startType.name : ""
   const { card, loan, payment } = account ?? { card: null, loan: null, payment: null }
   return {
     id: account?.id ?? newId(),
     version: account?.version ?? 0,
-    name: account?.name ?? "",
+    name: account?.name ?? startName,
     typeId: account?.typeId ?? first?.id ?? "",
     worksAs: account?.behaviour ?? first?.behaviour ?? behaviours[0].id,
     colour: account?.colour ?? accountColours[accounts.length % accountColours.length] ?? "ink",

@@ -1,11 +1,13 @@
 import { env } from "cloudflare:workers"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { accessContracts } from "../../src/modules/access/domain"
+import { moneyContracts } from "../../src/modules/money/domain"
 import { settingsContracts } from "../../src/modules/settings/domain"
 import { makeContainer } from "../../src/server/container"
+import { newId } from "../../src/shared/id"
 import { dump } from "./dump"
 import { expectRefusal } from "./expect-refusal"
-import { forgetEverybody, Phone, start } from "./phone"
+import { choosePin, forgetEverybody, Phone, start } from "./phone"
 
 const { startSetUp, finishSetUp } = accessContracts
 const code = env.SET_UP_CODE
@@ -174,5 +176,48 @@ describe("set-up is refused", () => {
     await expectRefusal(() => phone.send(finishSetUp, input), "This took too long. Try again.")
     phone.now -= 1
     expect((await phone.send(finishSetUp, input)).status).toBe(200)
+  })
+})
+
+describe("the steps about money", () => {
+  const missing = async (on: Phone) => (await on.send(accessContracts.state, {})).body
+  /** Up to the codes, which are saved. */
+  const setUpOwner = async () => {
+    await phone.setUp()
+    await choosePin("739164")
+    const { body } = await phone.send(accessContracts.state, {})
+    expect(body).toEqual({ is: "unlocked", missing: "codes" })
+    await phone.send(accessContracts.codesSaved, { version: 1 })
+  }
+
+  it("come after the codes, and another device goes on where they were left", async () => {
+    await setUpOwner()
+    expect(await missing(phone)).toEqual({ is: "unlocked", missing: "accounts" })
+    const { types } = (await phone.send(moneyContracts.lists, {})).body
+    const bank = types.find(({ name }) => name === "Bank account")
+    if (bank === undefined) throw new Error("no type to start with")
+    const saved = await phone.send(moneyContracts.saveAccount, {
+      ...{ id: newId(), version: 0, name: "Main bank", colour: "blue", opening: 60_000_00 },
+      ...{ typeId: bank.id, behaviour: bank.behaviour, details: { counts: true } },
+    })
+    expect(saved.status).toBe(200)
+    const done = await phone.send(accessContracts.finishMoneyStep, { step: "accounts" })
+    expect(done).toMatchObject({ status: 200, body: { changeId: null } })
+
+    const laptop = await Phone.new(phone.fingerprint)
+    await laptop.signIn()
+    expect(await missing(laptop)).toEqual({ is: "unlocked", missing: "income" })
+    await laptop.send(accessContracts.finishMoneyStep, { step: "income", cushion: 5_000_00 })
+    expect(await missing(phone)).toEqual({ is: "unlocked", missing: "usual" })
+  })
+
+  it("are for the owner alone, with the app open", async () => {
+    await setUpOwner()
+    const stranger = await Phone.new()
+    const { status } = await stranger.send(accessContracts.finishMoneyStep, { step: "accounts" })
+    expect(status).toBe(401)
+    await phone.send(accessContracts.lock, {})
+    const locked = await phone.send(accessContracts.finishMoneyStep, { step: "accounts" })
+    expect(locked.body).toMatchObject({ code: "locked" })
   })
 })

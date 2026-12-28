@@ -100,7 +100,10 @@ describe.each([
 it("has a definition for every column that can be chosen", () => {
   // The two accounts are chosen as accounts are made and closed, until Settings offers them.
   const accounts = ["payAccountId", "incomeAccountId"]
-  const notChosen = ["id", "version", "updatedAt", "timeZone", "look", "layout", ...accounts]
+  // The steps of the first run write these. Settings offers the cushion later.
+  const setUp = ["cushion", "setUpNext", "trackingSince"]
+  const row = ["id", "version", "updatedAt", "timeZone", "look", "layout"]
+  const notChosen = [...row, ...accounts, ...setUp]
   const columns = Object.keys(getTableColumns(settings))
   expect(columns).toEqual(expect.arrayContaining(notChosen))
   const chosen = columns.filter((name) => !notChosen.includes(name))

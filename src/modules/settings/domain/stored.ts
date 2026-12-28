@@ -1,5 +1,7 @@
-import type { LockAfter } from "@/modules/access/domain"
+import type { LockAfter, MoneyStep } from "@/modules/access/domain"
 import type { Stored } from "@/shared/commit"
+import type { DateKey } from "@/shared/date"
+import type { Paise } from "@/shared/money"
 import {
   definitions,
   type SettingDefinition,
@@ -18,6 +20,12 @@ export interface StoredSettings extends Stored {
   payAccountId: string | null
   /** Where income arrives unless told otherwise. */
   incomeAccountId: string | null
+  /** What safe to spend always leaves. */
+  cushion: Paise
+  /** The step of set-up that comes next, while `trackingSince` is null. */
+  setUpNext: MoneyStep
+  /** The day on which set-up was finished. Averages count from here. */
+  trackingSince: DateKey | null
   look: Chosen
   layout: Chosen
 }

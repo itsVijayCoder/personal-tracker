@@ -12,8 +12,8 @@ interface ListRowProps {
   value?: ReactNode
   onPress?: () => void
   href?: string
-  /** `off` is over or cancelled, and stays to be seen. */
-  tone?: "plain" | "off"
+  /** `off` is over or cancelled, and stays to be seen. The words of a `sum` step back behind its amounts. */
+  tone?: "plain" | "off" | "sum"
   /** Lower, for something that is only to be seen. */
   isSlim?: boolean
 }
@@ -40,7 +40,7 @@ export function ListRow({
     <>
       {lead}
       <span className="min-w-[6rem] flex-1 wrap-anywhere">
-        <span className={cn("block font-medium", off)}>{title}</span>
+        <span className={cn("block", tone !== "sum" && "font-medium", off)}>{title}</span>
         {note !== undefined && <span className="block text-xs text-muted-foreground"> {note}</span>}
       </span>
       {value !== undefined && (

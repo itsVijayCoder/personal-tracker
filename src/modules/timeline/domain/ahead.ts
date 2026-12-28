@@ -19,9 +19,9 @@ export interface Ahead {
   days: readonly DayAhead[]
 }
 
-/** Without an account to spend from there is no figure, and ₹0 would be a wrong one. */
+/** Without an open account to spend from there is no figure, and ₹0 would be a wrong one. */
 export const isKnown = ({ accounts }: MoneySnapshot): boolean =>
-  accounts.some(({ account }) => isCounted(account))
+  accounts.some(({ account, closed }) => !closed && isCounted(account))
 
 export function ahead(snapshot: MoneySnapshot): Ahead {
   const safe = safeToSpend(snapshot)

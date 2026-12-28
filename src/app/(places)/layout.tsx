@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import { Data } from "../data"
-import { LaterNotices } from "./later"
+import { LaterNotices } from "../later"
 import { Shell } from "./shell"
 
 export default function PlacesLayout({ children }: { children: ReactNode }) {

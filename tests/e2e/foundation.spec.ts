@@ -16,9 +16,11 @@ test("the page says so when the app cannot be reached, and tries again", async (
 }) => {
   await page.route("/api/home", (route) => route.abort())
   await page.goto("/")
-  await expect(page.getByRole("alert")).toContainText("cannot be reached")
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("cannot be reached")
   await expectNoAxeFindings(page)
-  expect(problems.splice(0)).toEqual([expect.stringContaining("Failed to load resource")])
+  // It asks three times before it says so.
+  const failed: unknown = expect.stringContaining("Failed to load resource")
+  expect(problems.splice(0)).toEqual([failed, failed, failed])
 
   await page.unroute("/api/home")
   await page.getByRole("button", { name: "Try again" }).click()

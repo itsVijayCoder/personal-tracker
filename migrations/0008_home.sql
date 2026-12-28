@@ -6,4 +6,7 @@ CREATE TABLE `decisions` (
 );
 --> statement-breakpoint
 CREATE INDEX `decisions_quiet` ON `decisions` (`quiet_until`);--> statement-breakpoint
+ALTER TABLE `settings` ADD `cushion` integer DEFAULT 1000000 NOT NULL;--> statement-breakpoint
+ALTER TABLE `settings` ADD `set_up_next` text DEFAULT 'accounts' NOT NULL;--> statement-breakpoint
+ALTER TABLE `settings` ADD `tracking_since` text;--> statement-breakpoint
 CREATE INDEX `transactions_entered` ON `transactions` (`entered_at`,`id`);

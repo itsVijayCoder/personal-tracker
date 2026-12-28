@@ -76,7 +76,7 @@ export {
 export { digitsOf, isFound, searchFor, type SearchWord } from "./entry-search"
 export { interestAddedUpTo } from "./interest"
 export { followLoan, leastOwed, type LoanMove } from "./loan-ahead"
-export { amountAdvice, amountInput, amountLimits } from "./limits"
+export { amountAdvice, amountInput, amountLimits, zeroOrMore } from "./limits"
 export { loanPayment, type LoanState, type Payoff, payoff, payoffTogether } from "./loans"
 export { type EntryFound, type EntrySaved, type LateCharge, moneyContracts } from "./contracts"
 export {
@@ -125,7 +125,7 @@ export {
 } from "./category-input"
 export { nextOn } from "./month-day"
 export { daysLate } from "./next-bill"
-export { usualIn } from "./usual"
+export { mayBeUsual, usualIn } from "./usual"
 export { type OftenBought, oftenDays, oftenIn } from "./often-bought"
 export type {
   LearnedWords,

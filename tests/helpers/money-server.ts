@@ -1,3 +1,4 @@
+import { accessContracts } from "../../src/modules/access/domain"
 import { decisionContracts } from "../../src/modules/decisions/domain"
 import { moneyContracts } from "../../src/modules/money/domain"
 import { settingsContracts } from "../../src/modules/settings/domain"
@@ -45,6 +46,7 @@ export function moneyServer(app: MoneyApp) {
   server.on(timelineContracts.endItem, answer(app.endItem))
   server.on(timelineContracts.settle, answer(app.settle))
   server.on(timelineContracts.logUse, answer(app.logUse))
+  server.on(accessContracts.finishMoneyStep, answer(app.finishMoneyStep))
   server.on(settingsContracts.undo, answer(app.undo))
   return server
 }

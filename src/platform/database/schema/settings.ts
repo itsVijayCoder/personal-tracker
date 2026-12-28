@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm"
 import { check, integer, sqliteTable, text } from "drizzle-orm/sqlite-core"
-import type { LockAfter } from "@/modules/access/domain"
+import type { LockAfter, MoneyStep } from "@/modules/access/domain"
+import type { DateKey } from "@/shared/date"
 import { storedColumns } from "./columns"
 import { accounts } from "./money"
 
@@ -18,6 +19,10 @@ export const settings = sqliteTable(
     lockAfter: integer("lock_after").$type<LockAfter>().notNull().default(1),
     payAccountId: text("pay_account_id").references(() => accounts.id),
     incomeAccountId: text("income_account_id").references(() => accounts.id),
+    // No check for these three: one more would make drizzle-kit build the table anew, see `0002`.
+    cushion: integer("cushion").notNull().default(1_000_000),
+    setUpNext: text("set_up_next").$type<MoneyStep>().notNull().default("accounts"),
+    trackingSince: text("tracking_since").$type<DateKey>(),
     look: choices(),
     layout: choices(),
   },

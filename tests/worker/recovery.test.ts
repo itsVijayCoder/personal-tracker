@@ -199,7 +199,7 @@ describe("recovering", () => {
 describe("what is still missing after set-up", () => {
   const missing = async () => (await phone.send(state, {})).body
 
-  it("is the MPIN, then saved codes, then nothing", async () => {
+  it("is the MPIN, then saved codes, then money, then nothing", async () => {
     await env.DB.prepare("DELETE FROM pins").run()
     expect(await missing()).toEqual({ is: "unlocked", missing: "pin" })
     // Making the passkey was the check. The MPIN needs no second one.
@@ -212,6 +212,9 @@ describe("what is still missing after set-up", () => {
     expect(body.codes.filter((one) => codes.includes(one))).toEqual([])
     expect(await missing()).toEqual({ is: "unlocked", missing: "codes" })
     expect((await phone.send(codesSaved, { version: body.version })).status).toBe(200)
+    // Nobody had said what there is yet. Whoever comes back after that is done goes straight in.
+    expect(await missing()).toEqual({ is: "unlocked", missing: "accounts" })
+    await env.DB.prepare("UPDATE settings SET tracking_since = '2026-12-01'").run()
     expect(await missing()).toEqual({ is: "unlocked", missing: null })
   })
 

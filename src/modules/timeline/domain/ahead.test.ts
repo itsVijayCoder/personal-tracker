@@ -10,7 +10,7 @@ import {
   snapshot,
   today,
 } from "../../../../tests/fixtures/timeline"
-import { ahead, mainIncomeOf } from "."
+import { ahead, isKnown, mainIncomeOf } from "."
 
 const settings = { cushion: 10_000_00, cardsPaidFrom: "now", monthStart: "payday" } as const
 const seen = (given: Given) => ahead(snapshot(given))
@@ -87,6 +87,18 @@ describe("the figure, its lines, the sky and the line of Home", () => {
     const accounts = [holds(bank, 12_000_00), holds(card, -3_000_00)]
     const found = compared({ settings, accounts })
     expect(found).toMatchObject({ figure: 0, lines: 0, sky: 1 })
+  })
+})
+
+describe("whether there is a figure", () => {
+  const known = (...accounts: Given["accounts"] & object) => isKnown(snapshot({ accounts }))
+
+  it("needs an account that counts and is open", () => {
+    expect(known(holds(bank, 0))).toBe(true)
+    expect(known(holds(card, -3_000_00))).toBe(false)
+    expect(known(holds({ ...bank, counts: false }, 5_000_00))).toBe(false)
+    // Closed at zero while another one is not counted: ₹0 would be a guess.
+    expect(known({ ...holds(bank, 0), closed: true })).toBe(false)
   })
 })
 

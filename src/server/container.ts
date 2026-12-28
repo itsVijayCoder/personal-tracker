@@ -3,6 +3,7 @@ import {
   makeClearExpired,
   makeCodesSaved,
   makeFinishFresh,
+  makeFinishMoneyStep,
   makeFinishRecovery,
   makeFinishSetUp,
   makeFinishSignIn,
@@ -156,6 +157,7 @@ export function makeContainer(env: Env, stores: Stores = makeStores(env)) {
       removePasskey: makeRemovePasskey(access),
       newCodes: makeNewCodes(access),
       codesSaved: makeCodesSaved(access),
+      finishMoneyStep: makeFinishMoneyStep(stores),
       /** For the scheduled job. No route leads to it. */
       clearExpired: makeClearExpired(stores),
     },

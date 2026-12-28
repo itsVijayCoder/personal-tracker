@@ -1,10 +1,41 @@
 import type { Page } from "@playwright/test"
 import { expectNoAxeFindings } from "../helpers/axe"
+import {
+  accountRow,
+  cardRow,
+  checkRow,
+  itemRow,
+  startCategories,
+  startTypes,
+} from "../fixtures/lists"
+import { insertMoney } from "../helpers/lists"
 import { pin, type Stage } from "../helpers/signed-in"
 import { expect, test } from "../helpers/story"
 
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name })
 const recovery = "Use a recovery code"
+
+/** What Ravi has by the later steps of set-up. */
+const hasAccounts = () =>
+  insertMoney(process.env.E2E_STATE ?? "", {
+    ...{ accountTypes: startTypes, categories: startCategories },
+    accounts: [
+      accountRow("Main bank", { colour: "blue" }),
+      cardRow("Everyday card", { position: 1 }),
+    ],
+    balanceChecks: [checkRow("Main bank", 60_000_00), checkRow("Everyday card", -5_000_00)],
+    items: [
+      itemRow("Salary", {
+        ...{ entryKind: "in", label: "income", amount: 80_000_00, isMainIncome: true },
+        ...{ startsOn: "2026-12-31", rule: { repeats: "month", every: 1, day: 28 } },
+      }),
+      itemRow("Rent", { startsOn: "2027-01-05" }),
+    ],
+  })
+const hasLists = () =>
+  insertMoney(process.env.E2E_STATE ?? "", {
+    ...{ accountTypes: startTypes, categories: startCategories },
+  })
 
 /** Every screen under the sky, how to come to it, and where somebody is then. */
 const screens: {
@@ -14,6 +45,8 @@ const screens: {
   stage: Stage
   at: string
   title: string
+  /** What is there already. */
+  before?: () => Promise<void>
   open?: (page: Page) => Promise<void>
 }[] = [
   { name: "the lock", stage: "locked", at: "/money", title: "Hello again" },
@@ -36,6 +69,41 @@ const screens: {
   { name: "set-up, step 2", stage: "without MPIN", at: "/set-up", title: "Choose an MPIN" },
   { name: "set-up, step 3", stage: "without codes", at: "/set-up", title: "Save these codes" },
   {
+    name: "set-up, step 4",
+    stage: "at accounts",
+    at: "/set-up",
+    title: "Your bank account",
+    before: hasLists,
+  },
+  {
+    name: "set-up, step 4 with accounts",
+    stage: "at accounts",
+    at: "/set-up",
+    title: "Anything else?",
+    before: hasAccounts,
+  },
+  {
+    name: "set-up, step 5",
+    stage: "at income",
+    at: "/set-up",
+    title: "Cushion and payday",
+    before: hasAccounts,
+  },
+  {
+    name: "set-up, step 6",
+    stage: "at usual",
+    at: "/set-up",
+    title: "What do you pay with most?",
+    before: hasAccounts,
+  },
+  {
+    name: "set-up, step 7",
+    stage: "at bills",
+    at: "/set-up",
+    title: "Bills and subscriptions",
+    before: hasAccounts,
+  },
+  {
     name: "another MPIN",
     from: "/settings/mpin",
     stage: "open",
@@ -51,7 +119,7 @@ const screens: {
   },
 ]
 
-for (const { name, from = "/money", stage, at, title, open } of screens) {
+for (const { name, from = "/money", stage, at, title, before, open } of screens) {
   test.describe(name, () => {
     test.use({ stage })
 
@@ -59,6 +127,7 @@ for (const { name, from = "/money", stage, at, title, open } of screens) {
       page,
       isMobile,
     }) => {
+      await before?.()
       await page.goto(from)
       await open?.(page)
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(title)

@@ -1,7 +1,8 @@
 import { createHash, createHmac } from "node:crypto"
 import type { BrowserContext } from "@playwright/test"
+import type { MoneyStep } from "../../src/modules/access/domain"
 import { fixedNow } from "./clock"
-import { insertRows } from "./database"
+import { changeSettings, insertRows } from "./database"
 import { madeUpSecrets } from "./secrets.mjs"
 
 const token = "T".repeat(43)
@@ -12,7 +13,8 @@ const everyRow = { version: 1, updated_at: now }
 export const pin = "485173"
 
 /** How far somebody is on the way into the app. */
-export type Stage = "nobody" | "without MPIN" | "without codes" | "signed out" | "locked" | "open"
+export type Stage =
+  "nobody" | "without MPIN" | "without codes" | `at ${MoneyStep}` | "signed out" | "locked" | "open"
 
 /** Makes Ravi the owner, and the browser of a test the device that `stage` says. */
 export async function goTo(stage: Stage, context: BrowserContext, state: string): Promise<void> {
@@ -21,6 +23,11 @@ export async function goTo(stage: Stage, context: BrowserContext, state: string)
   const hash = createHmac("sha256", Buffer.from(madeUpSecrets.HMAC_KEY, "hex"))
     .update(`pin\0${salt} ${pin}`)
     .digest("base64url")
+  const step = /^at (.+)/.exec(stage)?.[1]
+  // Whoever is asked for anything before that has not come to money, or has long been there.
+  const isDone = step === undefined && stage !== "without MPIN" && stage !== "without codes"
+  if (step !== undefined) await changeSettings(state, { set_up_next: step })
+  if (isDone) await changeSettings(state, { tracking_since: "2026-12-01" })
   await insertRows(state, {
     owner: {
       ...everyRow,

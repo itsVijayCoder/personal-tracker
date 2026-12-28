@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "1330644c-75c4-4550-9cce-1efb10b4f5ee",
+  "id": "ee4e0810-3237-4fb0-a17c-bdf4f7b9524e",
   "prevId": "7b8ae4fb-c1ef-4646-aba9-8ef1cc4e84d0",
   "tables": {
     "settings": {
@@ -55,6 +55,29 @@
         },
         "income_account_id": {
           "name": "income_account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "cushion": {
+          "name": "cushion",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1000000
+        },
+        "set_up_next": {
+          "name": "set_up_next",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'accounts'"
+        },
+        "tracking_since": {
+          "name": "tracking_since",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

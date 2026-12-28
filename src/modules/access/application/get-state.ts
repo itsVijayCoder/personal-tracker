@@ -15,5 +15,7 @@ export const makeGetState =
       return { is: "locked", pinTriesLeft, fingerprintFirst }
     }
     if (!hasPin) return { is: "unlocked", missing: "pin" }
-    return { is: "unlocked", missing: (owner?.codesSavedAt ?? null) === null ? "codes" : null }
+    if ((owner?.codesSavedAt ?? null) === null) return { is: "unlocked", missing: "codes" }
+    const { trackingSince, setUpNext } = settings
+    return { is: "unlocked", missing: trackingSince === null ? setUpNext : null }
   }

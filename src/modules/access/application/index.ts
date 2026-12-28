@@ -1,5 +1,6 @@
 export { makeClearExpired } from "./clear-expired"
 export { type ChallengeFor, checkChallenge, makeChallenge } from "./challenges"
+export { makeFinishMoneyStep } from "./finish-money-step"
 export { makeFinishRecovery } from "./finish-recovery"
 export { makeFinishSetUp } from "./finish-set-up"
 export { makeFinishSignIn } from "./finish-sign-in"

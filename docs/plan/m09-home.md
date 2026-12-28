@@ -25,6 +25,12 @@ export const findCards: (home: Home, write) => readonly DecisionCard[]  // in or
 
 // GET /api/home -> { snapshot: MoneySnapshot, putOff, addedToday, glance }
 // The browser finds the cards in it, as it works out the figure, so both always agree.
+
+// GET /api/access/state -> missing: "pin" | "codes" | MoneyStep | null
+export type MoneyStep = "accounts" | "income" | "usual" | "bills"  // steps 4 to 7
+// POST /api/access/set-up/money, one of these. Each says that its step is done, and the last starts tracking.
+{ step: "accounts" } | { step: "income"; cushion } | { step: "usual"; payAccountId } | { step: "bills" }
+
 // components/patterns
 <Horizon title days value onChange guide hint isHintShown>figure and words</Horizon>
 // a day: { amount, withAwaited, sky, name, label?, dots? }
