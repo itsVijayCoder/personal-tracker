@@ -5,7 +5,7 @@ import { fixedNow } from "../helpers/clock"
 import { changeSettings } from "../helpers/database"
 import { insertMoney } from "../helpers/lists"
 import { expectNothingSideways, look } from "../helpers/look"
-import { expect, test } from "../helpers/story"
+import { expect, expectRefusals, test } from "../helpers/story"
 
 /* Somebody is sitting next to Meena: no figure is anywhere in the app, seen or read out. */
 
@@ -91,7 +91,11 @@ const linksOf = (page: Page) =>
       .map(({ pathname, search }) => pathname + search),
   )
 
-test("no page and no sheet has a figure, wherever the links lead", async ({ page, isMobile }) => {
+test("no page and no sheet has a figure, wherever the links lead", async ({
+  page,
+  isMobile,
+  problems,
+}) => {
   // It takes one minute on a Mac that has other work too.
   test.setTimeout(240_000)
   await page.goto("/")
@@ -148,6 +152,8 @@ test("no page and no sheet has a figure, wherever the links lead", async ({ page
     ]),
   )
   expect(seen.get("/money/account")).toBeGreaterThan(5)
+  // The files of "Your data" want a finger first.
+  expectRefusals(problems, 403)
 })
 
 test("what is typed can be read, and what a save does cannot", async ({ page, isMobile }) => {

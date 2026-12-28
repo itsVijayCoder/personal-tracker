@@ -10,7 +10,7 @@ import {
 } from "../fixtures/lists"
 import { insertMoney } from "../helpers/lists"
 import { pin, type Stage } from "../helpers/signed-in"
-import { expect, test } from "../helpers/story"
+import { expect, expectRefusals, test } from "../helpers/story"
 
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name })
 const recovery = "Use a recovery code"
@@ -196,7 +196,11 @@ test("Lock now takes the page and an open sheet away", async ({ page, isMobile }
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hello again")
 })
 
-test("a lock in one tab reaches the other with its next request", async ({ page, context }) => {
+test("a lock in one tab reaches the other with its next request", async ({
+  page,
+  context,
+  problems,
+}) => {
   await page.goto("/money")
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Money")
   const other = await context.newPage()
@@ -219,4 +223,7 @@ test("a lock in one tab reaches the other with its next request", async ({ page,
     }
   })
   await expect(other.getByRole("heading", { level: 1 })).toHaveText("Hello again")
+  // Parts of Money are read a moment after the page. What came after the lock was refused.
+  await page.close()
+  expectRefusals(problems, 423)
 })
