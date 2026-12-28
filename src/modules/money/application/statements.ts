@@ -96,12 +96,18 @@ export const makeConfirmStatement =
     const row = rowOfBill(stored, asked, today)
     invariant(row !== undefined, "a bill that was there a moment ago")
     const known = nothingStored(stored, [accountId], today)
-    if (row.confirmed && row.amount === amount && moved.length === 0) return known
-
     // The same statement read again takes the place of the first look at it.
     const before = stored.cardChecks.find(
       (one) => one.accountId === accountId && one.ofStatement && one.date === statementDate,
     )
+    // What was typed for its day since the first look was not on it then, and is now.
+    const isSeenAnew = stored.cardEntries.some(
+      ({ date, enteredAt }) =>
+        date === statementDate && before !== undefined && enteredAt > before.checkedAt,
+    )
+    const isSame = row.confirmed && row.amount === amount && moved.length === 0
+    if (isSame && !isSeenAnew) return known
+
     const onNext = charges
       .filter(({ id }) => nextBill.includes(id))
       .reduce((sum, charge) => sum - changeOf(charge, accountId), 0)

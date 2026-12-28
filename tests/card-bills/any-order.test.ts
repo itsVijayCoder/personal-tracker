@@ -67,6 +67,15 @@ const typedAfterItsStatement: Act[] = [
   { act: "fix", which: 1, amount: 1900, back: 17, forBill: true },
 ]
 
+/** Found by chance: the same amount confirmed again, once something of that day was typed. */
+const confirmedAgain: Act[] = [
+  { act: "on", later: 10 },
+  { act: "on", later: 14 },
+  { act: "statement", bill: 1, amount: 1300 },
+  { act: "type", type: "buy", amount: 100, back: 8 },
+  { act: "statement", bill: 1, amount: 1300 },
+]
+
 /** The last day keeps the bill of 20 December among the last two. */
 const lastDay: DateKey = "2027-02-20"
 const firstDay: DateKey = "2026-12-22"
@@ -255,7 +264,7 @@ describe("a card after anything that people and the job do", () => {
         expect((await app.account("Main bank")).balance).toBe(bank * 100)
         expect((await app.account(card)).balance).toBe(held * 100)
       }),
-      { numRuns: Math.ceil(cases / 20), examples: [[typedAfterItsStatement]] },
+      { numRuns: Math.ceil(cases / 20), examples: [[typedAfterItsStatement], [confirmedAgain]] },
     )
     await annotate(JSON.stringify(Object.fromEntries(seen)))
     // Each kind has to come up, or the comparison says little.
