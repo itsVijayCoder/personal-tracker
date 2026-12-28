@@ -109,10 +109,13 @@ const sentFields = [
   ...(["beforeCheck", "toBeforeCheck"] as const),
 ]
 
-/** Whether an entry is stored just as a form sends it. */
-export const isStoredAs = (stored: Entry, input: EntryInput): boolean =>
+/** Whether an entry is stored, or was sent before, just as a form sends it. */
+export const isStoredAs = (
+  stored: Pick<Entry, "id" | "note" | (typeof sentFields)[number]>,
+  input: EntryInput,
+): boolean =>
   stored.id === input.id &&
-  stored.note === note.parse(input.note) &&
+  note.parse(stored.note) === note.parse(input.note) &&
   sentFields.every((field) => stored[field] === input[field])
 
 /** Whether an entry can go on paying what it paid: it is of that kind still, and goes there. */

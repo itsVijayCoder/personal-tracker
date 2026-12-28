@@ -1,5 +1,5 @@
 import { SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime"
-import { describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it } from "vitest"
 import { page, userEvent } from "vitest/browser"
 import { useNotice } from "@/client/stores/notice"
 import { moneyContracts, type PayBillInput } from "@/modules/money/domain"
@@ -162,37 +162,53 @@ describe("an expense that looks like a bill", () => {
     expect(entries.filter(({ itemId }) => itemId === idOf("Rent"))).toHaveLength(1)
   })
 
-  it("pays no second date with a try that was stored though its answer was lost", async () => {
-    // Of a bill every week, the next date is near enough to be asked about at once.
-    const weekly = { repeats: "week", every: 1, weekday: 5 } as const
-    const [stored] = (await behind.app.rows("items")).filter(({ name }) => name === "Rent")
-    await behind.app.saveItem({
-      ...{
-        id: idOf("Rent"),
-        version: stored?.version ?? 0,
-        entryKind: "out",
-        label: "bill",
-        name: "Rent",
-      },
-      ...{ accountId: bank, toAccountId: null, amount: 22_000_00, categoryId: house },
-      ...{ isMainIncome: false, startsOn: "2026-12-25", rule: weekly, trialEnds: null },
-      ...{ cancelUrl: null, tracksUse: false },
+  describe("due every week, with a try that was stored though its answer was lost", () => {
+    beforeEach(async () => {
+      // The next date is near enough to be asked about at once.
+      const weekly = { repeats: "week", every: 1, weekday: 5 } as const
+      const [stored] = (await behind.app.rows("items")).filter(({ name }) => name === "Rent")
+      await behind.app.saveItem({
+        ...{ id: idOf("Rent"), version: stored?.version ?? 0, name: "Rent" },
+        ...{ entryKind: "out", label: "bill", accountId: bank, toAccountId: null },
+        ...{ amount: 22_000_00, categoryId: house, isMainIncome: false, startsOn: "2026-12-25" },
+        ...{ rule: weekly, trialEnds: null, cancelUrl: null, tracksUse: false },
+      })
+      await start()
+      await type("22000")
+      await pick("House")
+      await isSaid(rent, "Yes")
+      behind.server.on(timelineContracts.settle, async (input) => {
+        await behind.app.settle(input)
+        throw new TypeError("no answer")
+      })
+      await press("Save ₹22,000")
+      await expect.element(problem).toBeVisible()
+      behind.server.on(timelineContracts.settle, reply(behind.app.settle))
     })
-    await start()
-    await type("22000")
-    await pick("House")
-    await isSaid(rent, "Yes")
-    behind.server.on(timelineContracts.settle, async (input) => {
-      await behind.app.settle(input)
-      throw new TypeError("no answer")
+    const rents = async () =>
+      (await behind.app.rows("transactions")).filter(({ itemId }) => itemId === idOf("Rent"))
+
+    it("pays no second date", async () => {
+      await behind.client.invalidateQueries()
+      await press("Save ₹22,000")
+      await gone()
+      expect(await behind.app.rows("settlements")).toHaveLength(2)
     })
-    await press("Save ₹22,000")
-    await expect.element(problem).toBeVisible()
-    behind.server.on(timelineContracts.settle, reply(behind.app.settle))
-    await behind.client.invalidateQueries()
-    await press("Save ₹22,000")
-    await gone()
-    expect(await behind.app.rows("settlements")).toHaveLength(2)
+
+    it("says so when it was changed since, here and on another device", async () => {
+      const [entry] = await rents()
+      const input = settled()[0]?.entry
+      if (entry === undefined || input === undefined) throw new Error("nothing was stored")
+      await behind.app.saveEntry({ ...input, note: "Rent", version: 1 })
+      await behind.app.saveEntry({ ...input, version: 2 })
+      await behind.client.invalidateQueries()
+      await press("Delete last")
+      await type("5")
+      await press(/^Save ₹/)
+      await expect.element(page.getByText(/^The last try was saved/).first()).toBeVisible()
+      expect(settled()).toHaveLength(1)
+      expect(await rents()).toMatchObject([{ amount: 22_000_00 }])
+    })
   })
 })
 

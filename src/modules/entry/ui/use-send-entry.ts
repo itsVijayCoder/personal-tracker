@@ -11,6 +11,7 @@ import { useWriteAmount } from "@/components/patterns/use-write-amount"
 import {
   type BillAnswer,
   type EntrySaved,
+  isStoredAs,
   moneyContracts,
   type MoneyLists,
 } from "@/modules/money/domain"
@@ -217,6 +218,11 @@ export function useSendEntry() {
           // repeats since is new.
           const isStored = last?.as === "settle" && !isGone && draft.editing === null
           const isAsBefore = isStored && !isPlanned(draft, today)
+          if (isStored && !isStoredAs(entrySent(last), toEntry(draft))) {
+            // It was changed elsewhere as well, so neither the last try nor this one is right.
+            giveBack(lastWasSaved)
+            return
+          }
           if (answered !== null && !isStored) {
             // Another device was first, or has changed it since.
             giveBack(answered === "stored" ? lastWasSaved : answeredWords[answered], {
