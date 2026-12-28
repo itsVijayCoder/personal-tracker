@@ -1,16 +1,21 @@
 "use client"
 
 import { useSearchParams } from "next/navigation"
+import { now, zoneHere } from "@/client/clock"
+import { openEntryWith } from "@/client/stores/entry"
 import { useAnswerOfToday } from "@/client/use-answer"
 import { Box } from "@/components/patterns/box"
 import { Icon } from "@/components/patterns/icon"
-import { ListRow, RowMark } from "@/components/patterns/list-row"
+import { ListRow, RowIcon, RowMark } from "@/components/patterns/list-row"
 import { Section } from "@/components/patterns/section"
 import { useSheet } from "@/components/patterns/use-sheet"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
 import { WalletStack } from "@/components/patterns/wallet-stack"
 import { Button } from "@/components/ui/button"
+import { cashToExplain, draftOfCashOut } from "@/modules/entry/domain"
 import { timelineContracts } from "@/modules/timeline/domain"
+import { todayIn } from "@/shared/date"
+import { newId } from "@/shared/id"
 import type { Paise } from "@/shared/money"
 import { behaviourOf, type ListedAccount, mayBeUsual, type MoneyLists } from "../domain"
 import { AccountActions } from "./account-actions"
@@ -94,9 +99,38 @@ function InFront({ front, stack, lists, onEdit }: InFrontProps) {
       <div className="mt-3.5">
         <AccountActions account={front} snapshot={snapshot} onEdit={onEdit} />
       </div>
+      <CashShort lists={lists} />
       {front.card !== null && <CardBill account={front} home={home} lists={lists} />}
       <LatestHere key={front.id} account={front} lists={lists} />
     </>
+  )
+}
+
+/** Asks for the withdrawal that is missing where cash shows less than nothing. */
+function CashShort({ lists }: { lists: MoneyLists }) {
+  const write = useWriteAmount()
+  const short = cashToExplain(lists)
+  if (short.length === 0) return null
+  return (
+    <div className="mt-3.5">
+      <Box>
+        {short.map((one) => {
+          const { id, name, balance } = one.account
+          return (
+            <ListRow
+              key={id}
+              lead={<RowIcon name="swap" />}
+              title="Did you take cash out?"
+              note={`${name} shows ${write(balance)}`}
+              onPress={() => {
+                const start = { id: newId(), today: todayIn(now(), zoneHere()) }
+                openEntryWith(draftOfCashOut(one, lists, start))
+              }}
+            />
+          )
+        })}
+      </Box>
+    </div>
   )
 }
 

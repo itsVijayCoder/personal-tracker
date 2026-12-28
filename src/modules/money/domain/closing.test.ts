@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { bank, card } from "../../../../tests/fixtures/money"
+import { formatAmount, type Paise } from "@/shared/money"
 import { type AccountUses, type Obstacle, obstacleText, whatStopsClosing } from "./closing"
 
 const free: AccountUses = {
@@ -11,6 +12,7 @@ const free: AccountUses = {
   pays: [],
   openItems: [],
 }
+const write = (amount: Paise) => formatAmount(amount, { sign: "₹", grouping: "indian" })
 const stops = (change: Partial<AccountUses>, account = bank) =>
   whatStopsClosing(account, { ...free, ...change })
 
@@ -22,13 +24,13 @@ describe("what stops closing an account", () => {
   it.each<[Partial<AccountUses>, Obstacle, string]>([
     [
       { balance: 1_801_00 },
-      { kind: "not-zero", amount: 1_801_00 },
+      { kind: "not-zero", amount: 1_801_00, owes: false },
       "It still shows ₹1,801. Move that first, or check the amount to set it to zero.",
     ],
     [
-      { balance: -1_801_00 },
-      { kind: "not-zero", amount: -1_801_00 },
-      "It still shows ₹1,801 owed. Move that first, or check the amount to set it to zero.",
+      { balance: -480_00 },
+      { kind: "not-zero", amount: -480_00, owes: false },
+      "It still shows −₹480. Move that first, or check the amount to set it to zero.",
     ],
     [
       { pays: [{ id: "card", name: "Everyday card" }] },
@@ -57,8 +59,13 @@ describe("what stops closing an account", () => {
     ],
   ])("%j is an obstacle with its sentence", (uses, obstacle, sentence) => {
     expect(stops(uses)).toEqual([obstacle])
-    expect(obstacleText(obstacle, (amount) => `₹${(amount / 100).toLocaleString("en-IN")}`)).toBe(
-      sentence,
+    expect(obstacleText(obstacle, write)).toBe(sentence)
+  })
+
+  it("says of a card what is owed on it, and not that it is below zero", () => {
+    const [obstacle] = stops({ balance: -1_801_00 }, card)
+    expect(obstacle && obstacleText(obstacle, write)).toBe(
+      "It still shows ₹1,801 owed. Move that first, or check the amount to set it to zero.",
     )
   })
 

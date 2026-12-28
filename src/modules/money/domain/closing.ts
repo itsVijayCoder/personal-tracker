@@ -4,7 +4,7 @@ import { behaviourOf } from "./behaviours"
 
 /** Something that has to be done before an account can be closed. */
 export type Obstacle =
-  | { kind: "not-zero"; amount: Paise }
+  | { kind: "not-zero"; amount: Paise; owes: boolean }
   | { kind: "usual-account" }
   | { kind: "income-account" }
   | { kind: "last-spendable" }
@@ -36,7 +36,10 @@ export function whatStopsClosing(account: Account, uses: AccountUses): readonly 
   const { balance, used, isUsual, isForIncome, anotherToSpend, pays, openItems } = uses
   const obstacles: Obstacle[] = []
   // One that was never used is deleted, and its first figure with it.
-  if (used && balance !== 0) obstacles.push({ kind: "not-zero", amount: balance })
+  if (used && balance !== 0) {
+    const owes = account.holder === "person" || behaviourOf(account.behaviour).owes
+    obstacles.push({ kind: "not-zero", amount: balance, owes })
+  }
   for (const { id, name } of pays) {
     obstacles.push({ kind: "pays", accountId: id, accountName: name })
   }
@@ -57,8 +60,8 @@ export const lastSpendable = "It is the only account you can spend from. Add ano
 export function obstacleText(obstacle: Obstacle, write: (amount: Paise) => string): string {
   switch (obstacle.kind) {
     case "not-zero": {
-      const { amount } = obstacle
-      const shown = amount < 0 ? `${write(-amount)} owed` : write(amount)
+      const { amount, owes } = obstacle
+      const shown = owes && amount < 0 ? `${write(-amount)} owed` : write(amount)
       return `It still shows ${shown}. Move that first, or check the amount to set it to zero.`
     }
     case "pays":

@@ -663,7 +663,7 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
       await app.saveAccount(newAccount("Everyday card", "Credit card", cardDetails))
       await app.saveAccount(newAccount("Bike loan", "Loan", loanDetails, 1_00))
       expect((await app.account("Main bank")).stops).toEqual([
-        { kind: "not-zero", amount: 5_000_00 },
+        { kind: "not-zero", amount: 5_000_00, owes: false },
         { kind: "pays", accountId: expect.any(String) as string, accountName: "Everyday card" },
         { kind: "pays", accountId: expect.any(String) as string, accountName: "Bike loan" },
         { kind: "usual-account" },

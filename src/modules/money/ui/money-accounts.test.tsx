@@ -125,8 +125,8 @@ describe("all accounts", () => {
       balanceChecks: [...balanceChecks, checkRow("Old wallet", 0)],
     })
     await show()
-    await partSays("Over time", "In your accounts")
-    expect(words({ query: () => document.body })).not.toContain("Old wallet")
+    // The line over time may still name it, as it can have had something in those months.
+    expect(words(stack) + words(part("Savings and loans"))).not.toContain("Old wallet")
   })
 })
 
@@ -196,6 +196,51 @@ describe("the account in front", () => {
     await says("nothing owed on your card")
     await expect.element(button("Edit")).toBeVisible()
     await expect.element(button("Pay bill")).not.toBeInTheDocument()
+  })
+})
+
+describe("cash below zero", () => {
+  const short = {
+    ...behindIt,
+    balanceChecks: balanceChecks.map((check) =>
+      check.accountId === idOf("Cash") ? { ...check, amount: -480_00 } : check,
+    ),
+  }
+
+  it("has a minus and is not owed, covered and in front", async () => {
+    await putBehind(short)
+    await show()
+    const cash = () => words(stack.getByRole("button", { name: /^Cash/ }))
+    await expect.poll(cash).toContain("−₹480")
+    expect(cash()).not.toContain("owed")
+    await userEvent.click(stack.getByText("Cash"))
+    await expect.poll(cash).toContain("Not counted in safe to spend")
+    expect(cash()).toContain("−₹480")
+    expect(cash()).not.toContain("owed")
+  })
+
+  it("asks for the withdrawal that is missing, and fills it in", async () => {
+    await putBehind(short)
+    await show()
+    await press(/^Did you take cash out\?/)
+    expect(useEntryScreen.getState().draft).toMatchObject({
+      ...{ mode: "move", accountId: idOf("Main bank"), toAccountId: idOf("Cash") },
+      ...{ keypad: { written: "480" }, filled: true },
+    })
+  })
+
+  it("asks nothing while there is enough", async () => {
+    await show()
+    await partSays("Over time", "In your accounts")
+    expect(document.body.textContent).not.toContain("Did you take cash out?")
+  })
+
+  it("says only that it is short while amounts are hidden", async () => {
+    setPreferences({ hidden: true })
+    await putBehind(short)
+    await show()
+    await says("Did you take cash out?")
+    expect(document.body.textContent).not.toMatch(/₹ ?\d|−/)
   })
 })
 

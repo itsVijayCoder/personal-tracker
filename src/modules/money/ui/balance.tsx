@@ -10,16 +10,21 @@ interface BalanceProps {
   quiet?: boolean
 }
 
-/** What an account holds. What is owed has the word for it, and never a minus. */
+/** What an account holds. What is owed has the word for it, and money below zero a minus. */
 export function Balance({ account, quiet = false }: BalanceProps) {
   const { hidden } = usePreferences()
   const { balance, behaviour } = account
+  const { owes } = behaviourOf(behaviour)
   // While it is hidden, only what every account of this kind would say.
-  const isOwed = hidden ? behaviourOf(behaviour).owes : balance < 0
+  const isOwed = owes && (hidden || balance < 0)
   return (
     // With large text the word goes below the amount.
     <span className={quiet ? "whitespace-normal" : "font-medium whitespace-normal"}>
-      <Amount value={balance} sign="never" {...(quiet && { size: "small", tone: "muted" })} />
+      <Amount
+        value={balance}
+        sign={owes ? "never" : "auto"}
+        {...(quiet && { size: "small", tone: "muted" })}
+      />
       {isOwed && " owed"}
     </span>
   )

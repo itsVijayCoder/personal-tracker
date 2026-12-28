@@ -95,7 +95,7 @@ describe("the list of accounts", () => {
     await page.viewport(320, 700)
     // As wide as the letters of a system that has other ones.
     document.documentElement.style.cssText = "font-size: 200%; letter-spacing: 0.08em"
-    const ends = button(/owed$/)
+    const ends = button(/(owed|−₹2,10,000)$/)
       .elements()
       .map((row) => row.lastElementChild?.getBoundingClientRect().right ?? Infinity)
     document.documentElement.style.cssText = ""
