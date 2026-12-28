@@ -4,6 +4,7 @@ import { backToToday, useHomeView } from "@/client/stores/home"
 import { Amount } from "@/components/patterns/amount"
 import { AreaDot } from "@/components/patterns/area-dot"
 import { Box } from "@/components/patterns/box"
+import { GlanceTiles } from "@/components/patterns/glance-tile"
 import { ListRow, RowDay } from "@/components/patterns/list-row"
 import { RowsLoading } from "@/components/patterns/rows-loading"
 import { Section } from "@/components/patterns/section"
@@ -32,11 +33,11 @@ export function HomeLists({ home }: { home: Home | null }) {
       {chosen === undefined ? (
         <div className="min-w-0">
           <Section title="At a glance">
-            <div className="grid grid-cols-2 gap-2.5">
+            <GlanceTiles>
               {tiles.map(({ id, Tile }) => (
                 <Tile key={id} glance={glance} />
               ))}
-            </div>
+            </GlanceTiles>
           </Section>
           <Section title="Coming up">
             <Box>

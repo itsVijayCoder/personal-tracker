@@ -3,6 +3,13 @@ import type { ReactNode } from "react"
 import type { Area } from "@/shared/area"
 import { AreaDot } from "./area-dot"
 
+/** Two beside each other, or one below the other when text is too large for that. */
+export const GlanceTiles = ({ children }: { children: ReactNode }) => (
+  <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,max(8rem,50%-6px)),1fr))] gap-2.5">
+    {children}
+  </div>
+)
+
 interface GlanceTileProps {
   area: Area
   name: string

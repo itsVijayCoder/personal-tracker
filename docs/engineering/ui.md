@@ -37,7 +37,7 @@ If a screen needs a look that no pattern has, extend a pattern. If two modules d
 | `TransferSides` | Where money leaves and where it arrives, with a button that swaps them | M7 |
 | `LineInput`, `QuickActions` | A field that may stay empty, and what is done most often on a page | M7 |
 | `SearchField` | Finds something in the list below it | M7 |
-| `Horizon`, `SwipeCard`, `DecisionStack`, `GlanceTile` | Home | M9 |
+| `Horizon`, `SwipeCard`, `DecisionStack`, `GlanceTile` in `GlanceTiles` | Home | M9 |
 | `SkyFrame`, `FlatSky`, `SkyFigure`, `MoreButton` | The sky of Home around its line, the same without a figure, the figure between its words, and More at the top right of every page of a phone | M9 |
 | `Skyline`, `PairedBars`, `TrendLine`, `WalletStack` | Money charts | M10 |
 
