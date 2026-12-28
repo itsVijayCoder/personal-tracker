@@ -41,3 +41,8 @@ export const SpendingLists = dynamic(
   () => import("./spending-lists").then((file) => file.SpendingLists),
   { ssr: false, loading: RowsLoading },
 )
+/** What is below the figure of Accounts. */
+export const AccountsBelow = dynamic(
+  () => import("./accounts-below").then((file) => file.AccountsBelow),
+  { ssr: false, loading: RowsLoading },
+)

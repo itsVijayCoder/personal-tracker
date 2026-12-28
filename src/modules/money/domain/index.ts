@@ -144,6 +144,7 @@ export { type MoneyMonth, moneyMonth, monthNamed, type MonthStart } from "./mone
 export { balancesBack, loanBalances, type Span } from "./history"
 export { addUpMonth, type MonthEntry, type MonthTotals, usualDay } from "./month-totals"
 export { type HistoryMonth, type MoneyHistory, type MonthView, mostBiggest } from "./months"
+export { differenceOf, haveIn, oweIn, overTime, type Wealth, wealthIn } from "./wealth"
 export { againstLastMonth, howPaid, type MonthDay, monthDays } from "./month-view"
 export { startLists } from "./start-lists"
 export type {

@@ -28,12 +28,23 @@ export const billsToPay = (snapshot: MoneySnapshot): readonly BillToPay[] =>
     })
     .toSorted((a, b) => (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : 0))
 
+interface CardToPay extends Pick<BillToPay, "cardId" | "paidFromId"> {
+  /** Null for all that the card owes, when no bill is out. */
+  statementDate: DateKey | null
+}
+
 /** The Add screen as it opens to pay all that is left on a bill. */
 export const draftToPay = (
-  { cardId, paidFromId, statementDate }: Pick<BillToPay, "cardId" | "paidFromId" | "statementDate">,
+  { cardId, paidFromId, statementDate }: CardToPay,
   { id, today }: { id: string; today: DateKey },
 ): Draft => ({
   ...blankDraft({ id, mode: "move", today, accountId: paidFromId }),
   toAccountId: cardId,
   paysOff: { cardId, statementDate, opened: statementDate },
 })
+
+/** The same to move money out of an account, wherever it goes. */
+export const draftFrom = (
+  accountId: string,
+  { id, today }: { id: string; today: DateKey },
+): Draft => ({ ...blankDraft({ id, mode: "move", today, accountId }), accountChosen: true })
