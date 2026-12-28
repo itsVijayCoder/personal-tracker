@@ -145,7 +145,7 @@ Each comes from a known UX law. That these make the app easier for the owner is 
 - Sky warmth on a chosen day = `1 - clamp((balance / cushion - 1.75) / 1.5, 0, 1)`.
 - Sky warmth at rest = `1 - clamp(safe / (cushion / 2), 0, 1)`: fully clear when safe to spend is at least half the cushion, fully warm at ₹0. The sky and the figure can never disagree.
 - Between clear and warm the colours blend in OKLCH, so the sky passes through dusk pink rather than grey.
-- With a zero cushion, use a tenth of monthly bills in its place; if that is also zero, stay clear.
+- With a zero cushion, use a tenth of monthly bills in its place; if that is also zero, stay clear, but fully warm once the amount shown is below zero.
 - The scale fits the largest and smallest projected values. Negative balances draw below a visible zero line.
 
 ### 4.2 Decision stack
