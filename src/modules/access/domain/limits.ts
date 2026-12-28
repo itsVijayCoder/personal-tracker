@@ -5,6 +5,7 @@ export const LIMITS = {
   freshMinutes: 5,
   recoveryMinutes: 10,
   setUpMinutes: 10,
+  exportMinutes: 10,
   idleMinutes: 5,
   reportSeconds: 30,
   pinTries: 5,

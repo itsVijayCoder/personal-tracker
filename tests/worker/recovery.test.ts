@@ -123,7 +123,7 @@ describe("recovering", () => {
     }
 
     it("works for the one who is first", async () => {
-      late.interrupt("finishRecovery", () => finish(other))
+      late.interrupt("access", "finishRecovery", () => finish(other))
       expect((await finish(late)).body).toMatchObject({ code: "busy" })
       // The browser sends the same again.
       await expectRefusal(() => finish(late), "Enter the recovery code again.")

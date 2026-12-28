@@ -1,4 +1,5 @@
 export { settingsContracts } from "./contracts"
+export { asCsv, asJson } from "./copy-files"
 export {
   definitions,
   type SettingDefinition,
@@ -7,5 +8,13 @@ export {
   settingKeys,
   type Settings,
 } from "./definitions"
+export {
+  type Copy,
+  type CopyPage,
+  type OwnRows,
+  type OwnTable,
+  ownTables,
+  rowsOnPage,
+} from "./export"
 export { type Choice, readSettings, store, type StoredSettings } from "./stored"
 export { turnRound, undoEndsBy, undoProblem } from "./undo"

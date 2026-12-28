@@ -78,7 +78,7 @@ describe("a fresh check", () => {
     expect(answers.filter(({ status }) => status === 200)).toHaveLength(1)
     // Also when the second one was let in before the first was stored.
     await phone.confirm()
-    phone.interrupt("setPin", () => phone.send(setPin, { pin: "482915" }))
+    phone.interrupt("access", "setPin", () => phone.send(setPin, { pin: "482915" }))
     expect((await phone.send(setPin, { pin: "739164" })).body).toMatchObject({ code: "busy" })
   })
 

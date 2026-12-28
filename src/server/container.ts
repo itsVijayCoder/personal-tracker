@@ -20,6 +20,7 @@ import {
   makeSignOutDevice,
   makeStartAddPasskey,
   makeStartCheck,
+  makeStartExport,
   makeStartRecovery,
   makeStartSetUp,
   makeStartSignIn,
@@ -71,6 +72,7 @@ import { makeDecisionReader } from "@/modules/decisions/infrastructure"
 import { makeMoneyReader } from "@/modules/money/infrastructure"
 import {
   makeClearUndo,
+  makeGetExportPage,
   makeGetSettings,
   makeSaveSetting,
   makeUndoChange,
@@ -78,6 +80,7 @@ import {
 import {
   makeChangeCleaner,
   makeChangeReader,
+  makeExportReader,
   makeSettingsReader,
 } from "@/modules/settings/infrastructure"
 import { makeGetHome, makeGetMoneySnapshot } from "@/modules/timeline/application"
@@ -109,6 +112,7 @@ export function makeStores(env: Pick<Env, "DB">) {
     decisions: makeDecisionReader(database),
     changes: makeChangeReader(database),
     oldChanges: makeChangeCleaner(database),
+    exported: makeExportReader(database),
     commit: makeCommitter(database),
     commitUndo: makeUndoCommitter(database),
   }
@@ -173,6 +177,8 @@ export function makeContainer(env: Env, stores: Stores = makeStores(env)) {
         ...{ changes: stores.changes, commit: stores.commitUndo },
         follow: makeFollow({ money }),
       }),
+      startExport: makeStartExport(access),
+      exportPage: makeGetExportPage(stores),
       /** For the scheduled job. No route leads to it. */
       clearUndo: makeClearUndo(stores),
     },

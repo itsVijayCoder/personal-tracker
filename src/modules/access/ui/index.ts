@@ -1,5 +1,8 @@
 export { AccessGate } from "./access-gate"
 export { ChangePinScreen, NewCodesScreen } from "./later"
+export { afterCheck } from "./fresh"
 export { lockNow } from "./gate"
 export { PrivacyRows } from "./privacy-rows"
 export { SetUpScreen, SignInScreen } from "./later"
+export { SheetProblem } from "./sheet-problem"
+export { useTask } from "./use-task"

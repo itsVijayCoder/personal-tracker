@@ -19,6 +19,7 @@ const lasts = {
   "set-up": LIMITS.setUpMinutes,
   recovery: LIMITS.recoveryMinutes,
   fresh: LIMITS.freshMinutes,
+  export: LIMITS.exportMinutes,
 }
 
 /** A permission for one thing, and the cookie that brings it back. */

@@ -1,5 +1,5 @@
 import type { ChangeRecord } from "@/shared/commit"
-import type { StoredSettings } from "../domain"
+import type { OwnRows, OwnTable, StoredSettings } from "../domain"
 
 export interface ChangeReader {
   find: (id: string) => Promise<ChangeRecord | null>
@@ -14,4 +14,12 @@ export interface ChangeCleaner {
 export interface SettingsReader {
   /** The one row, which is always there. */
   row: () => Promise<StoredSettings>
+}
+
+export interface ExportReader {
+  /** The permission, the state and the rows after this id, all from one moment. */
+  page: (
+    table: OwnTable,
+    asked: { after: string; grantId: string; now: number },
+  ) => Promise<{ isAllowed: boolean; revision: number; rows: readonly OwnRows[OwnTable][] }>
 }

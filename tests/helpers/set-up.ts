@@ -45,3 +45,19 @@ export async function becomeOwner(page: Page) {
   const codes = await choosePinAndSaveCodes(page, pin, "Your bank account")
   return { fingerprint, codes }
 }
+
+/** The shortest way through the steps about money: one figure. */
+export async function setUpMoney(page: Page) {
+  await page.getByLabel("In it now").fill("60000")
+  for (const title of [
+    "Anything else?",
+    "Cushion and payday",
+    "What do you pay with most?",
+    "Bills and subscriptions",
+  ]) {
+    await button(page, "Continue").click()
+    await expectTitle(page, title)
+  }
+  await button(page, "Finish").click()
+  await expectTitle(page, "Home")
+}

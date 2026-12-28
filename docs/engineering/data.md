@@ -39,6 +39,7 @@ D1 is SQLite. Drizzle defines the tables in `src/platform/database/schema/`, one
 - A category counts a salary in the month in which it was due, as the month does. Its list asks for those days too, so the count, the figure and the rows are about the same entries.
 - `tests/months/plain-months.ts` works out the same day by day and shares no code with `src`. `months.test.ts` compares the two on random households, on D1 and in memory.
 - Rows that must belong together come from one batch. Two batches can see two different states.
+- A copy of everything is too large for one batch. Each page names the revision that its rows are of, the browser sends it along for the next, and a page of another revision is refused with `conflict`. The browser then starts again, three times at most. A new table goes into `ownTables`, a table before those that point to it.
 
 ## Limits to stay inside
 

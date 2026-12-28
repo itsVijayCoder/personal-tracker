@@ -68,15 +68,19 @@ export class Phone {
    * Lets something else happen once the next request for this use case was let in, as another
    * request could. The request then goes on with what it was let in with.
    */
-  interrupt(name: keyof Container["access"], happens: () => Promise<unknown>): void {
+  interrupt<Area extends "access" | "settings">(
+    area: Area,
+    name: keyof Container[Area],
+    happens: () => Promise<unknown>,
+  ): void {
     this.change = (use) => ({
       ...use,
-      access: {
-        ...use.access,
+      [area]: {
+        ...use[area],
         [name]: async (...given: never[]) => {
           this.change = (as) => as
           await happens()
-          return (use.access[name] as (...all: never[]) => unknown)(...given)
+          return (use[area][name] as (...all: never[]) => unknown)(...given)
         },
       },
     })

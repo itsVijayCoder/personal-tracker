@@ -73,6 +73,14 @@ it("says how many accounts and categories there are", async () => {
   await expect.element(money).toHaveAttribute("href", "/settings/money")
 })
 
+it("leads to the page about the data", async () => {
+  fakeServer().on(settingsContracts.get, () => readSettings(settingsRow()))
+  open()
+  const data = page.getByRole("link", { name: /^Your data/ })
+  await expect.element(data).toHaveTextContent("Your data Save a copy")
+  await expect.element(data).toHaveAttribute("href", "/settings/data")
+})
+
 it("leads there also when nobody knows what is chosen, and claims nothing", async () => {
   const server = fakeServer()
   server.on(settingsContracts.get, () => refuse("rule", "Not now."))

@@ -38,6 +38,8 @@ const budgets = {
   "timeline/settle": 1.5,
   "timeline/end-item": 1.6,
   "timeline/log-use": 1.5,
+  "settings/start-export": 1.5,
+  "settings/export-page": 1.5,
   "scheduled run": 8.1,
 }
 
@@ -366,6 +368,12 @@ export async function measure({ bundle, migrations }) {
       },
     ],
   })
+
+  const again = await send(worker, "access/fresh/start", {})
+  await send(worker, "access/fresh/finish", { answer: await finger.use(again.challenge) })
+  await count()
+  await step("settings/start-export", {})
+  await step("settings/export-page?table=transactions")
 
   // On a copy of its own, as the run is often the first thing that a new copy does. By then the
   // subscription was due and the card has another bill.

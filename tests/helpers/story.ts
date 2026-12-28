@@ -36,4 +36,11 @@ export const test = base.extend<Story>({
   ],
 })
 
+/** The browser writes each refusal of the server into its console. Anything else is a fault. */
+export function expectRefusals(problems: string[], ...statuses: number[]) {
+  const said = statuses.map((status) => `status of ${status} `)
+  const others = problems.splice(0).filter((line) => !said.some((one) => line.includes(one)))
+  base.expect(others).toEqual([])
+}
+
 export { expect } from "@playwright/test"

@@ -90,6 +90,7 @@ describe("the routes", () => {
       "POST /api/access/add-passkey: fresh",
       "POST /api/access/remove-passkey: fresh",
       "POST /api/access/new-codes: fresh",
+      "POST /api/settings/start-export: fresh",
     ])
   })
 })
@@ -217,17 +218,23 @@ describe("a read", () => {
     "GET /api/money/category": { id: newId() },
     "GET /api/money/entry": { id: newId() },
     "GET /api/money/late-charges": { cardId: newId(), statementDate: "2026-12-20" },
+    "GET /api/settings/export-page": { table: "accounts" },
   }
 
-  /** They are about one thing, and nothing is there yet. */
-  const notThere = ["GET /api/money/account", "GET /api/money/category"]
+  const answers: Record<string, number> = {
+    // They are about one thing, and nothing is there yet.
+    "GET /api/money/account": 404,
+    "GET /api/money/category": 404,
+    // Being unlocked is not enough.
+    "GET /api/settings/export-page": 403,
+  }
 
   it.each(reads)("%s changes nothing", async (name, contract) => {
     const response = await routeOf(contract).handle(
       requestFor(contract, examples[name] ?? {}),
       signedIn(),
     )
-    expect(response.status).toBe(notThere.includes(name) ? 404 : 200)
+    expect(response.status).toBe(answers[name] ?? 200)
     expect(await dump()).toEqual(before)
   })
 })

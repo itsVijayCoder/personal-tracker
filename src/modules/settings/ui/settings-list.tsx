@@ -47,6 +47,7 @@ export function SettingsList() {
       icon: "lock",
       note: settings.is === "there" ? lockInWords(settings.data) : undefined,
     },
+    { title: "Your data", href: "/settings/data", icon: "data", note: "Save a copy" },
   ]
   return (
     <Box>

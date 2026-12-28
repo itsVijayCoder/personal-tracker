@@ -2,9 +2,9 @@ import type { Browser, Locator, Page, Request } from "@playwright/test"
 import { accessContracts } from "../../src/modules/access/domain"
 import { Fingerprint } from "../helpers/authenticator"
 import { fixedNow } from "../helpers/clock"
-import { becomeOwner, choosePinAndSaveCodes, expectTitle } from "../helpers/set-up"
+import { becomeOwner, choosePinAndSaveCodes, expectTitle, setUpMoney } from "../helpers/set-up"
 import { pin } from "../helpers/signed-in"
-import { expect, test } from "../helpers/story"
+import { expect, expectRefusals, test } from "../helpers/story"
 
 /* With real passkeys, from the first page to the last recovery code. */
 
@@ -13,12 +13,6 @@ test.use({ stage: "nobody" })
 const wrongPin = "739164"
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name })
 
-/** The browser writes each refusal of the server into its console. Anything else is a fault. */
-function expectRefusals(problems: string[], ...statuses: number[]) {
-  const said = statuses.map((status) => `status of ${status} `)
-  const others = problems.splice(0).filter((line) => !said.some((one) => line.includes(one)))
-  expect(others).toEqual([])
-}
 const unlock = (page: Page) => button(page, /^Unlock with/).click()
 
 /** Pages whose app has opened and told the server that somebody is there. */
@@ -55,22 +49,6 @@ async function newDevice(browser: Browser, at: Page) {
   followReports(page)
   await page.clock.setFixedTime(fixedNow)
   return { page, fingerprint: await Fingerprint.on(page) }
-}
-
-/** The shortest way through the steps about money: one figure. */
-async function setUpMoney(page: Page) {
-  await page.getByLabel("In it now").fill("60000")
-  for (const title of [
-    "Anything else?",
-    "Cushion and payday",
-    "What do you pay with most?",
-    "Bills and subscriptions",
-  ]) {
-    await button(page, "Continue").click()
-    await expectTitle(page, title)
-  }
-  await button(page, "Finish").click()
-  await expectTitle(page, "Home")
 }
 
 async function setUp(page: Page) {

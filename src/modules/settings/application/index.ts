@@ -1,5 +1,6 @@
 export { makeClearUndo } from "./clear-undo"
+export { makeGetExportPage } from "./get-export-page"
 export { makeGetSettings } from "./get-settings"
-export type { ChangeCleaner, ChangeReader, SettingsReader } from "./ports"
+export type { ChangeCleaner, ChangeReader, ExportReader, SettingsReader } from "./ports"
 export { makeSaveSetting } from "./save-setting"
 export { makeUndoChange } from "./undo-change"
