@@ -70,6 +70,7 @@
   --color-sky-top: var(--sky-top);
   --color-sky-bottom: var(--sky-bottom);
   --color-on-sky: var(--on-sky);
+  --color-sky-glow: var(--sky-glow);
   --color-wrong-on-sky: var(--wrong-on-sky);
   --color-key-on-sky: var(--key-on-sky);
 
@@ -160,6 +161,30 @@
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
+}
+
+/*
+ * The sky of Home, from clear to tight. OKLCH takes it through dusk pink, not through grey, and
+ * that way round for each sky: the shorter way can lead through green. It is a number of its own
+ * element, so that a new one asks nothing of what stands in the sky.
+ */
+@property --warmth {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+@utility sky {
+  --clear-to-tight: calc(var(--warmth) * 100%);
+  background-image: linear-gradient(
+    color-mix(in oklch increasing hue, var(--sky-top), var(--sky-tight-top) var(--clear-to-tight)),
+    color-mix(
+        in oklch increasing hue,
+        var(--sky-bottom),
+        var(--sky-tight-bottom) var(--clear-to-tight)
+      )
+      88%
+  );
+  transition: --warmth var(--time-dialog);
 }
 
 /* Answers a press at once. */

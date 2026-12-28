@@ -72,7 +72,8 @@ Loading (skeleton in the shape of the content, no spinner), empty (says what to 
 ## Motion
 
 - Curves and times are tokens: press 140 ms, content 380, sheet 420, drag spring 0.42 s with damping 0.92.
-- Motion library for drags and springs, CSS for the rest. Animate `transform` and `opacity` only.
+- Motion library for drags and springs, CSS for the rest. Animate `transform` and `opacity` only. While the horizon is dragged, `--warmth` of the sky changes too, as the one colour. Its line is drawn anew only when its figures change.
+- `moves.ts` holds what a script moves, the drag spring among it, and `drag.ts` follows a finger. Of Motion only `spring` is used, as all of `animate` would take 31 KB of a first load.
 - "Calm" and the phone's reduced-motion setting remove movement. Values still change.
 
 ## Accessibility: WCAG 2.2 AA

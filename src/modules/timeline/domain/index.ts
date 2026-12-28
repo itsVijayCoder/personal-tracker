@@ -1,4 +1,5 @@
 export { type AccountShort, accountsShort } from "./accounts-short"
+export { type Ahead, ahead, type DayAhead } from "./ahead"
 export { type AssumedPayment, assumedPayments } from "./assumed"
 export { isAskedOf, knownFrom } from "./before-check"
 export {

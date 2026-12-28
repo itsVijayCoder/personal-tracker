@@ -22,13 +22,17 @@ const monthlyBills = (items: readonly ItemState[], today: DateKey): Paise =>
 
 const clamp = (part: number) => Math.min(1, Math.max(0, part))
 
-/** How warm the sky is, from 0 for clear to 1: at rest by the safe figure, on a day by its balance. */
+/**
+ * How warm the sky is, from 0 for clear to 1: at rest by the safe figure before it is cut off at
+ * zero, on a day by its balance.
+ */
 export function horizonSky(
   { settings, items, today }: MoneySnapshot,
   shown: { safe: Paise } | { balance: Paise },
 ): number {
   const cushion = settings.cushion || monthlyBills(items, today) / 10
-  if (cushion === 0) return 0
+  // Nothing to measure by. Below zero is short all the same.
+  if (cushion === 0) return ("safe" in shown ? shown.safe : shown.balance) < 0 ? 1 : 0
   return "safe" in shown
     ? 1 - clamp(shown.safe / (cushion / 2))
     : 1 - clamp((shown.balance / cushion - 1.75) / 1.5)

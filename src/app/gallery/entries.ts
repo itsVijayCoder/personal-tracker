@@ -20,6 +20,7 @@ import { colourRow } from "@/components/patterns/colour-row.gallery"
 import { dayPicker } from "@/components/patterns/day-picker.gallery"
 import { firstRun } from "@/components/patterns/first-run.gallery"
 import { formField } from "@/components/patterns/form-field.gallery"
+import { horizon } from "@/components/patterns/horizon.gallery"
 import { iconGrid } from "@/components/patterns/icon-grid.gallery"
 import { icon } from "@/components/patterns/icon.gallery"
 import { keyGrid } from "@/components/patterns/key-grid.gallery"
@@ -74,6 +75,7 @@ export const entries: readonly GalleryEntry[] = [
   dayPicker,
   firstRun,
   formField,
+  horizon,
   icon,
   iconGrid,
   keyGrid,

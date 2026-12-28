@@ -23,7 +23,9 @@ export const orderCards: (cards: readonly DecisionCard[]) => readonly DecisionCa
 
 // GET /api/home -> { snapshot: MoneySnapshot, cards (from task 5), addedToday, glance }
 // components/patterns
-<Horizon days value onChange format sky labels /> <SwipeCard> <DecisionStack cards onAnswer /> <GlanceTile …/>
+<Horizon title days value onChange guide hint isHintShown>figure and words</Horizon>
+// a day: { amount, withAwaited, sky, name, label?, dots? }
+<SwipeCard> <DecisionStack cards onAnswer /> <GlanceTile …/>
 ```
 
 ## Tasks
