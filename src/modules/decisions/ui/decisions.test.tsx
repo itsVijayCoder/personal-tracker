@@ -170,6 +170,20 @@ describe("it arrived", () => {
   })
 })
 
+it("says so when it was confirmed on another device while the entry is open", async () => {
+  await show()
+  await press("It arrived")
+  await expect.element(sheet("Add")).toBeVisible()
+  await amountIs("₹80,000")
+  await behind.app.settle({ itemId: salary.id, date: "2026-12-24", result: "paid" })
+  void behind.client.invalidateQueries()
+  await expect
+    .element(page.getByText("This was recorded already. You will find it under All entries."))
+    .toBeVisible()
+  await expect.element(button("Recorded already")).toBeDisabled()
+  await expect.element(button("Save and next")).toBeDisabled()
+})
+
 describe("the amount of the real statement", () => {
   const bill = () => behind.server.asked(moneyContracts.confirmStatement)
   const amount = field("Amount on your statement")

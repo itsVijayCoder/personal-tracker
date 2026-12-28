@@ -130,7 +130,8 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
   const asked = askedOf(draft, snapshot)
   const need =
     missing(draft, lists, today) ??
-    (isDayOpen ? "Choose a day" : asked.isAsking ? "Say what it pays" : null)
+    (isDayOpen ? "Choose a day" : asked.isAsking ? "Say what it pays" : null) ??
+    (asked.answered === "paid" || asked.answered === "skipped" ? "Recorded already" : null)
   const isReady = need === null && !saving
   const letGo = useSheet<{ name: string; isIncome: boolean; go: (bill: BillAnswer) => void }>()
   const about = { lists, snapshot }

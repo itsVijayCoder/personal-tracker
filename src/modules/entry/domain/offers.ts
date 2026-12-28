@@ -5,7 +5,7 @@ import { invariant } from "@/shared/invariant"
 import { type BillOffer, billOffersFor, billPaid } from "./bill-offers"
 import { type Draft, toEntry } from "./draft"
 import { amountOf } from "./keypad"
-import { type Match, matchesOf, matchOpened } from "./match-items"
+import { type Answered, answeredSince, type Match, matchesOf, matchOpened } from "./match-items"
 
 /** "This is your rent", with what stands as its answer. Null while somebody has to give one. */
 export interface Offer {
@@ -65,16 +65,23 @@ export interface Asked {
   match: Match | null
   /** The bill of a card that it pays, or null for none. Undefined when nobody was asked. */
   paysBill: DateKey | null | undefined
+  /** What the screen was opened for is done already, so there is nothing left to save. */
+  answered: Answered | null
 }
 
 const nothingAsked: Asked = {
-  ...{ offers: [], bills: [], isAsking: false, match: null, paysBill: undefined },
+  ...{ offers: [], bills: [], isAsking: false, match: null, paysBill: undefined, answered: null },
 }
 
 /** First what it is, then which bill of its card it pays. */
 export function askedOf(draft: Draft, snapshot: MoneySnapshot): Asked {
   const entry = entryIn(draft, snapshot)
   if (entry === null) return nothingAsked
+  const { openedFor, editing, notFor } = draft
+  if (openedFor !== null && editing === null && !notFor.includes(openedFor.itemId)) {
+    const answered = answeredSince(entry, openedFor, snapshot)
+    if (answered !== null) return { ...nothingAsked, answered }
+  }
   const offers = itemOffersFor(entry, draft, snapshot)
   if (offers.some(({ answer }) => answer === null)) {
     return { ...nothingAsked, offers, isAsking: true }
@@ -83,7 +90,8 @@ export function askedOf(draft: Draft, snapshot: MoneySnapshot): Asked {
   const typed = { entry, before: replacedBy(draft.editing, match) }
   const bills = billOffersFor(draft.bills, typed, snapshot)
   const isAsking = bills.some(({ answer }) => answer === null)
-  return { offers, bills, isAsking, match, paysBill: billPaid(bills, typed, snapshot) }
+  const paysBill = billPaid(bills, typed, snapshot)
+  return { ...nothingAsked, offers, bills, isAsking, match, paysBill }
 }
 
 /** The entries that a new one takes the place of. */

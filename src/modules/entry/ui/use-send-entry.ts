@@ -213,7 +213,10 @@ export function useSendEntry() {
           const next = () => reduceDraft(draft, { do: "next", id: newId(), today }, lists)
           const update = onHome(lists, bill, (home) => {
             const after = sent.as === "plan" ? null : entryIn(draft, home.snapshot)
-            return after && { ...askedOf(draft, home.snapshot), before: draft.editing, after }
+            const { answered, match, paysBill } = askedOf(draft, home.snapshot)
+            // Home has it already, or the server will refuse it.
+            if (after === null || answered !== null) return null
+            return { before: draft.editing, after, match, paysBill }
           })
           const asker = asking(draft, {
             ...{ sent, words, update },

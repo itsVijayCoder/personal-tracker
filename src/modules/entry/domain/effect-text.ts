@@ -11,6 +11,7 @@ import type { Paise } from "@/shared/money"
 import { type Draft, mayPlan } from "./draft"
 import { billsOn, toPay } from "./bill-offers"
 import { billAfter, letsGo } from "./let-go"
+import type { Answered } from "./match-items"
 import { askedOf, entryIn, withPaid } from "./offers"
 import { isPlanned, toItem } from "./planned"
 import type { Say } from "./say"
@@ -66,6 +67,14 @@ function tooLittleIn(
   return `${account.name} shows only ${write(balance)}.`
 }
 
+/** Why nothing is left to save, when the screen was opened for something that was done meanwhile. */
+const answeredWords: Record<Answered, string> = {
+  paid: "This was recorded already. You will find it under All entries.",
+  skipped: "This one was skipped already.",
+  // By this very entry, while the screen goes away.
+  stored: "",
+}
+
 /** When something that lies ahead comes, and how often. */
 function whenAhead({ rule, startsOn, trialEnds }: SaveItemInput, day: Say["day"]): string {
   const every = everyText(rule)
@@ -114,7 +123,8 @@ export function effectText(
   const isAhead = date > snapshot.today
   if (isAhead && !mayPlan(draft)) return ""
 
-  const { isAsking, match, paysBill, bills } = askedOf(draft, snapshot)
+  const { isAsking, match, paysBill, bills, answered } = askedOf(draft, snapshot)
+  if (answered !== null) return answeredWords[answered]
   // What it does depends on the answer.
   if (isAsking) return ""
 

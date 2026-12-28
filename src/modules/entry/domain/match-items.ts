@@ -3,6 +3,7 @@ import { addDays, daysBetween } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 import { behaviourOf, type Entry } from "@/modules/money/domain"
 import {
+  amountDue,
   type Item,
   type ItemState,
   longestGap,
@@ -159,18 +160,47 @@ export function matchItems(draft: MatchDraft, facts: MoneySnapshot): readonly Ma
     .map((match, index) => ({ ...match, isOn: match.isOn && index === 0 }))
 }
 
-/** One date of an item that somebody opened the screen for, for an entry that can still be it. */
-export function matchOpened(
+/** One date of an item that somebody opened the screen for. */
+interface Opened {
+  itemId: string
+  due: DateKey
+}
+
+/** The item that the screen was opened for, for an entry that can still be it. */
+function stateOf(entry: Entry, { itemId }: Opened, { items, today }: MoneySnapshot) {
+  const state = items.find(({ item }) => item.id === itemId)
+  const isIt = entry.kind === state?.item.entryKind && entry.toAccountId === state.item.toAccountId
+  return isIt && entry.date <= today ? state : undefined
+}
+
+/** Whether that date was answered since, on another device or by the entry itself. */
+export type Answered = "paid" | "skipped" | "stored"
+
+export function answeredSince(
   entry: Entry,
-  { itemId, due }: { itemId: string; due: DateKey },
-  { items, today }: MoneySnapshot,
-): Match | null {
-  const item = items.find((state) => state.item.id === itemId)?.item
-  const isIt = entry.kind === item?.entryKind && entry.toAccountId === item.toAccountId
-  if (item === undefined || !isIt || entry.date > today) return null
-  const { id, amount } = item
+  opened: Opened,
+  snapshot: MoneySnapshot,
+): Answered | null {
+  const settlements = stateOf(entry, opened, snapshot)?.settlements ?? []
+  const settled = settlements.find(({ date }) => date === opened.due)
+  if (settled === undefined || settled.result === "reopened") return null
+  const { result, transactionId } = settled
+  if (transactionId === entry.id) return "stored"
+  // A payment that the app only assumed gives way to a real one.
+  return snapshot.assumed.some(({ id }) => id === transactionId) ? null : result
+}
+
+/** What the screen was opened for, which is asked about first, whatever is typed. */
+export function matchOpened(entry: Entry, opened: Opened, snapshot: MoneySnapshot): Match | null {
+  const state = stateOf(entry, opened, snapshot)
+  if (state === undefined || answeredSince(entry, opened, snapshot) !== null) return null
+  const { item, settlements } = state
+  const { due } = opened
+  const amount = amountDue(snapshot, opened) ?? item.amount
+  const paidBy = settlements.find(({ date }) => date === due)?.transactionId
+  const replaces = snapshot.assumed.filter(({ id }) => id === paidBy)
   const on = { asks: true, isOn: true, isAlike: isAlike(entry.amount, amount) }
-  return { id, item, due, amount, replaces: [], ...on }
+  return { id: item.id, item, due, amount, replaces, ...on }
 }
 
 /**

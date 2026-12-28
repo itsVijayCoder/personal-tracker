@@ -581,6 +581,32 @@ describe("opened for a date of an item", () => {
     expect(asked()).toEqual([])
   })
 
+  it.each([
+    ["paid", "This was recorded already. You will find it under All entries."],
+    ["skipped", "This one was skipped already."],
+  ] as const)("is nothing any more once that date is %s", async (result, words) => {
+    await openFor("2026-12-30")
+    act({ do: "category", categoryId: categoryOf("Salary").id })
+    await app.settle({ itemId: pay.id, date: "2026-12-30", result })
+    await look()
+    expect(offers()).toMatchObject({ offers: [], match: null, answered: result })
+    expect(effect()).toBe(words)
+    // It can still be something else.
+    act({ do: "mode", mode: "out" }, { do: "category", categoryId: food })
+    typed(100_00)
+    expect(offers()).toMatchObject({ answered: null })
+    expect(effect()).toMatch(/^Safe to spend/)
+  })
+
+  it("does not call its own entry somebody else's", async () => {
+    await openFor("2026-12-30")
+    act({ do: "category", categoryId: categoryOf("Salary").id })
+    await send()
+    await look()
+    expect(offers()).toMatchObject({ offers: [], match: null, answered: "stored" })
+    expect(effect()).toBe("")
+  })
+
   it("holds nothing that anybody would have to type again, until they write", async () => {
     await openFor("2026-12-30")
     expect(now.note).toBe("Monthly pay")
