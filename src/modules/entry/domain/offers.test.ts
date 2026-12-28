@@ -35,6 +35,7 @@ import {
   savedText,
   sendingOf,
   shortcutsIn,
+  toEntry,
   withDebt,
 } from "."
 import { billsOn } from "./bill-offers"
@@ -56,18 +57,27 @@ let facts: MoneySnapshot
 let now: Draft
 
 /** Opens the Add screen on a day, once the job has done its work. */
-async function openOn(today: DateKey, mode: Draft["mode"] = "out", items = [rent]) {
+async function openOn(
+  today: DateKey,
+  mode: Draft["mode"] = "out",
+  items = [rent],
+  more: { accounts: ReturnType<typeof accountRow>[]; checks: ReturnType<typeof checkRow>[] } = {
+    ...{ accounts: [], checks: [] },
+  },
+) {
   app = await openMoney({
     accountTypes: startTypes,
     accounts: [
       accountRow("Main bank"),
       cardRow("Everyday card", { position: 1 }),
       accountRow("Savings", { position: 2, typeId: typeOf("Savings").id }),
+      ...more.accounts,
     ],
     balanceChecks: [
       checkRow("Main bank", 50_000_00),
       checkRow("Everyday card", 0, { date: "2026-12-01" }),
       checkRow("Savings", 0),
+      ...more.checks,
     ],
     categories: startCategories,
     settings: [settingsRow({ payAccountId: bank, incomeAccountId: bank })],
@@ -546,6 +556,57 @@ it("the salary arrives with its real amount", async () => {
   expect(await app.rows("settlements")).toMatchObject([{ date: "2026-12-31", result: "paid" }])
 })
 
+describe("opened for a payment of a loan", () => {
+  const loan = idOf("Bike loan")
+  const last = itemRow("Bike loan", {
+    ...{ entryKind: "move", label: "loan", amount: 2_000_00, toAccountId: loan },
+    ...{ startsOn: "2027-01-05", categoryId: null, rule: { repeats: "month", every: 1, day: 5 } },
+  })
+  const paid = (amount: number) => ({
+    ...toEntry({
+      ...newDraft({ id: idOf("before"), mode: "move", today: "2027-01-04" }, lists),
+      ...{ accountId: bank, toAccountId: loan, keypad: keypadOf(amount) },
+    }),
+    notFor: [last.id],
+  })
+  /** ₹3,000 are owed, and ₹2,500 of it were paid by hand, so the date takes ₹500. */
+  const openIt = async () => {
+    await openOn("2027-01-06", "move", [last], {
+      accounts: [accountRow("Bike loan", { position: 3, typeId: typeOf("Loan").id })],
+      checks: [checkRow("Bike loan", -3_000_00)],
+    })
+    await app.settle({ itemId: last.id, date: "2027-01-05", result: "reopened" })
+    await app.saveEntry(paid(2_500_00))
+    await look()
+    const item = facts.items.find((one) => one.item.id === last.id)?.item
+    if (item === undefined) throw new Error("no item")
+    const about = { due: "2027-01-05", date: facts.today, amount: 500_00 } as const
+    now = draftToSettle(item, { id: idOf("new"), ...about })
+    expect(asked()).toEqual([[last.id, "yes"]])
+  }
+  const correct = async (amount: number) => {
+    await app.saveEntry({ ...paid(amount), version: 1 })
+    await look()
+  }
+
+  it("follows what is owed now, until somebody types an amount", async () => {
+    await openIt()
+    await correct(2_800_00)
+    expect(amountOf(shown().keypad).amount).toBe(200_00)
+    expect(offers().match).toMatchObject({ amount: 200_00, isAlike: true })
+    typed(500_00)
+    expect(amountOf(shown().keypad).amount).toBe(500_00)
+  })
+
+  it("saves nothing once nothing is owed", async () => {
+    await openIt()
+    await correct(3_000_00)
+    expect(offers()).toMatchObject({ offers: [], match: null, answered: "cleared" })
+    expect(effect()).toBe("Nothing is owed on this any more.")
+    expect(() => sendingOf(shown(), lists, facts)).toThrow()
+  })
+})
+
 describe("opened for a date of an item", () => {
   /** Nothing in its name or category says what it is. */
   const pay = itemRow("Monthly pay", {
@@ -596,6 +657,27 @@ describe("opened for a date of an item", () => {
     typed(100_00)
     expect(offers()).toMatchObject({ answered: null })
     expect(effect()).toMatch(/^Safe to spend/)
+  })
+
+  it("is nothing any more when it was settled so long ago that nobody lists it", async () => {
+    const gift = itemRow("Gift", {
+      ...{ entryKind: "in", label: "income", amount: 500_00, startsOn: "2026-12-25" },
+      ...{ rule: { repeats: "once" }, categoryId: null },
+    })
+    await openOn("2027-02-26", "in", [gift])
+    const item = facts.items[0]?.item
+    if (item === undefined) throw new Error("no item")
+    const about = { due: gift.startsOn, date: facts.today, amount: item.amount }
+    now = draftToSettle(item, { id: idOf("new"), ...about })
+    act({ do: "category", categoryId: categoryOf("Salary").id })
+    expect(asked()).toEqual([[gift.id, "yes"]])
+    await app.settle({ itemId: gift.id, date: gift.startsOn, result: "paid" })
+    await look()
+    expect(facts.items).toEqual([])
+    expect(offers()).toMatchObject({ offers: [], match: null, answered: "gone" })
+    expect(effect()).toBe("This is not open any more. Look for it under All entries.")
+    // It must never go out as an entry of its own.
+    expect(() => sendingOf(shown(), lists, facts)).toThrow()
   })
 
   it("does not call its own entry somebody else's", async () => {

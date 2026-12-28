@@ -67,10 +67,12 @@ function tooLittleIn(
   return `${account.name} shows only ${write(balance)}.`
 }
 
-/** Why nothing is left to save, when the screen was opened for something that was done meanwhile. */
-const answeredWords: Record<Answered, string> = {
+/** Why nothing is left to save of what the screen was opened for. */
+export const answeredWords: Record<Answered, string> = {
   paid: "This was recorded already. You will find it under All entries.",
   skipped: "This one was skipped already.",
+  cleared: "Nothing is owed on this any more.",
+  gone: "This is not open any more. Look for it under All entries.",
   // By this very entry, while the screen goes away.
   stored: "",
 }

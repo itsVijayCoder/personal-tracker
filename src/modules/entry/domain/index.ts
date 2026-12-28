@@ -26,7 +26,7 @@ export {
   toEntry,
   withDebt,
 } from "./draft"
-export { effectText } from "./effect-text"
+export { answeredWords, effectText } from "./effect-text"
 export { homeAfter, type HomeChange } from "./home-after"
 export { deletedText, letsGo } from "./let-go"
 export { isPlanned, toItem } from "./planned"

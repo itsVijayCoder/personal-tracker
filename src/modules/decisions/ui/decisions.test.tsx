@@ -184,6 +184,24 @@ it("says so when it was confirmed on another device while the entry is open", as
   await expect.element(button("Save and next")).toBeDisabled()
 })
 
+it("is not stored beside the answer of another device after a try that was lost", async () => {
+  await show()
+  await press("It arrived")
+  await amountIs("₹80,000")
+  behind.server.on(timelineContracts.settle, () => {
+    throw new TypeError("no answer")
+  })
+  await press("Save ₹80,000")
+  await expect.element(page.getByRole("alert").first()).toBeVisible()
+  behind.server.on(timelineContracts.settle, behind.app.settle)
+  await behind.app.settle({ itemId: salary.id, date: "2026-12-24", result: "paid" })
+  await behind.client.invalidateQueries()
+  await press("Save ₹80,000")
+  await expect.element(page.getByText(/^This was recorded already/).first()).toBeVisible()
+  expect(await balance("Main bank")).toBe(1_30_000_00)
+  expect(behind.server.asked(moneyContracts.saveEntry)).toEqual([])
+})
+
 describe("the amount of the real statement", () => {
   const bill = () => behind.server.asked(moneyContracts.confirmStatement)
   const amount = field("Amount on your statement")

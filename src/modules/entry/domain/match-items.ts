@@ -160,45 +160,43 @@ export function matchItems(draft: MatchDraft, facts: MoneySnapshot): readonly Ma
     .map((match, index) => ({ ...match, isOn: match.isOn && index === 0 }))
 }
 
-/** One date of an item that somebody opened the screen for. */
-interface Opened {
+/** One date of an item that somebody opened the screen for, and which way its money goes. */
+export interface Opened extends Pick<Entry, "kind" | "toAccountId"> {
   itemId: string
   due: DateKey
 }
 
-/** The item that the screen was opened for, for an entry that can still be it. */
-function stateOf(entry: Entry, { itemId }: Opened, { items, today }: MoneySnapshot) {
-  const state = items.find(({ item }) => item.id === itemId)
-  const isIt = entry.kind === state?.item.entryKind && entry.toAccountId === state.item.toAccountId
-  return isIt && entry.date <= today ? state : undefined
-}
+/**
+ * Why that date is not open any more: somebody said what became of it, on another device or with
+ * this very entry, nothing is owed on its loan, or it is not in the facts, as when it was settled
+ * long ago.
+ */
+export type Answered = "paid" | "skipped" | "stored" | "cleared" | "gone"
 
-/** Whether that date was answered since, on another device or by the entry itself. */
-export type Answered = "paid" | "skipped" | "stored"
-
-export function answeredSince(
+/** The date that the screen was opened for. Null for an entry that has become something else. */
+export function matchOpened(
   entry: Entry,
   opened: Opened,
   snapshot: MoneySnapshot,
-): Answered | null {
-  const settlements = stateOf(entry, opened, snapshot)?.settlements ?? []
-  const settled = settlements.find(({ date }) => date === opened.due)
-  if (settled === undefined || settled.result === "reopened") return null
-  const { result, transactionId } = settled
-  if (transactionId === entry.id) return "stored"
-  // A payment that the app only assumed gives way to a real one.
-  return snapshot.assumed.some(({ id }) => id === transactionId) ? null : result
-}
+): Match | Answered | null {
+  const { itemId, due, kind, toAccountId } = opened
+  const { items, assumed, today } = snapshot
+  if (entry.kind !== kind || entry.toAccountId !== toAccountId || entry.date > today) return null
+  const state = items.find(({ item }) => item.id === itemId)
+  if (state === undefined) return "gone"
 
-/** What the screen was opened for, which is asked about first, whatever is typed. */
-export function matchOpened(entry: Entry, opened: Opened, snapshot: MoneySnapshot): Match | null {
-  const state = stateOf(entry, opened, snapshot)
-  if (state === undefined || answeredSince(entry, opened, snapshot) !== null) return null
   const { item, settlements } = state
-  const { due } = opened
-  const amount = amountDue(snapshot, opened) ?? item.amount
-  const paidBy = settlements.find(({ date }) => date === due)?.transactionId
-  const replaces = snapshot.assumed.filter(({ id }) => id === paidBy)
+  const settled = settlements.find(({ date }) => date === due)
+  // A payment that the app only assumed gives way to a real one.
+  const replaces = assumed.filter(({ id }) => id === settled?.transactionId)
+  if (settled !== undefined && settled.result !== "reopened" && replaces.length === 0) {
+    return settled.transactionId === entry.id ? "stored" : settled.result
+  }
+  const amount = replaces.length > 0 ? item.amount : amountDue(snapshot, { itemId, due })
+  if (amount === null) {
+    const isOpen = openOccurrences(state, today, today).some((one) => one.due === due)
+    return isOpen ? "cleared" : "gone"
+  }
   const on = { asks: true, isOn: true, isAlike: isAlike(entry.amount, amount) }
   return { id: item.id, item, due, amount, replaces, ...on }
 }

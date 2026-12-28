@@ -13,7 +13,7 @@ import {
   type OftenBought,
   type SeenEntry,
 } from "@/modules/money/domain"
-import { cancelLink, type MoneySnapshot, type Repeat } from "@/modules/timeline/domain"
+import { amountDue, cancelLink, type MoneySnapshot, type Repeat } from "@/modules/timeline/domain"
 import type { Paise } from "@/shared/money"
 import { categoryMeant } from "./categories"
 import {
@@ -26,7 +26,7 @@ import {
   type SumResult,
 } from "./keypad"
 import { type BillOffer, billsOn, type SaidOfBills, toPay, withSaid } from "./bill-offers"
-import type { Match } from "./match-items"
+import type { Match, Opened } from "./match-items"
 import type { Shortcut } from "./shortcuts"
 
 /** All that a card owes, or what is left on one of its bills. */
@@ -73,7 +73,7 @@ export interface Draft {
    * The date of an item that the screen was opened for, and the note that came with it. That date is
    * asked about first, whatever is typed.
    */
-  openedFor: { itemId: string; due: DateKey; note: string } | null
+  openedFor: (Opened & { note: string }) | null
   bills: SaidOfBills
   /** Nothing is charged before `date`. Of a subscription, like the link where it is cancelled. */
   isTrial: boolean
@@ -228,13 +228,21 @@ interface Figures {
   snapshot: MoneySnapshot
 }
 
+/** What the date takes now that the screen was opened for, until somebody types an amount. */
+function withDue(draft: Draft, snapshot: MoneySnapshot | undefined): Draft {
+  const { openedFor, filled, editing } = draft
+  if (openedFor === null || !filled || editing !== null || !snapshot) return draft
+  const due = amountDue(snapshot, openedFor)
+  return due === null ? draft : { ...draft, keypad: keypadOf(due) }
+}
+
 /**
  * Fills in what is owed now, where the amount stands for that. Gets no figures while they may have
- * changed since they were read, and then there is no amount.
+ * changed since they were read, and then there is no amount for a debt.
  */
 export function withDebt(draft: Draft, figures: Figures | null): Draft {
   const { paysOff } = draft
-  if (paysOff === null) return draft
+  if (paysOff === null) return withDue(draft, figures?.snapshot)
   const owed = figures === null ? 0 : debtOf(paysOff, figures)
   return { ...draft, keypad: owed > 0 ? keypadOf(owed) : emptyKeypad, filled: owed > 0 }
 }

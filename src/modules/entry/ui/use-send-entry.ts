@@ -19,6 +19,7 @@ import type { DateKey } from "@/shared/date"
 import { newId } from "@/shared/id"
 import {
   afterNoAnswer,
+  answeredWords,
   askedOf,
   deletedText,
   type Draft,
@@ -206,6 +207,15 @@ export function useSendEntry() {
           if (draft.editing !== null && isPlanned(draft, today)) {
             // The last try stored it without anything to come.
             giveBack("The last try was saved. You will find it under All entries.")
+            return
+          }
+          const { answered } = askedOf(draft, snapshot)
+          if (answered !== null) {
+            // The last try was not stored, and another device was first.
+            giveBack(answeredWords[answered] || "The last try was not saved. Save it again.", {
+              unanswered: null,
+            })
+            void client.invalidateQueries()
             return
           }
           const sent = withBill(sendingOf(draft, lists, snapshot), bill)

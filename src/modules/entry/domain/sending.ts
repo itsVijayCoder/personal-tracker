@@ -1,5 +1,6 @@
 import type { EntryInput, MoneyLists, PayBillInput } from "@/modules/money/domain"
 import type { MoneySnapshot, SaveItemInput, SettleInput } from "@/modules/timeline/domain"
+import { invariant } from "@/shared/invariant"
 import { type Draft, toEntry } from "./draft"
 import { askedOf } from "./offers"
 import { isPlanned, toItem } from "./planned"
@@ -13,13 +14,15 @@ export type Sending =
 
 /** Only for a draft that nothing is missing from, and with every question answered. */
 export function sendingOf(draft: Draft, lists: MoneyLists, snapshot: MoneySnapshot): Sending {
-  const { match, paysBill } = askedOf(draft, snapshot)
+  const { match, paysBill, answered } = askedOf(draft, snapshot)
   const said = paysBill === undefined ? {} : { paysBill }
   if (isPlanned(draft, snapshot.today)) {
     const item = toItem(draft, lists, snapshot.today)
     const { entry } = item
     return { as: "plan", input: { ...item, ...(entry && { entry: { ...entry, ...said } }) } }
   }
+  // By itself it would count twice.
+  invariant(answered === null, "something that is not open any more")
   const entry = { ...toEntry(draft), ...said }
   if (match !== null) {
     return { as: "settle", input: { itemId: match.id, date: match.due, result: "paid", entry } }

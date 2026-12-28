@@ -5,7 +5,7 @@ import { invariant } from "@/shared/invariant"
 import { type BillOffer, billOffersFor, billPaid } from "./bill-offers"
 import { type Draft, toEntry } from "./draft"
 import { amountOf } from "./keypad"
-import { type Answered, answeredSince, type Match, matchesOf, matchOpened } from "./match-items"
+import { type Answered, type Match, matchesOf, matchOpened } from "./match-items"
 
 /** "This is your rent", with what stands as its answer. Null while somebody has to give one. */
 export interface Offer {
@@ -38,11 +38,14 @@ function answerOf({ id, asks, isOn }: Match, draft: Draft): Offer["answer"] {
  * What the screen asks about an entry, one after another: each stands until it is said not to be
  * what the entry pays. What only shares a word is offered once, and is off.
  */
-function itemOffersFor(entry: Entry, draft: Draft, snapshot: MoneySnapshot): readonly Offer[] {
+function itemOffersFor(
+  entry: Entry,
+  draft: Draft,
+  snapshot: MoneySnapshot,
+  opened: Match | null,
+): readonly Offer[] {
   const offers: Offer[] = []
-  const { openedFor, editing } = draft
-  const opened = openedFor && editing === null ? matchOpened(entry, openedFor, snapshot) : null
-  const others = matchesOf(entry, editing, snapshot)
+  const others = matchesOf(entry, draft.editing, snapshot)
   for (const match of opened === null ? others : [opened, ...others]) {
     // Of the dates of one item, only the likeliest is offered.
     if (offers.some((offer) => offer.match.id === match.id)) continue
@@ -65,7 +68,7 @@ export interface Asked {
   match: Match | null
   /** The bill of a card that it pays, or null for none. Undefined when nobody was asked. */
   paysBill: DateKey | null | undefined
-  /** What the screen was opened for is done already, so there is nothing left to save. */
+  /** What the screen was opened for is not open any more, so there is nothing left to save. */
   answered: Answered | null
 }
 
@@ -78,11 +81,12 @@ export function askedOf(draft: Draft, snapshot: MoneySnapshot): Asked {
   const entry = entryIn(draft, snapshot)
   if (entry === null) return nothingAsked
   const { openedFor, editing, notFor } = draft
-  if (openedFor !== null && editing === null && !notFor.includes(openedFor.itemId)) {
-    const answered = answeredSince(entry, openedFor, snapshot)
-    if (answered !== null) return { ...nothingAsked, answered }
+  const opened = openedFor && editing === null ? matchOpened(entry, openedFor, snapshot) : null
+  if (typeof opened === "string" && !notFor.includes(openedFor?.itemId ?? "")) {
+    return { ...nothingAsked, answered: opened }
   }
-  const offers = itemOffersFor(entry, draft, snapshot)
+  const isOpen = typeof opened !== "string"
+  const offers = itemOffersFor(entry, draft, snapshot, isOpen ? opened : null)
   if (offers.some(({ answer }) => answer === null)) {
     return { ...nothingAsked, offers, isAsking: true }
   }
