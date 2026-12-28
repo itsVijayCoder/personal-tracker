@@ -306,7 +306,8 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
             isFound(entry, words, lists) &&
             (on ?? row.date) === row.date &&
             (category === null || partsOf(category).has(row.categoryId)) &&
-            (days === null || isWithin(due.get(row.id) ?? row.date, days))
+            (days === null ||
+              (row.date <= days.today && isWithin(due.get(row.id) ?? row.date, days)))
           )
         })
         .sort(latestFirst)

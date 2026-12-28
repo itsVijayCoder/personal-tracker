@@ -111,7 +111,7 @@ function Month({ view: { today, months }, category, lists, chosen, onChoose }: M
             <Box>
               <EntryRows
                 key={start}
-                of={{ category: id, from: start, to: isNow ? today : end }}
+                of={{ category: id, from: start, to: end }}
                 {...{ lists }}
                 first={6}
                 total={entries}

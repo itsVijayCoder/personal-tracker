@@ -7,6 +7,8 @@ import {
   checkRow,
   entryRow,
   idOf,
+  itemRow,
+  settlementRow,
   startCategories,
 } from "../../../../tests/fixtures/lists"
 import { settingsRow } from "../../../../tests/fixtures/settings"
@@ -145,6 +147,28 @@ describe("one category", () => {
     draw(`?id=${salary.id}`)
     await says(/₹80,000₹?[\d,]*this month/)
     await expect.element(part("Inside Salary")).not.toBeInTheDocument()
+  })
+
+  it("lists a salary that came before the day it is due", async () => {
+    const salary = categoryOf("Salary")
+    await putBehind({
+      ...behindIt,
+      items: [
+        itemRow("Pay", {
+          ...{ entryKind: "in", label: "income", isMainIncome: true, startsOn: "2026-12-28" },
+          rule: { repeats: "week", every: 2 },
+        }),
+      ],
+      settlements: [settlementRow("Pay", "2026-12-28")],
+      transactions: [
+        entryRow("Pay paid 2026-12-28", {
+          ...{ kind: "in", note: "Pay", amount: 40_000_00, date: "2026-12-24" },
+          ...{ categoryId: salary.id, itemId: idOf("Pay") },
+        }),
+      ],
+    })
+    draw(`?id=${salary.id}`)
+    await partSays("Entries", /^Entries1.*Pay.*₹40,000/)
   })
 
   it.each(["", `?id=${idOf("nothing")}`])("says so when there is none (%s)", async (search) => {

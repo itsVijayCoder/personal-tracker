@@ -107,7 +107,7 @@ describe.each(moneyWorlds)("one account and one category in %s", (_, open) => {
         for (const { start, end, entries } of months.slice(-2)) {
           const asked = { show: "all", search: "", amounts: "shown" } as const
           const list = await makeGetEntries({ money })(
-            { ...asked, category: id, from: start, to: end < today ? end : today },
+            { ...asked, category: id, from: start, to: end },
             context,
           )
           if (list.entries.length !== entries) wrong.push({ start, entries, list, home })
@@ -191,6 +191,32 @@ describe.each(moneyWorlds)("one account and one category in %s", (_, open) => {
     }
     expect(await list("2026-11-28", "2026-12-25")).toEqual(["2026-11-26"])
     expect(await list("2026-10-28", "2026-11-27")).toEqual(["2026-10-28"])
+  })
+
+  it("a salary that came early is in the list of the month in which it is due", async () => {
+    const { id: category } = categoryOf("Salary")
+    const { money } = await open({
+      ...own,
+      items: [
+        itemRow("Salary", {
+          ...{ entryKind: "in", label: "income", isMainIncome: true, startsOn: "2026-12-28" },
+          rule: { repeats: "week", every: 2 },
+        }),
+      ],
+      settlements: [settlementRow("Salary", "2026-12-28")],
+      transactions: [
+        entryRow("Salary paid 2026-12-28", {
+          ...{ kind: "in", amount: 40_000_00, date: "2026-12-24", itemId: idOf("Salary") },
+          categoryId: category,
+        }),
+      ],
+    })
+    const month = (await makeGetCategory({ money })({ id: category }, context)).months.at(-1)
+    expect(month).toMatchObject({ end: "2026-12-31", amount: 40_000_00, entries: 1 })
+    const asked = { show: "all", search: "", amounts: "shown", category } as const
+    const days = { from: "2026-12-01", to: "2026-12-31" } as const
+    const { entries } = await makeGetEntries({ money })({ ...asked, ...days }, context)
+    expect(entries.map(({ date }) => date)).toEqual(["2026-12-24"])
   })
 
   it("the account knows how many entries it has, and brings a closed one too", async () => {

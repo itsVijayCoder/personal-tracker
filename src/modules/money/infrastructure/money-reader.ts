@@ -675,11 +675,11 @@ const categoryPastReads = (database: Database) => {
   ] as const
 }
 
-/** The entries of a category that count on some days: a salary on the day it was due. */
+/** The entries of a category that count on some days: a salary that came, on the day it was due. */
 function ofCategory(
   database: Database,
   main: string,
-  days: { from: DateKey; to: DateKey } | null,
+  days: { from: DateKey; to: DateKey; today: DateKey } | null,
   isWanted?: SQL,
 ) {
   // The name keeps the order from meaning the id of the category.
@@ -697,7 +697,9 @@ function ofCategory(
           inCategory(main),
           eq(categories.kind, kind),
           eq(transactions.categoryId, categories.id),
-          days === null ? undefined : between(date, days.from, days.to),
+          days === null
+            ? undefined
+            : and(between(date, days.from, days.to), lte(transactions.date, days.today)),
           isWanted,
         ),
       )

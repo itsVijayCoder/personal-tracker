@@ -41,7 +41,7 @@ export const makeGetEntries =
     const words = searchFor(search)
     // One more than wanted says whether there are more.
     const byAmount = amounts === "shown"
-    const where = { show, on, category, days: from && to && { from, to } }
+    const where = { show, on, category, days: from && to && { from, to, today } }
     const asked = { ...where, words, byAmount, after, most: entriesAtOnce + 1 }
     const { entries: rows, found } = await ports.money.entriesFrom(asked)
     const entries = rows.slice(0, entriesAtOnce)

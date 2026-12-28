@@ -73,7 +73,7 @@ interface EntriesAsked {
   /** One category with those inside it, or null for all of them. */
   category: string | null
   /** The days on which they count, which for a salary is when it was due. Null for all of them. */
-  days: { from: DateKey; to: DateKey } | null
+  days: { from: DateKey; to: DateKey; today: DateKey } | null
   after: EntryPlace | null
   most: number
 }
