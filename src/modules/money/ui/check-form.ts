@@ -1,6 +1,7 @@
 import {
   afterCheck,
   type CheckRow,
+  momentIn,
   type MoneySnapshot,
   plannedRows,
   rowsShown,
@@ -63,8 +64,10 @@ export function checkForm(
   snapshot: MoneySnapshot,
   { accountId, owes }: About,
   { id, figure, happened, before, withdrawal }: CheckDraft,
-  now: number,
+  clock: number,
 ): CheckForm {
+  // The clock of this device can be behind the one that stored the last check.
+  const now = momentIn(snapshot, clock)
   const known = withTimePassed(snapshot, now)
   const expected = known.accounts.find(({ account }) => account.id === accountId)?.balance ?? 0
   const typed = readAmount(figure)

@@ -11,7 +11,7 @@ export {
   nextToChange,
 } from "./change-item"
 export { entryFor } from "./item-entry"
-export { type CheckRow, plannedRows, rowsShown, withTimePassed } from "./check-rows"
+export { type CheckRow, momentIn, plannedRows, rowsShown, withTimePassed } from "./check-rows"
 export { type ComingRow, comingIn } from "./coming"
 export { timelineContracts } from "./contracts"
 export {

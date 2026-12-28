@@ -121,6 +121,20 @@ describe("the sheet for the real figure of an account", () => {
     expect(form(said, facts({ items: open(dearer) })).rows[0]?.answer).toBeNull()
   })
 
+  it("asks about the other account also when the clock of this device is behind", () => {
+    const accounts = [holds(bank, 20_000_00, today), holds(card, -3_000_00, "2026-12-20")]
+    const checked = accounts.map((one) =>
+      one.account.id === bank.id ? { ...one, check: { ...one.check, checkedAt: now + 5 } } : one,
+    )
+    const on = facts({ accounts: checked, items: [], bills: [bill({ amount: 3_000_00 })] })
+    const ofCard = { accountId: card.id, owes: true }
+    const [row] = form({ figure: "0" }, on, ofCard).rows
+    const happened = { [row?.key ?? ""]: true }
+    const answered = form({ figure: "0", happened }, on, ofCard)
+    expect(answered.rows[0]?.other).toEqual({ name: "Main bank", before: false })
+    expect(answered.input).not.toBeNull()
+  })
+
   it("brings a salary that is still to come only when the figure can be one", () => {
     const on = facts({ items: open(salary({ startsOn: "2026-12-27", rule: { repeats: "once" } })) })
     expect(form({ figure: "20100" }, on).rows).toEqual([])
