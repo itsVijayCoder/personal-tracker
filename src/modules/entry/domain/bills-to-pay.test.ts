@@ -28,6 +28,14 @@ describe("billsToPay", () => {
     ])
   })
 
+  it("has the account that pays this bill, whichever pays the next ones", () => {
+    const own = bill()
+    const [only] = own.bills
+    if (only === undefined) throw new Error("no bill")
+    const fromCash = { ...own, bills: [{ ...only, paidFromId: "cash" }] }
+    expect(billsToPay(owing(3_000_00, fromCash))).toMatchObject([{ paidFromId: "cash" }])
+  })
+
   it("has nothing once a card owes nothing", () => {
     expect(billsToPay(owing(0, bill()))).toEqual([])
   })

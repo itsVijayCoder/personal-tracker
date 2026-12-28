@@ -26,17 +26,20 @@ import {
 const factsOf = (cardId: string, snapshot: MoneySnapshot | null) =>
   snapshot?.cards.find(({ accountId }) => accountId === cardId)
 
-/** The bill of a card that is out and not paid in full. */
-export function openBillOf(cardId: string, snapshot: MoneySnapshot | null): Bill | undefined {
+/** The bill of a card that is out and not paid in full. Null while nobody knows. */
+export function openBillOf(
+  cardId: string,
+  snapshot: MoneySnapshot | null,
+): Bill | undefined | null {
   const facts = factsOf(cardId, snapshot)
-  return facts && snapshot ? openBill(cardBills(facts, snapshot.today)) : undefined
+  return facts && snapshot ? openBill(cardBills(facts, snapshot.today)) : null
 }
 
 /** That bill, and the one that still grows. Null while nobody knows. */
 function billsOf({ id, card, balance }: ListedAccount, snapshot: MoneySnapshot | null) {
   const facts = factsOf(id, snapshot)
   if (card === null || snapshot === null || facts === undefined) return null
-  const open = openBillOf(id, snapshot)
+  const open = openBillOf(id, snapshot) ?? undefined
   const amounts = { owed: Math.max(0, 0 - balance), left: open?.left ?? 0 }
   return { open, next: nextBill({ card }, facts, amounts, snapshot.today) }
 }
@@ -102,9 +105,9 @@ function Bills({ account, home, lists }: CardBillProps) {
   if (bills === null)
     return <p className="py-3 text-muted-foreground">Its bills are not known yet.</p>
   const { open, next } = bills
-  const payer = lists.accounts.find(({ id }) => id === account.card?.paidFromId)?.name
+  const leaves = (paidFromId: string | undefined) =>
+    `Leaves ${lists.accounts.find(({ id }) => id === paidFromId)?.name ?? "your bank"}`
   const day = (date: typeof next.dueDate) => plainDayText(date, snapshot.today)
-  const leaves = `Leaves ${payer ?? "your bank"}`
   return (
     <>
       {open !== undefined && (
@@ -112,7 +115,7 @@ function Bills({ account, home, lists }: CardBillProps) {
           <Fact name={`Bill of ${day(open.statementDate)}`}>
             <Amount value={open.left} />
           </Fact>
-          <Fact name={leaves}>{day(open.dueDate)}</Fact>
+          <Fact name={leaves(open.paidFromId)}>{day(open.dueDate)}</Fact>
         </>
       )}
       <Fact name={open === undefined ? "This bill closes" : "The next one closes"}>
@@ -121,7 +124,7 @@ function Bills({ account, home, lists }: CardBillProps) {
       <Fact name="Bill so far">
         <Amount value={next.amount} />
       </Fact>
-      <Fact name={leaves}>{day(next.dueDate)}</Fact>
+      <Fact name={leaves(account.card?.paidFromId)}>{day(next.dueDate)}</Fact>
     </>
   )
 }

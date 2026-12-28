@@ -21,11 +21,11 @@ export const billsToPay = (snapshot: MoneySnapshot): readonly BillToPay[] =>
   snapshot.accounts
     .flatMap(({ account }) => {
       if (account.holder !== "me" || account.card === null) return []
-      const { id: cardId, name, card } = account
+      const { id: cardId, name } = account
       const bill = openBill(billsOn(snapshot, cardId))
       if (bill === undefined) return []
-      const { statementDate, dueDate, left } = bill
-      return [{ cardId, name, paidFromId: card.paidFromId, statementDate, dueDate, left }]
+      const { statementDate, dueDate, left, paidFromId } = bill
+      return [{ cardId, name, paidFromId, statementDate, dueDate, left }]
     })
     .toSorted((a, b) => (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : 0))
 

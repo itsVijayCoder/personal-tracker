@@ -187,6 +187,24 @@ describe("the account in front", () => {
     expect(useEntryScreen.getState().draft?.paysOff).toMatchObject({ statementDate: "2026-12-20" })
   })
 
+  it("has an overdue bill leave the account that it was made for", async () => {
+    await putBehind({
+      ...behindIt,
+      accounts: [cardRow("Everyday card"), ...accounts.slice(1)],
+      cardStatements: [
+        billRow("Everyday card", {
+          ...{ dueDate: "2026-12-23", amount: 1_801_00, reopened: true },
+          ...{ paidFromId: idOf("Cash"), endsOn: "2027-01-20" },
+        }),
+      ],
+    })
+    await show()
+    await partSays("This card bill", /Bill of 20 Dec₹1,801Leaves Cash/)
+    await partSays("This card bill", /Bill so far₹0Leaves Main bank/)
+    await press("Pay bill")
+    expect(useEntryScreen.getState().draft).toMatchObject({ accountId: idOf("Cash") })
+  })
+
   it("has nothing to pay when nothing is owed", async () => {
     await putBehind({
       ...behindIt,
@@ -311,6 +329,8 @@ describe("what is not known", () => {
     await show()
     await says("What you have₹76,221")
     await partSays("This card bill", "The app is busy.")
+    // Without the bill it would pay all that is owed.
+    await expect.element(button("Pay bill")).toBeDisabled()
     await partSays("Over time", "The past is busy.")
   })
 })

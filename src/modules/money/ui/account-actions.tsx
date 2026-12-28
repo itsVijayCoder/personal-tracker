@@ -53,9 +53,10 @@ export function AccountActions({ account, lists, snapshot, onEdit }: AccountActi
         {move !== null && (
           <Button
             variant="secondary"
+            disabled={move.draft === null}
             onClick={() => {
               const today = snapshot?.today ?? todayIn(now(), zoneHere())
-              openEntryWith(move.draft({ id: newId(), today }))
+              if (move.draft !== null) openEntryWith(move.draft({ id: newId(), today }))
             }}
           >
             <Icon name="swap" />
@@ -80,7 +81,8 @@ export function AccountActions({ account, lists, snapshot, onEdit }: AccountActi
 
 interface Move {
   label: string
-  draft: (start: Parameters<typeof draftFrom>[1]) => Draft
+  /** Null while nobody knows what is on the bill, or it would fill in all that is owed. */
+  draft: ((start: Parameters<typeof draftFrom>[1]) => Draft) | null
 }
 
 /** Money is moved out of an account, and to a debt as long as there is one. */
@@ -95,10 +97,14 @@ function moveOf(
   if (balance >= 0) return null
   if (card === null)
     return { label: "Pay", draft: (start) => draftToPayLoan(account, usualBank(lists), start) }
-  const { paidFromId } = card
-  const statementDate = openBillOf(id, snapshot)?.statementDate ?? null
+  const bill = openBillOf(id, snapshot)
+  const { paidFromId } = bill ?? card
+  const statementDate = bill?.statementDate ?? null
   return {
     label: "Pay bill",
-    draft: (start) => draftToPay({ cardId: id, paidFromId, statementDate }, start),
+    draft:
+      bill === null
+        ? null
+        : (start) => draftToPay({ cardId: id, paidFromId, statementDate }, start),
   }
 }
