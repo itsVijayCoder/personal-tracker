@@ -6,8 +6,8 @@ import { Amount } from "./amount"
 import { AnimatedAmount } from "./animated-amount"
 
 interface SkyFigureProps {
-  /** What the figure is. */
-  above: ReactNode
+  /** What the figure is, where the title of the page does not say it. */
+  above?: ReactNode
   /** A question that is answered elsewhere, such as "How?". */
   ask?: { label: string; onPress: () => void }
   /** Null while it is on its way, left out when nobody knows it. */
@@ -18,12 +18,12 @@ interface SkyFigureProps {
   isFollowing?: boolean
 }
 
-/** The lead figure of a page between its two lines of words, in the sky. */
+/** The lead figure of a page with its words, in the sky or below the title. */
 export function SkyFigure({ above, ask, value, below, isFollowing = false }: SkyFigureProps) {
   return (
     <div className="@container text-[1rem] font-medium [--room:100cqw]">
       {ask === undefined ? (
-        <p>{above}</p>
+        above !== undefined && <p>{above}</p>
       ) : (
         // Drawn as one line of text, answers to 44.
         <button

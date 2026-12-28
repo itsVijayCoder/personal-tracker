@@ -19,12 +19,12 @@ export function heightsBetween(
 }
 
 /** The width in equal parts, one for each day or month. */
-export function slotsOf(count: number, { width }: Pick<Room, "width">) {
-  const slot = (width - 2 * side) / count
+export function slotsOf(count: number, { width }: Pick<Room, "width">, free = side) {
+  const slot = (width - 2 * free) / count
   return {
     slot,
-    middle: (at: number) => side + (at + 0.5) * slot,
-    under: (x: number) => Math.min(count - 1, Math.max(0, Math.floor((x - side) / slot))),
+    middle: (at: number) => free + (at + 0.5) * slot,
+    under: (x: number) => Math.min(count - 1, Math.max(0, Math.floor((x - free) / slot))),
   }
 }
 

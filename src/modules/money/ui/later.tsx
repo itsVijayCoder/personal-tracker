@@ -49,3 +49,12 @@ export const AccountsBelow = dynamic(
   () => import("./accounts-below").then((file) => file.AccountsBelow),
   { ssr: false, loading: RowsLoading },
 )
+/** What is below the name of one account, and of one category. */
+export const OneAccount = dynamic(() => import("./one-account").then((file) => file.OneAccount), {
+  ssr: false,
+  loading: RowsLoading,
+})
+export const OneCategory = dynamic(
+  () => import("./one-category").then((file) => file.OneCategory),
+  { ssr: false, loading: RowsLoading },
+)

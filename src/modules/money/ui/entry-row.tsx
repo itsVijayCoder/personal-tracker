@@ -14,6 +14,8 @@ interface EntryRowProps {
   onPress: () => void
 }
 
+const upperFirst = (text: string) => text.slice(0, 1).toUpperCase() + text.slice(1)
+
 /** One entry in a list. */
 export function EntryRow({ entry, lists, on, here, onPress }: EntryRowProps) {
   const { icon, title, about, tone } = lineOf(entry, lists)
@@ -23,7 +25,9 @@ export function EntryRow({ entry, lists, on, here, onPress }: EntryRowProps) {
       lead={<RowMark name={icon} />}
       title={title}
       // The day comes before the account, so that a narrow screen does not cut it off.
-      note={[first, on, ...rest].filter((one) => one !== undefined).join(", ")}
+      note={[first, first === undefined ? on && upperFirst(on) : on, ...rest]
+        .filter((one) => one !== undefined)
+        .join(", ")}
       value={<Amount value={entry.amount} tone={tone} />}
       onPress={onPress}
     />

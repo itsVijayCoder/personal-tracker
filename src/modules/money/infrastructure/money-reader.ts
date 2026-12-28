@@ -49,10 +49,12 @@ import {
   daysLate,
   endOfRow,
   lastBills,
+  manyEntries,
   manyUses,
   mostBiggest,
   type SearchWord,
   type Span,
+  type StoredEntry,
 } from "../domain"
 
 /** The day of a request. The statements are written before there is one. */
@@ -497,13 +499,14 @@ const lookedBy = (date: Placeholder) => sql`coalesce(
   (SELECT max(seen.date) FROM ${balanceChecks} AS seen
     WHERE seen.account_id = ${accounts.id} AND seen.date <= ${date}),
   (SELECT min(seen.date) FROM ${balanceChecks} AS seen WHERE seen.account_id = ${accounts.id}))`
-const loanPastOf = (database: Database, side: Side) =>
+const loanPastOf = (database: Database, side: Side, only?: SQL) =>
   database
     .select(getTableColumns(transactions))
     .from(accounts)
     .crossJoin(transactions)
     .where(
       and(
+        only,
         isLoan,
         eq(transactions[side], accounts.id),
         gte(transactions.date, lookedBy(sql.placeholder("before"))),
@@ -511,8 +514,8 @@ const loanPastOf = (database: Database, side: Side) =>
       ),
     )
 
-/** What the last months rest on. */
-const historyReads = (database: Database) => {
+/** The lists as far as a balance rests on them. */
+const balanceReads = (database: Database) => {
   const { typesAndAccounts, checksAndSums } = accountReads(database)
   return [
     ...typesAndAccounts,
@@ -524,6 +527,23 @@ const historyReads = (database: Database) => {
       .where(isNotNull(items.toAccountId))
       .orderBy(desc(items.startsOn), items.id),
     database.select().from(settings),
+  ] as const
+}
+const began = sql.placeholder("began")
+/** The checks since the first month began, and the last ones before that. */
+const checksSince = (database: Database, only?: SQL) =>
+  database
+    .select(getTableColumns(balanceChecks))
+    .from(accounts)
+    .crossJoin(balanceChecks)
+    .where(
+      and(only, eq(balanceChecks.accountId, accounts.id), gte(balanceChecks.date, lookedBy(began))),
+    )
+
+/** What the last months rest on. */
+const historyReads = (database: Database) =>
+  [
+    ...balanceReads(database),
     unionAll(
       database
         .select({
@@ -548,20 +568,143 @@ const historyReads = (database: Database) => {
         .where(cameOutside)
         .groupBy(transactions.id),
     ),
-    database
-      .select(getTableColumns(balanceChecks))
-      .from(accounts)
-      .crossJoin(balanceChecks)
-      .where(
-        and(
-          eq(balanceChecks.accountId, accounts.id),
-          gte(balanceChecks.date, lookedBy(sql.placeholder("began"))),
-        ),
-      ),
+    checksSince(database),
     unionAll(sinceChecksOf(database, "accountId"), sinceChecksOf(database, "toAccountId")),
     // One between two loans is found from both sides, and is one entry.
     union(loanPastOf(database, "accountId"), loanPastOf(database, "toAccountId")),
   ] as const
+
+/** The account or the category that a page is about. */
+const theOne = sql.placeholder("theOne")
+const sumsByDay = (database: Database, side: Side) =>
+  database
+    .select({ date: transactions.date, ...addedUp })
+    .from(transactions)
+    .where(
+      and(
+        eq(transactions[side], theOne),
+        gte(transactions.date, began),
+        lte(transactions.date, today),
+      ),
+    )
+    .groupBy(sql`1, 2, 3, 4`)
+/** What came after a check, up to the end of its day. */
+const sinceOnItsDay = (database: Database, side: Side) =>
+  database
+    .select({ checkId: balanceChecks.id, ...addedUp })
+    .from(balanceChecks)
+    .crossJoin(transactions)
+    .where(
+      and(
+        eq(balanceChecks.accountId, theOne),
+        gte(balanceChecks.date, began),
+        eq(transactions[side], theOne),
+        lte(transactions.date, balanceChecks.date),
+        countsAfterCheck(side),
+      ),
+    )
+    .groupBy(sql`1, 2, 3, 4`)
+const countOf = (side: Side) =>
+  sql`(SELECT count(*) FROM (
+    SELECT 1 FROM ${transactions} WHERE ${transactions[side]} = ${theOne} LIMIT ${manyEntries}))`
+
+/** What the days of one account rest on. */
+const accountPastReads = (database: Database) => {
+  const only = eq(accounts.id, theOne)
+  return [
+    ...balanceReads(database),
+    unionAll(sumsByDay(database, "accountId"), sumsByDay(database, "toAccountId")),
+    checksSince(database, only),
+    unionAll(sinceOnItsDay(database, "accountId"), sinceOnItsDay(database, "toAccountId")),
+    union(loanPastOf(database, "accountId", only), loanPastOf(database, "toAccountId", only)),
+    database
+      .select({
+        entries: sql<number>`${countOf("accountId")} + ${countOf("toAccountId")}`,
+      })
+      .from(settings),
+  ] as const
+}
+
+/** A main category, and those inside it. */
+const inCategory = (main: SQL | string | Placeholder) =>
+  or(eq(categories.id, main), eq(categories.parentId, main))
+
+/** What a category came to in the last months. */
+const categoryPastReads = (database: Database) => {
+  const mainOf = sql`(SELECT coalesce(asked.parent_id, asked.id) FROM ${categories} AS asked
+    WHERE asked.id = ${theOne})`
+  const rest = {
+    kind: transactions.kind,
+    categoryId: sql<string>`${transactions.categoryId}`.as("part"),
+    amount: addedUp.amount,
+    entries: sql<number>`count(*)`.as("entries"),
+  }
+  return [
+    database.select({ id: categories.id }).from(categories).where(eq(categories.id, mainOf)),
+    unionAll(
+      database
+        .select({
+          place: sql<number | null>`${spanPlace}`.as("place"),
+          due: dueDate.as("due"),
+          ...rest,
+        })
+        .from(categories)
+        .crossJoin(spans)
+        .crossJoin(transactions)
+        .where(
+          and(
+            inCategory(mainOf),
+            eq(transactions.categoryId, categories.id),
+            inSpan(transactions.date),
+          ),
+        )
+        .groupBy(sql`1, 2, 3, 4`),
+      database
+        .select({
+          place: sql<number | null>`NULL`.as("place"),
+          due: sql<DateKey | null>`${settlements.date}`.as("due"),
+          ...rest,
+        })
+        .from(items)
+        .crossJoin(settlements)
+        .crossJoin(transactions)
+        .innerJoin(categories, eq(categories.id, transactions.categoryId))
+        .where(and(cameOutside, inCategory(mainOf)))
+        .groupBy(transactions.id),
+    ),
+  ] as const
+}
+
+/** The entries of a category that count on some days: a salary on the day it was due. */
+function ofCategory(
+  database: Database,
+  main: string,
+  days: { from: DateKey; to: DateKey } | null,
+  isWanted?: SQL,
+) {
+  // The name keeps the order from meaning the id of the category.
+  const entry = {
+    ...getTableColumns(transactions),
+    id: sql<string>`${transactions.id}`.as("id"),
+  }
+  const part = (kind: "out" | "in", date: SQL) =>
+    database
+      .select(entry)
+      .from(categories)
+      .crossJoin(transactions)
+      .where(
+        and(
+          inCategory(main),
+          eq(categories.kind, kind),
+          eq(transactions.categoryId, categories.id),
+          days === null ? undefined : between(date, days.from, days.to),
+          isWanted,
+        ),
+      )
+  return unionAll(
+    part("out", sql`${transactions.date}`),
+    part("in", sql`coalesce(${dueDate}, ${transactions.date})`),
+  )
 }
 
 /** The same with what Home shows beside its figure. */
@@ -643,6 +786,17 @@ function toStored([
       .toSorted((one, other) => one.updatedAt - other.updatedAt || (one.id < other.id ? -1 : 1)),
     settings: row.settings,
   }
+}
+
+/** The lists as far as a balance rests on them. The rest is empty. */
+function toBalances(
+  [types, own, looks, sums, planned, [settings]]: BatchResponse<ReturnType<typeof balanceReads>>,
+  loanEntries: StoredEntry[],
+): StoredLists {
+  invariant(settings !== undefined, "a database without its first rows")
+  const payments = planned.map((item) => ({ item, settlements: [], assumed: [], uses: [] }))
+  const known = { settings, ...nothingFound }
+  return toStored([types, own, [], looks, sums, loanEntries, payments, [], [known]])
 }
 
 function toAsked(reads: Reads) {
@@ -742,6 +896,8 @@ export function makeMoneyReader(database: Database): MoneyReader {
   ])
   const readMonth = prepareBatch(database, monthReads(database))
   const readHistory = prepareBatch(database, historyReads(database))
+  const readAccountPast = prepareBatch(database, accountPastReads(database))
+  const readCategoryPast = prepareBatch(database, categoryPastReads(database))
 
   return {
     lists: async (today) => toStored(await read({ ...nothingAsked, today })),
@@ -839,12 +995,17 @@ export function makeMoneyReader(database: Database): MoneyReader {
           .limit(mostBought)
       )
     },
-    entriesFrom: async ({ show, words, byAmount, on, after, most }) => {
+    entriesFrom: async ({ show, words, byAmount, on, category, days, after, most }) => {
       const parts = partsOf(show)
       const isWanted = and(
         after === null ? undefined : isAfter(after),
         on === null ? undefined : eq(transactions.date, on),
       )
+      // A page of one category, which has neither a filter nor a search.
+      if (category !== null) {
+        const all = ofCategory(database, category, days, isWanted)
+        return { entries: await all.orderBy(...latestFirst).limit(most), found: null }
+      }
       if (words.length === 0) {
         const [first, second] = parts.map((part) =>
           database.select().from(transactions).where(and(part, isWanted)),
@@ -892,14 +1053,27 @@ export function makeMoneyReader(database: Database): MoneyReader {
         ...{ today, spans: asSpans(months), began: first.start, before: first.end },
         ...{ from: second.start, to: last.end },
       })
-      const [types, own, looks, now, planned, [row], sums, checks, sinceChecks, loanEntries] = rows
-      invariant(row !== undefined, "a database without its first rows")
-      const payments = planned.map((item) => ({ item, settlements: [], assumed: [], uses: [] }))
-      const known = { settings: row, ...nothingFound }
+      const [types, own, looks, now, planned, row, sums, checks, sinceChecks, loanEntries] = rows
       return {
-        stored: toStored([types, own, [], looks, now, loanEntries, payments, [], [known]]),
+        stored: toBalances([types, own, looks, now, planned, row], loanEntries),
         ...{ sums, checks, sinceChecks, loanEntries },
       }
+    },
+    account: async ({ id: theOne, from, before, today }) => {
+      const rows = await readAccountPast({ theOne, began: from, before, today })
+      const [types, own, looks, now, planned, row, ...past] = rows
+      const [sums, checks, sinceChecks, loanEntries, [count]] = past
+      return {
+        stored: toBalances([types, own, looks, now, planned, row], loanEntries),
+        ...{ sums, checks, sinceChecks, loanEntries, entries: count?.entries ?? 0 },
+      }
+    },
+    category: async ({ id: theOne, months, today }) => {
+      const [first, last] = [months[0], months.at(-1)]
+      invariant(first !== undefined && last !== undefined, "a category in no months")
+      const span = { from: first.start, to: last.end, spans: asSpans(months) }
+      const [[main], sums] = await readCategoryPast({ theOne, today, ...span })
+      return { categoryId: main?.id ?? null, sums }
     },
     // Not the types, which can all be removed. "Other" always stays.
     hasLists: async () =>

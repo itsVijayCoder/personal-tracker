@@ -35,6 +35,8 @@ D1 is SQLite. Drizzle defines the tables in `src/platform/database/schema/`, one
 - The settled past of an item is not read. A settlement that was stored with every date before it settled for good says so (`pastSettled`), and a read starts at the last of these. What was opened again is found by an index of its own.
 - A month and the six-month charts come added up by SQL, by kind and accounts, and `addUpMonth` does the rest. A month holds its entries by day and category, and the days that it is compared with as one group. When a month starts has to be known first, so these two reads have a small batch before theirs.
 - "Over time" goes back from the balances of today through the sum of each month. A month with checks also needs what came after its first and its last one. Loans go forward from a check, one entry after the other. What the app takes for paid and has not stored yet counts too, so the last point is always what Accounts shows.
+- The page of one account goes back in the same way, but day by day, so its line ends every month where "Over time" does. The interest of a loan is worked out only on days on which something happened. Its entries are counted up to 1,000 and no further, as nobody reads a higher number.
+- A category counts a salary in the month in which it was due, as the month does. Its list asks for those days too, so the count, the figure and the rows are about the same entries.
 - `tests/months/plain-months.ts` works out the same day by day and shares no code with `src`. `months.test.ts` compares the two on random households, on D1 and in memory.
 - Rows that must belong together come from one batch. Two batches can see two different states.
 

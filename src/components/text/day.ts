@@ -20,6 +20,10 @@ export function dayText(date: DateKey, today: DateKey): string {
 export const shortDayText = (date: DateKey, today: DateKey): string =>
   dayText(date, today).replace(/^\w+, /, "")
 
+/** `shortDayText` after other words: "today", "19 Dec" */
+export const innerDayText = (date: DateKey, today: DateKey): string =>
+  shortDayText(date, today).replace(/^[TY]/, (letter) => letter.toLowerCase())
+
 /** A day by its date alone, also today: "25 Dec" */
 export const plainDayText = (date: DateKey, today: DateKey): string =>
   dateText(date, today).replace(/^\w+, /, "")
@@ -52,3 +56,7 @@ export function monthText(name: string, today: DateKey): string {
   const isPlain = first > Date.parse(addMonths(today, -11))
   return inFull[isPlain ? "plain" : "withYear"].format(first)
 }
+
+/** The same under a chart: "Nov" */
+export const shortMonthText = (name: string, today: DateKey): string =>
+  monthText(name, today).slice(0, 3)

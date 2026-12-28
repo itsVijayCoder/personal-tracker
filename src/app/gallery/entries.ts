@@ -34,6 +34,7 @@ import { lineInput } from "@/components/patterns/line-input.gallery"
 import { listEditor } from "@/components/patterns/list-editor.gallery"
 import { listRow } from "@/components/patterns/list-row.gallery"
 import { meter } from "@/components/patterns/meter.gallery"
+import { monthBars } from "@/components/patterns/month-bars.gallery"
 import { moreButton } from "@/components/patterns/more-button.gallery"
 import { moreMenu } from "@/components/patterns/more-menu.gallery"
 import { nameChips } from "@/components/patterns/name-chips.gallery"
@@ -104,6 +105,7 @@ export const entries: readonly GalleryEntry[] = [
   listEditor,
   listRow,
   meter,
+  monthBars,
   moreButton,
   moreMenu,
   nameChips,

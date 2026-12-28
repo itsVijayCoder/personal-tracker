@@ -275,3 +275,38 @@ export function plainHistory(home: Household, count: number) {
     })),
   }
 }
+
+/**
+ * What an account had at the end of some days. A day has the last figure that was read in its month,
+ * as the end of a month has, so that both say the same.
+ */
+export function plainDays(home: Household, accountId: string, dates: readonly DateKey[]) {
+  const account = home.rows.accounts?.find(({ id }) => id === accountId)
+  if (account === undefined) throw new Error("an account that is not there")
+  return dates.map((date) => {
+    const [month] = monthsUpTo(home, toDay(date), 1)
+    if (month === undefined) throw new Error("a month was asked for")
+    return balanceAt(home, account, { start: month.start, end: toDay(date) })
+  })
+}
+
+/** What was spent in a main category in each of the last months, on itself and inside it. */
+export function plainCategory(home: Household, categoryId: string, count: number) {
+  const { categories = [] } = home.rows
+  const inside = categories
+    .filter(({ id, parentId }) => id === categoryId || parentId === categoryId)
+    .map(({ id }) => id)
+  return monthsUpTo(home, toDay(home.today), count).map((month) => {
+    const isKnown = month.end >= knownSince(home)
+    const own = totalsOf(home, month).byCategory.find(({ id }) => id === categoryId)
+    const entries = entriesOf(home).filter((entry) => {
+      const day = dayFor(home, entry)
+      return inside.includes(entry.categoryId ?? "") && day >= month.start && day <= month.end
+    })
+    return {
+      ...{ start: toKey(month.start), end: toKey(month.end), entries: entries.length },
+      amount: isKnown ? (own?.amount ?? 0) : null,
+      parts: own?.parts ?? [],
+    }
+  })
+}

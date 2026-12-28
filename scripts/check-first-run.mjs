@@ -31,6 +31,8 @@ const budgets = {
   home: 1.5,
   "money/month": 1.5,
   "money/history": 1.5,
+  "money/account": 1.5,
+  "money/category": 1.5,
   "decisions/put-off": 1.5,
   "money/late-charges": 1.5,
   "timeline/settle": 1.5,
@@ -300,6 +302,8 @@ export async function measure({ bundle, migrations }) {
   await step("home")
   await step("money/month")
   await step("money/history?months=6")
+  await step(`money/account?id=${accountId}`)
+  await step(`money/category?id=${category?.id}`)
   const tomorrow = new Date(Date.parse(today) + 86_400_000).toISOString().slice(0, 10)
   await step("decisions/put-off", { key: `income:${itemId}:${today}`, until: tomorrow })
   await step("timeline/settle", {

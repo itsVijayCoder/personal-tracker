@@ -213,16 +213,21 @@ describe("a write", () => {
 describe("a read", () => {
   /** What to ask, for those that need to be asked something. */
   const examples: Record<string, Record<string, string>> = {
+    "GET /api/money/account": { id: newId() },
+    "GET /api/money/category": { id: newId() },
     "GET /api/money/entry": { id: newId() },
     "GET /api/money/late-charges": { cardId: newId(), statementDate: "2026-12-20" },
   }
+
+  /** They are about one thing, and nothing is there yet. */
+  const notThere = ["GET /api/money/account", "GET /api/money/category"]
 
   it.each(reads)("%s changes nothing", async (name, contract) => {
     const response = await routeOf(contract).handle(
       requestFor(contract, examples[name] ?? {}),
       signedIn(),
     )
-    expect(response.status).toBe(200)
+    expect(response.status).toBe(notThere.includes(name) ? 404 : 200)
     expect(await dump()).toEqual(before)
   })
 })

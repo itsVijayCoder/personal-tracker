@@ -11,8 +11,7 @@ import { Section } from "@/components/patterns/section"
 import { TrendLine } from "@/components/patterns/trend-line"
 import { TryAgain } from "@/components/patterns/try-again"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
-import { monthText } from "@/components/text/day"
-import type { DateKey } from "@/shared/date"
+import { monthText, shortMonthText } from "@/components/text/day"
 import type { Paise } from "@/shared/money"
 import {
   behaviourOf,
@@ -26,6 +25,7 @@ import {
   type Wealth,
   wealthIn,
 } from "../domain"
+import { changeText } from "./change-text"
 
 const views = [
   { value: "have", label: "Have" },
@@ -63,8 +63,6 @@ export function OverTime({ lists }: { lists: MoneyLists }) {
   )
 }
 
-const shortMonth = (month: string, today: DateKey) => monthText(month, today).slice(0, 3)
-
 interface TrendProps {
   history: MoneyHistory
   lists: MoneyLists
@@ -81,7 +79,7 @@ function Trend({ history, lists, view }: TrendProps) {
   const points = found.points.map(({ month, wealth }, at) => ({
     ...(at === found.points.length - 1
       ? { name: "Now", label: "Now" }
-      : { name: `End of ${monthText(month, today)}`, label: shortMonth(month, today) }),
+      : { name: `End of ${monthText(month, today)}`, label: shortMonthText(month, today) }),
     value: wealth && amountOf[view](wealth),
   }))
   const first = points.findIndex(({ value }) => value !== null)
@@ -106,11 +104,13 @@ function Trend({ history, lists, view }: TrendProps) {
       </div>
       <div className="mt-2 grid gap-1 text-sm text-muted-foreground">
         <p>
-          {from == null || to == null || first === points.length - 1
-            ? "This grows month by month."
-            : from === to
-              ? `The same as ${when}.`
-              : `${write(Math.abs(to - from))} ${to > from ? "more" : "less"} than ${when}.`}
+          {changeText(
+            {
+              from: from == null || first === points.length - 1 ? undefined : from,
+              ...{ to: to ?? 0, when },
+            },
+            write,
+          )}
         </p>
         {added.length > 0 && <p>{addedText(added.map(({ name }) => name))}</p>}
       </div>

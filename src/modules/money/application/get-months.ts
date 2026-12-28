@@ -1,5 +1,5 @@
-import { moneyMonthOf, startSettings } from "@/modules/timeline/domain"
 import { addDays, type DateKey, daysBetween } from "@/shared/date"
+import type { Paise } from "@/shared/money"
 import type { UseCase } from "@/shared/use-case"
 import {
   addUpMonth,
@@ -12,37 +12,16 @@ import {
   loanBalances,
   type MoneyHistory,
   type MoneyMonth,
-  type MonthStart,
   type MonthView,
   type Span,
   type StoredAccount,
   usualDay,
 } from "../domain"
+import { earlier, type MonthPorts, readCalendar } from "./calendar"
 import { guessSteps, upToDate } from "./cards"
-import { itemOf } from "./items"
 import { accountStates } from "./listed"
-import type { MoneyReader, StoredHistory } from "./ports"
+import type { StoredHistory, StoredLists } from "./ports"
 import { entryOf, seenEntryOf } from "./rows"
-
-interface Ports<Read extends keyof MoneyReader> {
-  money: Pick<MoneyReader, Read | "monthFacts">
-  /** Until it can be chosen. */
-  monthStart?: MonthStart
-}
-
-const earlier = (one: DateKey, other: DateKey): DateKey => (one < other ? one : other)
-
-/** When the months are, and since when anything is known. */
-async function readCalendar({ money, monthStart = startSettings.monthStart }: Ports<never>) {
-  const { mainIncome, trackingSince, firstEntry } = await money.monthFacts()
-  const items = mainIncome.map((row) => ({ item: itemOf(row), settlements: [] }))
-  const known = [trackingSince, firstEntry].flatMap((date) => date ?? []).sort()
-  const monthOn = (day: DateKey): MoneyMonth => moneyMonthOf(day, monthStart, items)
-  return {
-    ...{ monthOn, trackingSince, knownSince: known[0] ?? null },
-    monthBefore: ({ start }: Span) => monthOn(addDays(start, -1)),
-  }
-}
 
 /** What a month asks of an account, from its row. */
 const holderOf = ({ id, behaviour }: Pick<StoredAccount, "id" | "behaviour">) =>
@@ -50,7 +29,7 @@ const holderOf = ({ id, behaviour }: Pick<StoredAccount, "id" | "behaviour">) =>
 
 /** Where the money of a month went, against the same days of the month before. */
 export const makeGetMonth =
-  (ports: Ports<"month">): UseCase<{ start?: DateKey | undefined }, MonthView> =>
+  (ports: MonthPorts<"month">): UseCase<{ start?: DateKey | undefined }, MonthView> =>
   async ({ start }, { today }) => {
     const { monthOn, monthBefore, trackingSince, knownSince } = await readCalendar(ports)
     // Before all that is known there is nothing to see, and nothing but this month to come.
@@ -81,16 +60,31 @@ export const makeGetMonth =
     }
   }
 
+/** What entries, or sums of them, did to an account. */
+export const addedTo =
+  (id: string) =>
+  (some: readonly Parameters<typeof changeOf>[0][] = []): Paise =>
+    some.reduce((sum, one) => sum + changeOf(one, id), 0)
+
+/** What the app takes for paid and has not stored yet, which counts here as everywhere. */
+export function guessesIn(stored: StoredLists, today: DateKey) {
+  const guessed = guessSteps(stored, today).flatMap(({ before, after }) => [
+    ...(before === null ? [] : [{ entry: entryOf(before), sign: -1 }]),
+    ...(after === null ? [] : [{ entry: entryOf(after), sign: 1 }]),
+  ])
+  return (id: string, counts: (entry: Entry) => boolean): Paise =>
+    guessed.reduce(
+      (sum, { entry, sign }) => (counts(entry) ? sum + sign * changeOf(entry, id) : sum),
+      0,
+    )
+}
+
 /** What each account had at the end of each month, and before the first one. */
 function balancesIn(rows: StoredHistory, whole: readonly Span[], today: DateKey) {
   // Nothing of the days to come has happened, and no interest was added for them.
   const months = whole.map(({ start, end }) => ({ start, end: earlier(end, today) }))
   const { sums, checks, sinceChecks, loanEntries } = rows
-  // What the app takes for paid and has not stored yet counts here as everywhere.
-  const guessed = guessSteps(rows.stored, today).flatMap(({ before, after }) => [
-    ...(before === null ? [] : [{ entry: entryOf(before), sign: -1 }]),
-    ...(after === null ? [] : [{ entry: entryOf(after), sign: 1 }]),
-  ])
+  const guessed = guessesIn(rows.stored, today)
   const entries = loanEntries.map(entryOf)
   const inPlace = Map.groupBy(sums, ({ place }) => place)
   const sinceCheck = Map.groupBy(sinceChecks, ({ checkId }) => checkId)
@@ -102,13 +96,8 @@ function balancesIn(rows: StoredHistory, whole: readonly Span[], today: DateKey)
       const ends = loanBalances(account, own, entries, months)
       return { accountId: id, ends }
     }
-    const added = (some: readonly Parameters<typeof changeOf>[0][] = []) =>
-      some.reduce((sum, one) => sum + changeOf(one, id), 0)
-    const guessedIn = (counts: (entry: Entry) => boolean) =>
-      guessed.reduce(
-        (sum, { entry, sign }) => (counts(entry) ? sum + sign * changeOf(entry, id) : sum),
-        0,
-      )
+    const added = addedTo(id)
+    const guessedIn = (counts: (entry: Entry) => boolean) => guessed(id, counts)
     const ends = balancesBack(balance, own, months, {
       inMonth: (place) => {
         const month = months[place]
@@ -126,14 +115,10 @@ function balancesIn(rows: StoredHistory, whole: readonly Span[], today: DateKey)
 
 /** What came in and went out in the last months, and what every account had. */
 export const makeGetHistory =
-  (ports: Ports<"history">): UseCase<{ months: number }, MoneyHistory> =>
+  (ports: MonthPorts<"history">): UseCase<{ months: number }, MoneyHistory> =>
   async ({ months: count }, { today }) => {
-    const { monthOn, monthBefore, knownSince } = await readCalendar(ports)
-    const months = [monthOn(today)]
-    for (let left = count; left > 0; left--) {
-      const [oldest] = months
-      if (oldest !== undefined) months.unshift(monthBefore(oldest))
-    }
+    const { lastMonths, knownSince } = await readCalendar(ports)
+    const months = lastMonths(today, count)
     const rows = await ports.money.history(months, today)
     const known = { accounts: rows.stored.accounts.map(holderOf), parents: new Map() }
     const entries = rows.sums.flatMap(({ place, due, ...sum }) => {

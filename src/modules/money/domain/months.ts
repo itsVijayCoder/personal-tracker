@@ -1,7 +1,9 @@
 import * as z from "zod"
+import { id } from "@/shared/id"
 import { type DateKey, dateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 import type { SeenEntry } from "./entry"
+import type { DayBalance } from "./history"
 import type { MoneyMonth } from "./money-month"
 import type { MonthTotals } from "./month-totals"
 
@@ -49,4 +51,38 @@ export interface MoneyHistory {
    * of each one, the last of which is now. Null for as long as it was not known.
    */
   balances: readonly { accountId: string; ends: readonly (Paise | null)[] }[]
+}
+
+/** How many months one account and one category look back on, with this one. */
+export const monthsOfOne = 6
+/** The entries of an account are not counted any further. */
+export const manyEntries = 1000
+
+/** One account over the last months, with this one. */
+export interface AccountView {
+  today: DateKey
+  months: readonly MoneyMonth[]
+  /** The days on which it became something else, from the last one before these months to today. */
+  balances: readonly DayBalance[]
+  /** All there are, up to `manyEntries`. */
+  entries: number
+}
+
+/** What a main category came to in a month, up to today. */
+export interface CategoryMonth extends MoneyMonth {
+  /** Expenses less refunds, or what came in. Null where nothing is known yet. */
+  amount: Paise | null
+  /** On itself and on its smaller ones, the largest first. */
+  parts: MonthTotals["byCategory"][number]["parts"]
+  entries: number
+}
+
+/** Without a month it is about the last ones. An older one brings those that end with it. */
+export const categoryAsked = z.object({ id, month: dateKey.optional() })
+
+export interface CategoryView {
+  today: DateKey
+  /** The main category. A smaller one leads to the one that it is in. */
+  categoryId: string
+  months: readonly CategoryMonth[]
 }

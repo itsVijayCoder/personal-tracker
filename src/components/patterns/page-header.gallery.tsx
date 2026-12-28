@@ -16,6 +16,9 @@ export const pageHeader: GalleryEntry = {
   states: {
     "A place": () => <WithMore title="Health" />,
     "A place that the bar does not show": () => <WithMore title="Documents" back="/" />,
+    "Something with an icon": () => (
+      <WithMore title="Everyday card" icon="card" back="/money/accounts" isInside />
+    ),
     "A long title": () => <WithMore title="Subscriptions and memberships" back="/" />,
   },
 }

@@ -23,6 +23,17 @@ export const showMore: GalleryEntry = {
         <ShowMore items={entries}>{draw}</ShowMore>
       </Box>
     ),
+    "With older ones that could not be read": () => (
+      <Box>
+        <ShowMore
+          items={entries.slice(0, 3)}
+          total={117}
+          older={{ label: "Show older entries", why: "No connection.", load: () => undefined }}
+        >
+          {draw}
+        </ShowMore>
+      </Box>
+    ),
     "Three or fewer": () => (
       <Box>
         <ShowMore items={entries.slice(0, 2)}>{draw}</ShowMore>

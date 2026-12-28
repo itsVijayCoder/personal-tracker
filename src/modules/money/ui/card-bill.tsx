@@ -40,14 +40,14 @@ function billsOf({ id, card, balance }: ListedAccount, snapshot: MoneySnapshot |
   return { open, next: nextBill({ card }, facts, amounts, snapshot.today) }
 }
 
-/** What the card in front says below its amount. */
+/** What a card says below its amount. Null while nothing is known of its bills. */
 export function cardNote(
   account: ListedAccount,
   snapshot: MoneySnapshot | null,
   write: (amount: Paise) => string,
-): string {
+): string | null {
   const bills = billsOf(account, snapshot)
-  if (bills === null || snapshot === null) return account.balance > 0 ? "In credit" : "Owed"
+  if (bills === null || snapshot === null) return null
   const { open, next } = bills
   const day = (date: typeof next.dueDate) => plainDayText(date, snapshot.today)
   if (open !== undefined) return `${write(open.left)} to pay by ${day(open.dueDate)}`

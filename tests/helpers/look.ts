@@ -25,8 +25,10 @@ export async function look(page: Page, name: string): Promise<void> {
     await expectNoAxeFindings(page)
     const folder = process.env.PICTURES
     if (folder === undefined) continue
-    const file = `${width}-${name.replace(/\W+/g, "-")}-${colorScheme === "light" ? "day" : "night"}.png`
-    await page.screenshot({ path: `${folder}/${file}` })
+    const about = `${width}-${name.replace(/\W+/g, "-")}`
+    const time = colorScheme === "light" ? "day" : "night"
+    await page.screenshot({ path: `${folder}/${about}-${time}.png` })
+    await page.screenshot({ path: `${folder}/${about}-full-${time}.png`, fullPage: true })
   }
 }
 

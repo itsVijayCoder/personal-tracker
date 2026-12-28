@@ -70,6 +70,10 @@ interface EntriesAsked {
   byAmount: boolean
   /** One day only, or null for all of them. */
   on: DateKey | null
+  /** One category with those inside it, or null for all of them. */
+  category: string | null
+  /** The days on which they count, which for a salary is when it was due. Null for all of them. */
+  days: { from: DateKey; to: DateKey } | null
   after: EntryPlace | null
   most: number
 }
@@ -160,6 +164,31 @@ export interface StoredHistory {
   loanEntries: StoredEntry[]
 }
 
+/** What the days of one account rest on, up to today. */
+interface StoredAccountPast extends Pick<StoredHistory, "stored" | "checks" | "loanEntries"> {
+  /** By day, since the first month began. Not of a loan. */
+  sums: SumOf<{ date: DateKey }>[]
+  /** What came after a check, up to the end of its day. Not of a loan. */
+  sinceChecks: StoredHistory["sinceChecks"]
+  /** How many it has in all. The count stops at `manyEntries`. */
+  entries: number
+}
+
+/** What a category came to, by month, kind and part. */
+interface StoredCategoryPast {
+  /** The main category, or null when it is not there. */
+  categoryId: string | null
+  /** `place` and `due` as in a history. */
+  sums: {
+    place: number | null
+    due: DateKey | null
+    kind: StoredEntry["kind"]
+    categoryId: string
+    amount: Paise
+    entries: number
+  }[]
+}
+
 export interface MoneyReader {
   lists: (today: DateKey) => Promise<StoredLists>
   home: (days: HomeDays) => Promise<StoredHome>
@@ -212,6 +241,18 @@ export interface MoneyReader {
   month: (spans: { month: Span; before: Span; today: DateKey }) => Promise<StoredMonth>
   /** The oldest month first. The end of the first one is all that is wanted of it. */
   history: (months: readonly Span[], today: DateKey) => Promise<StoredHistory>
+  /** `from` is the first day of the first month, and `before` its last one, which is shown. */
+  account: (about: {
+    id: string
+    from: DateKey
+    before: DateKey
+    today: DateKey
+  }) => Promise<StoredAccountPast>
+  category: (about: {
+    id: string
+    months: readonly Span[]
+    today: DateKey
+  }) => Promise<StoredCategoryPast>
   /** Whether the lists to start with were written, or anything else is there. */
   hasLists: () => Promise<boolean>
 }

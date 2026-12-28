@@ -33,6 +33,25 @@ export const trendLine: GalleryEntry = {
       <Example values={[null, null, null, null, 42_000, 51_000, 48_000]} />
     ),
     "Known since today": () => <Example values={[null, null, null, null, null, null, 48_000]} />,
+    "Day by day": () => (
+      <Box>
+        <TrendLine
+          title="An example"
+          points={names.map((name, at) => ({
+            ...{
+              name,
+              at: at / 6,
+              value: rupees([12_000, 9_500, 7_000, 4_200, 9_800][at % 5] ?? 0),
+            },
+            ...(at < 6 && { label: name }),
+          }))}
+          steps={Array.from({ length: 48 }, (_, day) => ({
+            at: day / 48,
+            value: rupees(((day * 7) % 48) * 300 + 1_200),
+          }))}
+        />
+      </Box>
+    ),
     "No change": () => <Example values={[5_000, 5_000, 5_000, 5_000, 5_000, 5_000, 5_000]} />,
   },
 }

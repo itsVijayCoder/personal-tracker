@@ -33,6 +33,11 @@ export const entriesInput = z.object({
   amounts: z.enum(["shown", "hidden"]).default("shown"),
   /** Those of one day only. */
   on: dateKey.optional(),
+  /** Those of a category, and of the smaller ones inside it. */
+  category: id.optional(),
+  /** Those that count on one of these days: a salary on the day it was due. */
+  from: dateKey.optional(),
+  to: dateKey.optional(),
   /** The last entry that is there already. */
   after: place.optional(),
 })

@@ -1,6 +1,8 @@
 import {
   makeAssumeBills,
   makeCheckBalance,
+  makeGetAccount,
+  makeGetCategory,
   makeConfirmStatement,
   makeGetHistory,
   makeGetMonth,
@@ -137,6 +139,14 @@ const money = {
       ...{ stored, sums: [paid], checks: stored.checks, loanEntries: [] },
       sinceChecks: [{ ...paidCard, checkId: "check of bank" }],
     }),
+  account: () =>
+    Promise.resolve({
+      ...{ stored, checks: stored.checks, loanEntries: [], entries: 2 },
+      sums: [paidRent, paidCard],
+      sinceChecks: [{ ...paidCard, checkId: "check of bank" }],
+    }),
+  category: () =>
+    Promise.resolve({ categoryId: "house", sums: [{ ...paid, categoryId: "house", entries: 1 }] }),
   lists: () => Promise.resolve(stored),
   listsAndEntry: () => Promise.resolve(known),
   listsAndDate: () => Promise.resolve({ ...known, settlement: settled, paidBy: paidRent }),
@@ -160,7 +170,7 @@ interface Commit {
 }
 
 /**
- * Runs Home, the months, and what an entry, a check of a balance and the scheduled job do to bills,
+ * Runs Home, the months, one account, one category, and what an entry, a check of a balance and the scheduled job do to bills,
  * once for `runAhead`. Nothing of it is stored. The job finds nothing to do, as what it would make needs a new id.
  */
 export async function runMoney(
@@ -171,6 +181,8 @@ export async function runMoney(
   await makeGetHome(ports)({}, context)
   await makeGetMonth(ports)({}, context)
   await makeGetHistory(ports)({ months: 6 }, context)
+  await makeGetAccount(ports)({ id: "bank" }, context)
+  await makeGetCategory(ports)({ id: "house" }, context)
   await makeSaveEntry(ports)(input({ ...toCard, paysBill: null }), context)
   await makePayBill(ports)({ ...bill, entry: input(toCard) }, context)
   await makeSettle(ports)(

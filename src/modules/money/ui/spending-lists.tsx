@@ -8,12 +8,10 @@ import { Amount } from "@/components/patterns/amount"
 import { Box } from "@/components/patterns/box"
 import { ListRow, RowMark } from "@/components/patterns/list-row"
 import { Meter } from "@/components/patterns/meter"
-import { RowShapes } from "@/components/patterns/rows-loading"
 import { Section } from "@/components/patterns/section"
 import { SectionLink } from "@/components/patterns/section-link"
 import { ShowMore } from "@/components/patterns/show-more"
 import { SplitBar } from "@/components/patterns/split-bar"
-import { TryAgain } from "@/components/patterns/try-again"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
 import { monthText, plainDayText, wholeDayText } from "@/components/text/day"
 import { Button } from "@/components/ui/button"
@@ -29,10 +27,11 @@ import {
   type MonthView,
   type MoneyLists,
 } from "../domain"
+import { iconOf } from "./account-type"
 import { Balance } from "./balance"
 import { EntryRow } from "./entry-row"
+import { EntryRows } from "./entry-rows"
 import { RepeatingLink } from "./repeating-link"
-import { useEntries } from "./use-entries"
 import { useSettled } from "./use-settled"
 import { WithLists } from "./with-lists"
 
@@ -93,45 +92,6 @@ const allEntries = (
   </SectionLink>
 )
 
-interface EntriesOfProps {
-  date: DateKey
-  lists: MoneyLists
-  /** Not while a finger is still on its way through the days. What is there already is shown. */
-  isWanted?: boolean
-  /** How many are in sight at first. All of them unless told otherwise. */
-  first?: number
-  empty: string
-}
-
-function EntriesOf({ date, lists, isWanted = true, first = Infinity, empty }: EntriesOfProps) {
-  const answer = useEntries({ on: date }, isWanted)
-  if (answer.is === "loading") return <RowShapes />
-  if (answer.is === "failed") return <TryAgain why={answer.why} onRetry={answer.retry} />
-  const { entries, isToTheEnd, older } = answer
-  if (entries.length === 0) return <Quiet>{empty}</Quiet>
-  return (
-    <>
-      <ShowMore items={entries} first={first}>
-        {(entry) => (
-          <EntryRow
-            {...{ entry, lists }}
-            onPress={() => {
-              openEntryToChange(entry)
-            }}
-          />
-        )}
-      </ShowMore>
-      {!isToTheEnd && (
-        <ListRow
-          title={older.why === null ? "Show the rest of this day" : "Try again"}
-          {...(older.why !== null && { note: older.why })}
-          onPress={older.load}
-        />
-      )}
-    </>
-  )
-}
-
 interface OneDayProps {
   date: DateKey
   lists: MoneyLists
@@ -150,9 +110,10 @@ function OneDay({ date, lists, onWhole }: OneDayProps) {
       }
     >
       <Box>
-        <EntriesOf
+        <EntryRows
           key={date}
-          {...{ date, lists }}
+          of={{ on: date }}
+          lists={lists}
           isWanted={settled === date}
           empty="Nothing on this day."
         />
@@ -166,7 +127,7 @@ function Today({ view: { today, totals }, lists }: PartProps) {
     <Section title="Today" action={allEntries}>
       <Box>
         <TodaysSum spent={totals.byDay.find(({ date }) => date === today)?.everyday ?? 0} />
-        <EntriesOf date={today} lists={lists} first={3} empty="Nothing added yet today." />
+        <EntryRows of={{ on: today }} lists={lists} first={3} empty="Nothing added yet today." />
       </Box>
     </Section>
   )
@@ -225,13 +186,17 @@ function Biggest({ view: { month, today, biggest }, lists }: PartProps) {
 }
 
 /** Main categories, the largest first. More can come back in one than was spent on it. */
-function WhereItWent({ view: { totals, after }, lists }: PartProps) {
+function WhereItWent({ view: { month, totals, after }, lists }: PartProps) {
   const rows = totals.byCategory
     .filter(({ amount }) => amount !== 0)
     .map(({ id, amount }) => {
       const category = lists.categories.find((one) => one.id === id)
       return {
         ...{ id: id ?? "none", amount },
+        // What has no category has no page either.
+        ...(category !== undefined && {
+          href: `/money/category?id=${category.id}${after === null ? "" : `&month=${month.start}`}`,
+        }),
         name: category?.name ?? "No category",
         icon: category?.icon ?? "other",
       }
@@ -252,8 +217,9 @@ function WhereItWent({ view: { totals, after }, lists }: PartProps) {
           </Quiet>
         ) : (
           <ShowMore items={rows} first={4}>
-            {({ name, icon, amount }) => (
+            {({ name, icon, amount, href }) => (
               <ListRow
+                {...(href !== undefined && { href })}
                 lead={<RowMark name={icon} />}
                 title={name}
                 value={<Amount value={amount} />}
@@ -311,15 +277,10 @@ interface PaidWithProps {
 }
 
 function PaidWith({ account, amount, lists }: PaidWithProps) {
-  const { id, name, colour, typeId, closed } = account
+  const { id, name, colour, closed } = account
   return (
     <ListRow
-      lead={
-        <RowMark
-          name={lists.types.find((type) => type.id === typeId)?.icon ?? "other"}
-          colour={colour}
-        />
-      }
+      lead={<RowMark name={iconOf(lists, account)} colour={colour} />}
       title={name}
       note={
         closed ? (
@@ -331,9 +292,8 @@ function PaidWith({ account, amount, lists }: PaidWithProps) {
         )
       }
       value={<Amount value={amount} />}
-      // The stack holds what can be spent from. Others have only their entries to show.
-      href={`${mayBeUsual(account) ? "/money/accounts" : "/money/entries"}?show=${id}`}
-      onPress={clearSearch}
+      // The stack holds what can be spent from. Any other has only its own page.
+      href={mayBeUsual(account) ? `/money/accounts?show=${id}` : `/money/account?id=${id}`}
     />
   )
 }

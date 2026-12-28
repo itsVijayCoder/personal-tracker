@@ -1,13 +1,12 @@
 "use client"
 
 import { openEntryToChange } from "@/client/stores/entry"
-import { clearSearch } from "@/client/stores/entry-search"
 import { Box } from "@/components/patterns/box"
 import { RowShapes } from "@/components/patterns/rows-loading"
 import { Section } from "@/components/patterns/section"
 import { SectionLink } from "@/components/patterns/section-link"
 import { TryAgain } from "@/components/patterns/try-again"
-import { shortDayText } from "@/components/text/day"
+import { innerDayText } from "@/components/text/day"
 import type { ListedAccount, MoneyLists } from "../domain"
 import { EntryRow } from "./entry-row"
 import { useEntries } from "./use-entries"
@@ -24,11 +23,7 @@ export function LatestHere({ account, lists }: LatestHereProps) {
     <Section
       title="Latest here"
       action={
-        <SectionLink
-          href={`/money/entries?show=${id}`}
-          label={`All entries of ${name}`}
-          onPress={clearSearch}
-        >
+        <SectionLink href={`/money/account?id=${id}`} label={`All of ${name}`}>
           All
         </SectionLink>
       }
@@ -51,7 +46,7 @@ function Rows({ account: { id, name }, lists }: LatestHereProps) {
       key={entry.id}
       {...{ entry, lists }}
       here={name}
-      on={shortDayText(entry.date, today).replace(/^[TY]/, (letter) => letter.toLowerCase())}
+      on={innerDayText(entry.date, today)}
       onPress={() => {
         openEntryToChange(entry)
       }}

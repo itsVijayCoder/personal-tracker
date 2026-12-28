@@ -1,9 +1,10 @@
-import { openBill } from "@/modules/money/domain"
+import { type ListedAccount, openBill } from "@/modules/money/domain"
 import type { MoneySnapshot } from "@/modules/timeline/domain"
 import type { DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 import { billsOn } from "./bill-offers"
 import { blankDraft, type Draft } from "./draft"
+import { keypadOf } from "./keypad"
 
 /** A bill of a card that is out and not paid in full. */
 export interface BillToPay {
@@ -41,6 +42,18 @@ export const draftToPay = (
   ...blankDraft({ id, mode: "move", today, accountId: paidFromId }),
   toAccountId: cardId,
   paysOff: { cardId, statementDate, opened: statementDate },
+})
+
+/** The same for a loan, with what is paid each month where somebody said it. */
+export const draftToPayLoan = (
+  { id: loanId, payment }: Pick<ListedAccount, "id" | "payment">,
+  usualId: string | null,
+  { id, today }: { id: string; today: DateKey },
+): Draft => ({
+  ...blankDraft({ id, mode: "move", today, accountId: payment?.paidFromId ?? usualId }),
+  accountChosen: true,
+  toAccountId: loanId,
+  ...(payment && { keypad: keypadOf(payment.amount), filled: true }),
 })
 
 /** The same to move money out of an account, wherever it goes. */

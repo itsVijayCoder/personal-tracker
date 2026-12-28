@@ -376,7 +376,7 @@ it("shows a closed account in the months it paid in", async () => {
   // It is not among the accounts any more. What it paid still is.
   await expect
     .element(part("How you paid").getByRole("link", { name: /^Cash/ }))
-    .toHaveAttribute("href", `/money/entries?show=${idOf("Cash")}`)
+    .toHaveAttribute("href", `/money/account?id=${idOf("Cash")}`)
 })
 
 it("gives no amount away while amounts are hidden", async () => {

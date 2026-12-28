@@ -27,6 +27,7 @@ export const skyFigure: GalleryEntry = {
         <SkyFigure above="Thursday 31 Dec" value={rupees(105_394)} below="Payday" isFollowing />
       </InTheSky>
     ),
+    "Below a title": () => <SkyFigure value={rupees(31_221)} below="Counted in safe to spend." />,
     "Ten digits": () => (
       <InTheSky>
         <SkyFigure

@@ -137,6 +137,14 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
         settlements: store.rows("settlements").filter(({ itemId }) => itemId === item.id),
       })),
     )
+  const partsOf = (main: string) =>
+    new Set<string | null>(
+      store
+        .rows("categories")
+        .flatMap(({ id, parentId }) => (id === main || parentId === main ? [id] : [])),
+    )
+  const isWithin = (date: DateKey, { from, to }: { from: DateKey; to: DateKey }) =>
+    date >= from && date <= to
   const known = (id: string | null): KnownEntry | null => {
     const row = store.rows("transactions").find((one) => one.id === id)
     if (row === undefined) return null
@@ -282,7 +290,8 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
           })),
       )
     },
-    entriesFrom: ({ show, words, byAmount, on, after, most }) => {
+    entriesFrom: ({ show, words, byAmount, on, category, days, after, most }) => {
+      const due = salaries()
       const lists = {
         accounts: store.rows("accounts"),
         categories: store.rows("categories"),
@@ -293,7 +302,11 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
         .filter((row) => {
           const entry = { ...row, goalId: null }
           return (
-            isShown(entry, show) && isFound(entry, words, lists) && (on ?? row.date) === row.date
+            isShown(entry, show) &&
+            isFound(entry, words, lists) &&
+            (on ?? row.date) === row.date &&
+            (category === null || partsOf(category).has(row.categoryId)) &&
+            (days === null || isWithin(due.get(row.id) ?? row.date, days))
           )
         })
         .sort(latestFirst)
@@ -359,6 +372,41 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
         ),
         loanEntries: past,
       }
+    },
+    account: async ({ id, today }) => {
+      const past = store
+        .rows("transactions")
+        .filter((row) => row.accountId === id || row.toAccountId === id)
+      const counted = past.filter(({ date }) => date <= today)
+      // All there are, as above.
+      const checks = store.rows("balanceChecks").filter(({ accountId }) => accountId === id)
+      return {
+        ...{ stored: await lists(today), checks, loanEntries: counted, sums: counted },
+        sinceChecks: checks.flatMap((check) =>
+          counted
+            .filter((row) => row.date <= check.date && countsAfter(check, { ...row, goalId: null }))
+            .map((row) => ({ ...row, checkId: check.id })),
+        ),
+        entries: past.length,
+      }
+    },
+    category: ({ id, months, today }) => {
+      const asked = store.rows("categories").find((one) => one.id === id)
+      const main = asked?.parentId ?? asked?.id ?? null
+      const due = salaries()
+      const parts = partsOf(main ?? "")
+      return Promise.resolve({
+        categoryId: main,
+        sums: store.rows("transactions").flatMap((row) => {
+          const { categoryId, date, kind, amount } = row
+          if (categoryId === null || !parts.has(categoryId) || date > today) return []
+          const place = months.findIndex((month) =>
+            isWithin(date, { from: month.start, to: month.end }),
+          )
+          const about = { categoryId, kind, amount, entries: 1 }
+          return [{ ...about, place: place < 0 ? null : place, due: due.get(row.id) ?? null }]
+        }),
+      })
     },
     hasLists: () => Promise.resolve(store.rows("categories").length > 0),
   }

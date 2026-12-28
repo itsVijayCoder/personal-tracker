@@ -16,11 +16,12 @@ import { cashToExplain, draftOfCashOut } from "@/modules/entry/domain"
 import { timelineContracts } from "@/modules/timeline/domain"
 import { todayIn } from "@/shared/date"
 import { newId } from "@/shared/id"
-import type { Paise } from "@/shared/money"
 import { behaviourOf, type ListedAccount, mayBeUsual, type MoneyLists } from "../domain"
 import { AccountActions } from "./account-actions"
+import { accountNote } from "./account-note"
+import { iconOf, typeOf } from "./account-type"
 import { Balance } from "./balance"
-import { CardBill, cardNote } from "./card-bill"
+import { CardBill } from "./card-bill"
 import { LatestHere } from "./latest-here"
 import { AccountSheet } from "./later"
 import { OverTime } from "./over-time"
@@ -52,11 +53,6 @@ export function AccountsBelow({ lists }: { lists: MoneyLists }) {
   )
 }
 
-const typeOf = ({ types }: MoneyLists, { typeId }: ListedAccount) =>
-  types.find(({ id }) => id === typeId)
-const iconOf = (lists: MoneyLists, account: ListedAccount) =>
-  typeOf(lists, account)?.icon ?? "other"
-
 /** Back and a reload keep it. It is an id, and says nothing. */
 function bringForward(id: string) {
   window.history.replaceState(null, "", `${window.location.pathname}?show=${id}`)
@@ -73,12 +69,6 @@ function InFront({ front, stack, lists, onEdit }: InFrontProps) {
   const write = useWriteAmount()
   const home = useAnswerOfToday(timelineContracts.home, {})
   const snapshot = home.is === "there" ? home.data.snapshot : null
-  const noteOf = (account: ListedAccount) =>
-    account.card !== null
-      ? cardNote(account, snapshot, write)
-      : account.counts
-        ? "Counted in safe to spend"
-        : "Not counted in safe to spend"
   return (
     <>
       <WalletStack
@@ -94,17 +84,12 @@ function InFront({ front, stack, lists, onEdit }: InFrontProps) {
             balance: <Balance account={account} />,
             // What is owed has no minus. Below zero an account to spend from does.
             amount: behaviourOf(behaviour).owes ? Math.abs(balance) : balance,
-            note: noteOf(account),
+            note: accountNote(account, snapshot, write) ?? (balance > 0 ? "In credit" : "Owed"),
           }
         })}
       />
       <div className="mt-3.5">
-        <AccountActions
-          account={front}
-          isCash={typeOf(lists, front)?.cash === true}
-          snapshot={snapshot}
-          onEdit={onEdit}
-        />
+        <AccountActions account={front} {...{ lists, snapshot, onEdit }} />
       </div>
       <CashShort lists={lists} />
       {front.card !== null && <CardBill account={front} home={home} lists={lists} />}
@@ -168,21 +153,12 @@ function SavingsAndLoans({ lists, accounts, onAdd }: SavingsAndLoansProps) {
             key={account.id}
             lead={<RowMark name={iconOf(lists, account)} colour={account.colour} />}
             title={account.name}
-            note={noteOf(account, write)}
+            note={accountNote(account, null, write)}
             value={<Balance account={account} />}
-            href={`/money/entries?show=${account.id}`}
+            href={`/money/account?id=${account.id}`}
           />
         ))}
       </Box>
     </Section>
   )
-}
-
-function noteOf(
-  { behaviour, payment, loan }: ListedAccount,
-  write: (amount: Paise) => string,
-): string {
-  if (!behaviourOf(behaviour).owes) return "Never counted as safe to spend"
-  const rate = loan?.rateBps == null ? "" : ` at ${loan.rateBps / 100}%`
-  return payment === null ? "No monthly payment" : `${write(payment.amount)} a month${rate}`
 }

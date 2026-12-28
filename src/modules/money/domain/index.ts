@@ -150,9 +150,20 @@ export { nameInput, nameKey, shortName } from "./name"
 export { type ListIcon, listIcons } from "./icons"
 export { type AccountColour, accountColours } from "./colours"
 export { type MoneyMonth, moneyMonth, monthNamed, type MonthStart } from "./money-month"
-export { balancesBack, loanBalances, type Span } from "./history"
+export { balancesBack, balancesByDay, loanBalances, type Span, stepsIn } from "./history"
 export { addUpMonth, type MonthEntry, type MonthTotals, usualDay } from "./month-totals"
-export { type HistoryMonth, type MoneyHistory, type MonthView, mostBiggest } from "./months"
+export {
+  type AccountView,
+  type CategoryMonth,
+  type CategoryView,
+  type HistoryMonth,
+  manyEntries,
+  type MoneyHistory,
+  type categoryAsked,
+  monthsOfOne,
+  type MonthView,
+  mostBiggest,
+} from "./months"
 export { differenceOf, haveIn, oweIn, overTime, type Wealth, wealthIn } from "./wealth"
 export { againstLastMonth, howPaid, type MonthDay, monthDays } from "./month-view"
 export { startLists } from "./start-lists"
