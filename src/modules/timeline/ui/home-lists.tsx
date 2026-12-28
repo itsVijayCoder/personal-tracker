@@ -13,16 +13,20 @@ import { wholeDayText } from "@/components/text/day"
 import { Button } from "@/components/ui/button"
 import { Decisions } from "@/modules/decisions/ui"
 import type { DateKey } from "@/shared/date"
-import { type ComingRow, comingIn, type Home, project } from "../domain"
+import { type ComingRow, comingIn, type DayProjection, type Home, project } from "../domain"
 import { tiles } from "./tiles"
 import { dueWords } from "./words"
 
-/** Below the horizon: at rest what there is, on a chosen day only what that day holds. */
+/** Below the horizon. The days are worked out here, once for all that a finger may choose. */
 export function HomeLists({ home }: { home: Home | null }) {
-  const day = useHomeView((view) => view.day)
   if (home === null) return <RowsLoading />
+  return <Lists home={home} days={project(home.snapshot)} />
+}
+
+/** At rest what there is, on a chosen day only what that day holds. */
+function Lists({ home, days }: { home: Home; days: readonly DayProjection[] }) {
+  const day = useHomeView((view) => view.day)
   const { snapshot, glance, addedToday } = home
-  const days = project(snapshot)
   const chosen = day === 0 ? undefined : days[day]
   return (
     <div className="wide:grid wide:grid-cols-2 wide:gap-x-8.5">

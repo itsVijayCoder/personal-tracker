@@ -89,10 +89,12 @@ function Known({ home }: { home: Home }) {
   )
 }
 
-function Sky({ snapshot, onHow }: { snapshot: MoneySnapshot; onHow: () => void }) {
-  const { day, hasLooked } = useHomeView()
+/**
+ * All of Home worked out, and its days as the line shows them. It stands apart from the chosen day,
+ * or the compiler would work it all out again for each day that a finger passes.
+ */
+function useAhead(snapshot: MoneySnapshot) {
   const write = useWriteAmount()
-  const { cushion } = snapshot.settings
   const all = ahead(snapshot)
   const words = daysInWords({ snapshot, ahead: all, write })
   const days = all.days.map(({ balance, withAwaited, sky }, at) => {
@@ -103,6 +105,14 @@ function Sky({ snapshot, onHow }: { snapshot: MoneySnapshot; onHow: () => void }
       ...(label !== undefined && { label }),
     }
   })
+  return { all, days }
+}
+
+function Sky({ snapshot, onHow }: { snapshot: MoneySnapshot; onHow: () => void }) {
+  const { day, hasLooked } = useHomeView()
+  const write = useWriteAmount()
+  const { cushion } = snapshot.settings
+  const { all, days } = useAhead(snapshot)
   const { above, amount, below } = wordsFor({ snapshot, ahead: all, day, write })
   return (
     <Horizon
