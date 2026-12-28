@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { page, userEvent } from "vitest/browser"
+import { type Locator, page, userEvent } from "vitest/browser"
 import { show } from "../../../tests/helpers/show"
 import { hideToast, showRefusal, showUndo, UndoToast } from "./undo-toast"
 
 const undo = page.getByRole("button", { name: "Undo" })
 
 beforeEach(() => {
-  // The four seconds pass only when a test says so. On a busy computer a real click can take longer.
+  // The four seconds pass when a test says so, and while Vitest waits for a click or for something to
+  // appear: it moves this clock along with the real one.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
   show(<UndoToast />)
 })
@@ -14,12 +15,18 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+/** A real click with the clock standing, so that no message goes away on a slow computer meanwhile. */
+const press = async (button: Locator) => {
+  vi.useRealTimers()
+  await userEvent.click(button)
+}
+
 it("says what changed, and undoes it once however often it is pressed", async () => {
   const onUndo = vi.fn()
   showUndo({ message: "₹649 freed before payday", onUndo })
   await expect.element(page.getByText("₹649 freed before payday").first()).toBeVisible()
   const button = undo.element()
-  await userEvent.click(undo)
+  await press(undo)
   button.dispatchEvent(new MouseEvent("click", { bubbles: true }))
   expect(onUndo).toHaveBeenCalledOnce()
   await expect.element(undo).not.toBeInTheDocument()
@@ -35,7 +42,7 @@ it("replaces the first with the second, whose Undo undoes the second", async () 
   expect(undo.elements()).toHaveLength(1)
   expect(page.getByText("Gym cancelled").elements()).toEqual([])
 
-  await userEvent.click(undo)
+  await press(undo)
   expect(first).not.toHaveBeenCalled()
   expect(second).toHaveBeenCalledOnce()
 })
@@ -67,7 +74,7 @@ it("gives ten seconds to read why something was not saved, and tries again once"
   showRefusal({ message: "Could not save just now.", onRetry })
   const again = page.getByRole("button", { name: "Try again" })
   await vi.advanceTimersByTimeAsync(9000)
-  await userEvent.click(again)
+  await press(again)
   expect(onRetry).toHaveBeenCalledOnce()
   await expect.element(again).not.toBeInTheDocument()
 })
