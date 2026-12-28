@@ -12,6 +12,8 @@ export interface BillAhead {
   /** The day it leaves: today, when it is overdue. */
   on: DateKey
   left: Paise
+  /** One that is out keeps its payer, whichever pays the card since. */
+  paidFromId: string
 }
 
 /** A charge that is planned for the card. */
@@ -37,9 +39,10 @@ export function billsAhead(
   const left = open?.left ?? 0
   const ahead: BillAhead[] = []
   if (open !== undefined) {
-    const { statementDate, dueDate } = open
-    ahead.push({ statementDate, dueDate, on: dueDate < today ? today : dueDate, left })
+    const { statementDate, dueDate, paidFromId } = open
+    ahead.push({ statementDate, dueDate, on: dueDate < today ? today : dueDate, left, paidFromId })
   }
+  const { dueDay, paidFromId } = account.card
   let { statementDate, dueDate } = nextBill(account, facts, { owed: -balance, left }, today)
   let waiting = charges
   let owed = -balance - left
@@ -48,11 +51,11 @@ export function billsAhead(
     owed = waiting.reduce((sum, { on, amount }) => (on <= last ? sum + amount : sum), owed)
     waiting = waiting.filter(({ on }) => on > last)
     if (owed > 0) {
-      ahead.push({ statementDate, dueDate, on: dueDate, left: owed })
+      ahead.push({ statementDate, dueDate, on: dueDate, left: owed, paidFromId })
       owed = 0
     }
     statementDate = addMonths(statementDate, 1)
-    dueDate = nextOn(account.card.dueDay, statementDate)
+    dueDate = nextOn(dueDay, statementDate)
   }
   return ahead.filter(({ on }) => on <= until)
 }

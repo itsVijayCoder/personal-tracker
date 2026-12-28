@@ -1,5 +1,5 @@
 import type { Paise } from "@/shared/money"
-import { billsOf, cardsIn, countedIn, type PlannedMove } from "./movements"
+import { billsOf, cardsIn, countedIn, owedBy, type PlannedMove } from "./movements"
 import type { MoneySnapshot } from "./snapshot"
 import type { Window } from "./window"
 
@@ -11,6 +11,8 @@ export interface CardSetAside {
    * `planned` when they are larger. `not-counted` needs nothing here, as another account pays.
    */
   note: "now" | "due" | "planned" | "not-counted"
+  /** What is owed besides, when an account that does not count pays that part. */
+  elsewhere?: { accountId: string; amount: Paise }
 }
 
 const total = (amounts: readonly { amount: Paise }[]) =>
@@ -27,20 +29,32 @@ export function setAsideForCards(
 
   return cardsIn(snapshot).flatMap((state): CardSetAside[] => {
     const { account, balance } = state
-    const isPaidHere = counts(account.card.paidFromId)
+    const { bill, rest } = owedBy(state, snapshot)
+    const isHere = { bill: counts(bill.accountId), rest: counts(rest.accountId) }
+    const isPaidHere = isHere.rest || (bill.amount > 0 && isHere.bill)
+    const other = isHere.rest ? bill : rest
+    const isShared = isPaidHere && isHere.bill !== isHere.rest && other.amount > 0
+    const shared = isShared ? { elsewhere: other } : {}
     const charges = planned.filter(
       ({ item }) => item.accountId === account.id && item.entryKind !== "in",
     )
     const needs = {
-      now: () => Math.max(0, total(charges.filter(({ awaited }) => !awaited)) - balance),
-      next: () => billsOf(state, snapshot, planned, to).reduce((sum, { left }) => sum + left, 0),
+      now: () => {
+        const coming = total(charges.filter(({ awaited }) => !awaited))
+        const later = isHere.rest ? Math.max(0, rest.amount + coming) : 0
+        return isHere.bill ? bill.amount + later : later
+      },
+      next: () =>
+        billsOf(state, snapshot, planned, to)
+          .filter(({ paidFromId }) => counts(paidFromId))
+          .reduce((sum, { left }) => sum + left, 0),
     }
     const need = isPaidHere ? needs[cardsPaidFrom]() : 0
     // This money leaves an account that counts, whoever usually pays the card.
     const paid = total(
       planned.filter(({ item }) => item.toAccountId === account.id && counts(item.accountId)),
     )
-    const card = { cardId: account.id, amount: Math.max(need, paid) }
+    const card = { cardId: account.id, amount: Math.max(need, paid), ...shared }
     if (card.amount === 0 && balance >= 0) return []
     if (paid > need) return [{ ...card, note: "planned" }]
     if (!isPaidHere) return [{ ...card, note: "not-counted" }]

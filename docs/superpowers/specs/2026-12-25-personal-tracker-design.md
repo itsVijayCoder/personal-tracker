@@ -518,7 +518,7 @@ Everything else is a use of these four:
 - **Window** = today to the day before payday.
 - **Spendable** = every account that behaves as "Money I can spend", except those switched off. Money set aside is never included.
 - **Lowest** = the lowest projected spendable balance in the window, **leaving out card bills**, planned transfers to a card, and items due from accounts that do not count. What cards need is counted once, in the next line. A planned transfer to a card takes the place of that much of its bill on the horizon.
-- **Set aside for cards** depends on one setting, "Card bills are paid from". A card whose usual payer does not count needs nothing here, and "How?" names it.
+- **Set aside for cards** depends on one setting, "Card bills are paid from". A card whose usual payer does not count needs nothing here, and "How?" names it. A bill that is out goes by the account that it was made for, and the rest by the account that pays the card now. When only one of the two counts, "How?" says what the other one pays.
   - *Money I have now* (the default): for each card, what is owed now + items due on it in the window, never below zero, added up.
   - *My next salary*: only what is left to pay on card bills due inside the window. Later ones wait for the window that holds them. The figure reads higher, and "How?" says which bills it has left for your salary.
   - Either way, and for every card, never less than what you have planned to pay it inside the window from accounts that count. That holds for a card whose usual payer does not count too, because this money will leave an account that does. A payment planned from any other account changes nothing here.

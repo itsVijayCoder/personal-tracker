@@ -57,6 +57,18 @@ describe("the days ahead", () => {
     expect(project(snapshot(), 5).at(-1)?.date).toBe("2026-12-30")
   })
 
+  it("have a bill leave the account that it was made for, and the next one the present payer", () => {
+    const fromSavings = { ...card, card: { ...card.card, paidFromId: "savings" } }
+    const overdue = { statementDate: "2026-11-20", dueDate: "2026-12-08", reopened: true } as const
+    const accounts = [holds(bank, 20_000_00), holds(fromSavings, -5_000_00)]
+    expect(steps({ accounts, bills: [bill({ ...overdue, paidFromId: "bank" })] }, 40)).toEqual([
+      [today, -3_000_00],
+    ])
+    const usual = [holds(bank, 20_000_00), holds(card, -5_000_00)]
+    const ofSavings = bill({ ...overdue, paidFromId: "savings" })
+    expect(steps({ accounts: usual, bills: [ofSavings] }, 40)).toEqual([["2027-01-08", -2_000_00]])
+  })
+
   it("have a bill leave on its day, and an overdue one today", () => {
     expect(steps({ items: open(item({ startsOn: "2026-12-05" })) })).toEqual([
       [today, -22_000_00],

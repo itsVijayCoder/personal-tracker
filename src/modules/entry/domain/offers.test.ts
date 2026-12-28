@@ -147,7 +147,7 @@ const never = (): never => {
 const forHouse: DraftAction = { do: "category", categoryId: house }
 const toCard: DraftAction = { do: "to", accountId: card }
 const payCard = () => {
-  const shortcut = shortcutsIn(lists).find(({ kind }) => kind === "pay")
+  const shortcut = shortcutsIn(lists, facts).find(({ kind }) => kind === "pay")
   if (shortcut === undefined) throw new Error("no card to pay")
   act({ do: "shortcut", shortcut })
 }

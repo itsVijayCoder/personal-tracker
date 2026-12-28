@@ -7,8 +7,8 @@ import { TransferSides } from "@/components/patterns/transfer-sides"
 import { dayText } from "@/components/text/day"
 import { Button } from "@/components/ui/button"
 import type { MoneyLists } from "@/modules/money/domain"
+import type { MoneySnapshot } from "@/modules/timeline/domain"
 import { repeatName } from "@/modules/timeline/ui"
-import type { DateKey } from "@/shared/date"
 import { mayPlan, type Shortcut, shortcutsIn } from "../../domain"
 import { Held } from "./held"
 import type { PanelState } from "./panels"
@@ -37,13 +37,14 @@ const icons: Record<Shortcut["kind"], IconName> = {
 export function Transfer({
   draft,
   lists,
+  snapshot,
   change,
-  today,
   isOld,
   panel: { open, setOpen, space },
-}: PartProps & { today: DateKey; isOld: boolean; panel: PanelState }) {
+}: PartProps & { snapshot: MoneySnapshot; isOld: boolean; panel: PanelState }) {
+  const { today } = snapshot
   const { accountId, toAccountId, date, repeat } = draft
-  const shortcuts = shortcutsIn(lists)
+  const shortcuts = shortcutsIn(lists, snapshot)
   const pill = (id: "when" | "more", label: string, about: { icon: IconName; value: string }) => (
     <Button
       variant="secondary"

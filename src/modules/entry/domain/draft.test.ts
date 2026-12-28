@@ -12,9 +12,9 @@ import {
   startTypes,
   typeOf,
 } from "../../../../tests/fixtures/lists"
-import { entry } from "../../../../tests/fixtures/money"
+import { card as theCard, entry } from "../../../../tests/fixtures/money"
 import { settingsRow } from "../../../../tests/fixtures/settings"
-import { snapshot } from "../../../../tests/fixtures/timeline"
+import { bill, holds, snapshot } from "../../../../tests/fixtures/timeline"
 import { openMoney } from "../../../../tests/memory/money-app"
 import {
   type Draft,
@@ -330,9 +330,9 @@ describe("the shortcuts of a transfer", () => {
     accounts: lists.accounts.map((one) => (one.id === card ? { ...one, balance: owing } : one)),
     ...change,
   })
-  const labels = (all: MoneyLists) => shortcutsIn(all).map(({ label }) => label)
+  const labels = (all: MoneyLists) => shortcutsIn(all, snapshot()).map(({ label }) => label)
   const take = (label: string, all = owe()): Shortcut => {
-    const found = shortcutsIn(all).find((one) => one.label === label)
+    const found = shortcutsIn(all, snapshot()).find((one) => one.label === label)
     if (found === undefined) throw new Error(`no shortcut ${label}`)
     return found
   }
@@ -365,6 +365,15 @@ describe("the shortcuts of a transfer", () => {
     expect(missing(paid, owe(), today)).toBeNull()
   })
 
+  it("pay a bill from the account that it was made for, whichever pays the card since", () => {
+    const facts = snapshot({
+      accounts: [holds({ ...theCard, id: card }, -1_801_00)],
+      bills: [bill({ accountId: card, amount: 1_801_00, paidFromId: savings })],
+    })
+    const pay = shortcutsIn(owe(), facts).find(({ kind }) => kind === "pay")
+    expect(pay).toMatchObject({ fromId: savings, toId: card })
+  })
+
   it("leave an amount that somebody typed, and take back one that they filled in", () => {
     const typed = press(after(start("move"), ...type("500")), "Pay Everyday card")
     expect(toEntry(typed).amount).toBe(500_00)
@@ -382,7 +391,7 @@ describe("the shortcuts of a transfer", () => {
       incomeAccountId: null,
       accounts: owe().accounts.map((one) => (one.id === bank ? { ...one, closed: true } : one)),
     })
-    const from = shortcutsIn(only).map(({ fromId, toId }) => [fromId, toId])
+    const from = shortcutsIn(only, snapshot()).map(({ fromId, toId }) => [fromId, toId])
     expect(from).toEqual([
       [null, card],
       [null, savings],

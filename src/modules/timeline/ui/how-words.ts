@@ -21,13 +21,22 @@ export interface HowRow {
 type CardLine = Extract<SumLine, { of: "card" }>
 
 /** A card has its own line, also when it takes nothing, or it would seem to be forgotten. */
-function cardRow({ cardId, note, amount }: CardLine, { snapshot, safe, write }: About): HowRow {
+function cardRow(
+  { cardId, note, amount, elsewhere }: CardLine,
+  { snapshot, safe, write }: About,
+): HowRow {
   const nameOf = (id: string) =>
     snapshot.accounts.find(({ account }) => account.id === id)?.account.name ?? ""
   const state = snapshot.accounts.find(({ account }) => account.id === cardId)
   const name = nameOf(cardId)
   const row = { id: cardId, amount }
-  const [owed, taken] = [0 - (state?.balance ?? 0), 0 - amount]
+  const [owed, taken] = [0 - (state?.balance ?? 0) - (elsewhere?.amount ?? 0), 0 - amount]
+  const withOther = (words?: string) => {
+    if (elsewhere === undefined) return words === undefined ? {} : { note: words }
+    const payer = nameOf(elsewhere.accountId)
+    const other = `${payer} pays ${write(elsewhere.amount)} more, which is not part of this`
+    return { note: words === undefined ? other : `${words}. ${other}` }
+  }
   if (note === "planned") return { ...row, title: `Planned payment to ${name}` }
   if (note === "not-counted") {
     const account = state?.account
@@ -38,15 +47,18 @@ function cardRow({ cardId, note, amount }: CardLine, { snapshot, safe, write }: 
     const left = owed - taken
     return {
       ...{ ...row, title: `Bill of ${name}` },
-      ...(left > 0 && { note: `${write(left)} is left for your next salary` }),
+      ...withOther(left > 0 ? `${write(left)} is left for your next salary` : undefined),
     }
   }
   const coming = taken - owed
   const until = safe.window.covers === "until-payday" ? "before payday" : "in these days"
   return {
     ...{ ...row, title: `Owed on ${name}` },
-    ...(coming > 0 &&
-      owed >= 0 && { note: `${write(owed)} now, ${write(coming)} due on it ${until}` }),
+    ...withOther(
+      coming > 0 && owed >= 0
+        ? `${write(owed)} now, ${write(coming)} due on it ${until}`
+        : undefined,
+    ),
   }
 }
 

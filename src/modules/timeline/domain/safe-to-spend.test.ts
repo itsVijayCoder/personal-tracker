@@ -24,7 +24,14 @@ import {
   snapshot as facts,
   today,
 } from "../../../../tests/fixtures/timeline"
-import { assumedPayments, type Item, mainIncomeOf, type SafeToSpend, safeToSpend } from "."
+import {
+  assumedPayments,
+  type Item,
+  mainIncomeOf,
+  type MoneySettings,
+  type SafeToSpend,
+  safeToSpend,
+} from "."
 
 /** A snapshot whose main income follows from its items. */
 const given = (change: Given) => {
@@ -254,6 +261,35 @@ describe("payments that are planned to a card, with money I have now", () => {
       raw: 28_400_00,
       setAside: [{ cardId: "card", amount: 0, note: "not-counted" }],
     })
+  })
+})
+
+describe("a bill that is out, of a card that another account pays since", () => {
+  const fromSavings = { ...card, card: { ...card.card, paidFromId: "savings" } }
+  const overdue = { statementDate: "2026-11-20", dueDate: "2026-12-08", reopened: true } as const
+  const found = (payer: typeof card, paidFromId: string, settings: MoneySettings) => {
+    const accounts = [holds(bank, 20_000_00), holds(savings, 9_000_00), holds(payer, -5_000_00)]
+    const bills = [bill({ ...overdue, paidFromId })]
+    return safeToSpend(given({ accounts, bills, settings, items: open(salary()) }))
+  }
+  const now = { ...next, cardsPaidFrom: "now" } as const
+
+  it.each([
+    ["now", now],
+    ["next", next],
+  ])("still takes the bill from its own payer, and no more (%s)", (note, settings) => {
+    const { raw, setAside } = found(fromSavings, "bank", settings)
+    expect(raw).toBe(7_000_00)
+    const elsewhere = { accountId: "savings", amount: 2_000_00 }
+    const kept = { cardId: "card", amount: 3_000_00, note: note === "now" ? "now" : "due" }
+    expect(setAside).toEqual([{ ...kept, elsewhere }])
+  })
+
+  it("leaves a bill to the savings that still pay it, and takes the rest", () => {
+    const { raw, setAside } = found(card, "savings", now)
+    expect(raw).toBe(8_000_00)
+    const elsewhere = { accountId: "savings", amount: 3_000_00 }
+    expect(setAside).toEqual([{ cardId: "card", amount: 2_000_00, note: "now", elsewhere }])
   })
 })
 

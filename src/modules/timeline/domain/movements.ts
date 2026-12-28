@@ -5,6 +5,7 @@ import {
   type BillAhead,
   billsAhead,
   type CardAccount,
+  cardBills,
   changeOf,
   countsAfter,
   type Effect,
@@ -14,6 +15,7 @@ import {
   isCounted,
   leastOwed,
   type LoanMove,
+  openBill,
 } from "@/modules/money/domain"
 import type { Item } from "./item"
 import { mustBeConfirmed, openOccurrences } from "./open"
@@ -133,9 +135,27 @@ export function billsOf(
   const charges = planned.flatMap(({ on, item, amount, awaited }) =>
     item.accountId === account.id && item.entryKind !== "in" && !awaited ? [{ on, amount }] : [],
   )
-  const facts = cards.find(({ accountId }) => accountId === account.id)
+  return billsAhead(account, balance, factsOf(account, cards), charges, today, until)
+}
+
+function factsOf({ id }: CardAccount, cards: MoneySnapshot["cards"]) {
+  const facts = cards.find(({ accountId }) => accountId === id)
   invariant(facts !== undefined, "a card without its facts")
-  return billsAhead(account, balance, facts, charges, today, until)
+  return facts
+}
+
+/** What a card owes now, by who pays it: the bill that is out, and all that came after it. */
+export function owedBy(
+  { account, balance }: ReturnType<typeof cardsIn>[number],
+  { cards, today }: MoneySnapshot,
+): { bill: { accountId: string; amount: Paise }; rest: { accountId: string; amount: Paise } } {
+  const open = openBill(cardBills(factsOf(account, cards), today))
+  const { paidFromId } = account.card
+  const amount = open?.left ?? 0
+  return {
+    bill: { accountId: open?.paidFromId ?? paidFromId, amount },
+    rest: { accountId: paidFromId, amount: 0 - balance - amount },
+  }
 }
 
 /** A transfer that is planned to a card takes the place of that much of its next bills. */
@@ -161,7 +181,7 @@ export function movementsUntil(snapshot: MoneySnapshot, until: DateKey): readonl
     const payments = planned.filter(({ item }) => item.toAccountId === card.id)
     const bills = lessPlanned(billsOf(state, snapshot, planned, until), payments)
     return bills.map((bill): CardBillMove => {
-      const sides = { accountId: card.card.paidFromId, toAccountId: card.id }
+      const sides = { accountId: bill.paidFromId, toAccountId: card.id }
       const { on, left: amount } = bill
       return {
         of: "card-bill",

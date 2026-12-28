@@ -90,18 +90,21 @@ interface Billed {
   paid: number
   paidOn: DateKey
   reopened: boolean
+  paidFromId: string
 }
+
+/** The account that pays the card, whichever that is. `snapshot` puts it in. */
+const usual = "usual"
 
 /** ₹3,000 on the everyday card, billed on 20 December and due on 8 January. */
 export function bill(change: Partial<Billed> = {}): CardFacts {
   const { accountId = "card", statementDate = "2026-12-20", dueDate = "2027-01-08" } = change
   const { amount = 3_000_00, paid = 0, paidOn = today, reopened = false } = change
+  const { paidFromId = usual } = change
   const endsOn = addMonths(statementDate, 1)
   return {
     accountId,
-    bills: [
-      { statementDate, dueDate, endsOn, paidFromId: "bank", reopened, overAt: overAt(dueDate) },
-    ],
+    bills: [{ statementDate, dueDate, endsOn, paidFromId, reopened, overAt: overAt(dueDate) }],
     looks: [{ date: statementDate, checkedAt: 0, ofStatement: true, owed: amount }],
     days: paid === 0 ? [] : [{ date: paidOn, after: 0, change: paid, paid, paidElse: 0 }],
   }
@@ -122,7 +125,12 @@ export const cardsOf = (
       today,
       overAt,
     )
-    return [{ ...(known ?? none), looks: [...(known?.looks ?? []), look] }]
+    const payer = account.card.paidFromId
+    const own = (known ?? none).bills.map((bill) => ({
+      ...bill,
+      paidFromId: bill.paidFromId === usual ? payer : bill.paidFromId,
+    }))
+    return [{ ...(known ?? none), bills: own, looks: [...(known?.looks ?? []), look] }]
   })
 
 /** Facts for `snapshot`. `bills` are of its cards. */

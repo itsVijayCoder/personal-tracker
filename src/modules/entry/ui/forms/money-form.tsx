@@ -227,7 +227,7 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
         />
       </Right>
       {draft.mode === "move" ? (
-        <Transfer {...{ draft, lists, isOld, change, today, panel }} />
+        <Transfer {...{ draft, lists, snapshot, isOld, change, panel }} />
       ) : (
         // A name that is half-typed belongs to one category.
         <Categories key={draft.mode === "out" ? "out" : "in"} {...{ draft, lists, change }} />

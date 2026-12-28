@@ -87,6 +87,17 @@ describe("how the figure is worked out", () => {
     ])
   })
 
+  it("says what another account pays of a card, and does not leave it for the salary", () => {
+    const fromSavings = { ...card, card: { ...card.card, paidFromId: "savings" } }
+    const accounts = [holds(bank, 38_400_00), holds(fromSavings, -3_400_00), holds(savings, 0)]
+    const ofBank = bill({ dueDate: "2026-12-28", paidFromId: "bank" })
+    const given = { ...untilPayday, accounts, bills: [ofBank] }
+    const said = "Savings pays ₹400 more, which is not part of this"
+    expect(how(given).rows[1]).toEqual(["Owed on Everyday card", "−₹3,000", said])
+    const row = ["Bill of Everyday card", "−₹3,000", said]
+    expect(how({ ...given, settings: next }).rows[1]).toEqual(row)
+  })
+
   it("names a card that another account pays, and a payment that is planned", () => {
     const elsewhere = { ...card, card: { ...card.card, paidFromId: "savings" } }
     const accounts = [holds(bank, 38_400_00), holds(elsewhere, -3_400_00), holds(savings, 9_000_00)]

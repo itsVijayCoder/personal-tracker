@@ -49,10 +49,22 @@ function plainSum(snapshot: MoneySnapshot) {
       0,
       total(moves.filter(({ accountId }) => accountId === id)) - balanceOf(id),
     )
+    // A bill that is out leaves its own payer, and all the rest the one that pays the card now.
+    const facts = snapshot.cards.find(({ accountId }) => accountId === id)
+    const out = facts?.bills.at(-1)
+    const billed = facts?.looks.findLast(({ date }) => out && date <= out.statementDate)?.owed ?? 0
+    const paid =
+      facts?.days.reduce(
+        (sum, one) => (out && one.date > out.statementDate ? sum + one.paid : sum),
+        0,
+      ) ?? 0
+    const onBill = Math.max(0, Math.min(billed - paid, -balanceOf(id)))
+    const here =
+      (counts(out?.paidFromId ?? null) ? onBill : 0) + (counts(payer ?? null) ? owed - onBill : 0)
     const isToCard = moves.filter(
       ({ toAccountId, accountId }) => toAccountId === id && counts(accountId),
     )
-    return Math.max(payer !== undefined && counts(payer) ? owed : 0, total(isToCard))
+    return Math.max(here, total(isToCard))
   })
 
   const evenings = Array.from({ length: days }, (_, day) => {
@@ -73,13 +85,22 @@ function plainSum(snapshot: MoneySnapshot) {
   return Math.min(...evenings) - setAside.reduce((sum, one) => sum + one, 0) - settings.cushion
 }
 
+/** Who pays the card from now on, when that has changed while a bill was out. */
+const anyPayer = fc.option(fc.constantFrom(bank.id, secondBank.id, savings.id))
+
 describe("raw", () => {
   it(
     "is the lowest evening less the cards and the cushion, as a plain sum finds it",
     time,
     async () => {
       await fc.assert(
-        fc.property(aWorld("now"), ({ world: { snapshot } }) => {
+        fc.property(aWorld("now"), anyPayer, ({ world: { snapshot: drawn } }, payer) => {
+          const accounts = drawn.accounts.map(({ account, ...state }) =>
+            payer !== null && account.id === card.id && account.holder === "me" && account.card
+              ? { ...state, account: { ...account, card: { ...account.card, paidFromId: payer } } }
+              : { ...state, account },
+          )
+          const snapshot = { ...drawn, accounts }
           expect(safeToSpend(snapshot).raw).toBe(plainSum(snapshot))
         }),
         { numRuns: cases },

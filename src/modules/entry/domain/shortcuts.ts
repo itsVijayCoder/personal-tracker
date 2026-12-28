@@ -1,4 +1,6 @@
 import { behaviourOf, isToSpend, type ListedAccount, type MoneyLists } from "@/modules/money/domain"
+import type { MoneySnapshot } from "@/modules/timeline/domain"
+import { billsToPay } from "./bills-to-pay"
 
 /** A transfer that is made often, one tap to fill in. */
 export interface Shortcut {
@@ -12,11 +14,14 @@ export interface Shortcut {
 }
 
 /** Each card with a balance, cash, savings and lending, for what is there. */
-export function shortcutsIn(lists: MoneyLists): readonly Shortcut[] {
+export function shortcutsIn(lists: MoneyLists, snapshot: MoneySnapshot): readonly Shortcut[] {
+  const bills = billsToPay(snapshot)
   const open = lists.accounts.filter(({ closed }) => !closed)
   const sourceOf = ({ id, card }: Pick<ListedAccount, "id" | "card">): string | null => {
     const others = open.filter((one) => one.id !== id)
-    const usual = [card?.paidFromId, lists.incomeAccountId].flatMap((wanted) =>
+    // A bill that is out leaves the account that it was made for.
+    const bill = bills.find(({ cardId }) => cardId === id)
+    const usual = [bill?.paidFromId, card?.paidFromId, lists.incomeAccountId].flatMap((wanted) =>
       others.filter((one) => one.id === wanted),
     )
     return (usual[0] ?? others.find(isToSpend))?.id ?? null
