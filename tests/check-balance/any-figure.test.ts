@@ -1,0 +1,315 @@
+import * as fc from "fast-check"
+import { describe, expect, it } from "vitest"
+import { isGuess } from "../../src/modules/money/domain/card-facts"
+import { cardBills, type CheckInput, openBill } from "../../src/modules/money/domain"
+import { afterCheck, type MoneySnapshot, withTimePassed } from "../../src/modules/timeline/domain"
+import { newId } from "../../src/shared/id"
+import { idOf } from "../fixtures/lists"
+import { rowsFor } from "../helpers/check-balance"
+import { type MoneyApp, openMoney } from "../memory/money-app"
+import { runJob } from "../card-bills/play"
+import { cases, time } from "../properties/check-rows"
+import {
+  billsTaken,
+  holds,
+  leftOnBill,
+  nameOf,
+  plainCheck,
+  type PlainAnswers,
+  type PlainWorld,
+  rowsToAnswer,
+  timePassed,
+} from "./plain-check"
+import { anyWorld, type Holder, momentOf, names, startOfWorld, today } from "./random-world"
+
+/*
+ * Any household, and somebody who types any figure and says anything about what is planned. What
+ * comes out has to be what the plain version makes of it, and what the page promises.
+ */
+
+const all = Object.values(names)
+
+/** Everything that a check could change, in rupees. */
+interface Shown {
+  holds: Record<string, number>
+  plans: Record<string, string>
+  taken: string[]
+  left: number
+}
+
+const plainShown = (world: PlainWorld): Shown => ({
+  holds: Object.fromEntries(all.map((name) => [name, holds(world, name)])),
+  plans: Object.fromEntries(
+    world.plans.map(({ name, is }) => [
+      name,
+      is === "open" || is === "waits" ? is : `${is} ${String(world.paid[name]?.amount)}`,
+    ]),
+  ),
+  taken: billsTaken(world).map(({ day, amount }) => `${day} ${String(amount)}`),
+  left: leftOnBill(world),
+})
+
+/** The same of the app. `paid` finds a payment by its id, which the snapshot need not have. */
+function appShown(snapshot: MoneySnapshot, paid: (id: string | null) => number | undefined): Shown {
+  const { accounts, items, assumed, cards } = snapshot
+  const [facts] = cards
+  if (facts === undefined) throw new Error("no card")
+  const stateOf = ({ settlements }: MoneySnapshot["items"][number]) => {
+    const [settlement] = settlements
+    if (settlement === undefined) return "open"
+    if (settlement.result !== "paid") return "waits"
+    const { transactionId } = settlement
+    const isAssumed = assumed.some(({ id }) => id === transactionId)
+    return `${isAssumed ? "assumed" : "done"} ${String((paid(transactionId) ?? Number.NaN) / 100)}`
+  }
+  return {
+    holds: Object.fromEntries(
+      all.map((name) => [
+        name,
+        (accounts.find(({ account }) => account.name === name)?.balance ?? Number.NaN) / 100,
+      ]),
+    ),
+    plans: Object.fromEntries(
+      items
+        .filter(({ item }) => item.label !== "loan")
+        .map((state) => [state.item.name, stateOf(state)]),
+    ),
+    taken: assumed
+      .filter((entry) => isGuess(entry, facts))
+      .toSorted((a, b) => (a.date < b.date ? -1 : 1))
+      .map(({ date, amount }) => `${date} ${String(amount / 100)}`),
+    left: (openBill(cardBills(facts, today))?.left ?? 0) / 100,
+  }
+}
+
+const stored = async (app: MoneyApp): Promise<Shown> => {
+  const entries = await app.rows("transactions")
+  return appShown(await app.snapshot(), (id) => entries.find((one) => one.id === id)?.amount)
+}
+
+/** Every table that a check writes to, but for what only counts the changes. */
+async function tablesOf(app: MoneyApp) {
+  const plain = (rows: readonly { id: string; version: number; updatedAt: number }[]) =>
+    rows
+      .map((row) => ({ ...row, version: 0, updatedAt: 0 }))
+      .toSorted((a, b) => (a.id < b.id ? -1 : 1))
+  return {
+    checks: plain(await app.rows("balanceChecks")),
+    entries: plain(await app.rows("transactions")),
+    settlements: plain(await app.rows("settlements")),
+    statements: plain(await app.rows("cardStatements")),
+  }
+}
+
+/** Each is several checks of a whole household, each of them twice. */
+const runs = Math.ceil(cases / 20)
+/** What has to come up, or the comparison says little. The second ones are rarer. */
+const often = ["untouched", "a bill", "a date", "a date opened again", "two or more", "undone"]
+const rarely = [
+  ...["withdrawal", "asks for the other account", "a bill opened again", "unanswered"],
+  ...["a bill that nobody spoke of stays open", "a payment is kept"],
+]
+const anyCheck = fc.record({
+  who: fc.constantFrom<Holder>("bank", "bank", "bank", "card", "card", "cash", "savings", "loan"),
+  /** Which of the rows the app is wrong about, and what else has changed. */
+  wrong: fc.array(fc.boolean(), { minLength: 8, maxLength: 8 }),
+  noise: fc.oneof(
+    { weight: 3, arbitrary: fc.constant(0) },
+    { weight: 3, arbitrary: fc.integer({ min: -400, max: 400 }) },
+    fc.integer({ min: -12_000, max: 12_000 }),
+  ),
+  /** What is said of each row: the truth as drawn, whatever, or nothing at all. */
+  says: fc.constantFrom("truth", "truth", "anything", "nothing"),
+  answers: fc.array(fc.boolean(), { minLength: 8, maxLength: 8 }),
+  before: fc.array(fc.boolean(), { minLength: 8, maxLength: 8 }),
+  withdrawal: fc.boolean(),
+  isUndone: fc.boolean(),
+})
+type AnyCheck = typeof anyCheck extends fc.Arbitrary<infer T> ? T : never
+
+/** The figure that the account would show, had the app been wrong about some of its rows. */
+function figureFor(world: PlainWorld, { who, wrong, noise }: AnyCheck): number {
+  const now = timePassed(world)
+  const known = holds(now, names[who])
+  // Every row that there could be, whatever has to be answered.
+  const rows = rowsToAnswer(world, names[who], known).toSorted((a, b) =>
+    nameOf(a) < nameOf(b) ? -1 : 1,
+  )
+  const off = rows
+    .filter((_, index) => wrong[index] === true)
+    .reduce((sum, { happened, change }) => sum + (happened ? -change : change), 0)
+  return known + off + noise
+}
+
+describe("the real figure of an account, in any household", () => {
+  it("does what the plain version does, and what is promised", time, async ({ annotate }) => {
+    const seen = new Map<string, number>()
+    const count = (what: string, is = true) => is && seen.set(what, (seen.get(what) ?? 0) + 1)
+    await fc.assert(
+      fc.property(
+        anyWorld,
+        fc.array(anyCheck, { minLength: 1, maxLength: 3 }),
+        // Whether the job has settled what is over, or it is a few minutes past midnight.
+        fc.boolean(),
+        async (first, checks, jobRan) => {
+          const app = await openMoney(startOfWorld(first))
+          app.clock.now = momentOf(first) - 60_000
+          if (jobRan) await runJob(app)
+          let world = jobRan ? timePassed(first) : first
+          expect(await stored(app), "the household").toEqual(plainShown(world))
+          for (const one of checks) {
+            app.clock.now = momentOf(world)
+            const { who, says, isUndone } = one
+            const name = names[who]
+            const figure = figureFor(world, one)
+            const snapshot = await app.snapshot()
+            const about = { accountId: idOf(name), amount: figure * 100 }
+
+            const wanted = rowsToAnswer(world, name, figure)
+            const rows = rowsFor(snapshot, about.accountId, about.amount)
+            expect(
+              rows.map(({ name, due, amount, change, happened, mustAnswer, asksAbout }) => ({
+                ...{ name, due, amount: amount / 100, change: change / 100, happened },
+                ...{ must: mustAnswer, asks: asksAbout?.name ?? null },
+              })),
+              "the rows",
+            ).toEqual(wanted)
+
+            const said = wanted.map((row, index) => {
+              const { happened, must } = row
+              const isWrong = one.wrong[index] === true
+              if (says === "truth") return isWrong ? !happened : happened
+              if (says === "anything") return one.answers[index] === true
+              return must ? null : happened
+            })
+            const answers: PlainAnswers = {
+              happened: Object.fromEntries(
+                wanted.map((row, index) => [nameOf(row), said[index] ?? row.happened]),
+              ),
+              before: Object.fromEntries(
+                wanted.map((row, index) => [nameOf(row), one.before[index] === true]),
+              ),
+              withdrawal: one.withdrawal,
+            }
+            const input: CheckInput = {
+              ...{ id: newId(), date: today, ...about, missedWithdrawal: null },
+              rows: rows.flatMap(({ key, amount, happened: was, asksAbout }, index) => {
+                const happened = said[index] ?? null
+                if (happened === null) return []
+                const isAsked = happened !== was && asksAbout !== null
+                const beforeOther = isAsked ? one.before[index] === true : null
+                return [{ key, amount, was, happened, beforeOther }]
+              }),
+            }
+            const known = { now: app.clock.now, idFor: (key: string) => `new ${key}` }
+            if (said.includes(null)) {
+              expect(afterCheck(snapshot, input, known)).toBe("unanswered")
+              count("unanswered")
+              continue
+            }
+
+            const plain = plainCheck(world, name, figure, answers)
+            const preview = afterCheck(snapshot, input, known)
+            if (typeof preview === "string") throw new Error(preview)
+            const offered = preview.withdrawal && {
+              to: preview.withdrawal.name,
+              amount: preview.withdrawal.amount / 100,
+            }
+            expect(offered, "the withdrawal").toEqual(plain.offered)
+            const { withdrawal } = preview
+            const isTaken = withdrawal !== null && one.withdrawal
+            const whole: CheckInput = {
+              ...input,
+              missedWithdrawal: isTaken
+                ? { accountId: withdrawal.accountId, amount: withdrawal.amount }
+                : null,
+            }
+            const promised = afterCheck(snapshot, whole, known)
+            if (typeof promised === "string") throw new Error(promised)
+            expect(promised.check.gap / 100, "the gap").toBe(plain.gap)
+
+            const were = await tablesOf(app)
+            const { changeId } = await app.checkBalance(whole)
+            const now = await stored(app)
+            expect(now, "after the check").toEqual(plainShown(plain.world))
+            const after = await app.snapshot()
+            const rowsNow = await app.rows("transactions")
+            const amountOf = (id: string | null) =>
+              [
+                ...promised.acts.flatMap((act) => ("entry" in act ? [act.entry] : [])),
+                ...rowsNow,
+              ].find((entry) => entry.id === id)?.amount
+            expect(appShown(promised.snapshot, amountOf), "what the sheet showed").toEqual(now)
+
+            // The three promises, without the help of the plain version.
+            expect(now.holds[name]).toBe(figure)
+            const answered = wanted.filter((row, index) => said[index] !== row.happened)
+            if (answered.length === 0 && !isTaken) {
+              const { checks: added, ...others } = await tablesOf(app)
+              const { checks: older, ...before } = were
+              // Any change stores what the job would have, so it says nothing before the job ran.
+              if (jobRan) expect(others, "nothing but one check").toEqual(before)
+              expect(added.length - older.length).toBe(1)
+              // Whatever is planned or was paid, also once the job has run.
+              const [then, later] = [snapshot, after].map((some) => {
+                const { holds, plans, taken } = appShown(
+                  withTimePassed(some, known.now),
+                  () => undefined,
+                )
+                return { holds: { ...holds, [name]: null }, plans, taken }
+              })
+              // A loan that was not cleared after all takes a payment again that found nothing to pay.
+              const isOwedAgain = who === "loan" && holds(timePassed(world), name) >= 0
+              if (!isOwedAgain) expect(later, "the rest").toEqual(then)
+              count("untouched")
+            }
+            const revision = await app.revision()
+            await app.checkBalance(whole)
+            expect(await app.revision(), "the same request again").toBe(revision)
+
+            count("withdrawal", isTaken)
+            count(
+              "asks for the other account",
+              wanted.some(({ asks }) => asks !== null),
+            )
+            count(
+              "a bill",
+              answered.some((row) => row.name === names.card && !row.happened),
+            )
+            count(
+              "a bill opened again",
+              answered.some((row) => row.name === names.card && row.happened),
+            )
+            count(
+              "a date",
+              answered.some((row) => row.name !== names.card && !row.happened),
+            )
+            count(
+              "a date opened again",
+              answered.some((row) => row.name !== names.card && row.happened),
+            )
+            count("two or more", answered.length > 1)
+            count(
+              "a bill that nobody spoke of stays open",
+              promised.acts.filter(({ do: act }) => act === "reopen-bill").length >
+                answered.filter((row) => row.name === names.card && row.happened).length,
+            )
+            count(
+              "a payment is kept",
+              promised.acts.some(({ do: act }) => act === "keep"),
+            )
+            if (isUndone) {
+              await app.undo({ changeId })
+              expect(await stored(app), "taken back").toEqual(plainShown(world))
+              count("undone")
+            } else world = plain.world
+          }
+        },
+      ),
+      { numRuns: runs },
+    )
+    await annotate(JSON.stringify(Object.fromEntries(seen)))
+    const wanted = runs < 2_000 ? often : [...often, ...rarely]
+    expect(wanted.filter((what) => !seen.has(what))).toEqual([])
+  })
+})

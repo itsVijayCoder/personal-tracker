@@ -34,6 +34,8 @@ export type Step =
   | { payer: boolean }
   /** A look at the card about a day, typed now. */
   | { check: { day: DateKey; amount: number } }
+  /** A look at the bank, now. */
+  | { bankHolds: number }
 
 interface Terms {
   statementDay: number

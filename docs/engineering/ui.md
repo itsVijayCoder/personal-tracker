@@ -16,7 +16,7 @@ If a screen needs a look that no pattern has, extend a pattern. If two modules d
 |---|---|---|
 | `Amount` | A sum in the owner's format, with the small rupee sign, sign handling and hidden state. The only way money is drawn. | M2 |
 | `AnimatedAmount` | The lead figure. Counts to a new value. | M2 |
-| `ButtonPair` | Two choices side by side, in a stack when text is large | M2 |
+| `ButtonPair` | Two choices side by side, or three with short names, in a stack when text is large | M2 |
 | `AreaDot`, `ListRow`, `Section`, `Box`, `ShowMore` | Rows, grouped boxes, three rows then "Show all" | M2 |
 | `Icon` | The icons of the design, all in one file | M2 |
 | `PageHeader`, `AppShell`, `TabBar`, `SideNav`, `MoreMenu` | Navigation | M2 |
@@ -29,7 +29,7 @@ If a screen needs a look that no pattern has, extend a pattern. If two modules d
 | `CodeList`, `CheckRow` | Recovery codes, and "I have saved these" | M4 |
 | `ListEditor`, `IconGrid`, `ColourRow` | Lists the owner defines: add, open and put in order, in one box or in groups | M6 |
 | `ChoicePills`, `ChoiceList`, `NameChips` | One of the owner's own things, one of a few that need a sentence, and names inside something | M6 |
-| `SheetForm`, `AmountInput` | The frame of every form in a sheet, and an amount in it. A stored amount stays hidden while amounts are. | M6 |
+| `SheetForm`, `AmountInput` | The frame of every form in a sheet, held while its answer is on the way, and an amount in it. A stored amount stays hidden while amounts are. | M6 |
 | `RowsLoading`, `TryAgain` | A list on its way, and what could not be read | M6 |
 | `AmountDisplay`, `CategoryGrid`, `AccountPicker`, `DayPicker` | The money screen: the amount that is typed with what it will do, and what is chosen | M7 |
 | `PanelChips` | Chips that open in one space, which the keypad fills at rest. Opening one moves nothing. | M7 |

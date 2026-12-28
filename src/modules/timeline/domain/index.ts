@@ -1,5 +1,6 @@
 export { type AccountShort, accountsShort } from "./accounts-short"
 export { type Ahead, ahead, type DayAhead, isKnown } from "./ahead"
+export { afterCheck, type CheckAct, type CheckOutcome, type CheckProblem } from "./after-check"
 export { type AssumedPayment, assumedPayments } from "./assumed"
 export { isAskedOf, knownFrom } from "./before-check"
 export {
@@ -9,6 +10,8 @@ export {
   neverHappened,
   nextToChange,
 } from "./change-item"
+export { entryFor } from "./item-entry"
+export { type CheckRow, plannedRows, rowsShown, withTimePassed } from "./check-rows"
 export { type ComingRow, comingIn } from "./coming"
 export { timelineContracts } from "./contracts"
 export {

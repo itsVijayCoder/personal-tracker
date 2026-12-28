@@ -34,7 +34,14 @@ export {
   keptBills,
   lastBills,
 } from "./bill-days"
-export { type BillAsked, billAnswered, billOfDay, billsAsked, keepsAnswer } from "./bill-question"
+export {
+  type BillAsked,
+  billAnswered,
+  billOfDay,
+  billsAsked,
+  isDoubtful,
+  keepsAnswer,
+} from "./bill-question"
 export {
   type CardBill,
   cardBills,
@@ -52,10 +59,12 @@ export {
   type CardFacts,
   type CardRecord,
   type FactChange,
+  isGuess,
   letGoBy,
   reopened,
   withChange,
 } from "./card-facts"
+export { type AnsweredRow, type CheckInput, checkInput } from "./check-input"
 export { type BillInput, type PayBillInput, type StatementInput } from "./bill-input"
 export type { Loan } from "./account"
 export { changeOf, type Effect, effect } from "./effect"

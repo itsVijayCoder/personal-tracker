@@ -5,10 +5,10 @@ import {
   type BillInput,
   billOfDay,
   billOn,
-  billsAsked,
   type CardFacts,
   endOfRow,
   type EntryInput,
+  isDoubtful,
   looksOf,
   placeOf,
   type StoredCheck,
@@ -133,23 +133,10 @@ export function refuseTwice(
   const facts = cardsIn(stored, today).find(({ accountId }) => accountId === after.toAccountId)
   if (facts === undefined) return
   refuseOld(stored, facts, { before: [], after, oldBills })
-  if (!isDoubtful(facts, after, today)) return
+  if (!isDoubtful(facts, entryOf(after), today)) return
   const name = stored.accounts.find(({ id }) => id === facts.accountId)?.name ?? "the card"
   throw new AppError(
     "rule",
     `The bill of ${name} was taken as paid already. Say first that it has not gone out yet.`,
-  )
-}
-
-/**
- * Whether only a person can say what a planned transfer to a card pays, as the bill of its day, or
- * the one before, was taken as paid. One that was due by the due day of its bill is the payment.
- */
-export function isDoubtful(facts: CardFacts, row: StoredEntry, today: DateKey): boolean {
-  const entry = entryOf(row)
-  const own = billOfDay(facts.bills, entry, facts)
-  return billsAsked(facts, entry, today).some(
-    ({ bill, mustAnswer }) =>
-      mustAnswer && !(bill.statementDate === own?.statementDate && row.date <= bill.dueDate),
   )
 }

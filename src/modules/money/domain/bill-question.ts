@@ -42,6 +42,18 @@ export function billsAsked(facts: CardFacts, entry: Entry, today: DateKey): read
 }
 
 /**
+ * Whether only a person can say what a planned transfer to a card pays, as the bill of its day, or
+ * the one before, was taken as paid. One that was due by the due day of its bill is the payment.
+ */
+export function isDoubtful(facts: CardFacts, entry: Entry, today: DateKey): boolean {
+  const own = billOfDay(facts.bills, entry, facts)
+  return billsAsked(facts, entry, today).some(
+    ({ bill, mustAnswer }) =>
+      mustAnswer && !(bill.statementDate === own?.statementDate && entry.date <= bill.dueDate),
+  )
+}
+
+/**
  * Whether what was said of a transfer still holds once it is changed: it goes to the same card, in
  * the time of the same bill.
  */

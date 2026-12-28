@@ -1,5 +1,6 @@
 import {
   makeAssumeBills,
+  makeCheckBalance,
   makeCloseAccount,
   makeConfirmStatement,
   makeEndItem,
@@ -90,6 +91,7 @@ export function appOn(ports: Ports) {
     savePerson: asked(makeSavePerson(ports)),
     saveEntry: asked(makeSaveEntry(ports)),
     removeEntry: asked(makeRemoveEntry(ports)),
+    checkBalance: asked(makeCheckBalance(ports)),
     payBill: asked(makePayBill(ports)),
     reopenBill: asked(makeReopenBill(ports)),
     confirmStatement: asked(makeConfirmStatement(ports)),

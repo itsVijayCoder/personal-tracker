@@ -2,6 +2,7 @@
 
 import { Field } from "@base-ui/react/field"
 import type { ReactNode } from "react"
+import { FieldAlert } from "./form-field"
 import { Icon } from "./icon"
 import { ListRow } from "./list-row"
 
@@ -13,16 +14,19 @@ interface OpensMore {
   href?: string
   tone?: "plain" | "off"
   control?: never
+  error?: never
 }
 interface HasControl {
   /** A switch, or a ChoiceRow. It gets its name from the title. */
   control: ReactNode
+  /** What is wrong, and how to put it right. Undefined where that can happen and has not. */
+  error?: string | undefined
   value?: never
 }
 type SettingRowProps = { title: string; note?: ReactNode } & (OpensMore | HasControl)
 
 /** One setting: a control that answers at once, or its value and a way to change it. */
-export function SettingRow({ title, note, control, value, ...row }: SettingRowProps) {
+export function SettingRow({ title, note, control, value, error, ...row }: SettingRowProps) {
   if (control === undefined) {
     return (
       <ListRow
@@ -39,7 +43,10 @@ export function SettingRow({ title, note, control, value, ...row }: SettingRowPr
     )
   }
   return (
-    <Field.Root className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1.5 py-1.5">
+    <Field.Root
+      invalid={error !== undefined}
+      className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1.5 py-1.5"
+    >
       <span className="min-w-24 flex-1">
         <Field.Label className="block font-medium">{title}</Field.Label>
         {note !== undefined && (
@@ -47,6 +54,7 @@ export function SettingRow({ title, note, control, value, ...row }: SettingRowPr
         )}
       </span>
       {control}
+      <FieldAlert>{error}</FieldAlert>
     </Field.Root>
   )
 }

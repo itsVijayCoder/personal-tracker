@@ -53,6 +53,7 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
       entry.accountId === id || entry.toAccountId === id
     const cards = new Set(accounts.flatMap((one) => (one.statementDay === null ? [] : [one.id])))
     const settlements = store.rows("settlements")
+    const items = store.rows("items")
     const loans = accounts.filter(({ behaviour }) => addsInterest(behaviour))
     const inCategory = Map.groupBy(entries, ({ categoryId }) => categoryId)
     inCategory.delete(null)
@@ -96,13 +97,13 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
             entries.some((entry) => touches(entry, id)) ||
             statements.some((row) => row.paidFromId === id && saysMore(row)) ||
             settlements.some(({ itemId }) =>
-              store.rows("items").some((item) => item.id === itemId && item.toAccountId === id),
+              items.some((item) => item.id === itemId && item.toAccountId === id),
             ),
         ),
-      items: store
-        .rows("items")
-        .sort((a, b) => b.startsOn.localeCompare(a.startsOn) || a.id.localeCompare(b.id)),
-      settlements: store.rows("items").flatMap((item) => {
+      items: items.toSorted(
+        (a, b) => b.startsOn.localeCompare(a.startsOn) || a.id.localeCompare(b.id),
+      ),
+      settlements: items.flatMap((item) => {
         const own = settlements.filter(({ itemId }) => itemId === item.id)
         return settledState({ ...item, goalId: null }, own, today).settlements
       }),
@@ -224,6 +225,25 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
         .rows("balanceChecks")
         .filter(({ accountId }) => accountId === toAccountId)
       return Promise.resolve({ statement, checks, transfers })
+    },
+    lookBefore: ({ id, accountId }, today) => {
+      const own = store.rows("balanceChecks").filter((one) => one.accountId === accountId)
+      const check = latestCheck(own.filter((one) => one.id !== id))
+      const past = store
+        .rows("transactions")
+        .filter((row) => row.accountId === accountId || row.toAccountId === accountId)
+        .filter(({ date }) => date <= today)
+      const { behaviour = null } = store.rows("accounts").find((one) => one.id === accountId) ?? {}
+      const isLoan = addsInterest(behaviour)
+      return Promise.resolve(
+        check && {
+          check,
+          sums: past
+            .filter((row) => !isLoan && countsAfter(check, { ...row, goalId: null }))
+            .map((row) => ({ ...row, countedFor: accountId })),
+          loanEntries: isLoan ? past : [],
+        },
+      )
     },
     entriesIn: (categoryIds) =>
       Promise.resolve(

@@ -1,5 +1,6 @@
 import {
   makeAssumeBills,
+  makeCheckBalance,
   makeConfirmStatement,
   makeGetHistory,
   makeGetMonth,
@@ -159,8 +160,8 @@ interface Commit {
 }
 
 /**
- * Runs Home, the months, and what an entry and the scheduled job do to bills, once for `runAhead`. Nothing of it is stored.
- * The job finds nothing to do, as what it would make needs a new id.
+ * Runs Home, the months, and what an entry, a check of a balance and the scheduled job do to bills,
+ * once for `runAhead`. Nothing of it is stored. The job finds nothing to do, as what it would make needs a new id.
  */
 export async function runMoney(
   commit: Commit = { commit: () => Promise.resolve({ changeId: null }) },
@@ -179,6 +180,16 @@ export async function runMoney(
   await makeConfirmStatement(ports)(
     { accountId: "card", statementDate: bill.statementDate, amount: 90, nextBill: [] },
     context,
+  )
+  // The day after both were due, when neither has gone out.
+  const soon = "2026-01-09"
+  const taken = { amount: 100, was: true, happened: false, beforeOther: null }
+  await makeCheckBalance(ports)(
+    {
+      ...{ id: "new", accountId: "bank", date: soon, amount: 0, missedWithdrawal: null },
+      rows: [`card ${bill.statementDate}`, "rent 2026-01-05"].map((key) => ({ ...taken, key })),
+    },
+    { ...context, today: soon },
   )
   await makeAssumeBills(ports)({}, context)
   await makeStatements(ports)({}, context)

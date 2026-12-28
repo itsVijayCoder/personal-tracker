@@ -64,7 +64,8 @@ export interface PlainAnswer {
 }
 
 const known = new Map<string, Day>()
-function next(day: Day, by = 1): Day {
+/** Another day. */
+export function next(day: Day, by = 1): Day {
   const key = `${day} ${String(by)}`
   const found = known.get(key)
   if (found !== undefined) return found

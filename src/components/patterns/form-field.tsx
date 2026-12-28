@@ -23,14 +23,18 @@ export function FormField({ label, note, error, children }: FormFieldProps) {
           {note}
         </Field.Description>
       )}
-      {/* Always there, so that a screen reader notices what comes into it. */}
-      <div role="alert" className="text-sm font-semibold text-destructive">
-        {error !== undefined && (
-          <Field.Error match className="mt-1.5">
-            {error}
-          </Field.Error>
-        )}
-      </div>
+      <FieldAlert>{error}</FieldAlert>
     </Field.Root>
   )
 }
+
+/** What is wrong with the field around it. Always there, so that a screen reader notices what comes into it. */
+export const FieldAlert = ({ children }: { children: string | undefined }) => (
+  <div role="alert" className="text-sm font-semibold text-destructive">
+    {children !== undefined && (
+      <Field.Error match className="mt-1.5">
+        {children}
+      </Field.Error>
+    )}
+  </div>
+)

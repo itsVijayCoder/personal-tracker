@@ -2,16 +2,16 @@
 
 import { useEffect, useState } from "react"
 
-/** What a value came to, once it has not changed for a moment. */
-export function useSettled<Value extends string | null>(value: Value): Value {
+/** What a value came to, once it has not changed for a moment, in milliseconds. */
+export function useSettled<Value extends string | null>(value: Value, moment = 250): Value {
   const [settled, setSettled] = useState(value)
   useEffect(() => {
     const later = setTimeout(() => {
       setSettled(value)
-    }, 250)
+    }, moment)
     return () => {
       clearTimeout(later)
     }
-  }, [value])
+  }, [value, moment])
   return settled
 }

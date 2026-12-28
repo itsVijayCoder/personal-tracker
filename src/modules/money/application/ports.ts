@@ -196,6 +196,11 @@ export interface MoneyReader {
   statementsAbout: (accountId: string) => Promise<StoredStatement[]>
   /** The bill that an assumed payment was for, however old, with what went to its card since. */
   billPaidBy: (assumed: StoredEntry) => Promise<PaidBill | null>
+  /** The look at an account before this one, with what came after it. Null when it was the first. */
+  lookBefore: (
+    check: Pick<StoredCheck, "id" | "accountId">,
+    today: DateKey,
+  ) => Promise<(Pick<StoredLists, "sums" | "loanEntries"> & { check: StoredCheck }) | null>
   /** Which entries are in some categories. There can be thousands. */
   entriesIn: (categoryIds: readonly string[]) => Promise<{ id: string; categoryId: string }[]>
   /** Expenses that a category still offers and one of your accounts paid, the newest first. */

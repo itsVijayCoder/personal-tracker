@@ -4,9 +4,8 @@ import type { DateKey } from "@/shared/date"
 import { AppError } from "@/shared/errors"
 import { invariant } from "@/shared/invariant"
 import type { UseCase } from "@/shared/use-case"
-import { type CardFacts, type StoredEntry, withChange } from "../domain"
+import { type CardFacts, isDoubtful, type StoredEntry, withChange } from "../domain"
 import { entryChange } from "./after"
-import { isDoubtful } from "./answers"
 import { cardsIn } from "./cards"
 import { reopenLeftOver } from "./close-account"
 import { factsOf } from "./facts"
@@ -27,7 +26,7 @@ function withoutDoubtful(
 ): readonly StoredEntry[] {
   let known = cards
   return payments.filter((payment) => {
-    if (known.some((facts) => isDoubtful(facts, payment, today))) return false
+    if (known.some((facts) => isDoubtful(facts, entryOf(payment), today))) return false
     known = known.map((facts) => withChange(facts, { after: entryOf(payment) }, today))
     return true
   })

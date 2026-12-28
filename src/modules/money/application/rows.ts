@@ -6,24 +6,6 @@ import { type Entry, nameKey, type SeenEntry, type StoredEntry } from "../domain
 /** What every new row starts with. */
 export const newRow = (id = newId()): Stored => ({ id, version: 0, updatedAt: 0 })
 
-/** A new entry that nobody typed. */
-export const newEntry = (
-  about: Omit<
-    StoredEntry,
-    keyof Stored | "beforeCheck" | "toBeforeCheck" | "nextBill" | "notForBill" | "clientId"
-  >,
-): StoredEntry => ({
-  ...newRow(),
-  ...about,
-  ...{
-    beforeCheck: false,
-    toBeforeCheck: false,
-    nextBill: false,
-    notForBill: false,
-    clientId: null,
-  },
-})
-
 /** An entry as the rules of money know it. */
 export const entryOf = (row: StoredEntry): Entry => ({ ...row, goalId: null })
 

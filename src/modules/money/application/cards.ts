@@ -47,7 +47,8 @@ export function guessSteps(
     })
 }
 
-function asRow({ goalId, ...entry }: Entry, row: StoredEntry | null): StoredEntry {
+/** An entry that the rules of money made, as it is stored. */
+export function asRow({ goalId, ...entry }: Entry, row: StoredEntry | null): StoredEntry {
   invariant(goalId === null, "an assumed payment that is set aside for a goal")
   return { ...(row ?? { ...newRow(entry.id), clientId: null }), ...entry }
 }

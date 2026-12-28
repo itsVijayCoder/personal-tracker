@@ -1,11 +1,13 @@
 import type { DateKey } from "@/shared/date"
 import { invariant } from "@/shared/invariant"
 import {
+  type BalanceCheck,
   balanceOf,
   changeOf,
   countsAfter,
   type Entry,
   followBills,
+  reopened as billReopened,
   withChange,
 } from "@/modules/money/domain"
 import type { Item, ItemState, Settlement } from "./item"
@@ -139,6 +141,49 @@ export function withEntry(snapshot: MoneySnapshot, change: EntryChange): MoneySn
   const items = itemsAfter(snapshot, change)
   if (items === snapshot.items) return now
   return { ...now, items, mainIncome: mainIncomeOf(items, snapshot.today) }
+}
+
+/** The snapshot once somebody has said of a date of an item that it has not happened yet. */
+export function withReopened(
+  snapshot: MoneySnapshot,
+  { itemId, date }: Pick<Settlement, "itemId" | "date">,
+): MoneySnapshot {
+  const paidBy = snapshot.items
+    .find(({ item }) => item.id === itemId)
+    ?.settlements.find((one) => one.date === date)?.transactionId
+  const before = snapshot.assumed.find(({ id }) => id === paidBy)
+  if (before !== undefined) return withEntry(snapshot, { before })
+  const reopened = { itemId, date, result: "reopened", transactionId: null } as const
+  const items = settle(snapshot.items, reopened)
+  return { ...snapshot, items, mainIncome: mainIncomeOf(items, snapshot.today) }
+}
+
+/** The same of a bill of a card. What was assumed for it is taken back. */
+export const withBillReopened = (
+  snapshot: MoneySnapshot,
+  { cardId, statementDate }: { cardId: string; statementDate: DateKey },
+): MoneySnapshot =>
+  followed({
+    ...snapshot,
+    cards: snapshot.cards.map((facts) =>
+      facts.accountId === cardId ? billReopened(facts, statementDate) : facts,
+    ),
+  })
+
+/** The snapshot once somebody has looked at an account, after everything else that is in it. */
+export function withCheck(snapshot: MoneySnapshot, check: BalanceCheck): MoneySnapshot {
+  const { accountId, amount, date, checkedAt, ofStatement } = check
+  const look = { owed: 0 - amount, date, checkedAt, ofStatement }
+  return followed({
+    ...snapshot,
+    accounts: snapshot.accounts.map((state) => {
+      if (state.account.id !== accountId) return state
+      return { ...state, check, balance: amount }
+    }),
+    cards: snapshot.cards.map((facts) =>
+      facts.accountId === accountId ? { ...facts, looks: [...facts.looks, look] } : facts,
+    ),
+  })
 }
 
 /** The snapshot as it will be once something new repeats or lies ahead. */

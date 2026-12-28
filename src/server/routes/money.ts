@@ -18,6 +18,7 @@ export const moneyRoutes = [
   defineRoute(moneyContracts.entry, (use) => use.money.entry),
   defineRoute(moneyContracts.saveEntry, (use) => use.money.saveEntry),
   defineRoute(moneyContracts.removeEntry, (use) => use.money.removeEntry),
+  defineRoute(moneyContracts.checkBalance, (use) => use.money.checkBalance),
   defineRoute(moneyContracts.payBill, (use) => use.money.payBill),
   defineRoute(moneyContracts.reopenBill, (use) => use.money.reopenBill),
   defineRoute(moneyContracts.confirmStatement, (use) => use.money.confirmStatement),

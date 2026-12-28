@@ -1,4 +1,5 @@
 export { makeAssumeBills } from "./assume-bills"
+export { makeCheckBalance } from "./check-balance"
 export { makeLogUse } from "./log-use"
 export { makeCloseAccount, makeReopenAccount } from "./close-account"
 export { makeGetEntries, makeGetEntry, makeGetLists, makeGetOftenBought } from "./get-lists"

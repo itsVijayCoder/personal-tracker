@@ -1,6 +1,6 @@
 "use client"
 
-import type { ReactNode } from "react"
+import { type ReactNode, useEffect, useRef } from "react"
 import { flushSync } from "react-dom"
 import { Button } from "@/components/ui/button"
 
@@ -9,13 +9,20 @@ interface SheetFormProps {
   save: string
   /** Called on every try. What is wrong is then shown by the fields. */
   onSave: () => void
+  /** What is filled in was sent, and stays as it is until its answer is known. */
+  isHeld?: boolean
   children: ReactNode
   /** After the button that saves: what takes the thing away, and sheets on top of this one. */
   below?: ReactNode
 }
 
 /** The frame of every form in a sheet: its fields, one button that saves, and what is below that. */
-export function SheetForm({ save, onSave, children, below }: SheetFormProps) {
+export function SheetForm({ save, onSave, isHeld = false, children, below }: SheetFormProps) {
+  const button = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    // Whoever saved from a field would be nowhere, as the fields cannot be reached now.
+    if (isHeld) button.current?.focus({ preventScroll: true })
+  }, [isHeld])
   return (
     <>
       <form
@@ -32,8 +39,10 @@ export function SheetForm({ save, onSave, children, below }: SheetFormProps) {
             ?.focus()
         }}
       >
-        {children}
-        <Button type="submit" size="wide" className="mt-1">
+        <div className="grid gap-4" inert={isHeld}>
+          {children}
+        </div>
+        <Button ref={button} type="submit" size="wide" className="mt-1">
           {save}
         </Button>
       </form>

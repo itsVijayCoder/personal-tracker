@@ -5,6 +5,7 @@ import type { Paise } from "@/shared/money"
 import { accountInput } from "./account-input"
 import { billInput, payBillInput, statementInput } from "./bill-input"
 import { categoryInput } from "./category-input"
+import { checkInput } from "./check-input"
 import type { SeenEntry } from "./entry"
 import { type EntriesPage, entriesInput } from "./entry-page"
 import type { MoneyLists } from "./lists"
@@ -150,6 +151,13 @@ export const moneyContracts = {
     access: "unlocked",
     // Asked when it paid a bill.
     input: seen.extend({ bill: billAnswer.optional() }),
+  }),
+  /** "Adjust": the real figure of an account, with what was said about the rows beside it. */
+  checkBalance: contract<EntrySaved>()({
+    method: "POST",
+    path: "/api/money/check-balance",
+    access: "unlocked",
+    input: checkInput,
   }),
   payBill: contract<EntrySaved>()({
     method: "POST",

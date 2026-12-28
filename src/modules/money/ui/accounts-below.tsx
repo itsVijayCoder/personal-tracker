@@ -52,8 +52,10 @@ export function AccountsBelow({ lists }: { lists: MoneyLists }) {
   )
 }
 
-const iconOf = ({ types }: MoneyLists, { typeId }: ListedAccount) =>
-  types.find(({ id }) => id === typeId)?.icon ?? "other"
+const typeOf = ({ types }: MoneyLists, { typeId }: ListedAccount) =>
+  types.find(({ id }) => id === typeId)
+const iconOf = (lists: MoneyLists, account: ListedAccount) =>
+  typeOf(lists, account)?.icon ?? "other"
 
 /** Back and a reload keep it. It is an id, and says nothing. */
 function bringForward(id: string) {
@@ -84,8 +86,8 @@ function InFront({ front, stack, lists, onEdit }: InFrontProps) {
         value={front.id}
         onChange={bringForward}
         cards={stack.map((account) => {
-          const { id, name, colour, balance, typeId, behaviour } = account
-          const type = lists.types.find((one) => one.id === typeId)?.name
+          const { id, name, colour, balance, behaviour } = account
+          const type = typeOf(lists, account)?.name
           return {
             ...{ id, name, colour, icon: iconOf(lists, account) },
             ...(type !== undefined && type !== name && { type }),
@@ -97,7 +99,12 @@ function InFront({ front, stack, lists, onEdit }: InFrontProps) {
         })}
       />
       <div className="mt-3.5">
-        <AccountActions account={front} snapshot={snapshot} onEdit={onEdit} />
+        <AccountActions
+          account={front}
+          isCash={typeOf(lists, front)?.cash === true}
+          snapshot={snapshot}
+          onEdit={onEdit}
+        />
       </div>
       <CashShort lists={lists} />
       {front.card !== null && <CardBill account={front} home={home} lists={lists} />}

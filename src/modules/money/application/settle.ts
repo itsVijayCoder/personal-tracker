@@ -1,4 +1,5 @@
 import {
+  entryFor,
   type Item,
   occurrences,
   type SettleInput,
@@ -7,6 +8,7 @@ import {
 import type { Change } from "@/shared/commit"
 import type { DateKey } from "@/shared/date"
 import { AppError } from "@/shared/errors"
+import { newId } from "@/shared/id"
 import type { Paise } from "@/shared/money"
 import type { UseCase } from "@/shared/use-case"
 import {
@@ -19,24 +21,20 @@ import {
 } from "../domain"
 import { entryChange, type EntryStep } from "./after"
 import { answered, refuseTwice, toCard } from "./answers"
+import { asRow } from "./cards"
 import { itemOf } from "./items"
 import { accountStates } from "./listed"
 import type { MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
-import { entryOf, gone, newEntry } from "./rows"
+import { entryOf, gone } from "./rows"
 import { entryToStore } from "./save-entry"
 import { settlementChange, turned } from "./settlements"
 import { nothingStored, storeMoney } from "./store"
 
-/** The entry that a date makes by itself, with what is known of the item. */
+/** The entry that a date makes by itself, with what is known of the item, as it is stored. */
 export const entryOfItem = (
-  { id: itemId, entryKind: kind, accountId, toAccountId, categoryId, name: note }: Item,
+  item: Item,
   known: { amount: Paise; date: DateKey; assumed: boolean; now: number },
-): StoredEntry => {
-  const { amount, date, assumed, now: enteredAt } = known
-  return newEntry({
-    ...{ kind, accountId, toAccountId, amount, date, enteredAt, note, categoryId, itemId, assumed },
-  })
-}
+): StoredEntry => asRow(entryFor(item, { ...known, id: newId() }), null)
 
 /**
  * What a payment really takes: of a loan no more than is owed on it, on the day of the payment.

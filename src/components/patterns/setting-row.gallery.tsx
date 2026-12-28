@@ -38,10 +38,32 @@ function Controls() {
   )
 }
 
+const Missing = () => (
+  <Box>
+    <SettingRow
+      title="Rent"
+      note="₹22,000, due 5 Jan. Has this gone out?"
+      control={
+        <ChoiceRow
+          label="Has this gone out?"
+          value={null}
+          onChange={() => undefined}
+          options={[
+            { value: "no", label: "No" },
+            { value: "yes", label: "Yes" },
+          ]}
+        />
+      }
+      error="Say yes or no."
+    />
+  </Box>
+)
+
 export const settingRow: GalleryEntry = {
   name: "setting-row",
   states: {
     "With a control": Controls,
+    "Something to choose": Missing,
     "Opens more": () => (
       <Box>
         <SettingRow title="Locks after" value="1 minute" onPress={() => undefined} />

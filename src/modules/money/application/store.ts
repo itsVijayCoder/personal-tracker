@@ -11,12 +11,12 @@ import {
   letGoBy,
   type StoredEntry,
 } from "../domain"
-import { entryChange, entrySteps, storedAfter } from "./after"
+import { checkSteps, entryChange, entrySteps, storedAfter } from "./after"
 import { cardsIn, guessSteps, rowOfBill, upToDate } from "./cards"
 import { reopenLeftOver } from "./close-account"
 import { accountStates } from "./listed"
 import { type OldBillReader, replacedBy } from "./old-bills"
-import type { MoneyPorts, MoneyRows, StoredLists } from "./ports"
+import type { MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
 import { entryOf } from "./rows"
 
 type Changes = readonly Change<MoneyRows>[]
@@ -196,18 +196,50 @@ function together(first: Change<AnyRows>, then: Change<AnyRows>): Change<AnyRows
 }
 
 /**
+ * What is stored, as it was before somebody looked at an account, where some changes take that look
+ * away. The lists have only the last one of each account. Those of cards go back far enough.
+ */
+async function withOlderLooks(
+  money: Pick<MoneyReader, "lookBefore">,
+  stored: StoredLists,
+  changes: Changes,
+  today: DateKey,
+): Promise<StoredLists> {
+  let known = stored
+  for (const { before: gone, after } of checkSteps(changes)) {
+    const isLast = gone !== null && after === null && stored.checks.some(({ id }) => id === gone.id)
+    const account = stored.accounts.find(({ id }) => id === gone?.accountId)
+    if (!isLast || account === undefined || account.statementDay !== null) continue
+    const older = await money.lookBefore(gone, today)
+    if (older === null) continue
+    const isOther = ({ accountId }: { accountId: string }) => accountId !== account.id
+    known = {
+      ...known,
+      checks: [...known.checks.filter(isOther), older.check],
+      sums: [...known.sums.filter((one) => one.countedFor !== account.id), ...older.sums],
+      loanEntries: [
+        ...new Map(
+          [...known.loanEntries, ...older.loanEntries].map((one) => [one.id, one]),
+        ).values(),
+      ],
+    }
+  }
+  return known
+}
+
+/**
  * Changes that somebody else makes, as Undo does, with everything that follows from them. The same
  * list when they have nothing to do with money.
  */
 export const makeFollow =
-  ({ money }: { money: OldBillReader }) =>
+  ({ money }: { money: OldBillReader & Pick<MoneyReader, "lookBefore"> }) =>
   async (
     changes: readonly Change<AnyRows>[],
     { today }: Pick<Context, "today">,
   ): Promise<readonly Change<AnyRows>[]> => {
     const own = changes.filter(isOfMoney)
     if (own.length === 0) return changes
-    const stored = await money.lists(today)
+    const stored = await withOlderLooks(money, await money.lists(today), own, today)
     const replaced = await replacedBy(money, stored, own, today)
     const { after, following, balances } = followersOf(stored, [...own, ...replaced], today)
     const leftOver = reopenLeftOver(after, { changes: own, balances }, today)

@@ -74,6 +74,8 @@ export default defineConfig({
           name: "worker",
           include: process.env.LIMITS === undefined ? inTheWorker : ["tests/worker/limits.ts"],
           setupFiles: ["tests/worker/migrate.ts"],
+          // As long as a click may take in the browser. What is slow is found by the limits test.
+          testTimeout: 15_000,
           provide: { migrations: await readD1Migrations("migrations") },
         },
       },

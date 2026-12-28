@@ -9,6 +9,9 @@ export const AccountSheet = dynamic(
   () => import("./account-sheet").then((file) => file.AccountSheet),
   { ssr: false },
 )
+export const CheckSheet = dynamic(() => import("./check-sheet").then((file) => file.CheckSheet), {
+  ssr: false,
+})
 export const TypeSheet = dynamic(() => import("./type-sheet").then((file) => file.TypeSheet), {
   ssr: false,
 })

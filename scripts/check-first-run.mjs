@@ -25,6 +25,7 @@ const budgets = {
   "money/confirm-statement": 1.5,
   "money/reopen-bill": 1.5,
   "money/pay-bill": 1.5,
+  "money/check-balance": 3.9,
   "timeline/save-item": 7,
   "timeline/money-snapshot": 1.5,
   home: 1.5,
@@ -109,6 +110,7 @@ const origin = "http://localhost:8787"
  * @property {{ id: string, name: string, behaviour: string }[]} types
  * @property {{ id: string, kind: string }[]} categories
  * @property {{ bills: { statementDate: string }[] }[]} cards
+ * @property {{ account: { id: string }, balance: number }[]} accounts
  */
 
 /**
@@ -346,6 +348,19 @@ export async function measure({ bundle, migrations }) {
   await count()
   await step("timeline/log-use", {
     ...{ itemId: filmsId, weekOf: monday.toISOString().slice(0, 10), count: 1, version: 0 },
+  })
+  // Exactly what the app shows, so that nothing but the subscription of today is spoken of.
+  const { accounts } = await send(worker, "timeline/money-snapshot")
+  await count()
+  await step("money/check-balance", {
+    ...{ id: crypto.randomUUID(), accountId, date: today, missedWithdrawal: null },
+    amount: accounts.find(({ account }) => account.id === accountId)?.balance,
+    rows: [
+      {
+        ...{ key: `${filmsId} ${today}`, amount: 649_00, was: false, happened: true },
+        beforeOther: null,
+      },
+    ],
   })
 
   // On a copy of its own, as the run is often the first thing that a new copy does. By then the

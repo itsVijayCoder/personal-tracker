@@ -64,7 +64,9 @@ export function factsOf({
     else if ("notOut" in step) notOut.push(step.notOut)
     else if ("terms" in step) held.push({ ...last(), ...step.terms, from: today })
     else if ("payer" in step) held.push({ ...last(), from: today, isPaidByBank: step.payer })
-    else if ("check" in step) dayChecks.push({ ...step.check, typed, typedOn: today })
+    else if ("bankHolds" in step) {
+      bank = { day: today, amount: step.bankHolds, typed, typedOn: today }
+    } else if ("check" in step) dayChecks.push({ ...step.check, typed, typedOn: today })
     else if ("statement" in step) {
       const { statement: day, amount, later = [] } = step
       confirmed.set(day, { day, amount, typed, typedOn: today })
@@ -72,9 +74,10 @@ export function factsOf({
     }
   }
   const dayChecks: PlainFacts["checks"][number][] = []
+  const opened = start?.bank ?? "2026-12-20"
+  let bank: PlainFacts["bank"] = { day: opened, amount: 20_000, typed: 0, typedOn: opened }
   steps.forEach(take)
 
-  const bank = start?.bank ?? "2026-12-20"
   const card = start?.card ?? { date: "2026-11-01", owed: 0 }
   return {
     ...{ today, terms: held, notOut },
@@ -87,6 +90,6 @@ export function factsOf({
       ...dayChecks,
     ],
     confirmed: [...confirmed.values()],
-    bank: { day: bank, amount: 20_000, typed: 0, typedOn: bank },
+    bank,
   }
 }

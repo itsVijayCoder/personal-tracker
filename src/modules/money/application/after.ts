@@ -132,12 +132,22 @@ export function storedAfter(
     rowsAfter(rows, past).filter((entry) => sidesOf(entry).some((id) => ids.has(id)))
   const cardEntries = touching(cards, stored.cardEntries)
 
-  // An account that is looked at again counts from there.
-  const looked = new Set(
-    looks.flatMap(({ before, after }) => [before, after].flatMap((one) => one?.accountId ?? [])),
-  )
   const known = new Map([...stored.checks, ...stored.cardChecks].map((one) => [one.id, one]))
   const allChecks = rowsAfter([...known.values()], looks)
+  /** Whether an account still counts from the same look, as it was an older one that changed. */
+  const isAsBefore = (id: string) => {
+    const [last, now] = [stored.checks, allChecks].map((some) =>
+      latestCheck(some.filter(({ accountId }) => accountId === id)),
+    )
+    return now != null && now.id === last?.id && !looks.some(({ after }) => after?.id === now.id)
+  }
+  // An account that is looked at again counts from there. The entries since then are at hand for a
+  // card. Another account has none yet, as nobody looks at it about a day before today.
+  const looked = new Set(
+    looks
+      .flatMap(({ before, after }) => [before, after].flatMap((one) => one?.accountId ?? []))
+      .filter((id) => cards.has(id) || !isAsBefore(id)),
+  )
   const checks = [
     ...stored.checks.filter(({ accountId }) => !looked.has(accountId)),
     ...[...looked].flatMap((id) => {

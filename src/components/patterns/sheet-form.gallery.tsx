@@ -16,6 +16,13 @@ export const sheetForm: GalleryEntry = {
         </FormField>
       </SheetForm>
     ),
+    "Waiting for its answer": () => (
+      <SheetForm save="Try again" onSave={nothing} isHeld>
+        <FormField label="Name">
+          <Input defaultValue="Joint account" />
+        </FormField>
+      </SheetForm>
+    ),
     "Of something that can be taken away": () => (
       <SheetForm
         save="Save changes"

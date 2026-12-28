@@ -34,6 +34,7 @@ import {
 } from "@/modules/access/infrastructure"
 import {
   makeAssumeBills,
+  makeCheckBalance,
   makeCloseAccount,
   makeConfirmStatement,
   makeEndItem,
@@ -190,6 +191,7 @@ export function makeContainer(env: Env, stores: Stores = makeStores(env)) {
       savePerson: makeSavePerson({ money, commit }),
       saveEntry: makeSaveEntry({ money, commit }),
       removeEntry: makeRemoveEntry({ money, commit }),
+      checkBalance: makeCheckBalance({ money, commit }),
       payBill: makePayBill({ money, commit }),
       reopenBill: makeReopenBill({ money, commit }),
       confirmStatement: makeConfirmStatement({ money, commit }),

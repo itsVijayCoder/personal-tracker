@@ -12,6 +12,7 @@ import {
   isNotNull,
   isNull,
   lte,
+  ne,
   not,
   notInArray,
   or,
@@ -217,8 +218,16 @@ function countsAfterCheck(side: Side): SQL {
  * from every entry up to today, and not from the few accounts.
  */
 
+/** One look at one account, in the place of the last one of each. */
+interface OneLook {
+  accountId: string
+  checkId: string
+}
+const checkOf = (look?: OneLook) => eq(balanceChecks.id, look?.checkId ?? lastCheck)
+const accountOf = (look?: OneLook) => (look ? eq(accounts.id, look.accountId) : undefined)
+
 /** What changed each account since its last check, added up, so that `effect` can finish it. */
-const sumsOf = (database: Database, side: Side) =>
+const sumsOf = (database: Database, side: Side, look?: OneLook) =>
   database
     .select({
       countedFor: accounts.id,
@@ -228,10 +237,11 @@ const sumsOf = (database: Database, side: Side) =>
       amount: sql<number>`sum(${transactions.amount})`.as("amount"),
     })
     .from(accounts)
-    .innerJoin(balanceChecks, eq(balanceChecks.id, lastCheck))
+    .innerJoin(balanceChecks, checkOf(look))
     .crossJoin(transactions)
     .where(
       and(
+        accountOf(look),
         eq(transactions[side], accounts.id),
         isNoLoan,
         lte(transactions.date, today),
@@ -240,14 +250,15 @@ const sumsOf = (database: Database, side: Side) =>
     )
     .groupBy(accounts.id, transactions.kind, transactions.accountId, transactions.toAccountId)
 
-const loanEntriesOf = (database: Database, side: Side) =>
+const loanEntriesOf = (database: Database, side: Side, look?: OneLook) =>
   database
     .select(getTableColumns(transactions))
     .from(accounts)
-    .innerJoin(balanceChecks, eq(balanceChecks.id, lastCheck))
+    .innerJoin(balanceChecks, checkOf(look))
     .crossJoin(transactions)
     .where(
       and(
+        accountOf(look),
         eq(transactions[side], accounts.id),
         isLoan,
         sql`${transactions.date} >= ${balanceChecks.date}`,
@@ -773,6 +784,24 @@ export function makeMoneyReader(database: Database): MoneyReader {
           .where(and(eq(transactions.toAccountId, cardId), days)),
       ])
       return { statement, checks, transfers }
+    },
+    lookBefore: async ({ id, accountId }, today) => {
+      const [check] = await database
+        .select()
+        .from(balanceChecks)
+        .where(and(eq(balanceChecks.accountId, accountId), ne(balanceChecks.id, id)))
+        .orderBy(desc(balanceChecks.date), desc(balanceChecks.checkedAt))
+        .limit(1)
+      if (check === undefined) return null
+      const look = { accountId, checkId: check.id }
+      const [sums, loanEntries] = await prepareBatch(database, [
+        unionAll(sumsOf(database, "accountId", look), sumsOf(database, "toAccountId", look)),
+        union(
+          loanEntriesOf(database, "accountId", look),
+          loanEntriesOf(database, "toAccountId", look),
+        ),
+      ])({ today })
+      return { check, sums, loanEntries }
     },
     entriesIn: async (categoryIds) => {
       const rows = await database
