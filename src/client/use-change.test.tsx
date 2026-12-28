@@ -71,6 +71,12 @@ function Notes() {
   )
 }
 
+/** Another part of the page that reads the same. */
+function Count() {
+  const notes = useAnswer(noteContracts.list, {})
+  return <p>{notes.is === "there" ? notes.data.length : ""}</p>
+}
+
 let client: ReturnType<typeof makeQueryClient>
 let server: ReturnType<typeof fakeServer>
 /** What a form was told that waits for the answer. */
@@ -179,6 +185,26 @@ describe("a change", () => {
     saving.release()
     await expect.poll(notice).toMatchObject({ kind: "stored" })
   })
+})
+
+it("is not lost to another part of the page that opens meanwhile and reads the same", async () => {
+  const { release, answer } = hold(() => save({ ...tea, title: "Tea!" }))
+  server.on(noteContracts.save, answer)
+  await userEvent.click(louder)
+  await titleIs("Tea!")
+  show(
+    <QueryClientProvider client={client}>
+      <Notes />
+      <Count />
+    </QueryClientProvider>,
+  )
+  await aMoment()
+  expect(title.element().textContent).toBe("Tea!")
+  expect(server.asked(noteContracts.list)).toHaveLength(1)
+  // Afterwards everything is read again.
+  release()
+  await expect.poll(() => server.asked(noteContracts.list)).toHaveLength(2)
+  await titleIs("Tea!")
 })
 
 describe("a form that waits for the answer", () => {

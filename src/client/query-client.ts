@@ -15,7 +15,9 @@ export function makeQueryClient(): QueryClient {
         retry: (failures, error) => failures < 2 && !wasRefused(error),
         // Without a connection it fails and says so, instead of waiting in silence.
         networkMode: "always",
+        // What is read while a change is on its way may not know of it. All is read again after it.
         refetchOnWindowFocus: () => !isWaiting(client),
+        refetchOnMount: () => !isWaiting(client),
       },
     },
   })
