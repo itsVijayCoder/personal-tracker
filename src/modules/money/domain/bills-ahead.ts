@@ -158,7 +158,10 @@ export function billsAhead(
     then = { ...then, facts: withNextBill(account, then.facts, endsOn) }
     // Nothing is on the card any more, and nothing will be.
     if (waiting.length === 0 && (last(then.facts, addDays(endsOn, 1))?.left ?? 0) === 0) break
-    if (counts(account.card.paidFromId)) open = open.filter((one) => counts(one.paidFromId))
+    const { paidFromId: payer } = account.card
+    if (counts(payer)) {
+      open = open.flatMap((one) => (counts(one.paidFromId) ? [{ ...one, paidFromId: payer }] : []))
+    }
   }
   return [...gone, ...open].filter(({ on, amount }) => on <= until && amount > 0)
 }

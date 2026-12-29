@@ -90,7 +90,8 @@ describe("the horizon, overnight", () => {
 /** What each account held on some evenings, once the horizon was right about them. */
 type Path = readonly { date: DateKey; held: Held }[]
 
-const hasOnePayer = ({ payers }: Household) => payers[0] === payers[1]
+/** Two that count share what waits, so only another one can settle what they are asked for. */
+const hasOnePayer = ({ payers }: Household) => payers[0] === payers[1] || payers.every(counts)
 
 /** Compares each evening that was said on one morning with what the accounts hold by the job. */
 function comparedDays(
@@ -129,6 +130,12 @@ function comparedDays(
       continue
     }
     expect(line.balance, about).toBeLessThanOrEqual(now.balance)
+    // What waits is on the bill that the account of today pays, so that one is warned.
+    if (household.payers.every(counts)) {
+      for (const id of [bank, cash]) {
+        expect(holds(line, id), `${about}, ${id}`).toBeLessThanOrEqual(holds(now, id))
+      }
+    }
     // A bill of the bank stays off it, also when savings have paid it with their next one: while it
     // waits the bank is still asked for it.
     expect(line.balance, about).toBeGreaterThanOrEqual(now.balance - waited)
@@ -138,6 +145,8 @@ function comparedDays(
   }
   return path
 }
+
+const holds = (held: Partial<Held>, id: string) => held[id] ?? Number.NaN
 
 /** What waits on a card has left the horizon on the day on which it was due. */
 function withRestsPaid(held: Held, then: MoneySnapshot, waits: readonly { most: number }[]): Held {

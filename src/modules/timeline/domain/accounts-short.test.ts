@@ -43,6 +43,19 @@ describe("one account short while another covers it", () => {
     expect(short({ accounts, bills: [bill()], items: open(salary()) })).toEqual([])
   })
 
+  it("warns the account that pays the card now, also of a late bill that was made for another", () => {
+    // The late bill is on the next one from 1 January, so it is the second bank that will pay it.
+    const own = { ...card, card: { ...card.card, ...{ statementDay: 1, dueDay: 10 } } }
+    const since = { ...own, card: { ...own.card, paidFromId: "second" } }
+    const accounts = [holds(bank, 20_000_00), holds(secondBank, 2_500_00), holds(since, -3_000_00)]
+    const late = { statementDate: "2026-12-01", dueDate: "2026-12-10", reopened: true } as const
+    const items = open(salary({ startsOn: "2027-01-20" }))
+    const found = short({ accounts, bills: [bill({ ...late, paidFromId: "bank" })], items })
+    expect(found).toMatchObject([
+      { accountId: "second", amount: 500_00, from: [{ accountId: "bank", amount: 500_00 }] },
+    ])
+  })
+
   it("is the same one however the items are stored, when two pay the last of a loan", () => {
     const pay = (accountId: string) =>
       once("2026-12-29", {
