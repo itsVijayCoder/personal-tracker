@@ -1051,6 +1051,49 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
     })
   })
 
+  describe("Undo, once what it was about is gone", () => {
+    const changed = "This was changed again since, so it cannot be undone."
+    const depends = "Something that was saved since depends on this, so it cannot be undone."
+    /** Adds an account and changes it, as the form does. Says how to take the change back. */
+    const change = async (one: AccountInput, now: Partial<AccountInput>) => {
+      await app.saveAccount(one)
+      return app.saveAccount({ ...one, version: 1, opening: null, ...now })
+    }
+    const close = async (name: string) => {
+      const { id, version } = await app.account(name)
+      return app.closeAccount({ id, version, insteadId: null })
+    }
+    const wallet = (name = "Envelope") => newAccount(name, "Wallet")
+    const investment = {
+      typeId: typeOf("Investment").id,
+      behaviour: typeOf("Investment").behaviour,
+    }
+
+    it("says that an account was changed since, once it is deleted", async () => {
+      const renamed = await change(wallet(), { name: "Purse" })
+      expect(await close("Purse")).toMatchObject({ deleted: true })
+      expect(await refusal(app.undo(renamed))).toBe(changed)
+      const typed = await change(wallet(), investment)
+      await close("Envelope")
+      expect(await refusal(app.undo(typed))).toBe(changed)
+      expect((await app.lists()).accounts).toHaveLength(2)
+    })
+
+    it("says that the type of an account is needed, once it is removed", async () => {
+      const typed = await change(wallet(), investment)
+      await app.removeType(typeOf("Wallet"))
+      expect(await refusal(app.undo(typed))).toBe(depends)
+      expect(await app.account("Envelope")).toMatchObject({ behaviour: "aside" })
+    })
+
+    it("says so of a deleted account whose type is removed", async () => {
+      await app.saveAccount(wallet())
+      const deleted = await close("Envelope")
+      await app.removeType(typeOf("Wallet"))
+      expect(await refusal(app.undo(deleted))).toBe(depends)
+    })
+  })
+
   describe("their order", () => {
     const names = async () => (await app.lists()).accounts.map(({ name }) => name)
     const ids = async () => (await app.lists()).accounts.map(({ id }) => id)
@@ -1155,6 +1198,29 @@ it("cannot undo adding an account once something was saved in it, and says why",
   )
   expect(await app.account("Joint account")).toMatchObject({ balance: 0 })
 })
+
+it.each([
+  ["Loan", loanDetails, "Something that was saved since depends on this, so it cannot be undone."],
+  // The bills of the card forgot who was to pay them, so they were changed.
+  ["Credit card", cardDetails, "This was changed again since, so it cannot be undone."],
+])(
+  "cannot undo another payer of a %s once the one before is deleted",
+  async (type, details, why) => {
+    const [, open] = moneyWorlds[0]
+    const app = await open({
+      accountTypes: startTypes,
+      accounts: [accountRow("Main bank")],
+      balanceChecks: [checkRow("Main bank", 0)],
+    })
+    const payer = newAccount("Envelope", "Wallet")
+    await app.saveAccount(payer)
+    const one = newAccount("Mine", type, { ...details, paidFromId: payer.id }, 10_000_00)
+    await app.saveAccount(one)
+    const moved = await app.saveAccount({ ...one, version: 1, opening: null, details })
+    await app.closeAccount({ id: payer.id, version: 1, insteadId: null })
+    expect(await refusal(app.undo(moved))).toBe(why)
+  },
+)
 
 it("never moves what a loan was charged, however often its terms change", async () => {
   const [, open] = moneyWorlds[1]

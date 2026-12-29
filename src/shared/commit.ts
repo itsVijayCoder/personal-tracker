@@ -78,7 +78,7 @@ export interface ChangeRecord extends Stored {
 }
 
 /**
- * The database refused a row, such as a second one with the same id. A use case checks before it
+ * The database refuses a row, such as a second one with the same id. A use case checks before it
  * commits, so this is a bug there. In undo it means that something else depends on the row by now.
  */
 export class BrokenConstraint extends Error {

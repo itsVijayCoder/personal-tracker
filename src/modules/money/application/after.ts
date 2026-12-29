@@ -1,4 +1,4 @@
-import { type Change, movedVersion, type Stored } from "@/shared/commit"
+import { BrokenConstraint, type Change, movedVersion, type Stored } from "@/shared/commit"
 import type { DateKey } from "@/shared/date"
 import { invariant } from "@/shared/invariant"
 import {
@@ -7,6 +7,7 @@ import {
   type EntrySum,
   type GoalSum,
   latestCheck,
+  type StoredAccount,
   type StoredEntry,
 } from "../domain"
 import type { MoneyRows, StoredLists } from "./ports"
@@ -140,6 +141,24 @@ function goalSumsAfter(
   return [...all.values()].filter(({ amount }) => amount !== 0)
 }
 
+/** All accounts are at hand, so one that is not there, or whose type is not, is gone by now. */
+function accountsAfter(
+  { accounts, types }: Pick<StoredLists, "accounts" | "types">,
+  changes: readonly Change<MoneyRows>[],
+): StoredAccount[] {
+  const steps = changes.flatMap((change) =>
+    change.table === "accounts" && change.op !== "repoint" ? [stepOf(change)] : [],
+  )
+  for (const { before, after } of steps) {
+    if (before !== null && !accounts.some(({ id }) => id === before.id)) throw movedVersion()
+    const typeId = after?.typeId ?? null
+    if (typeId !== null && !types.some(({ id }) => id === typeId)) {
+      throw new BrokenConstraint("An account of a type that is gone")
+    }
+  }
+  return rowsAfter(accounts, steps)
+}
+
 /**
  * What the figures of accounts rest on, as it will be once some changes are stored. Everything that
  * the app works out for a change is worked out from this, whatever the change is.
@@ -151,12 +170,7 @@ export function storedAfter(
 ): StoredLists {
   if (changes.length === 0) return stored
   const entries = entrySteps(changes)
-  const accounts = rowsAfter(
-    stored.accounts,
-    changes.flatMap((one) =>
-      one.table === "accounts" && one.op !== "repoint" ? [stepOf(one)] : [],
-    ),
-  )
+  const accounts = accountsAfter(stored, changes)
   const looks = checkSteps(changes)
 
   const cards = new Set(accounts.flatMap((one) => (one.statementDay === null ? [] : [one.id])))
