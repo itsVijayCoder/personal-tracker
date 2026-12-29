@@ -32,6 +32,7 @@ import {
   sheet,
 } from "../../../../tests/helpers/entry-screen"
 import { refuse } from "../../../../tests/helpers/fake-server"
+import { timelineContracts } from "@/modules/timeline/domain"
 import { moneyContracts } from "../domain"
 import { AccountList, AccountScreen, AskingGoals, Goals } from "."
 // Fetched before the first test, so that no test waits for them to be built.
@@ -178,8 +179,8 @@ describe("a goal", () => {
     await showGoal("Bike")
     await expect.element(sheet("Bike")).toHaveAccessibleDescription("₹4,000 of ₹50,000")
     await expect.poll(() => words(sheet("Bike"))).toMatch("Add from Main bank to Savings")
-    await userEvent.click(inSheet("Bike", "₹1,000"))
     expect(words(sheet("Bike"))).toMatch("leaves safe to spend straight away")
+    await userEvent.click(inSheet("Bike", "₹1,000"))
     await gone("Bike")
     await expect.poll(message).toBe("₹1,000 saved towards Bike")
     expect(await held()).toEqual({ Bike: 5_000_00, Trip: 3_000_00, free: 3_000_00 })
@@ -224,6 +225,46 @@ describe("a goal", () => {
     await expect.poll(message).toBe("Bike holds ₹6,500 now")
     expect(await held()).toEqual({ Bike: 6_500_00, Trip: 3_000_00, free: 500_00 })
     expect(await balance("Savings")).toBe(10_000_00)
+  })
+
+  it("says that safe to spend stays when the usual account is not part of it", async () => {
+    await putBehind({
+      ...behindIt,
+      accounts: [
+        accountRow("Main bank", { counts: false }),
+        accountRow("Savings", { position: 1, typeId: typeOf("Savings").id }),
+      ],
+    })
+    await showGoal("Bike")
+    await expect.poll(() => words(sheet("Bike"))).toMatch("Safe to spend stays the same")
+    expect(words(sheet("Bike"))).not.toMatch("straight away")
+  })
+
+  it("says so when what was saved is not for it, as the savings are none any more", async () => {
+    await showGoal("Bike")
+    await expect.element(inSheet("Bike", "₹500")).toBeVisible()
+    const { app } = behind
+    await app.saveAccount({
+      ...{ id: idOf("Savings"), version: 1, name: "Savings", typeId: typeOf("Wallet").id },
+      ...{ behaviour: "spend", colour: "teal", opening: null, details: { counts: true } },
+      fromGoals: [
+        { goalId: bike.id, amount: 4_000_00 },
+        { goalId: trip.id, amount: 3_000_00 },
+      ],
+    })
+    await userEvent.click(inSheet("Bike", "₹500"))
+    await expect.poll(message).toBe("₹500 moved, but not for Bike: it did not go into your savings")
+    expect(await balance("Savings")).toBe(10_500_00)
+    expect((await held()).Bike).toBe(0)
+  })
+
+  it("says why nothing can be put by while the figures cannot be read", async () => {
+    behind.server.on(timelineContracts.moneySnapshot, () => refuse("rule", "Try later."))
+    await showGoal("Bike")
+    await expect.poll(() => words(sheet("Bike"))).toMatch(/Try later\. ?Try again/)
+    behind.server.on(timelineContracts.moneySnapshot, behind.app.snapshot)
+    await userEvent.click(inSheet("Bike", "Try again"))
+    await expect.poll(() => words(sheet("Bike"))).toMatch("Add from Main bank to Savings")
   })
 
   it("ends, frees what it held, and opens again with all of it", async () => {
@@ -311,6 +352,22 @@ describe("goals that hold more than there is", () => {
     await says(/Trip ?100% ?Reached/)
   })
 
+  it("claim no more where one of them is lowered by only a part of what is missing", async () => {
+    await putBehind(less)
+    await showGoal("Bike")
+    await userEvent.click(inSheet("Bike", /^Change what it holds/))
+    await expect
+      .element(field("It holds"))
+      .toHaveAccessibleDescription("Your goals hold ₹1,000 more than you have set aside.")
+    await userEvent.fill(field("It holds"), "3600")
+    await userEvent.click(inSheet("What Bike holds", "Save"))
+    await expect.poll(message).toBe("Bike holds at most ₹3,600 now")
+    await userEvent.click(inSheet("Bike", /^Change what it holds/))
+    await userEvent.fill(field("It holds"), "3000")
+    await userEvent.click(inSheet("What Bike holds", "Save"))
+    await expect.poll(message).toBe("Bike holds ₹3,000 now")
+  })
+
   it("promise no month either where one of them is changed", async () => {
     await putBehind(less)
     await showGoal("Bike")
@@ -352,22 +409,6 @@ describe("goals that hold more than there is", () => {
     await expect.poll(message).toBe("Trip deleted. ₹2,000 is free again")
     await says(/In no goal yet ?₹2,000/)
   })
-  it("claim no more where one of them is lowered by only a part of what is missing", async () => {
-    await putBehind(less)
-    await showGoal("Bike")
-    await userEvent.click(inSheet("Bike", /^Change what it holds/))
-    await expect
-      .element(field("It holds"))
-      .toHaveAccessibleDescription("Your goals hold ₹1,000 more than you have set aside.")
-    await userEvent.fill(field("It holds"), "3600")
-    await userEvent.click(inSheet("What Bike holds", "Save"))
-    await expect.poll(message).toBe("Bike holds at most ₹3,600 now")
-    await userEvent.click(inSheet("Bike", /^Change what it holds/))
-    await userEvent.fill(field("It holds"), "3000")
-    await userEvent.click(inSheet("What Bike holds", "Save"))
-    await expect.poll(message).toBe("Bike holds ₹3,000 now")
-  })
-
 })
 
 describe("a change that takes what goals hold", () => {

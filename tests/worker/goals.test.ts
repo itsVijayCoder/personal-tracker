@@ -525,6 +525,29 @@ describe.each(moneyWorlds)("goals in %s", (_, open) => {
       expect(await said(app)).toMatchObject({ holds: { Bike: 5_400_00, Trip: 3_600_00 }, over: 0 })
     })
 
+    it("say how much is still missing after a part of it, and what an entry is for", async () => {
+      await begin(openings(6_000_00, 4_000_00), {
+        balanceChecks: [
+          checkRow("Main bank", 60_000_00),
+          checkRow("Savings", 6_000_00),
+          checkRow("Deposit", 0),
+          checkRow("Cash", 300_00),
+        ],
+      })
+      const lower = (was: number, now: number) =>
+        app.correctGoals({ goals: [{ goalId: bike, was, now }] })
+      expect(await lower(6_000_00, 5_600_00)).toMatchObject({ over: 600_00 })
+      expect(await lower(6_000_00, 5_600_00)).toEqual({ changeId: null, over: 600_00 })
+      expect(await lower(5_600_00, 4_000_00)).toMatchObject({ over: 0 })
+      expect(await lower(4_000_00, 4_500_00)).toMatchObject({ over: 0 })
+
+      const towards = newEntry({ goalId: bike })
+      expect(await app.saveEntry(towards)).toMatchObject({ goalId: bike })
+      expect(await app.saveEntry(towards)).toMatchObject({ changeId: null, goalId: bike })
+      const toCash = newEntry({ goalId: bike, toAccountId: idOf("Cash") })
+      expect(await app.saveEntry(toCash)).toMatchObject({ goalId: null })
+    })
+
     it("ask the second one that puts the same entry into another goal", async () => {
       await begin(openings(5_000_00, 4_000_00))
       const inputs = [bike, trip].map((goalId) =>

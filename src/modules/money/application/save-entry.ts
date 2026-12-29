@@ -82,7 +82,10 @@ export function entryToStore(
  * One that looks like something that is due is stored once somebody has said that it is not.
  */
 export const makeSaveEntry =
-  ({ money, commit }: EntryPorts): UseCase<SaveEntryInput, EntrySaved> =>
+  ({
+    money,
+    commit,
+  }: EntryPorts): UseCase<SaveEntryInput, EntrySaved & Pick<StoredEntry, "goalId">> =>
   async ({ fromGoals, ...input }, context) => {
     const asked = await money.listsAndEntry(context.today, input.id, toCard(input))
     return storeTyped({ commit }, asked, { input, from: fromGoals }, context)
@@ -94,10 +97,13 @@ export async function storeTyped(
   { stored, entry: known, oldBills }: Awaited<ReturnType<MoneyReader["listsAndEntry"]>>,
   { input, from }: { input: EntryInput; from: ToStore["from"] },
   context: Context,
-): Promise<EntrySaved> {
+): Promise<EntrySaved & Pick<StoredEntry, "goalId">> {
   const { today } = context
   const { isStored, ...typed } = entryToStore(stored, known, input, context)
-  const nothing = () => nothingStored(stored, [known?.row.accountId, known?.row.toAccountId], today)
+  const nothing = () => ({
+    ...nothingStored(stored, [known?.row.accountId, known?.row.toAccountId], today),
+    goalId: known?.row.goalId ?? null,
+  })
   if (isStored && input.version === 0) return nothing()
 
   const isOther = typed.before !== null && !paysTheSame(typed.before, typed.after)
@@ -116,7 +122,11 @@ export async function storeTyped(
   if (isSame) return nothing()
   refuseDoubts(stored, step, { today, notFor: input.notFor })
   const changes = [...opened, entryChange(step), ...teach(stored, step.before, after)]
-  return storeMoney({ commit }, stored, { changes, reopens, from }, context)
+  const { goalId } = after
+  return {
+    ...(await storeMoney({ commit }, stored, { changes, reopens, from }, context)),
+    goalId,
+  }
 }
 
 /** Deletes an entry. Undo brings it back. If it paid a bill, somebody says what becomes of that. */

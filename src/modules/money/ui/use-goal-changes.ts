@@ -56,9 +56,12 @@ export function useSaveTowards(name: string) {
   const write = useWriteAmount()
   return useChange(moneyContracts.saveEntry, {
     update: () => undefined,
-    message: ({ reopened }, { amount }) =>
+    message: ({ reopened, goalId }, { amount }) =>
       [
-        `${write(amount)} saved towards ${name}`,
+        // Another device can have made something else of the account that it went to.
+        goalId === null
+          ? `${write(amount)} moved, but not for ${name}: it did not go into your savings`
+          : `${write(amount)} saved towards ${name}`,
         ...reopened.map((one) => `${one} is open again`),
       ].join(". "),
   }).mutate
