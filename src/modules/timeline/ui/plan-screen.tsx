@@ -39,14 +39,18 @@ export function PlanScreen() {
   const { snapshot } = home.data
   if (!isKnown(snapshot))
     return (
-      <Unknown>
-        <div className="py-4">
-          <p>Add the account you spend from, and this says what your money is for.</p>
-          <Link href="/settings/accounts" className={buttonVariants({ className: "mt-3" })}>
-            Add an account
-          </Link>
-        </div>
-      </Unknown>
+      <>
+        <Unknown>
+          <div className="py-4">
+            <p>Add the account you spend from, and this says what your money is for.</p>
+            <Link href="/settings/accounts" className={buttonVariants({ className: "mt-3" })}>
+              Add an account
+            </Link>
+          </div>
+        </Unknown>
+        {/* What is planned and saved for needs no account that counts. */}
+        {snapshot.accounts.length > 0 && <PlanLists snapshot={snapshot} />}
+      </>
     )
   return (
     <>

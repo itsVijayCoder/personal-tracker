@@ -6,6 +6,7 @@ import {
   cardRow,
   categoryOf,
   checkRow,
+  goalRow,
   idOf,
   itemRow,
   typeOf,
@@ -213,6 +214,26 @@ describe("what is not known", () => {
     behind.server.on(timelineContracts.home, behind.app.home)
     await press("Try again")
     await says("Safe to spend₹18,500")
+  })
+
+  it("is only the figure when no account counts, and what is planned is there still", async () => {
+    await putBehind({
+      ...holding(50_000_00),
+      accounts: [
+        accountRow("Main bank", { counts: false }),
+        accountRow("Savings", { position: 1, typeId: typeOf("Savings").id }),
+      ],
+      balanceChecks: [checkRow("Main bank", 50_000_00), checkRow("Savings", 6_000_00)],
+      items: [rent, gym],
+      goals: [goalRow("Bike", { opening: 7_000_00 })],
+    })
+    show()
+    await says("Not known yetAdd the account you spend from")
+    expect(page.getByRole("img").elements()).toEqual([])
+    await partSays("Coming up", /5 Jan.*Rent.*₹22,000/)
+    await partSays("Subscriptions", /Gym/)
+    await partSays("Saving for", "Your goals hold ₹1,000 more than you have set aside.")
+    await expect.element(part("Budgets")).toBeVisible()
   })
 
   it("asks for an account when there is none", async () => {
