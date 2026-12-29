@@ -22,7 +22,7 @@ export function ChipRow({ label, chips, value, onPress, first, children }: ChipR
     <div
       role="group"
       aria-label={label}
-      className="-mx-4 -my-0.5 flex min-h-13 shrink-0 items-center gap-1.75 scroll-px-1 overflow-x-auto overscroll-x-contain px-4 py-1 [scrollbar-width:none] pair:mx-0 pair:flex-wrap pair:px-0"
+      className="-mx-4 -my-0.5 flex min-h-13 shrink-0 items-center gap-1.75 scroll-px-1 overflow-x-auto overscroll-x-contain px-4 py-1 [scrollbar-width:none] pair:-mx-1 pair:flex-wrap pair:px-1"
       data-base-ui-swipe-ignore
     >
       {first}

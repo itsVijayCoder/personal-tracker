@@ -1,6 +1,6 @@
 "use client"
 
-import { type ComponentProps, useEffect, useId, useRef, useState } from "react"
+import { type ComponentProps, useEffect, useId, useLayoutEffect, useRef, useState } from "react"
 import { useEntryScreen } from "@/client/stores/entry"
 import { useAnswer, useKept, useMayChange } from "@/client/use-answer"
 import { AmountDisplay } from "@/components/patterns/amount-display"
@@ -105,6 +105,10 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
   const write = useWriteAmount()
   const { save, remove } = useSendEntry()
   const form = useRef<HTMLDivElement>(null)
+  const foot = useRef<HTMLDivElement>(null)
+  // After each drawing, as other words on Save can take a line more, and a panel that opens then
+  // goes by where that row begins.
+  useLayoutEffect(() => keepClear(foot.current))
 
   const change = (action: DraftAction) => {
     // Two keys can come before the next drawing, so each starts from what is stored.
@@ -247,7 +251,7 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
         </Panels>
       </Right>
       <Right
-        ref={keepClear}
+        ref={foot}
         className="sticky bottom-0 mt-auto flex flex-wrap gap-2 bg-popover pt-0.5 pb-[calc(6px+var(--safe-bottom))] *:scroll-mb-[calc(-1*var(--foot,0px))] pair:pb-6"
       >
         <Button
@@ -288,10 +292,12 @@ const Right = ({ className = "", ...props }: ComponentProps<"div">) => (
 function keepClear(foot: HTMLElement | null) {
   const sheet = foot?.closest<HTMLElement>('[data-slot="drawer-content"]')
   if (foot === null || sheet === null || sheet === undefined) return
-  const observer = new ResizeObserver(() => {
+  const measure = () => {
     sheet.style.setProperty("--foot", `${foot.offsetHeight + 4}px`)
     sheet.style.scrollPaddingBlock = "4px var(--foot)"
-  })
+  }
+  measure()
+  const observer = new ResizeObserver(measure)
   observer.observe(foot)
   return () => {
     observer.disconnect()

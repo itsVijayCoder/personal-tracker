@@ -43,6 +43,7 @@ screenForEach({
 })
 afterEach(async () => {
   document.documentElement.style.fontSize = ""
+  document.body.style.fontFamily = ""
   await page.viewport(390, 844)
 })
 
@@ -264,7 +265,12 @@ describe.each(sizes)("$width by $height, $text%", ({ width, height, text }) => {
       await isFocusSeen("closed with somebody in it")
     })
 
-    it("Lend opens it at the people", async () => {
+    // With wide letters the words on Save take one more line, and "Lend" may begin a line itself.
+    it.each([
+      { letters: "its own", font: "" },
+      { letters: "wide", font: "Verdana, sans-serif" },
+    ])("Lend opens it at the people, with $letters letters", async ({ font }) => {
+      document.body.style.fontFamily = font
       await begin("move")
       await open(way, /^To/, button("Lend").element() as HTMLElement)
       expect(`Ravi ${hidden(button(/^Ravi/).element() as HTMLElement)}`).toBe("Ravi ")
