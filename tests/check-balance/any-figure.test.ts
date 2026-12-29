@@ -5,7 +5,7 @@ import { cardBills, type CheckInput, openBill } from "../../src/modules/money/do
 import { afterCheck, type MoneySnapshot, withTimePassed } from "../../src/modules/timeline/domain"
 import { newId } from "../../src/shared/id"
 import { idOf } from "../fixtures/lists"
-import { rowsFor } from "../helpers/check-balance"
+import { expectedOn, rowsFor } from "../helpers/check-balance"
 import { type MoneyApp, openMoney } from "../memory/money-app"
 import { runJob } from "../card-bills/play"
 import { cases, time } from "../properties/check-rows"
@@ -196,6 +196,7 @@ describe("the real figure of an account, in any household", () => {
             }
             const input: CheckInput = {
               ...{ id: newId(), date: today, ...about, missedWithdrawal: null },
+              expected: expectedOn(snapshot, about.accountId),
               rows: rows.flatMap(({ key, change, otherId, happened: was, asksAbout }, index) => {
                 const happened = said[index] ?? null
                 if (happened === null) return []

@@ -199,6 +199,8 @@ export async function runMoney(
   await makeCheckBalance(ports)(
     {
       ...{ id: "new", accountId: "bank", date: soon, amount: 0, missedWithdrawal: null },
+      // Zero at its last check, less the card and the rent.
+      expected: -200,
       rows: [
         { ...taken, key: `card ${bill.statementDate}`, otherId: "card" },
         { ...taken, key: "rent 2026-01-05", otherId: null },

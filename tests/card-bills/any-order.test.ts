@@ -6,7 +6,7 @@ import { newId } from "../../src/shared/id"
 import { cardBills, withoutOldDays } from "../../src/modules/money/domain/card-bills"
 import { afterCheck } from "../../src/modules/timeline/domain"
 import { idOf } from "../fixtures/lists"
-import { rowsFor } from "../helpers/check-balance"
+import { expectedOn, rowsFor } from "../helpers/check-balance"
 import { type MoneyApp, openMoney } from "../memory/money-app"
 import { cases, time } from "../properties/check-rows"
 import { factsOf } from "./facts-of"
@@ -264,7 +264,8 @@ function actorFor(app: MoneyApp, from: DateKey) {
       return { key, change, otherId, was, happened: said, beforeOther }
     })
     const date = snapshot.today
-    const input = { id: newId(), accountId, date, amount, rows, missedWithdrawal: null }
+    const expected = expectedOn(snapshot, accountId)
+    const input = { id: newId(), accountId, date, amount, expected, rows, missedWithdrawal: null }
     const after = afterCheck(snapshot, input, { now: app.clock.now, idFor: () => newId() })
     if (typeof after === "string") throw new Error(after)
     const steps: Step[] = []

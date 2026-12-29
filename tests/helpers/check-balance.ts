@@ -19,6 +19,11 @@ export const rowsFor = (
 ): readonly CheckRow[] =>
   rowsShown(plannedRows(withTimePassed(snapshot, now), { accountId, now, amount }))
 
+/** What the sheet says that the app thinks. */
+export const expectedOn = (snapshot: MoneySnapshot, accountId: string): number =>
+  withTimePassed(snapshot, now).accounts.find(({ account }) => account.id === accountId)?.balance ??
+  Number.NaN
+
 export interface Said {
   /** By the name of the item or the card. What is not named stays as it was. */
   answers?: Partial<Record<string, boolean>>
@@ -44,7 +49,10 @@ export function checkFor(
     return [{ key, change, otherId, was, happened, beforeOther }]
   })
   const { today: date } = snapshot
-  const input: CheckInput = { id: newId(), accountId, date, amount, rows, missedWithdrawal: null }
+  const expected = expectedOn(snapshot, accountId)
+  const input: CheckInput = {
+    ...{ id: newId(), accountId, date, amount, expected, rows, missedWithdrawal: null },
+  }
   if (!withdrawal) return input
   const after = afterCheck(snapshot, input, { now, idFor: (key) => key })
   if (typeof after === "string" || after.withdrawal === null) throw new Error("nothing is offered")

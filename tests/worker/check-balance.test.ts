@@ -2,10 +2,12 @@ import { beforeEach, describe, expect, it } from "vitest"
 import { cardBills, openBill } from "../../src/modules/money/domain"
 import type { StoredItem, StoredSettlement } from "../../src/modules/timeline/domain"
 import { addDays, type DateKey } from "../../src/shared/date"
+import { newId } from "../../src/shared/id"
 import {
   accountRow,
   billRow,
   cardRow,
+  categoryOf,
   checkRow,
   entryRow,
   idOf,
@@ -609,6 +611,20 @@ describe.each(moneyWorlds)("the real figure of an account on %s", (_, open) => {
       await app.settle({ itemId: idOf("Electricity"), date: today, result: "paid" })
       expect(await refusal(app.checkBalance(asked))).toMatch(/has changed/)
       expect(await entries()).toHaveLength(1)
+    })
+
+    // The bill may then have to be answered, and nobody has said a word about it.
+    it("when money came in on another device in the meantime", async () => {
+      await start({ holds: { "Main bank": 20_000 }, items: [electricity] })
+      const asked = await input(20_000)
+      await app.saveEntry({
+        ...{ id: newId(), version: 0, kind: "in", accountId: bank, toAccountId: null },
+        ...{ amount: rupees(1_200), date: today, note: "", categoryId: categoryOf("Salary").id },
+        ...{ beforeCheck: false, toBeforeCheck: false },
+      })
+      expect(await refusal(app.checkBalance(asked))).toMatch(/has changed/)
+      expect(await rows(bank, 20_000)).toEqual([["Electricity", false, "must"]])
+      expect(await holds(bank)).toBe(21_200)
     })
 
     it("when a bill leaves another account than it did", async () => {

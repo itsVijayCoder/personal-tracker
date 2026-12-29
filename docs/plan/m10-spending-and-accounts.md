@@ -15,8 +15,8 @@
 // GET /api/money/entries?on= -> the entries of the chosen day, by the route of All entries
 // GET /api/money/history?months=6 -> income, spending, paid to loans; balances by account at the end of each month and before the first
 // GET /api/money/account?id= , GET /api/money/category?id=
-// POST /api/money/check-balance { id, accountId, date, amount, rows: [{ key, change, otherId, was, happened, beforeOther }],
-//   missedWithdrawal } -> every row that the screen showed, what it said there and what was answered
+// POST /api/money/check-balance { id, accountId, date, amount, expected, rows: [{ key, change, otherId, was, happened, beforeOther }],
+//   missedWithdrawal } -> what the app thought, every row that the screen showed, what it said there and what was answered
 <ChartFrame title table> <Skyline> <PairedBars> <TrendLine> <WalletStack>   // every chart has a text version from ChartFrame
 ```
 
@@ -52,7 +52,7 @@
 #### 6. `feat(money): check a balance against the real one`
 
 - "Adjust" with "Has this gone out?" and "Is this already in?", by the rule in spec section 5, "What a check asks about"; cash below zero and the missed withdrawal; checking a card or its payer with an open bill. One pure function in `timeline/domain` gives the rows and what a check stores, for the sheet, its preview and the server.
-- The server works out the rows again. It refuses with `conflict`, and stores nothing, when something about a row has changed, or when a row that has to be answered was not sent.
+- The server works out the rows again. It refuses with `conflict`, and stores nothing, when something about a row has changed, when the app thinks by now that the account holds something else than the screen said, or when a row that has to be answered was not sent.
 - **Tests:** the spec's situations by name, on D1 and in memory: a bill that has not gone out is open again and never assumed again; income that is already in is not counted twice; a gap taken as the missing withdrawal is dated the day before; counting cash is not spending; after any check the account equals the figure entered; undo restores everything. A second, plain version in `tests/check-balance` that shares no code with `src` agrees for random households, and the random cards of M8 know the check as one more thing that can happen.
 
 #### 7. `feat(settings): choose how the app looks`

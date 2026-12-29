@@ -157,12 +157,13 @@ function cashShort({ accounts }: MoneySnapshot, accountId: string) {
  */
 export function afterCheck(
   snapshot: MoneySnapshot,
-  { accountId, amount, rows, missedWithdrawal }: Asked,
+  { accountId, amount, expected, rows, missedWithdrawal }: Asked,
   known: { now: number; idFor: (key: string) => string },
 ): CheckOutcome | CheckProblem {
   const { today } = snapshot
   const now = momentIn(snapshot, known.now)
   const { facts: before, passed } = timePassed(snapshot, now)
+  if (heldBy(before, accountId) !== expected) return "changed"
   const answered = answeredRows(rowsShown(plannedRows(before, { accountId, now, amount })), rows)
   if (typeof answered === "string") return answered
 

@@ -35,6 +35,11 @@ export const checkInput = z.strictObject({
     .int("Enter an amount, or 0.")
     .min(-amountLimits.most, tooMuch)
     .max(amountLimits.most, tooMuch),
+  /**
+   * What the app showed that it holds. The figure is judged against this, so with another one a row
+   * that nobody touched may have to be answered.
+   */
+  expected: z.int(),
   rows: z.array(answeredRow).max(mostRows),
   /** The cash that was taken out and that nobody wrote down, when somebody said so. */
   missedWithdrawal: z.strictObject({ accountId: id, amount: z.int().min(1) }).nullable(),

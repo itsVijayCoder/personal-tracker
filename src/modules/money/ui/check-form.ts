@@ -101,7 +101,8 @@ export function checkForm(
 
   const outcomeOf = (input: CheckInput) => afterCheck(snapshot, input, { now, idFor: (key) => key })
   const asked: CheckInput = {
-    ...{ id, accountId, date: snapshot.today, amount: read.data, rows, missedWithdrawal: null },
+    ...{ id, accountId, date: snapshot.today, amount: read.data, expected, rows },
+    missedWithdrawal: null,
   }
   const first = outcomeOf(asked)
   if (typeof first === "string") return form
