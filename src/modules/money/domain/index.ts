@@ -216,6 +216,7 @@ export {
   type CategoryMonth,
   type CategoryView,
   type HistoryMonth,
+  isWholeMonth,
   manyEntries,
   type MoneyHistory,
   type categoryAsked,

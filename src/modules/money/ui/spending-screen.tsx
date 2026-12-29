@@ -10,7 +10,14 @@ import { plainDayText, wholeDayText } from "@/components/text/day"
 import type { DateKey } from "@/shared/date"
 import { type Paise, rupees } from "@/shared/money"
 import { billsToCome, timelineContracts } from "@/modules/timeline/domain"
-import { budgetWarmth, leftOfBudget, type MonthDay, monthDays, type MonthView } from "../domain"
+import {
+  budgetWarmth,
+  isWholeMonth,
+  leftOfBudget,
+  type MonthDay,
+  monthDays,
+  type MonthView,
+} from "../domain"
 import { type AskedMonth, MonthFigure, noMonthYet, NoMonth, useAskedMonth } from "./asked-month"
 import { useBudgetWords } from "./budget-words"
 import { SpendingLists } from "./later"
@@ -106,10 +113,10 @@ function useMonthlyBudget(view: MonthView | null): { below: string; warmth: numb
   const budget = lists.is === "there" ? lists.data.monthlyBudget : null
   if (view === null || budget === null || view.after !== null) return null
   const { today, month, trackingSince, totals } = view
-  if (trackingSince === null || trackingSince > month.start) return null
+  if (!isWholeMonth(month, trackingSince)) return null
 
   const spent = totals.spending
-  const said = words(budget, spent)
+  const said = words(budget, spent, { isWhole: true })
   if (home.is !== "there") {
     const rest = home.is === "failed" ? ", before bills to come" : ""
     return { below: said + rest, warmth: budgetWarmth(budget, spent, 0) }

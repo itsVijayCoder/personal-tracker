@@ -19,6 +19,7 @@ import {
   type BudgetOffer,
   budgetsToOffer,
   budgetTone,
+  isWholeMonth,
   moneyContracts,
   type MoneyLists,
   type MonthView,
@@ -61,6 +62,7 @@ function OfMonth({ view, lists }: PartProps) {
   const sheet = useSheet<null>()
   const { monthlyBudget } = lists
   const lines = budgetLines(lists.categories, view.totals.byCategory)
+  const isWhole = isWholeMonth(view.month, view.trackingSince)
   const change = () => {
     sheet.show(null)
   }
@@ -68,16 +70,16 @@ function OfMonth({ view, lists }: PartProps) {
     <>
       <Box>
         {monthlyBudget !== null ? (
-          <Whole {...{ view, change }} budget={monthlyBudget} />
+          <Whole {...{ view, isWhole, change }} budget={monthlyBudget} />
         ) : (
           <>
             {lines.length === 0 && <Start {...{ view, lists }} />}
             <ListRow title="Monthly budget" value="Set one" onPress={change} />
           </>
         )}
-        {lines.length > 0 && <Lines lines={lines} />}
+        {lines.length > 0 && <Lines {...{ lines, isWhole }} />}
       </Box>
-      <MonthBudgetSheet sheet={sheet} spent={view.totals.spending} />
+      <MonthBudgetSheet sheet={sheet} spent={view.totals.spending} isWhole={isWhole} />
     </>
   )
 }
@@ -85,15 +87,16 @@ function OfMonth({ view, lists }: PartProps) {
 interface WholeProps {
   view: MonthView
   budget: number
+  isWhole: boolean
   change: () => void
 }
 
 /** All that was spent this month against its budget. */
-function Whole({ view: { today, month, trackingSince, totals }, budget, change }: WholeProps) {
+function Whole({ view, budget, isWhole, change }: WholeProps) {
   const write = useWriteAmount()
+  const { today, month, trackingSince, totals } = view
   const tone = budgetTone(budget, totals.spending, 0)
-  const warning = useBudgetWarning()(budget, totals.spending, tone)
-  const isWhole = trackingSince !== null && trackingSince <= month.start
+  const warning = useBudgetWarning()(budget, totals.spending, { tone, isWhole })
   const when = isWhole ? "this month" : `since ${plainDayText(trackingSince ?? month.start, today)}`
   return (
     <div className="grid gap-1.5 pt-2.5 pb-3">
@@ -114,7 +117,12 @@ function Whole({ view: { today, month, trackingSince, totals }, budget, change }
   )
 }
 
-function Lines({ lines }: { lines: ReturnType<typeof budgetLines> }) {
+interface LinesProps {
+  lines: ReturnType<typeof budgetLines>
+  isWhole: boolean
+}
+
+function Lines({ lines, isWhole }: LinesProps) {
   const words = useBudgetWords()
   return (
     <ShowMore items={lines.map((line) => ({ ...line, id: line.category.id }))}>
@@ -124,7 +132,7 @@ function Lines({ lines }: { lines: ReturnType<typeof budgetLines> }) {
           lead={<RowMark name={category.icon ?? "other"} />}
           title={category.name}
           used={{ value: spent, max: budget, tone }}
-          note={words(budget, spent, tone)}
+          note={words(budget, spent, { tone, isWhole })}
           value={<Amount value={spent} />}
         />
       )}

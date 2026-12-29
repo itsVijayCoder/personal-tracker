@@ -9,9 +9,9 @@ import { ResponsiveSheet } from "@/components/patterns/responsive-sheet"
 import { SheetForm } from "@/components/patterns/sheet-form"
 import type { Sheet } from "@/components/patterns/use-sheet"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
-import { usePreferences } from "@/components/preferences/preferences"
 import { type Paise, readAmount } from "@/shared/money"
-import { budgetAmount, type BudgetOffer, leftOfBudget } from "../domain"
+import { budgetAmount, type BudgetOffer } from "../domain"
+import { useBudgetLeft } from "./budget-words"
 import { useSaveBudget } from "./use-list-changes"
 import { useListsOfForm } from "./use-lists"
 
@@ -24,12 +24,13 @@ export function readBudget(typed: string | undefined, stored: Paise | null) {
 
 interface MonthBudgetSheetProps {
   sheet: Sheet<null>
-  /** In this month so far. */
+  /** In this month so far, and whether that is all of it. */
   spent: Paise
+  isWhole: boolean
 }
 
 /** Sets, changes or takes away the budget for all of a month. */
-export function MonthBudgetSheet({ sheet, spent }: MonthBudgetSheetProps) {
+export function MonthBudgetSheet({ sheet, spent, isWhole }: MonthBudgetSheetProps) {
   const { times, open, onOpenChange } = sheet
   const lists = useListsOfForm()
   return (
@@ -43,7 +44,7 @@ export function MonthBudgetSheet({ sheet, spent }: MonthBudgetSheetProps) {
         <MonthBudgetForm
           key={times}
           now={lists.monthlyBudget}
-          spent={spent}
+          {...{ spent, isWhole }}
           onDone={() => {
             onOpenChange(false)
           }}
@@ -56,19 +57,18 @@ export function MonthBudgetSheet({ sheet, spent }: MonthBudgetSheetProps) {
 interface MonthBudgetFormProps {
   now: Paise | null
   spent: Paise
+  isWhole: boolean
   onDone: () => void
 }
 
-function MonthBudgetForm({ now, spent, onDone }: MonthBudgetFormProps) {
+function MonthBudgetForm({ now, spent, isWhole, onDone }: MonthBudgetFormProps) {
   /** What was there when the form opened. Another device may change it meanwhile. */
   const [was] = useState(now)
   const [typed, setTyped] = useState<string>()
   const [tried, setTried] = useState(false)
-  const write = useWriteAmount()
-  const { hidden } = usePreferences()
+  const leaves = useBudgetLeft()
   const save = useSaveBudget()
   const { budget, problem } = readBudget(typed, was)
-  const left = budget === null || problem !== undefined ? null : leftOfBudget(budget, spent)
   return (
     <SheetForm
       save="Save budget"
@@ -82,11 +82,9 @@ function MonthBudgetForm({ now, spent, onDone }: MonthBudgetFormProps) {
       <FormField
         label="Amount"
         note={
-          left === null
+          budget === null || problem !== undefined
             ? "Leave it empty for no budget."
-            : hidden
-              ? "What is left of it is hidden."
-              : `${write(Math.abs(left))} ${left < 0 ? "over" : "left"} this month`
+            : leaves(budget, spent, isWhole)
         }
         {...(tried && problem !== undefined && { error: problem })}
       >

@@ -33,6 +33,12 @@ export interface MonthView {
   biggest: readonly SeenEntry[]
 }
 
+/** Whether a month was seen from its first day. Else more can have moved than anybody knows. */
+export const isWholeMonth = (
+  { start }: Pick<MoneyMonth, "start">,
+  trackingSince: DateKey | null,
+): boolean => trackingSince !== null && trackingSince <= start
+
 export const historyInput = z.object({
   months: z.coerce.number().int().min(1).max(12).default(6),
 })
@@ -85,5 +91,7 @@ export interface CategoryView {
   today: DateKey
   /** The main category. A smaller one leads to the one that it is in. */
   categoryId: string
+  /** Nothing is known of the days before it. */
+  trackingSince: DateKey | null
   months: readonly CategoryMonth[]
 }

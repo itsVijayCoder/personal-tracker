@@ -4,7 +4,7 @@ import { type Paise, rupees } from "@/shared/money"
 import { amountInput } from "./limits"
 import type { ListedCategory, MoneyLists } from "./lists"
 import type { MonthTotals } from "./month-totals"
-import type { MonthView } from "./months"
+import { isWholeMonth, type MonthView } from "./months"
 
 /** The budget of a month, for all of it or for one category. Null for none. */
 export const budgetAmount = amountInput("Enter an amount.").nullable()
@@ -92,7 +92,7 @@ export function budgetsToOffer(
 ): BudgetOffer | null {
   const open = categories.filter(mayHaveBudget)
   if (monthlyBudget !== null || open.some(({ budget }) => budget !== null)) return null
-  if (trackingSince === null || trackingSince > month.start) return null
+  if (!isWholeMonth(month, trackingSince)) return null
   const offered = totals.byCategory.flatMap(({ id, amount }) => {
     const category = open.find((one) => one.id === id)
     const budget = suggestedBudget(amount)

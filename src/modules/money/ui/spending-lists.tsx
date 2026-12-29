@@ -22,6 +22,7 @@ import type { Paise } from "@/shared/money"
 import {
   againstLastMonth,
   budgetTone,
+  isWholeMonth,
   howPaid,
   type ListedAccount,
   mayBeUsual,
@@ -188,7 +189,7 @@ function Biggest({ view: { month, today, biggest }, lists }: PartProps) {
 }
 
 /** Main categories, the largest first. More can come back in one than was spent on it. */
-function WhereItWent({ view: { month, totals, after }, lists }: PartProps) {
+function WhereItWent({ view: { month, trackingSince, totals, after }, lists }: PartProps) {
   const words = useBudgetWords()
   const rows = totals.byCategory
     .filter(({ amount }) => amount !== 0)
@@ -207,7 +208,7 @@ function WhereItWent({ view: { month, totals, after }, lists }: PartProps) {
           title: category?.name ?? "No category",
           ...(budget !== null && {
             used: { value: amount, max: budget, tone },
-            note: words(budget, amount, tone),
+            note: words(budget, amount, { tone, isWhole: isWholeMonth(month, trackingSince) }),
           }),
         },
       }

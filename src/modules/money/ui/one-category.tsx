@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button"
 import { dateKey } from "@/shared/date"
 import {
   budgetTone,
+  isWholeMonth,
   type CategoryMonth,
   type CategoryView,
   type ListedCategory,
@@ -63,7 +64,13 @@ interface MonthProps extends OneCategoryProps {
   onChoose: (start: CategoryMonth["start"]) => void
 }
 
-function Month({ view: { today, months }, category, lists, chosen, onChoose }: MonthProps) {
+function Month({
+  view: { today, trackingSince, months },
+  category,
+  lists,
+  chosen,
+  onChoose,
+}: MonthProps) {
   const { id, name } = category
   // That of a hidden one counts nowhere.
   const budget = category.hidden ? null : category.budget
@@ -75,7 +82,10 @@ function Month({ view: { today, months }, category, lists, chosen, onChoose }: M
   /** Only of this month, as nobody knows what the budget of an older one was. */
   const against =
     isNow && budget !== null && amount !== null
-      ? { budget, amount, tone: budgetTone(budget, amount, chosen.largestBill) }
+      ? {
+          ...{ budget, amount, tone: budgetTone(budget, amount, chosen.largestBill) },
+          isWhole: isWholeMonth(chosen, trackingSince),
+        }
       : null
   const when = isNow ? "this month" : `in ${monthText(chosen.name, today)}`
   return (
@@ -85,7 +95,7 @@ function Month({ view: { today, months }, category, lists, chosen, onChoose }: M
         below={
           <span className="text-base font-normal text-muted-foreground">
             {amount === null ? `Not known ${when}` : when}
-            {against !== null && `, ${words(against.budget, against.amount, against.tone)}`}
+            {against !== null && `, ${words(against.budget, against.amount, against)}`}
           </span>
         }
       />

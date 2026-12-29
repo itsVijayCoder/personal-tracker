@@ -75,7 +75,7 @@ export const makeGetAccount =
 export const makeGetCategory =
   (ports: MonthPorts<"category">): UseCase<z.output<typeof categoryAsked>, CategoryView> =>
   async ({ id, month: asked }, { today }) => {
-    const { lastMonths, knownSince } = await readCalendar(ports)
+    const { lastMonths, knownSince, trackingSince } = await readCalendar(ports)
     const latest = lastMonths(today, monthsOfOne - 1)
     const [oldest] = latest
     const isOlder = asked !== undefined && oldest !== undefined && asked < oldest.start
@@ -83,7 +83,7 @@ export const makeGetCategory =
     const { categoryId, sums } = await ports.money.category({ id, months, today })
     if (categoryId === null) throw new AppError("not_found", "This category is not there.")
     return {
-      ...{ today, categoryId },
+      ...{ today, categoryId, trackingSince },
       months: months.map((month, at) => {
         const own = sums.filter(({ place, due }) =>
           due === null ? place === at : due >= month.start && due <= month.end,

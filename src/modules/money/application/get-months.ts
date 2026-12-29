@@ -9,6 +9,7 @@ import {
   countsAfter,
   type Entry,
   type HistoryMonth,
+  isWholeMonth,
   loanBalances,
   type MoneyHistory,
   type MoneyMonth,
@@ -49,7 +50,7 @@ export const makeGetMonth =
       ),
     }
     const totals = addUpMonth(month, rows.sums, known)
-    const isWhole = trackingSince !== null && trackingSince <= last.start
+    const isWhole = isWholeMonth(last, trackingSince)
     const { spending, byCategory } = addUpMonth({ ...last, ...before }, rows.sums, known)
     return {
       ...{ today, month, trackingSince, totals },

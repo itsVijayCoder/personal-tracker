@@ -195,6 +195,27 @@ describe("Budgets on Plan", () => {
       expect(words(part("Budgets"))).not.toMatch(/Nearly used up|over/)
     })
 
+    it("says no more than is known in the month in which somebody began", async () => {
+      const began = (monthlyBudget: number) =>
+        putBehind({
+          ...{ ...behindIt, ...has({ Food: 1_000_00, Travel: 2_000_00, House: 5_000_00 }) },
+          settings: [tracked("2026-12-04", monthlyBudget)],
+        })
+      await began(20_000_00)
+      draw(<Budgets />)
+      await partSays("Budgets", /of ₹20,000 since 4 Dec/)
+      const rows =
+        /At least ₹3,000 over your ₹5,000.*Only ₹60 left of ₹1,000 at most.*At most ₹1,700 left of ₹2,000/
+      await partSays("Budgets", rows)
+      await press("Change monthly budget")
+      const says = (text: string) => expect.poll(() => words(sheet("Monthly budget"))).toMatch(text)
+      await says("At most ₹10,760 left this month")
+      await userEvent.fill(field("Amount"), "9000")
+      await says("At least ₹240 over this month")
+      await press("Save budget")
+      await partSays("Budgets", /₹9,000 since 4 Dec.*At least ₹240 over/)
+    })
+
     it("has to be an amount", async () => {
       draw(<Budgets />)
       await press(/^Monthly budget/)
@@ -296,6 +317,12 @@ describe("Spending", () => {
     await says("since 12 Dec, when you began")
   })
 
+  it("says no more of a budget than is known in that month", async () => {
+    await putBehind({ ...behindIt, ...has({ Food: 1_000_00 }), settings: [tracked("2026-12-12")] })
+    draw(<SpendingScreen buttons={null} />)
+    await partSays("Where it went", /Food ?₹940 ?Only ₹60 left of ₹1,000 at most/)
+  })
+
   it("shows how far each budget is used", async () => {
     await withBudgets({ Food: 1_000_00 })
     draw(<SpendingScreen buttons={null} />)
@@ -319,6 +346,12 @@ describe("a category", () => {
     await withBudgets({ Food: 1_000_00 })
     draw(<CategoryScreen />, `?id=${food.id}`)
     await says("this month, Only ₹60 left of ₹1,000")
+  })
+
+  it("says no more than is known in the month in which somebody began", async () => {
+    await putBehind({ ...behindIt, ...has({ Food: 5_000_00 }), settings: [tracked("2026-12-12")] })
+    draw(<CategoryScreen />, `?id=${food.id}`)
+    await says("this month, At most ₹4,060 left of ₹5,000")
   })
 
   it("is measured by none while it is hidden, as that counts nowhere", async () => {
