@@ -197,8 +197,8 @@ export const moneyContracts = {
     access: "unlocked",
     input: z.object({ id }),
   }),
-  /** `goalId` is what it is for as it was stored: of money that is not set aside there is none. */
-  saveEntry: contract<EntrySaved & { goalId: string | null }>()({
+  /** `forGoal` is what it put into its goal as it was stored, below zero when it took from it. */
+  saveEntry: contract<EntrySaved & { forGoal: Paise }>()({
     method: "POST",
     path: "/api/money/save-entry",
     access: "unlocked",

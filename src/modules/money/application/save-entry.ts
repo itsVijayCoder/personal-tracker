@@ -1,6 +1,7 @@
 import type { StoredItem } from "@/modules/timeline/domain"
 import type { Change, Stored } from "@/shared/commit"
 import { AppError } from "@/shared/errors"
+import type { Paise } from "@/shared/money"
 import type { Context, UseCase } from "@/shared/use-case"
 import {
   type BillAnswer,
@@ -17,7 +18,7 @@ import { entryChange, type EntryStep } from "./after"
 import { answered, toCard } from "./answers"
 import { refuseDoubts } from "./doubts"
 import { teach } from "./learned-words"
-import { withItsGoal } from "./goals"
+import { putIntoGoal, withItsGoal } from "./goals"
 import { toLists } from "./listed"
 import type { KnownEntry, MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
 import { gone, newRow, refuseProblems, rowToSave, seen } from "./rows"
@@ -82,10 +83,7 @@ export function entryToStore(
  * One that looks like something that is due is stored once somebody has said that it is not.
  */
 export const makeSaveEntry =
-  ({
-    money,
-    commit,
-  }: EntryPorts): UseCase<SaveEntryInput, EntrySaved & Pick<StoredEntry, "goalId">> =>
+  ({ money, commit }: EntryPorts): UseCase<SaveEntryInput, EntrySaved & { forGoal: Paise }> =>
   async ({ fromGoals, ...input }, context) => {
     const asked = await money.listsAndEntry(context.today, input.id, toCard(input))
     return storeTyped({ commit }, asked, { input, from: fromGoals }, context)
@@ -97,12 +95,12 @@ export async function storeTyped(
   { stored, entry: known, oldBills }: Awaited<ReturnType<MoneyReader["listsAndEntry"]>>,
   { input, from }: { input: EntryInput; from: ToStore["from"] },
   context: Context,
-): Promise<EntrySaved & Pick<StoredEntry, "goalId">> {
+): Promise<EntrySaved & { forGoal: Paise }> {
   const { today } = context
   const { isStored, ...typed } = entryToStore(stored, known, input, context)
   const nothing = () => ({
     ...nothingStored(stored, [known?.row.accountId, known?.row.toAccountId], today),
-    goalId: known?.row.goalId ?? null,
+    forGoal: putIntoGoal(stored, known?.row),
   })
   if (isStored && input.version === 0) return nothing()
 
@@ -122,10 +120,9 @@ export async function storeTyped(
   if (isSame) return nothing()
   refuseDoubts(stored, step, { today, notFor: input.notFor })
   const changes = [...opened, entryChange(step), ...teach(stored, step.before, after)]
-  const { goalId } = after
   return {
     ...(await storeMoney({ commit }, stored, { changes, reopens, from }, context)),
-    goalId,
+    forGoal: putIntoGoal(stored, after),
   }
 }
 

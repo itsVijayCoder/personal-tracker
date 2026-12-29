@@ -525,14 +525,16 @@ describe.each(moneyWorlds)("goals in %s", (_, open) => {
       expect(await said(app)).toMatchObject({ holds: { Bike: 5_400_00, Trip: 3_600_00 }, over: 0 })
     })
 
-    it("say how much is still missing after a part of it, and what an entry is for", async () => {
+    it("say how much is still missing after a part of it, and what an entry does for its goal", async () => {
       await begin(openings(6_000_00, 4_000_00), {
         balanceChecks: [
           checkRow("Main bank", 60_000_00),
           checkRow("Savings", 6_000_00),
           checkRow("Deposit", 0),
           checkRow("Cash", 300_00),
+          checkRow("Fund", 0),
         ],
+        accounts: [...(start.accounts ?? []), accountRow("Fund", { position: 4, ...aside })],
       })
       const lower = (was: number, now: number) =>
         app.correctGoals({ goals: [{ goalId: bike, was, now }] })
@@ -542,10 +544,14 @@ describe.each(moneyWorlds)("goals in %s", (_, open) => {
       expect(await lower(4_000_00, 4_500_00)).toMatchObject({ over: 0 })
 
       const towards = newEntry({ goalId: bike })
-      expect(await app.saveEntry(towards)).toMatchObject({ goalId: bike })
-      expect(await app.saveEntry(towards)).toMatchObject({ changeId: null, goalId: bike })
+      expect(await app.saveEntry(towards)).toMatchObject({ forGoal: 1_000_00 })
+      expect(await app.saveEntry(towards)).toMatchObject({ changeId: null, forGoal: 1_000_00 })
       const toCash = newEntry({ goalId: bike, toAccountId: idOf("Cash") })
-      expect(await app.saveEntry(toCash)).toMatchObject({ goalId: null })
+      expect(await app.saveEntry(toCash)).toMatchObject({ forGoal: 0 })
+      const within = newEntry({ goalId: bike, accountId: savings, toAccountId: idOf("Fund") })
+      expect(await app.saveEntry(within)).toMatchObject({ forGoal: 0 })
+      const taken = newEntry({ ...back, goalId: bike, amount: 200_00 })
+      expect(await app.saveEntry(taken)).toMatchObject({ forGoal: -200_00 })
     })
 
     it("ask the second one that puts the same entry into another goal", async () => {

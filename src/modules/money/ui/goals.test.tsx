@@ -253,9 +253,26 @@ describe("a goal", () => {
       ],
     })
     await userEvent.click(inSheet("Bike", "₹500"))
-    await expect.poll(message).toBe("₹500 moved, but not for Bike: it did not go into your savings")
+    await expect.poll(message).toBe("₹500 moved, but nothing was saved for Bike")
     expect(await balance("Savings")).toBe(10_500_00)
     expect((await held()).Bike).toBe(0)
+  })
+
+  it("says so when it came out of savings as well, which puts nothing by", async () => {
+    await putBehind({
+      ...behindIt,
+      accounts: [...behindIt.accounts, accountRow("Cash", { position: 2 })],
+      balanceChecks: [...behindIt.balanceChecks, checkRow("Cash", 300_00)],
+    })
+    await showGoal("Bike")
+    await expect.element(inSheet("Bike", "₹500")).toBeVisible()
+    await behind.app.saveAccount({
+      ...{ id: idOf("Main bank"), version: 1, name: "Main bank", typeId: typeOf("Savings").id },
+      ...{ behaviour: "aside", colour: "blue", opening: null, details: {} },
+    })
+    await userEvent.click(inSheet("Bike", "₹500"))
+    await expect.poll(message).toBe("₹500 moved, but nothing was saved for Bike")
+    expect((await held()).Bike).toBe(4_000_00)
   })
 
   it("says why nothing can be put by while the figures cannot be read", async () => {

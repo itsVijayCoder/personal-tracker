@@ -1,7 +1,9 @@
 import type { Change } from "@/shared/commit"
 import { AppError } from "@/shared/errors"
+import type { Paise } from "@/shared/money"
 import type { Context } from "@/shared/use-case"
 import {
+  asideChange,
   type FromGoal,
   type GoalsQuestion,
   keepGoals,
@@ -23,6 +25,10 @@ export const withItsGoal = <Row extends Pick<StoredEntry, "goalId" | "accountId"
   entry: Row,
 ): Row =>
   entry.goalId === null || touchesAside(entry, asideIn(stored)) ? entry : { ...entry, goalId: null }
+
+/** What an entry does to its goal. Nothing when it is of none, or only moves inside of the savings. */
+export const putIntoGoal = (stored: StoredLists, entry: StoredEntry | undefined): Paise =>
+  entry === undefined || entry.goalId === null ? 0 : asideChange(entry, { aside: asideIn(stored) })
 
 export interface Kept {
   /** Stored as part of the change, so that Undo takes back both. */
