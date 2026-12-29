@@ -412,9 +412,8 @@ describe.each(moneyWorlds)("goals in %s", (_, open) => {
         ...{ rule: { repeats: "month", every: 1, day: 24 }, startsOn: "2026-12-24", ...change },
       })
     const pay = (change: Partial<EntryInput>) => {
-      const { goalId: _, ...entry } = newEntry({})
       const about = { itemId: idOf("To the bike"), date: "2026-12-24", result: "paid" } as const
-      return app.settle({ ...about, entry: { ...entry, ...change } })
+      return app.settle({ ...about, entry: newEntry({ goalId: undefined, ...change }) })
     }
     const goalOfIt = async () =>
       (await app.rows("transactions")).find(({ itemId }) => itemId !== null)?.goalId
