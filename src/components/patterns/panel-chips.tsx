@@ -1,6 +1,6 @@
 "use client"
 
-import { type ReactNode, useId } from "react"
+import { type ReactNode, useId, useLayoutEffect, useRef } from "react"
 
 interface Panel<Id extends string> {
   id: Id
@@ -39,6 +39,36 @@ const openersOf = (panel: string, space: string) =>
   Array.from(
     document.querySelectorAll<HTMLElement>(`[data-panel="${panel}"][aria-controls="${space}"]`),
   )
+
+/** What is open in the space. It moves the sheet and the focus as it comes and goes, never between. */
+function OpenPanel({ id, space, children }: { id: string; space: string; children: ReactNode }) {
+  const place = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const panel = place.current
+    if (panel === null) return
+    const opener = openersOf(id, space).find((one) => one.matches(":focus-visible"))
+    const top = opener?.getBoundingClientRect().top
+    // In a low window, or with large text, it can open out of sight.
+    panel.scrollIntoView({ block: "nearest" })
+    // What opened it may be out of sight then, so somebody at a keyboard goes on in here.
+    if (opener?.getBoundingClientRect().top !== top) panel.focus({ preventScroll: true })
+    return () => {
+      const chip = openersOf(id, space).find((one) => one.checkVisibility())
+      chip?.scrollIntoView({ block: "nearest", inline: "nearest" })
+      // However it closes, whoever was in it goes on at its chip.
+      if (panel.contains(document.activeElement)) chip?.focus({ preventScroll: true })
+    }
+  }, [id, space])
+  return (
+    <div
+      ref={place}
+      tabIndex={-1}
+      className="min-h-0 overflow-y-auto [scrollbar-width:none] [grid-area:1/1]"
+    >
+      {children}
+    </div>
+  )
+}
 
 /**
  * Chips that each say one thing about an entry, and one space below them in which it is chosen. The
@@ -88,23 +118,9 @@ export function PanelChips<Id extends string>({
         {/* Out of sight it still hears the keys of a computer. */}
         <div className={`[grid-area:1/1] ${chosen ? "invisible" : ""}`}>{rest}</div>
         {chosen && (
-          <div
-            key={chosen.id}
-            ref={(panel) => {
-              // In a low window, or with large text, it can open out of sight.
-              panel?.scrollIntoView({ block: "nearest" })
-              // However it closes, whoever was in it goes on at its chip.
-              return () => {
-                const opener = openersOf(chosen.id, space).find((one) => one.checkVisibility())
-                opener?.scrollIntoView({ block: "nearest", inline: "nearest" })
-                if (panel?.contains(document.activeElement) !== true) return
-                opener?.focus({ preventScroll: true })
-              }
-            }}
-            className="min-h-0 overflow-y-auto [scrollbar-width:none] [grid-area:1/1]"
-          >
+          <OpenPanel key={chosen.id} id={chosen.id} space={space}>
             {chosen.content(close)}
-          </div>
+          </OpenPanel>
         )}
       </div>
     </>

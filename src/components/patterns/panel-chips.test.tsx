@@ -120,6 +120,21 @@ it("hears the keys of a computer while something else is open, and comes back to
   await expect.element(button("5")).toBeVisible()
 })
 
+it("leaves the focus where somebody types a day", async () => {
+  show(<Screen />)
+  await userEvent.click(chip(/^When/))
+  const field = page.getByLabelText("Another day")
+  for (let step = 0; step < 12 && document.activeElement !== field.element(); step++) {
+    await userEvent.tab()
+  }
+  const left = vi.fn()
+  field.element().addEventListener("blur", left)
+  // The parts stand in the order of this computer, and each of these is a day both ways round.
+  await userEvent.keyboard("11112026")
+  await expect.element(field).toHaveValue("2026-11-11")
+  expect(left).not.toHaveBeenCalled()
+})
+
 it("offers a new account at the end of the list", async () => {
   show(<Screen />)
   await userEvent.click(paidWith)

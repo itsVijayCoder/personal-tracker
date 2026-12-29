@@ -446,19 +446,49 @@ describe("a payment that nobody was asked about", () => {
       return [top + 2, bottom - 2].every((y) => on?.contains(document.elementFromPoint(middle, y)))
     }
     const goTo = async (name: string | RegExp) => {
-      for (let step = 0; step < 32; step++) {
+      for (let step = 0; step < 40; step++) {
         if (document.activeElement === button(name).query()) return
         await userEvent.tab()
         await expect.poll(isSeen).toBe(true)
       }
       throw new Error(`no way to ${String(name)}`)
     }
+    await goTo(/^From/)
+    await userEvent.keyboard("{Enter}")
+    await expect.element(button(/^Main bank/)).toBeInTheDocument()
+    expect(isSeen()).toBe(true)
+    await goTo(/^Main bank/)
+    await userEvent.keyboard("{Enter}")
+    await expect.poll(() => document.activeElement === button(/^From/).query()).toBe(true)
+    expect(isSeen()).toBe(true)
+    await goTo("Repeat No")
+    await userEvent.keyboard("{Enter}")
+    await expect.element(page.getByRole("radiogroup", { name: "Repeats" })).toBeInTheDocument()
+    expect(isSeen()).toBe(true)
     await goTo("When Yesterday")
     await userEvent.keyboard("{Enter}")
+    await expect.element(button(/^Today/)).toBeInTheDocument()
+    expect(isSeen()).toBe(true)
     await goTo(/^Today/)
     await userEvent.keyboard("{Enter}")
     await expect.poll(() => document.activeElement === button("When Today").query()).toBe(true)
     await expect.poll(isSeen).toBe(true)
+  })
+
+  it.each([
+    { width: 360, height: 640, text: 100 },
+    { width: 390, height: 768, text: 200 },
+    { width: 1100, height: 760, text: 200 },
+  ])("stays where somebody types: $width by $height, $text%", async (size) => {
+    await open(size)
+    await press("When Yesterday")
+    const note = page.getByRole("textbox", { name: "Note" })
+    await userEvent.click(note)
+    const place = () => note.element().getBoundingClientRect().top
+    const before = place()
+    await userEvent.keyboard("late")
+    await expect.poll(() => (note.element() as HTMLInputElement).value).toContain("late")
+    expect(place()).toBe(before)
   })
 
   it("shows the days once they are asked for, also in a low window", async () => {
