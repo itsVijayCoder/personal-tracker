@@ -32,6 +32,8 @@ export type GoalInput = z.infer<typeof goalInput>
 const held = z.int().min(0).max(amountLimits.most, tooMuch)
 /** What goals hold, as somebody saw it, and what they are to hold. */
 export const correctGoalsInput = z.strictObject({
+  /** How much was missing, for the answer to where it came from. It is no answer to another amount. */
+  over: z.int().min(1).optional(),
   goals: z
     .array(z.strictObject({ goalId: id, was: z.int().min(0), now: held }))
     .min(1)

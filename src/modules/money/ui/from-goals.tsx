@@ -134,7 +134,8 @@ export function AskedGoals({ isHere }: { isHere: boolean }) {
 
 interface OverSheetProps {
   sheet: Sheet<GoalsQuestion>
-  onAnswer: (from: readonly FromGoal[]) => void
+  /** Gets the question as it was asked, whatever has changed since. */
+  onAnswer: (question: GoalsQuestion, from: readonly FromGoal[]) => void
 }
 
 /** Asked from Plan, when nobody was there as the money went. */
@@ -153,7 +154,7 @@ export function OverSheet({ sheet, onAnswer }: OverSheetProps) {
         key={times}
         question={question}
         onAnswer={(from) => {
-          onAnswer(from)
+          onAnswer(question, from)
           onOpenChange(false)
         }}
       />

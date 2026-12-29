@@ -116,12 +116,7 @@ function TooMuch({ lists: { goals, setAside } }: { lists: MoneyLists }) {
       >
         Say where it came from
       </Button>
-      <OverSheet
-        sheet={sheet}
-        onAnswer={(from) => {
-          take(goals, from)
-        }}
-      />
+      <OverSheet sheet={sheet} onAnswer={take} />
     </div>
   )
 }

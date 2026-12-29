@@ -283,6 +283,19 @@ describe("goals that hold more than there is", () => {
     expect(words(part)).not.toMatch("more than you have")
   })
 
+  it("take nothing when that was said on another device meanwhile", async () => {
+    await putBehind(less)
+    draw()
+    await press("Say where it came from")
+    await userEvent.fill(field("From Trip"), "1000")
+    const goals = [{ goalId: bike.id, was: 4_000_00, now: 3_000_00 }]
+    await behind.app.correctGoals({ over: 1_000_00, goals })
+    await userEvent.click(comesOutOf.getByRole("button", { name: "Save", exact: true }))
+    await expect.poll(message).toBe("What your goals hold has changed. Look at it again.")
+    expect(await held()).toEqual({ Bike: 3_000_00, Trip: 3_000_00, free: 0 })
+    await says(/Trip ?100% ?Reached/)
+  })
+
   it("name the only one that holds something, still to be confirmed", async () => {
     await putBehind({ ...less, goals: [goalRow("Bike", { opening: 7_000_00 }), goalRow("Trip")] })
     draw()

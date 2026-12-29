@@ -104,7 +104,7 @@ export const makeReopenGoal =
  */
 export const makeCorrectGoals =
   ({ money, commit }: MoneyPorts): UseCase<CorrectGoalsInput, { changeId: string | null }> =>
-  async ({ goals: asked }, context) => {
+  async ({ over: missing, goals: asked }, context) => {
     const { today } = context
     const stored = await money.lists(today)
     const facts = goalFacts(upToDate(stored, today), today)
@@ -119,7 +119,10 @@ export const makeCorrectGoals =
     if (all.some(({ holds, was }) => holds !== was)) {
       throw new AppError("conflict", "What this goal holds has changed. Look at it again.")
     }
-    const { free } = setAsideFor(facts)
+    const { free, over } = setAsideFor(facts)
+    if (missing !== undefined && missing !== over) {
+      throw new AppError("conflict", "What your goals hold has changed. Look at it again.")
+    }
     if (all.reduce((sum, { holds, now }) => sum + now - holds, 0) > free) {
       throw new AppError("rule", moreThanFree, { free: String(free) })
     }

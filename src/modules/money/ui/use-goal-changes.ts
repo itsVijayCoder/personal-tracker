@@ -2,7 +2,7 @@
 
 import { useChange } from "@/client/use-change"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
-import { type FromGoal, type ListedGoal, moneyContracts } from "../domain"
+import { type FromGoal, type GoalsQuestion, type ListedGoal, moneyContracts } from "../domain"
 import { withGoal, withGoalsHeld, withoutGoal } from "./previews"
 import { useListChange } from "./use-list-changes"
 
@@ -38,8 +38,9 @@ export function useHoldInGoal(name: string) {
 /** Takes from goals what they hold and is not there. */
 export function useTakeFromGoals() {
   const take = useListChange(moneyContracts.correctGoals, withGoalsHeld, () => "Goals saved")
-  return (goals: readonly ListedGoal[], from: readonly FromGoal[]) => {
+  return ({ over, goals }: GoalsQuestion, from: readonly FromGoal[]) => {
     take({
+      over,
       goals: from.flatMap(({ goalId, amount }) => {
         const was = goals.find(({ id }) => id === goalId)?.holds
         return was === undefined ? [] : [{ goalId, was, now: was - amount }]

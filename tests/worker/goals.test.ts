@@ -466,6 +466,27 @@ describe.each(moneyWorlds)("goals in %s", (_, open) => {
       expect(await said(app)).toMatchObject({ total: 10_000_00, free: 0, over: 0 })
     })
 
+    it("take out what is missing once, though each says another goal", async () => {
+      await begin(openings(6_000_00, 4_000_00), {
+        balanceChecks: [
+          checkRow("Main bank", 60_000_00),
+          checkRow("Savings", 6_000_00),
+          checkRow("Deposit", 0),
+          checkRow("Cash", 300_00),
+        ],
+      })
+      const take = (goalId: string, was: number, over = 1_000_00) =>
+        app.correctGoals({ over, goals: [{ goalId, was, now: was - over }] })
+      expect((await said(app)).over).toBe(1_000_00)
+      const old = "What your goals hold has changed. Look at it again."
+      expect(await refusal(take(bike, 6_000_00, 900_00))).toBe(old)
+      await take(bike, 6_000_00)
+      // The answer to the first got lost, so it comes again.
+      expect(await take(bike, 6_000_00)).toEqual({ changeId: null })
+      expect(await refusal(take(trip, 4_000_00))).toBe(old)
+      expect(await said(app)).toMatchObject({ holds: { Bike: 5_000_00, Trip: 4_000_00 }, free: 0 })
+    })
+
     it("ask the second one that puts the same entry into another goal", async () => {
       await begin(openings(5_000_00, 4_000_00))
       const inputs = [bike, trip].map((goalId) =>
