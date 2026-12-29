@@ -64,14 +64,19 @@ interface MonthProps extends OneCategoryProps {
 }
 
 function Month({ view: { today, months }, category, lists, chosen, onChoose }: MonthProps) {
-  const { id, name, budget } = category
+  const { id, name } = category
+  // That of a hidden one counts nowhere.
+  const budget = category.hidden ? null : category.budget
   const write = useWriteAmount()
   const words = useBudgetWords()
   const sheet = useSheet<ListedCategory | ListedCategory["kind"]>()
   const { start, end, amount, entries } = chosen
   const isNow = end >= today
   /** Only of this month, as nobody knows what the budget of an older one was. */
-  const against = isNow && budget !== null && amount !== null ? { budget, amount } : null
+  const against =
+    isNow && budget !== null && amount !== null
+      ? { budget, amount, tone: budgetTone(budget, amount, chosen.largestBill) }
+      : null
   const when = isNow ? "this month" : `in ${monthText(chosen.name, today)}`
   return (
     <>
@@ -80,7 +85,7 @@ function Month({ view: { today, months }, category, lists, chosen, onChoose }: M
         below={
           <span className="text-base font-normal text-muted-foreground">
             {amount === null ? `Not known ${when}` : when}
-            {against !== null && `, ${words(against.budget, against.amount)}`}
+            {against !== null && `, ${words(against.budget, against.amount, against.tone)}`}
           </span>
         }
       />
@@ -90,7 +95,7 @@ function Month({ view: { today, months }, category, lists, chosen, onChoose }: M
             label={`Of the budget for ${name}`}
             value={against.amount}
             max={against.budget}
-            tone={budgetTone(against.budget, against.amount, chosen.largestBill)}
+            tone={against.tone}
           />
         </div>
       )}

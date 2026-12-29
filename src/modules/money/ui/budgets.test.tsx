@@ -286,6 +286,26 @@ describe("a category", () => {
     await expect.element(page.getByRole("meter")).not.toBeInTheDocument()
   })
 
+  it("says that only little of it is left, as the bar does by its colour", async () => {
+    await withBudgets({ Food: 1_000_00 })
+    draw(<CategoryScreen />, `?id=${food.id}`)
+    await says("this month, Only ₹60 left of ₹1,000")
+  })
+
+  it("is measured by none while it is hidden, as that counts nowhere", async () => {
+    await putBehind({
+      ...behindIt,
+      categories: behindIt.categories.map((one) =>
+        one.id === food.id ? { ...one, budget: 5_000_00, hidden: true } : one,
+      ),
+    })
+    draw(<CategoryScreen />, `?id=${food.id}`)
+    await says("₹940")
+    await says("this month")
+    await expect.element(page.getByRole("meter")).not.toBeInTheDocument()
+    expect(words({ query: () => document.body })).not.toMatch(/left of|Budget ₹/)
+  })
+
   it("gets one in its form, and loses it when the field is emptied", async () => {
     draw(<CategoryScreen />, `?id=${food.id}`)
     await press("Edit this category")
