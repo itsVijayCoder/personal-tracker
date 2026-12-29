@@ -13,7 +13,10 @@ import {
 } from "../domain"
 import { timesText } from "./words"
 
-/** What a change does to the figures is worked out by the server, and read again with its answer. */
+/**
+ * What a change does is worked out by the server, and read again with its answer. Until then an item
+ * keeps the version that its facts are of, so a second change that was made from them is refused.
+ */
 const update = () => undefined
 
 const withDetails = (
@@ -31,12 +34,7 @@ const withDetails = (
 
 export const useSaveItem = () =>
   useChange(timelineContracts.saveItem, {
-    // A new price can make another item of it. Only what stays on this one is shown at once.
-    update: (cached, { id, tracksUse }) => {
-      cached.update(timelineContracts.moneySnapshot, {}, (snapshot) =>
-        withDetails(snapshot, id, ({ version }) => ({ tracksUse, version: version + 1 })),
-      )
-    },
+    update,
     message: (_, { version, name }) => `${name.trim()} ${version === 0 ? "added" : "saved"}`,
   }).mutate
 

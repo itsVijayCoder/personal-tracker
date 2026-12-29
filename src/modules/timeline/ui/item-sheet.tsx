@@ -50,7 +50,7 @@ const titles = { bill: "New bill", subscription: "New subscription", income: "Ne
 export function ItemSheet({ sheet }: { sheet: Sheet<ItemAbout> }) {
   const { about, times, open, onOpenChange } = sheet
   const [listsNow, figures] = [useLists(), useAnswer(timelineContracts.moneySnapshot, {})] as const
-  const [lists, snapshot] = [useKept(listsNow), useKept(figures)]
+  const [lists, snapshot] = [useKept(listsNow, open), useKept(figures, open)]
   if (about === undefined) {
     return (
       <ResponsiveSheet open={false} onOpenChange={onOpenChange} title="">

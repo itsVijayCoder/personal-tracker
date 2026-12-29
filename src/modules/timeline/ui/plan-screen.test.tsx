@@ -17,6 +17,7 @@ import {
   behind,
   field,
   gone,
+  message,
   open,
   press,
   putBehind,
@@ -296,6 +297,48 @@ it("says not which is more while amounts are hidden", async () => {
   show()
   await says("Bills ₹••••")
   expect(document.body.textContent).not.toMatch("more than")
+})
+
+describe("a bill that is changed twice", () => {
+  const rentStored = async () => {
+    const { items } = await behind.app.snapshot()
+    return items.find(({ item }) => item.id === rent.id)?.item
+  }
+  const moveRent = async () => {
+    show()
+    await userEvent.click(part("Coming up").getByRole("button", { name: /Rent/ }))
+    await userEvent.fill(sheet("Rent").getByLabelText("Due next on"), "2027-01-12")
+  }
+
+  it("keeps the first change when the second is made before that is seen", async () => {
+    await moveRent()
+    behind.server.on(timelineContracts.moneySnapshot, () => new Promise(() => undefined))
+    await press("Save changes")
+    await gone("Rent")
+    await expect.poll(message).toBe("Rent saved")
+    await userEvent.click(part("Coming up").getByRole("button", { name: /Rent/ }))
+    await userEvent.fill(field("Name"), "House rent")
+    await press("Save changes")
+    await expect.poll(() => behind.server.asked(timelineContracts.saveItem)).toHaveLength(2)
+    await expect.poll(message).not.toBe("Rent saved")
+    expect(await rentStored()).toMatchObject({ name: "Rent", startsOn: "2027-01-12" })
+  })
+
+  it("shows nothing old of it when the figures could not be read again", async () => {
+    await moveRent()
+    behind.server.on(timelineContracts.moneySnapshot, () => refuse("rule", "Try later."))
+    await press("Save changes")
+    await gone("Rent")
+    await expect.poll(message).toBe("Rent saved")
+    await userEvent.click(part("Coming up").getByRole("button", { name: /Rent/ }))
+    await expect.poll(() => words(sheet("Rent"))).toMatch(/Try later\. ?Try again/)
+    behind.server.on(timelineContracts.moneySnapshot, behind.app.snapshot)
+    await userEvent.click(sheet("Rent").getByRole("button", { name: "Try again" }))
+    await userEvent.fill(field("Name"), "House rent")
+    await press("Save changes")
+    await expect.poll(message).toBe("House rent saved")
+    expect(await rentStored()).toMatchObject({ name: "House rent", startsOn: "2027-01-12" })
+  })
 })
 
 describe("a sheet whose facts cannot be read", () => {
