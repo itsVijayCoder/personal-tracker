@@ -318,7 +318,9 @@ function Subscription({ one, today, lists, onDone, onEnd, onChange }: Subscripti
             <Fact
               about="In the last 4 weeks"
               value={
-                lately.cost === null ? "Not used" : `${timesText(lately.times)}, ${lately.cost}`
+                lately.times === 0
+                  ? "Not used"
+                  : [timesText(lately.times), lately.cost].filter(Boolean).join(", ")
               }
             />
           )}

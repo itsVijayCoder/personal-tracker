@@ -65,7 +65,6 @@ function ofItsUse(one: Repeating, today: DateKey, write: (amount: Paise) => stri
     return one.details.tracksUse && count > 0 ? [`used ${timesText(count)} this week`] : []
   }
   const { times, cost } = lately
-  return cost === null
-    ? ["not used in the last 4 weeks"]
-    : [`used ${timesText(times)} in the last 4 weeks`, cost]
+  const used = times === 0 ? "not used" : `used ${timesText(times)}`
+  return [`${used} in the last 4 weeks`, ...(cost === null ? [] : [cost])]
 }

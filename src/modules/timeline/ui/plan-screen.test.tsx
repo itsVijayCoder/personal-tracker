@@ -222,6 +222,16 @@ describe("subscriptions", () => {
     await partSays("Subscriptions", "used 9 times in the last 4 weeks, about ₹167 each time")
   })
 
+  it("say how often one that is paid once was used, and no cost", async () => {
+    const once = { ...gym, rule: { repeats: "once" }, startsOn: "2027-01-09" } as const
+    await putBehind({ ...holding(50_000_00), items: [once] })
+    for (const week of ["2026-11-30", "2026-12-07", "2026-12-14"]) await log(week, 3)
+    show()
+    await partSays("Subscriptions", /Gym Once, used 12 times in the last 4 weeks₹1,500/)
+    await userEvent.click(part("Subscriptions").getByRole("button", { name: /Gym/ }))
+    await expect.poll(() => words(sheet("Gym"))).toMatch(/In the last 4 weeks12 times(?!,)/)
+  })
+
   it("say that one was not used", async () => {
     for (const week of ["2026-11-30", "2026-12-07", "2026-12-14"]) await log(week, 0)
     show()
