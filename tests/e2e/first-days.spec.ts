@@ -178,6 +178,7 @@ test("the first days, by the words on the screen alone", async ({ page }) => {
   await test.step("add a subscription of 250", async () => {
     await home(page)
     await press(places(page), "Money")
+    await press(page, "Plan")
     await press(page, "Bills and subscriptions")
     await press(page, "Add subscription")
     const item = page.getByRole("dialog", { name: "New subscription" })

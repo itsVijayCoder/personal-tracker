@@ -45,7 +45,7 @@ test("the bar, what comes and what is paid again and again", async ({ page, isMo
   await expect(sheet).toHaveCount(0)
   await expect(comingUp.getByRole("button", { name: /Rent/ })).toBeFocused()
 
-  await page.getByRole("link", { name: "Everything that repeats" }).click()
+  await page.getByRole("link", { name: "Bills and subscriptions" }).click()
   await expect(part(page, "Salary and other income")).toBeVisible()
   await page.getByRole("link", { name: "Back" }).click()
   await expect(page).toHaveURL(/\/money\/plan$/)

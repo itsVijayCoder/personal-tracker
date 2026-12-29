@@ -115,6 +115,7 @@ test("rent repeats, insurance lies ahead, and a trial is free", async ({ page, i
 
 test("bills, a subscription and a salary are kept on one page", async ({ page, isMobile }) => {
   test.slow()
+  await page.getByRole("link", { name: "Plan", exact: true }).click()
   await page.getByRole("link", { name: "Bills and subscriptions" }).click()
   await expect(page.getByRole("heading", { name: "Bills and subscriptions" })).toBeVisible()
   const list = (name: string) => page.getByRole("region", { name })
@@ -234,6 +235,7 @@ test("a card bill that was taken as paid gives way to a person", async ({ page, 
   await button(page, "Delete").click()
   await expect(page.getByText("Entry deleted")).toBeVisible()
   await page.goto("/money")
+  await page.getByRole("link", { name: "Plan", exact: true }).click()
   await page.getByRole("link", { name: "Bills and subscriptions" }).click()
   const bills = page.getByRole("region", { name: "Card bills" })
   await expect(bills).toContainText("₹2,450")

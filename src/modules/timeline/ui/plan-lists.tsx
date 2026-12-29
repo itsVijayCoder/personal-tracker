@@ -46,7 +46,7 @@ export function PlanLists({ snapshot }: { snapshot: MoneySnapshot }) {
         <div className="mt-3.5">
           <Box>
             <ListRow
-              title="Everything that repeats"
+              title="Bills and subscriptions"
               href="/money/bills"
               value={<Icon name="forward" className="size-4.5 text-muted-foreground" />}
             />

@@ -114,6 +114,8 @@ test("an old transfer into the savings goes away, and the question comes over th
   // Closed without an answer, the transfer is still there, and it can be tried again.
   await page.keyboard.press("Escape")
   await expect(page.getByText("Not saved. Say which goal it came from")).toBeVisible()
+  // While it leaves, what is typed would go into the old question.
+  await expect(question).toHaveCount(0)
   await button(page, "Delete").click()
   await question.getByRole("textbox", { name: "From Goa trip" }).fill("5000")
   await question.getByRole("button", { name: "Save", exact: true }).click()

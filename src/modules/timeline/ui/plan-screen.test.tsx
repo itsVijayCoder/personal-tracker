@@ -144,7 +144,7 @@ describe("coming up", () => {
   it("adds a bill, and leads to everything that repeats", async () => {
     show()
     await expect
-      .element(page.getByRole("link", { name: "Everything that repeats" }))
+      .element(page.getByRole("link", { name: "Bills and subscriptions" }))
       .toHaveAttribute("href", "/money/bills")
     await press("Add bill")
     await expect.element(sheet("New bill")).toBeVisible()
