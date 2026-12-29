@@ -8,10 +8,10 @@ import {
   makeGetLists,
   makeGetMonth,
 } from "../../src/modules/money/application"
-import { type AccountView, manyEntries } from "../../src/modules/money/domain"
+import { type AccountView, manyEntries, whereItGoes } from "../../src/modules/money/domain"
 import { makeMoneyReader } from "../../src/modules/money/infrastructure"
 import { makeGetHome } from "../../src/modules/timeline/application"
-import { ahead } from "../../src/modules/timeline/domain"
+import { ahead, planBar } from "../../src/modules/timeline/domain"
 import { addDays, type DateKey, daysBetween } from "../../src/shared/date"
 import {
   accountRow,
@@ -119,8 +119,8 @@ describe.each(moneyWorlds)("one account and one category in %s", (_, open) => {
     expect(split).toBeGreaterThan(10)
   }, 240_000)
 
-  it("agree with Home, Spending and Accounts to the paisa", async () => {
-    let [balances, spent] = [0, 0]
+  it("agree with Home, Spending, Income, Plan and Accounts to the paisa", async () => {
+    let [balances, spent, came, back] = [0, 0, 0, 0]
     for (const { home, monthStart } of await monthSets(200, seed + 1)) {
       const { money } = await open(home.rows)
       const ports = { money, monthStart }
@@ -143,11 +143,39 @@ describe.each(moneyWorlds)("one account and one category in %s", (_, open) => {
         expect(onHome.amount, `seed ${String(seed)}`).toBe(ends.at(-1))
       }
       for (const { date, everyday } of month.totals.byDay) {
-        const back = daysBetween(date, today)
-        if (back < 0 || back >= glance.money.days.length) continue
+        const ago = daysBetween(date, today)
+        if (ago < 0 || ago >= glance.money.days.length) continue
         if (everyday !== 0) spent++
-        expect(glance.money.days.at(-1 - back), `seed ${String(seed)}`).toBe(everyday)
+        expect(glance.money.days.at(-1 - ago), `seed ${String(seed)}`).toBe(everyday)
       }
+
+      // Income: its figure, its bars, the list below them and where it went.
+      const { totals } = month
+      const { income, spending, toLoans, refunds } = totals
+      expect(history.months.at(-1)?.flows, `seed ${String(seed)}`).toMatchObject({
+        ...{ income, spending, toLoans },
+      })
+      const parts = whereItGoes(totals).reduce((sum, { amount }) => sum + amount, 0)
+      expect(parts, `seed ${String(seed)}`).toBe(income)
+      const { start: from, end: to } = month.month
+      const asked = { show: "in", search: "", amounts: "shown", from, to } as const
+      const list = await makeGetEntries({ money })(asked, context)
+      const sumOf = (kind: "in" | "back") =>
+        list.entries.reduce((sum, one) => sum + (one.kind === kind ? one.amount : 0), 0)
+      expect(list.next).toBeNull()
+      expect([sumOf("in"), sumOf("back")], `seed ${String(seed)}`).toEqual([income, refunds])
+      if (income > 0) came++
+      if (refunds > 0) back++
+
+      // Plan: the bar is the figure of Home, and all of the money that Home counts.
+      const { safe } = ahead(snapshot)
+      const bar = planBar(safe)
+      const inBar = Object.fromEntries(bar.parts.map(({ of, amount }) => [of, amount]))
+      expect(inBar.safe, `seed ${String(seed)}`).toBe(safe.amount)
+      expect(
+        bar.parts.reduce((sum, { amount }) => sum + amount, 0),
+        `seed ${String(seed)}`,
+      ).toBe(bar.held + bar.over)
       for (const { id, amount } of month.totals.byCategory) {
         if (id === null) continue
         const view = await makeGetCategory(ports)({ id }, context)
@@ -156,6 +184,8 @@ describe.each(moneyWorlds)("one account and one category in %s", (_, open) => {
     }
     expect(balances).toBeGreaterThan(100)
     expect(spent).toBeGreaterThan(100)
+    expect(came).toBeGreaterThan(50)
+    expect(back).toBeGreaterThan(20)
   }, 240_000)
 
   it("an income category has what came in, in the month in which it was due", async () => {
