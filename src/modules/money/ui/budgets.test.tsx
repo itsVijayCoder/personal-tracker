@@ -109,7 +109,7 @@ describe("Budgets on Plan", () => {
     await partSays("Budgets", /₹9,240 ?of ₹20,000 this month/)
     await partSays(
       "Budgets",
-      /Travel ?₹100 over your ₹200 budget ?₹300.*House ?₹500 left of ₹8,500 ?₹8,000.*Food ?Only ₹60 left of ₹1,000 ?₹940/,
+      /Travel ?₹300 ?₹100 over your ₹200 budget.*House ?₹8,000 ?₹500 left of ₹8,500.*Food ?₹940 ?Only ₹60 left of ₹1,000/,
     )
     const meters = part("Budgets").getByRole("meter")
     await expect.element(meters.first()).toHaveAttribute("aria-valuetext", "46%")
@@ -270,7 +270,7 @@ describe("Spending", () => {
   it("shows how far each budget is used", async () => {
     await withBudgets({ Food: 1_000_00 })
     draw(<SpendingScreen buttons={null} />)
-    await partSays("Where it went", /Food ?Only ₹60 left of ₹1,000 ?₹940.*Travel ?₹300/)
+    await partSays("Where it went", /Food ?₹940 ?Only ₹60 left of ₹1,000.*Travel ?₹300/)
   })
 })
 

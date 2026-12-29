@@ -96,8 +96,8 @@ const comesOutOf = sheet("Which goal did it come from?")
 describe("what is saved for", () => {
   it("says how far each goal is, and what is in none of them", async () => {
     draw()
-    await says(/Bike ?₹5,000 a month gets there in 10 months ?8%/)
-    await says(/Trip ?Reached ?100%/)
+    await says(/Bike ?8% ?₹5,000 a month gets there in 10 months/)
+    await says(/Trip ?100% ?Reached/)
     await says(/In no goal yet ?₹3,000/)
   })
 
@@ -251,7 +251,7 @@ describe("a goal", () => {
     await expect.poll(message).toBe("Trip deleted. ₹3,000 is free again")
     await expect.poll(() => words(part)).not.toMatch("Trip")
     undo()
-    await says(/Trip ?Reached/)
+    await says(/Trip ?100% ?Reached/)
   })
 })
 
@@ -279,7 +279,7 @@ describe("goals that hold more than there is", () => {
     await userEvent.click(comesOutOf.getByRole("button", { name: "Save", exact: true }))
     await expect.poll(message).toBe("Goals saved")
     expect(await held()).toEqual({ Bike: 3_600_00, Trip: 2_400_00, free: 0 })
-    await says(/Trip ?₹600 left to save ?80%/)
+    await says(/Trip ?80% ?₹600 left to save/)
     expect(words(part)).not.toMatch("more than you have")
   })
 

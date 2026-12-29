@@ -40,23 +40,32 @@ export function ListRow({
     "flex w-full flex-wrap items-center gap-x-3 text-left",
     isSlim ? "min-h-11.5 py-1.5" : "min-h-14 py-2.25",
   )
+  const name = <span className={cn("block", tone !== "sum" && "font-medium", off)}>{title}</span>
+  const amount = value !== undefined && (
+    <span className={cn("ml-auto text-right font-medium whitespace-nowrap tabular-nums", off)}>
+      {value}
+    </span>
+  )
   const content = (
     <>
       {lead}
       <span className="min-w-[6rem] flex-1 wrap-anywhere">
-        <span className={cn("block", tone !== "sum" && "font-medium", off)}>{title}</span>
-        {used !== undefined && (
-          <span aria-hidden className="my-1.5 block">
-            <UsedBar {...used} />
-          </span>
+        {used === undefined ? (
+          name
+        ) : (
+          <>
+            {/* The bar and the note have the whole width, below both. */}
+            <span className="flex flex-wrap items-baseline gap-x-3">
+              {name} {amount}
+            </span>
+            <span aria-hidden className="my-1.5 block">
+              <UsedBar {...used} />
+            </span>
+          </>
         )}
         {note !== undefined && <span className="block text-xs text-muted-foreground"> {note}</span>}
       </span>
-      {value !== undefined && (
-        <span className={cn("ml-auto text-right font-medium whitespace-nowrap tabular-nums", off)}>
-          {value}
-        </span>
-      )}
+      {used === undefined && amount}
     </>
   )
 
