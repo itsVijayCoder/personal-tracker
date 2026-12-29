@@ -102,6 +102,7 @@ function useMonthlyBudget(view: MonthView | null): { below: string; warmth: numb
   const home = useAnswerOfToday(timelineContracts.home, {})
   const write = useWriteAmount()
   const words = useBudgetWords()
+  const { hidden } = usePreferences()
   const budget = lists.is === "there" ? lists.data.monthlyBudget : null
   if (view === null || budget === null || view.after !== null) return null
   const { today, month, trackingSince, totals } = view
@@ -115,10 +116,11 @@ function useMonthlyBudget(view: MonthView | null): { below: string; warmth: numb
   }
   const toCome = billsToCome(home.data.snapshot.items, today, month.end)
   const left = budget - spent
+  // Whether it covers the bills would tell of an amount.
   const rest =
     toCome === 0
       ? ""
-      : left >= toCome
+      : left >= toCome && !hidden
         ? `, ${write(toCome)} of it for bills`
         : `, with ${write(toCome)} of bills to come`
   return { below: said + rest, warmth: budgetWarmth(budget, spent, toCome) }

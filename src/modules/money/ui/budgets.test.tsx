@@ -241,6 +241,16 @@ describe("Spending", () => {
     await says("₹260 left of ₹9,500, with ₹700 of bills to come")
   })
 
+  it.each([20_000_00, 9_500_00])(
+    "tells nothing of whether the rest covers the bills while amounts are hidden (%i)",
+    async (month) => {
+      setPreferences({ hidden: true })
+      await withBudgets({}, month)
+      draw(<SpendingScreen buttons={null} />)
+      await says("₹•••• left of or over ₹••••, with ₹•••• of bills to come")
+    },
+  )
+
   it("says by how much it is over", async () => {
     await withBudgets({}, 9_000_00)
     draw(<SpendingScreen buttons={null} />)
