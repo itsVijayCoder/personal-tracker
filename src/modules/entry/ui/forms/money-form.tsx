@@ -181,6 +181,13 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
             amount: write,
             day: (date) => dateText(date, today),
           })
+  const questions = (
+    <>
+      {/* What was sent is not known to be open any more, so only what has to be said is asked. */}
+      {(unanswered === null || asked.isAsking) && <Pays {...{ asked, amount, today, change }} />}
+      <BeforeCheck {...{ draft, lists, snapshot, change }} />
+    </>
+  )
   return (
     <div
       ref={form}
@@ -233,10 +240,11 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
         <Categories key={draft.mode === "out" ? "out" : "in"} {...{ draft, lists, change }} />
       )}
       <Right>
-        {/* What was sent is not known to be open any more, so only what has to be said is asked. */}
-        {(unanswered === null || asked.isAsking) && <Pays {...{ asked, amount, today, change }} />}
-        <BeforeCheck {...{ draft, lists, snapshot, change }} />
-        <Panels {...{ draft, lists, isOld, change, today, panel }} />
+        {/* Its day decides which bill a transfer can pay, so that is in sight above the questions. */}
+        {draft.mode !== "move" && questions}
+        <Panels {...{ draft, lists, isOld, change, today, panel }}>
+          {draft.mode === "move" && questions}
+        </Panels>
       </Right>
       <Right className="sticky bottom-0 mt-auto flex flex-wrap gap-2 bg-popover pt-1.5 pb-[calc(6px+var(--safe-bottom))] pair:pb-6">
         <Button

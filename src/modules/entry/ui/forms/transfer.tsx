@@ -62,7 +62,7 @@ export function Transfer({
   )
   return (
     <div className="contents pair:col-start-1 pair:row-span-5 pair:row-start-1 pair:flex pair:flex-col pair:gap-2.5 pair:pb-6">
-      <div className="min-h-32 flex-[1_1_128px] pair:min-h-62.5">
+      <div className="min-h-32 flex-[1_0_auto] pair:min-h-62.5">
         <TransferSides
           from={sideOf(accountId, lists, isOld)}
           to={sideOf(toAccountId, lists, isOld)}

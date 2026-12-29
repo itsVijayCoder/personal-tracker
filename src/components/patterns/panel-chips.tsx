@@ -22,6 +22,8 @@ interface PanelChipsProps<Id extends string> {
   onOpen: (id: Id | null) => void
   /** What is in the space below while nothing is open. It keeps hearing the keyboard. */
   rest: ReactNode
+  /** What stands between the chips and the space. */
+  children?: ReactNode
   /** The id of the space, for what opens a panel from elsewhere. */
   id?: string
 }
@@ -47,6 +49,7 @@ export function PanelChips<Id extends string>({
   open,
   onOpen,
   rest,
+  children,
   id: given,
 }: PanelChipsProps<Id>) {
   const own = useId()
@@ -80,6 +83,7 @@ export function PanelChips<Id extends string>({
           </button>
         ))}
       </div>
+      {children}
       <div id={space} className="grid h-51 shrink-0 short:h-48">
         {/* Out of sight it still hears the keys of a computer. */}
         <div className={`[grid-area:1/1] ${chosen ? "invisible" : ""}`}>{rest}</div>

@@ -1,6 +1,6 @@
 "use client"
 
-import type { ComponentProps } from "react"
+import type { ComponentProps, ReactNode } from "react"
 import { usePreferences } from "@/components/preferences/preferences"
 import { AccountPicker } from "@/components/patterns/account-picker"
 import { AddInPlace } from "@/components/patterns/add-name"
@@ -48,7 +48,8 @@ export function Panels({
   isOld,
   change,
   panel: { open, setOpen, space, day },
-}: PartProps & { today: DateKey; isOld: boolean; panel: PanelState }) {
+  children,
+}: PartProps & { today: DateKey; isOld: boolean; panel: PanelState; children?: ReactNode }) {
   const sheet = useSheet<ListedAccount | null>()
   const { hidden } = usePreferences()
   const { mode, date, payer, filled, repeat } = draft
@@ -156,7 +157,9 @@ export function Panels({
               ]
             : []),
         ]}
-      />
+      >
+        {children}
+      </PanelChips>
       <AccountSheet
         sheet={sheet}
         onSaved={({ id, behaviour }) => {

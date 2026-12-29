@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it } from "vitest"
 import { page, userEvent } from "vitest/browser"
 import { useNotice } from "@/client/stores/notice"
 import { setPreferences } from "@/components/preferences/preferences"
@@ -357,43 +357,73 @@ it("a bill that was still waiting goes out today, unless another day is chosen",
   expect(await balance("Main bank")).toBe(42_000_00)
 })
 
-it("a payment that nobody was asked about shows its own day, which can be changed", async () => {
-  const part = itemRow("Part of the bill", {
-    ...{ entryKind: "move", label: "move", toAccountId: idOf("Everyday card"), amount: 1_000_00 },
-    ...{ startsOn: "2026-12-24", rule: { repeats: "once" }, categoryId: null },
+describe("a payment that nobody was asked about", () => {
+  afterEach(async () => {
+    document.documentElement.style.fontSize = ""
+    await page.viewport(390, 844)
   })
-  await putBehind({
-    accounts: [accountRow("Main bank"), cardRow("Everyday card", { position: 1 })],
-    balanceChecks: [
-      checkRow("Main bank", 50_000_00, { date: "2026-11-10" }),
-      checkRow("Everyday card", -1_801_00, { date: "2026-11-10" }),
-    ],
-    transactions: [shoes],
-    items: [part],
-  })
-  await runJob(behind.app)
-  await show("Part of the bill is still waiting")
-  await press("It has gone out")
-  await amountIs("₹1,000")
-  // The day decides which bill it can pay, so it is in sight before anything is said.
-  await expect.element(button("When Yesterday")).toBeInViewport({ ratio: 1 })
-  await expect.element(button("When Yesterday")).toHaveTextContent("Yesterday")
-  await press("When Yesterday")
-  await press(/^Today/)
-  await expect.element(button("When Today")).toBeInViewport({ ratio: 1 })
-  await press("When Today")
-  await press("Thu 24")
-  const pays = page.getByRole("radiogroup", { name: "This pays the bill of Everyday card" })
-  await userEvent.click(pays.first().getByRole("radio", { name: "No" }))
-  await userEvent.click(pays.last().getByRole("radio", { name: "Yes" }))
-  await expect.element(button("When Yesterday")).toBeInViewport({ ratio: 1 })
-  await press("Save ₹1,000")
-  await expect
-    .poll(async () => {
-      const rows = await behind.app.rows("transactions")
-      return rows.filter(({ assumed, kind }) => kind === "move" && !assumed).map(({ date }) => date)
+
+  it.each([
+    { width: 390, height: 844, text: 100 },
+    { width: 1100, height: 600, text: 100 },
+    { width: 360, height: 640, text: 150 },
+    { width: 390, height: 844, text: 200 },
+    { width: 1100, height: 760, text: 200 },
+  ])("shows its own day, which can be changed: $width by $height, $text%", async (size) => {
+    await page.viewport(size.width, size.height)
+    document.documentElement.style.fontSize = `${size.text}%`
+    const part = itemRow("Part of the bill", {
+      ...{ entryKind: "move", label: "move", toAccountId: idOf("Everyday card"), amount: 1_000_00 },
+      ...{ startsOn: "2026-12-24", rule: { repeats: "once" }, categoryId: null },
     })
-    .toEqual(["2026-12-24"])
+    await putBehind({
+      accounts: [accountRow("Main bank"), cardRow("Everyday card", { position: 1 })],
+      balanceChecks: [
+        checkRow("Main bank", 50_000_00, { date: "2026-11-10" }),
+        checkRow("Everyday card", -1_801_00, { date: "2026-11-10" }),
+      ],
+      transactions: [shoes],
+      items: [part],
+    })
+    await runJob(behind.app)
+    await show("Part of the bill is still waiting")
+    await press("It has gone out")
+    await amountIs("₹1,000")
+    // The day decides which bill it can pay, so it is in sight before anything is said. With large
+    // text somebody may have to scroll there, and then nothing lies over it.
+    const isSeen = (name: string) =>
+      expect
+        .poll(() => {
+          const day = button(name).query()
+          if (day === null) return "not there"
+          if (size.text > 100) day.scrollIntoView({ block: "center" })
+          const { x, y, width, height } = day.getBoundingClientRect()
+          const corners = [2, height - 2].map((down) =>
+            document.elementFromPoint(x + width / 2, y + down),
+          )
+          return corners.every((top) => day.contains(top)) ? day.textContent : "covered"
+        })
+        .toContain(name.replace("When ", ""))
+    await isSeen("When Yesterday")
+    await press("When Yesterday")
+    await press(/^Today/)
+    await isSeen("When Today")
+    await press("When Today")
+    await press("Thu 24")
+    const pays = page.getByRole("radiogroup", { name: "This pays the bill of Everyday card" })
+    await userEvent.click(pays.first().getByRole("radio", { name: "No" }))
+    await userEvent.click(pays.last().getByRole("radio", { name: "Yes" }))
+    await isSeen("When Yesterday")
+    await press("Save ₹1,000")
+    await expect
+      .poll(async () => {
+        const rows = await behind.app.rows("transactions")
+        return rows
+          .filter(({ assumed, kind }) => kind === "move" && !assumed)
+          .map(({ date }) => date)
+      })
+      .toEqual(["2026-12-24"])
+  })
 })
 
 it("writes no amount while amounts are hidden", async () => {
