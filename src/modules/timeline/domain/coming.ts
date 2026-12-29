@@ -1,6 +1,6 @@
 import type { DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
-import type { Item } from "./item"
+import { isLoanPayment, type Item } from "./item"
 import { countedIn, type Movement } from "./movements"
 import type { DayProjection } from "./project"
 import type { MoneySnapshot } from "./snapshot"
@@ -16,7 +16,14 @@ export interface ComingRow {
   tone: "in" | "out" | "moved"
   /** It was due, and only a person can say what became of it. */
   waits: Item["entryKind"] | null
+  leads: ComingTo
 }
+
+/** What a row is about, by the id that opens it. */
+export type ComingTo =
+  | { to: "series"; seriesId: string }
+  | { to: "payment-of"; accountId: string }
+  | { to: "bill-of"; accountId: string }
 
 const rowOf = (
   move: Movement,
@@ -32,12 +39,18 @@ const rowOf = (
     return {
       ...{ id: `${card.id} ${bill.statementDate}`, date: bill.dueDate, name: `${card.name} bill` },
       ...{ amount, tone, waits: bill.dueDate < today ? "move" : null },
+      leads: { to: "bill-of", accountId: card.id },
     }
   }
   const { item, due, awaited } = move
   return {
     ...{ id: `${item.id} ${due}`, date: due, name: item.name, amount, tone },
     waits: awaited || due < today ? item.entryKind : null,
+    // The payment of a loan is changed with its account.
+    leads:
+      isLoanPayment(item) && item.toAccountId !== null
+        ? { to: "payment-of", accountId: item.toAccountId }
+        : { to: "series", seriesId: item.seriesId },
   }
 }
 

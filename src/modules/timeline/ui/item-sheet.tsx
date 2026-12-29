@@ -31,7 +31,7 @@ import { ItemForm } from "./item-form"
 import type { NewKind } from "./item-draft"
 import { BillRows } from "./pays-rows"
 import { useEndItem, useLogUse, useSettleItem } from "./use-item-changes"
-import { dueWords, timesText, waitsText } from "./words"
+import { dueWords, timesText, usedLately, waitsText } from "./words"
 
 export type ItemAbout = Repeating | NewKind
 
@@ -241,6 +241,7 @@ function Subscription({ one, today, lists, onDone, onEnd, onChange }: Subscripti
   const { count } = usesIn(details.uses, today)
   const payer = lists.accounts.find(({ id }) => id === item.accountId)
   const { trialEnds } = item
+  const lately = usedLately(one, today, useWriteAmount())
   return (
     <>
       <div>
@@ -253,6 +254,14 @@ function Subscription({ one, today, lists, onDone, onEnd, onChange }: Subscripti
           <Fact about="Paid with" value={payer?.name} />
           {details.tracksUse && (
             <Fact about="Used this week" value={count === 0 ? "Not yet" : timesText(count)} />
+          )}
+          {lately !== null && (
+            <Fact
+              about="In the last 4 weeks"
+              value={
+                lately.cost === null ? "Not used" : `${timesText(lately.times)}, ${lately.cost}`
+              }
+            />
           )}
           {changesOn !== null && (
             <SettingRow

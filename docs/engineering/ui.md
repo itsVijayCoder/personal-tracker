@@ -40,6 +40,7 @@ If a screen needs a look that no pattern has, extend a pattern. If two modules d
 | `Horizon`, `SwipeCard`, `DecisionStack`, `GlanceTile` in `GlanceTiles` | Home | M9 |
 | `SkyFrame`, `FlatSky`, `SkyFigure`, `MoreButton` | The sky of Home around its line, the same without a figure, the figure between its words, and More at the top right of every page of a phone | M9 |
 | `SkyHeader`, `BetweenArrows` | The sky at the top of a place with a figure and more than one page, and one of many, such as a month, between two arrows | M10 |
+| `PartsInSky` | What the figure in the sky is part of: one tall bar, and each part with its amount | M11 |
 | `SectionLink` | From the title of a part to the page with all of it | M10 |
 | `ChartFrame` | A chart with all it shows in a table for a screen reader. Every chart stands in one. | M10 |
 | `Skyline`, `PairedBars`, `MonthBars`, `TrendLine` | Days as bars under the sky, two amounts or one for each month, and how something went over time, by month or in steps by day. One scale for all in `chart-scale.ts`, with zero always in it. | M10 |

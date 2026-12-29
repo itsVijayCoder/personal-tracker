@@ -13,6 +13,7 @@ export {
 } from "./later"
 export { IncomeScreen } from "./income-screen"
 export { MoneyRows } from "./money-rows"
+export { MoneySky } from "./money-sky"
 export { SpendingScreen } from "./spending-screen"
 export { FirstAccount, OwnAccounts } from "./own-accounts"
 export { useSaveCategory, useSavePerson } from "./use-list-changes"

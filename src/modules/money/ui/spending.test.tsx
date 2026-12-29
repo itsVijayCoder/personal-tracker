@@ -167,14 +167,11 @@ describe("this month", () => {
       .toHaveAttribute("aria-valuetext", expect.stringContaining("over"))
   })
 
-  it("leads to categories and to what repeats", async () => {
+  it("leads to categories", async () => {
     await show()
     await expect
       .element(page.getByRole("link", { name: "Edit categories" }))
       .toHaveAttribute("href", "/settings/categories")
-    await expect
-      .element(page.getByRole("link", { name: "Bills and subscriptions" }))
-      .toHaveAttribute("href", "/money/bills")
   })
 })
 

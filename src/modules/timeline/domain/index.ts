@@ -12,7 +12,7 @@ export {
 } from "./change-item"
 export { entryFor } from "./item-entry"
 export { type CheckRow, momentIn, plannedRows, rowsShown, withTimePassed } from "./check-rows"
-export { type ComingRow, comingIn, type Expected, expectedIn } from "./coming"
+export { type ComingRow, comingIn, type ComingTo, type Expected, expectedIn } from "./coming"
 export { timelineContracts } from "./contracts"
 export {
   answersKept,
@@ -67,6 +67,7 @@ export {
   type PlannedMove,
   plannedUntil,
 } from "./movements"
+export { type PlanBar, planBar, type PlanPart } from "./plan-bar"
 export { type DayProjection, project } from "./project"
 export { monthlyTotal, type Repeating, repeatingIn } from "./repeating"
 export { everyText, type Repeat, repeatOf, ruleFor } from "./rule-text"
@@ -84,6 +85,6 @@ export {
   waitKey,
 } from "./snapshot"
 export { spentToday } from "./spent-today"
-export { mondayOf, type UseInput, usesIn } from "./uses"
+export { costPerUse, mondayOf, type UseInput, usesIn, usesLately } from "./uses"
 export { mainIncomeOf, type Window, windowOf } from "./window"
 export { accountsAfter, type EntryChange, withEntry, withItem } from "./with-entry"

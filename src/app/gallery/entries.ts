@@ -40,6 +40,7 @@ import { moreMenu } from "@/components/patterns/more-menu.gallery"
 import { nameChips } from "@/components/patterns/name-chips.gallery"
 import { pageHeader } from "@/components/patterns/page-header.gallery"
 import { pairedBars } from "@/components/patterns/paired-bars.gallery"
+import { partsInSky } from "@/components/patterns/parts-in-sky.gallery"
 import { panelChips } from "@/components/patterns/panel-chips.gallery"
 import { pinPad } from "@/components/patterns/pin-pad.gallery"
 import { quickActions } from "@/components/patterns/quick-actions.gallery"
@@ -113,6 +114,7 @@ export const entries: readonly GalleryEntry[] = [
   nameChips,
   pageHeader,
   pairedBars,
+  partsInSky,
   panelChips,
   pinPad,
   quickActions,

@@ -18,6 +18,12 @@ export const HomeLists = dynamic(() => import("./home-lists").then((file) => fil
   loading: RowsLoading,
 })
 
+/** What is below the bar of Plan. */
+export const PlanLists = dynamic(() => import("./plan-lists").then((file) => file.PlanLists), {
+  ssr: false,
+  loading: RowsLoading,
+})
+
 /** The whole page of what repeats. Its frame comes first, so that no other page carries it. */
 export const BillsAndSubscriptions = dynamic(
   () => import("./repeating-lists").then((file) => file.BillsAndSubscriptions),

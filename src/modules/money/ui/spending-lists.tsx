@@ -33,7 +33,6 @@ import { Balance } from "./balance"
 import { moreOrLess } from "./change-text"
 import { EntryRow } from "./entry-row"
 import { EntryRows } from "./entry-rows"
-import { RepeatingLink } from "./repeating-link"
 import { useSettled } from "./use-settled"
 import { WithLists } from "./with-lists"
 
@@ -60,9 +59,6 @@ export function SpendingLists({ view, chosen, onWhole }: SpendingListsProps) {
             ) : (
               <Biggest {...{ view, lists }} />
             )}
-            <div className="mt-3.5">
-              <RepeatingLink />
-            </div>
             <div className="wide:grid wide:grid-cols-2 wide:gap-x-8.5">
               <div className="min-w-0">
                 <WhereItWent {...{ view, lists }} />

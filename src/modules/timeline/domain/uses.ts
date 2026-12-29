@@ -1,7 +1,9 @@
 import * as z from "zod"
 import { addDays, type DateKey, dateKey, daysBetween } from "@/shared/date"
 import { id } from "@/shared/id"
-import type { WeekOfUse } from "./item"
+import { type Paise, rupees } from "@/shared/money"
+import { monthlyPrice } from "./horizon-sky"
+import type { Item, WeekOfUse } from "./item"
 
 const aMonday: DateKey = "2024-01-01"
 
@@ -16,6 +18,33 @@ export function usesIn(uses: readonly WeekOfUse[], date: DateKey): WeekOfUse {
   const weekOf = mondayOf(date)
   return uses.find((week) => week.weekOf === weekOf) ?? { weekOf, count: 0, version: 0 }
 }
+
+const weeksLately = 4
+/** With fewer weeks known, nobody can say how much something is used. */
+const weeksNeeded = 3
+
+/**
+ * How often something was used in the last four weeks: the finished ones that are known, scaled up to
+ * four, and this one so far. Null until enough is known. A week that nobody counted is not one
+ * without a use.
+ */
+export function usesLately(uses: readonly WeekOfUse[], today: DateKey): number | null {
+  const monday = mondayOf(today)
+  const first = addDays(monday, -7 * weeksLately)
+  const finished = uses.filter(({ weekOf }) => weekOf >= first && weekOf < monday)
+  if (finished.length < weeksNeeded) return null
+  const used = finished.reduce((sum, { count }) => sum + count, 0)
+  return Math.round((used * weeksLately) / finished.length) + usesIn(uses, today).count
+}
+
+/** What one use costs, by the price of a month and to the rupee. Null without a use. */
+export const costPerUse = (
+  item: Pick<Item, "amount" | "rule">,
+  uses: number | null,
+): Paise | null =>
+  uses === null || uses === 0
+    ? null
+    : rupees(Math.max(1, Math.round(monthlyPrice(item) / uses / rupees(1))))
 
 /**
  * How often a subscription was used in one week, all of it. A sum and not one more, so that sending

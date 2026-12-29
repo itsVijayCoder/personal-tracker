@@ -22,7 +22,7 @@ const colours = {
 
 type PartColour = keyof typeof colours
 
-interface Part {
+export interface Part {
   key: string
   label: string
   value: number
@@ -49,11 +49,18 @@ function percents(values: readonly number[]): number[] {
   )
 }
 
+interface SplitBarProps {
+  parts: readonly Part[]
+  label: string
+  /** For the one bar that a page is about. */
+  isTall?: boolean
+}
+
 /**
  * What one amount is made of. The parts are named beside it, so colour is not the only sign. While
  * amounts are hidden, only the shape is left.
  */
-export function SplitBar({ parts, label }: { parts: readonly Part[]; label: string }) {
+export function SplitBar({ parts, label, isTall = false }: SplitBarProps) {
   const { hidden } = usePreferences()
   const percent = percents(parts.map(({ value }) => Math.max(value, 0)))
   const drawn = parts.map((part, index) => ({ ...part, percent: percent[index] ?? 0 }))
@@ -65,7 +72,7 @@ export function SplitBar({ parts, label }: { parts: readonly Part[]; label: stri
     <div
       role="img"
       aria-label={`${label}: ${inWords.join(", ")}`}
-      className="mark flex min-h-7 gap-0.5 overflow-hidden rounded-[9px]"
+      className={`mark flex gap-0.5 overflow-hidden rounded-[9px] ${isTall ? "min-h-8.5" : "min-h-7"}`}
     >
       {drawn
         .filter(({ value }) => value > 0)
