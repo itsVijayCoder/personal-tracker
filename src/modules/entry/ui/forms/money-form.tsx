@@ -29,6 +29,7 @@ import {
   newDraft,
   reduceDraft,
   withDebt,
+  withGoal,
 } from "../../domain"
 import { kinds } from "../kinds"
 import { useSendEntry } from "../use-send-entry"
@@ -85,14 +86,18 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
   const { open: isOpen, draft: now, mode, saving, unanswered, said } = useEntryScreen()
   const [id] = useState(newId)
   // What was sent stays as it was until an answer says what became of it.
-  const withDebtNow = (draft: Draft) =>
-    saving || unanswered !== null
-      ? draft
-      : withDebt(draft, isOld || mayChange || isUnknown ? null : { lists, snapshot })
+  const filledIn = (draft: Draft) => {
+    if (saving || unanswered !== null) return draft
+    const figures = isOld || mayChange || isUnknown ? null : { lists, snapshot }
+    return withGoal(withDebt(draft, figures), { lists, snapshot })
+  }
   // While the sheet goes away, it still shows what was on it.
   const [last, setLast] = useState({ of: now, shown: now })
-  const followed = now && withDebtNow(now)
-  const isNew = now !== last.of || followed?.keypad.written !== last.shown?.keypad.written
+  const followed = now && filledIn(now)
+  const isNew =
+    now !== last.of ||
+    followed?.keypad.written !== last.shown?.keypad.written ||
+    followed?.goalId !== last.shown?.goalId
   if (isOpen && isNew) setLast({ of: now, shown: followed })
   const draft = (isOpen ? followed : last.shown) ?? newDraft({ id, mode, today }, lists)
   const [open, setOpen] = useState<PanelState["open"]>(null)
@@ -115,7 +120,7 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
     useEntryScreen.setState((now) =>
       now.saving
         ? now
-        : { draft: reduceDraft(withDebtNow(now.draft ?? draft), action, lists), said: null },
+        : { draft: reduceDraft(filledIn(now.draft ?? draft), action, lists), said: null },
     )
   }
   const focusAmount = () => {

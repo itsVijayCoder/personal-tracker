@@ -16,6 +16,7 @@ import { settingsRow } from "../../../../tests/fixtures/settings"
 import { type MoneyApp, openMoney } from "../../../../tests/memory/money-app"
 import type { Start } from "../../../../tests/memory/world"
 import {
+  askedOf,
   type Draft,
   type DraftAction,
   draftForGoal,
@@ -26,6 +27,7 @@ import {
   readyEntry,
   reduceDraft,
   sendingOf,
+  withGoal,
 } from "."
 
 const withAmount = { keypad: keypadOf(1_000_00) }
@@ -182,5 +184,60 @@ describe("saving for a goal in one tap", () => {
     const now = await known(await openMoney({ ...inside, items: [plan] }))
     const draft = draftForGoal(bike, 1_000_00, now, idOf("new"))
     expect(draft && readyEntry(draft, now)).toBeNull()
+  })
+})
+
+describe("an entry that pays what repeats for a goal", () => {
+  const plan = (goalId: string, change: object = {}) =>
+    itemRow("To savings", {
+      ...({ entryKind: "move", label: "move", toAccountId: savings } as const),
+      ...{ amount: 1_000_00, startsOn: "2026-12-25", goalId, ...change },
+    })
+  const put = { ...after(start("move"), from(bank), to(savings)), ...withAmount }
+  const withPlan = async (goalId: string) =>
+    known(await openMoney({ ...inside, items: [plan(goalId)] }))
+  type Known = Awaited<ReturnType<typeof withPlan>>
+  const sent = (draft: Draft, now: Known) =>
+    sendingOf(withGoal(draft, now), now.lists, now.snapshot)
+  const say = (is: boolean, { snapshot }: Known): DraftAction => {
+    const [offer] = askedOf(put, snapshot).offers
+    if (offer === undefined) throw new Error("nothing is asked")
+    return { do: "pays", match: offer.match, is }
+  }
+
+  it("is for that goal as well, also for one that has ended", async () => {
+    for (const goalId of [bike, trip]) {
+      const now = await withPlan(goalId)
+      const shown = withGoal(put, now)
+      expect(goalsFor(shown, now.lists).map(({ id }) => id)).toContain(goalId)
+      expect(sent(put, now)).toMatchObject({ as: "settle", input: { entry: { goalId } } })
+    }
+  })
+
+  it("is for none once somebody says that it does not pay it", async () => {
+    const now = await withPlan(bike)
+    const draft = after(withGoal(put, now), say(false, now))
+    expect(sent(draft, now)).toMatchObject({ as: "entry", input: { goalId: null } })
+  })
+
+  it("is for what somebody picked, a goal or none", async () => {
+    const now = await withPlan(trip)
+    const picked = after(put, forBike)
+    expect(sent(picked, now)).toMatchObject({ as: "settle", input: { entry: { goalId: bike } } })
+    const none = after(withGoal(put, now), { do: "goal", goalId: null })
+    expect(sent(none, now)).toMatchObject({ as: "settle", input: { entry: { goalId: null } } })
+  })
+
+  it("asks anew after it went where no goal is", async () => {
+    const now = await withPlan(bike)
+    const none = after(put, { do: "goal", goalId: null }, to(card), to(savings))
+    expect(sent(none, now)).toMatchObject({ as: "settle", input: { entry: { goalId: bike } } })
+  })
+
+  it("keeps the goal in sight while another amount is typed", async () => {
+    const now = await withPlan(bike)
+    const emptied = { ...withGoal(put, now), keypad: keypadOf(0) }
+    const cleared = { ...emptied, keypad: { ...emptied.keypad, written: "" } }
+    expect(withGoal(cleared, now).goalId).toBe(bike)
   })
 })

@@ -5,7 +5,8 @@ import { closeEntry, openEntry, openEntryToChange, useEntryScreen } from "@/clie
 import { useLock } from "@/client/stores/lock"
 import { setPreferences } from "@/components/preferences/preferences"
 import { moneyContracts as routes, type MoneyLists } from "@/modules/money/domain"
-import { categoryOf, entryRow, goalRow, idOf } from "../../../../tests/fixtures/lists"
+import { type SettleInput, timelineContracts } from "@/modules/timeline/domain"
+import { categoryOf, entryRow, goalRow, idOf, itemRow } from "../../../../tests/fixtures/lists"
 import { EntryButtons } from "."
 import {
   amount,
@@ -121,6 +122,27 @@ describe("the goal of a transfer", () => {
     await gone()
     expect(saved()).toMatchObject([{ goalId: idOf("Bike"), amount: 1_000_00 }])
     expect((await behind.app.lists()).goals).toMatchObject([{ holds: 1_000_00 }, { holds: 0 }])
+  })
+
+  it("is that of what it pays, and nobody has to say it again", async () => {
+    await putBehind({
+      goals,
+      items: [
+        itemRow("To savings", {
+          ...({ entryKind: "move", label: "move", toAccountId: idOf("Savings") } as const),
+          ...{ amount: 1_000_00, startsOn: "2026-12-25", goalId: idOf("Trip") },
+        }),
+      ],
+    })
+    await start("move")
+    await type("1000")
+    await choose("To", "Savings")
+    await expect.element(pill).toHaveAccessibleName("Goal Trip")
+    await press("Save ₹1,000")
+    await gone()
+    const [{ entry } = {}] = behind.server.asked(timelineContracts.settle) as SettleInput[]
+    expect(entry).toMatchObject({ goalId: idOf("Trip") })
+    expect((await behind.app.lists()).goals).toMatchObject([{ holds: 0 }, { holds: 1_000_00 }])
   })
 
   it("is left out where nobody saves for anything", async () => {

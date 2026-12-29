@@ -405,6 +405,53 @@ describe.each(moneyWorlds)("goals in %s", (_, open) => {
     })
   })
 
+  describe("what repeats for a goal", () => {
+    const plan = (change: object = {}) =>
+      itemRow("To the bike", {
+        ...{ entryKind: "move", label: "move", ...moved, amount: 1_000_00, goalId: bike },
+        ...{ rule: { repeats: "month", every: 1, day: 24 }, startsOn: "2026-12-24", ...change },
+      })
+    const pay = (change: Partial<EntryInput>) => {
+      const { goalId: _, ...entry } = newEntry({})
+      const about = { itemId: idOf("To the bike"), date: "2026-12-24", result: "paid" } as const
+      return app.settle({ ...about, entry: { ...entry, ...change } })
+    }
+    const goalOfIt = async () =>
+      (await app.rows("transactions")).find(({ itemId }) => itemId !== null)?.goalId
+
+    it("gives its goal to an entry that says nothing of one", async () => {
+      await begin(openings(5_000_00, 4_000_00), { items: [plan()] })
+      await pay({})
+      expect(await goalOfIt()).toBe(bike)
+      expect((await said(app)).holds).toEqual({ Bike: 6_000_00, Trip: 4_000_00 })
+    })
+
+    it.each([null, trip])("lets somebody say another, or none: %s", async (goalId) => {
+      await begin(openings(5_000_00, 4_000_00), { items: [plan()] })
+      await pay({ goalId })
+      expect(await goalOfIt()).toBe(goalId)
+    })
+
+    it("does so for one that has ended since, which nothing else can have", async () => {
+      const goals = [goalRow("Bike", { status: "ended" }), goalRow("Trip", { position: 1 })]
+      await begin(goals, { items: [plan()] })
+      expect(await refusal(app.saveEntry(newEntry({ goalId: bike, amount: 10_00 })))).toBe(
+        "Bike has ended. Pick another goal.",
+      )
+      await pay({ goalId: bike })
+      expect(await goalOfIt()).toBe(bike)
+      expect((await said(app)).holds).toMatchObject({ Trip: 0 })
+    })
+
+    it("gives none to an entry between accounts that hold nothing set aside", async () => {
+      await begin(openings(5_000_00), {
+        items: [plan({ entryKind: "out", label: "bill", toAccountId: null, categoryId: food })],
+      })
+      await pay({ kind: "out", toAccountId: null, categoryId: food })
+      expect(await goalOfIt()).toBeNull()
+    })
+  })
+
   describe("on two devices", () => {
     it("cannot both have the last of the savings", async () => {
       await begin(openings(5_000_00, 4_000_00))

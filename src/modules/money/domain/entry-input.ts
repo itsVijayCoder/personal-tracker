@@ -30,7 +30,7 @@ export const entryInput = z
     date: dateKey,
     note,
     categoryId: id.nullable(),
-    /** The goal whose money it is. Left out, it stays what it was. */
+    /** The goal whose money it is. Left out, it stays what it was, or is that of what it pays. */
     goalId: id.nullable().optional(),
     /** The figure that was checked on its day included it already, for `accountId`. */
     beforeCheck: z.boolean(),
@@ -174,8 +174,12 @@ function targetProblem({ kind, accountId, toAccountId }: Placed, lists: Lists, b
   return accountProblem(toAccountId, lists, before)
 }
 
-function goalProblem({ goalId }: Placed, { goals }: Lists, before: Before) {
-  if (goalId == null || goalId === before?.goalId) return undefined
+function goalProblem(
+  { goalId }: Placed,
+  { goals }: Lists,
+  kept: readonly (string | null | undefined)[],
+) {
+  if (goalId == null || kept.includes(goalId)) return undefined
   const goal = goals.find(({ id }) => id === goalId)
   if (goal === undefined) return "This goal is not there any more. Pick another one."
   return goal.ended ? `${goal.name} has ended. Pick another goal.` : undefined
@@ -198,16 +202,16 @@ export function entryProblems(
   }: {
     before: Before
     today: DateKey
-    /** The category of what it pays. */
-    ofItem?: string | null
+    /** What it pays. An entry may have what that has. */
+    ofItem?: Pick<Entry, "categoryId" | "goalId"> | null
   },
 ): Partial<Record<EntryField, string>> {
   const problems = {
     date: input.date > today ? "This day is still to come." : undefined,
     accountId: accountProblem(input.accountId, lists, before),
     toAccountId: targetProblem(input, lists, before),
-    categoryId: categoryProblem(input, lists, [before?.categoryId, ofItem]),
-    goalId: goalProblem(input, lists, before),
+    categoryId: categoryProblem(input, lists, [before?.categoryId, ofItem?.categoryId]),
+    goalId: goalProblem(input, lists, [before?.goalId, ofItem?.goalId]),
   }
   return Object.fromEntries(Object.entries(problems).filter(([, problem]) => problem !== undefined))
 }

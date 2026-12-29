@@ -26,7 +26,7 @@ export function draftForGoal(
   const draft = reduceDraft(empty, { do: "shortcut", shortcut }, lists)
   return {
     ...draft,
-    goalId,
+    ...{ goalId, goalChosen: true },
     ...(amount !== null && { keypad: keypadOf(amount), filled: true }),
   }
 }

@@ -68,6 +68,8 @@ export interface Draft {
   toAccountId: string | null
   /** The goal whose money it is, where it changes what is set aside. */
   goalId: string | null
+  /** Somebody picked it, or picked none. Until then it is that of what the entry pays. */
+  goalChosen: boolean
   /** Set when an expense will be paid back, with nobody until one is chosen. */
   payer: { personId: string | null } | null
   /** What was answered to "Was this before you checked?", for each side. No until somebody says so. */
@@ -347,6 +349,7 @@ export function blankDraft({
     accountChosen: false,
     toAccountId: null,
     goalId: null,
+    goalChosen: false,
     payer: null,
     beforeCheck: false,
     toBeforeCheck: false,
@@ -379,6 +382,7 @@ export function draftOf(entry: SeenEntry): Draft {
     accountChosen: true,
     toAccountId: isOwed ? null : toAccountId,
     goalId,
+    goalChosen: goalId !== null,
     payer: isOwed ? { personId: toAccountId } : null,
     beforeCheck,
     toBeforeCheck,
@@ -438,7 +442,7 @@ const withoutDue = (before: Draft, after: Draft): Draft =>
     : { ...after, openedFor: { ...after.openedFor, fills: false } }
 
 /** Whether a goal can be named. Lent money is of none, unless it leaves the savings. */
-const mayNameGoal = (draft: Draft, { accounts }: Pick<MoneyLists, "accounts">): boolean =>
+export const mayNameGoal = (draft: Draft, { accounts }: Pick<MoneyLists, "accounts">): boolean =>
   mayHaveGoal({ accountId: draft.accountId, toAccountId: goalOf(draft) }, accounts)
 
 /** The goals that an entry can be for. One that has ended stays with an entry that it has. */
@@ -452,7 +456,9 @@ export const goalsFor = (
 
 /** What moves between other accounts by now is of no goal. */
 const withoutGoal = (draft: Draft, lists: MoneyLists): Draft =>
-  draft.goalId === null || mayNameGoal(draft, lists) ? draft : { ...draft, goalId: null }
+  (draft.goalId === null && !draft.goalChosen) || mayNameGoal(draft, lists)
+    ? draft
+    : { ...draft, goalId: null, goalChosen: false }
 
 /** The entry after one thing was done on the screen. */
 export const reduceDraft = (draft: Draft, action: DraftAction, lists: MoneyLists): Draft =>
@@ -480,7 +486,7 @@ function reduce(draft: Draft, action: DraftAction, lists: MoneyLists): Draft {
     case "swap":
       return draft.toAccountId === null ? draft : withSide(draft, "from", draft.toAccountId)
     case "goal":
-      return { ...draft, goalId: action.goalId }
+      return { ...draft, goalId: action.goalId, goalChosen: true }
     case "shortcut":
       return withShortcut(draft, action.shortcut)
     case "payer":

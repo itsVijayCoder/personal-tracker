@@ -269,6 +269,25 @@ describe("a salary that has not come", () => {
   })
 })
 
+describe("a move that repeats for a goal", () => {
+  it("gives it what is moved, also when that is said by hand", async () => {
+    await putBehind({
+      goals: [goalRow("Bike")],
+      items: [
+        itemRow("Put by", {
+          ...({ entryKind: "move", label: "move", toAccountId: idOf("Savings") } as const),
+          ...{ amount: 1_000_00, rule: monthly(24), startsOn: "2026-12-24", goalId: idOf("Bike") },
+        }),
+      ],
+    })
+    await show()
+    await userEvent.click(row(/Put by/))
+    await press("It is done")
+    await gone("Put by")
+    await expect.poll(async () => (await behind.app.lists()).goals[0]?.holds).toBe(1_000_00)
+  })
+})
+
 describe("the bill of a card", () => {
   const owing = {
     accounts: [accountRow("Main bank"), cardRow("Everyday card", { position: 1 })],

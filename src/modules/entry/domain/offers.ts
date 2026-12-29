@@ -1,9 +1,16 @@
-import { billAnswered, type Entry, entryFrom, paysTheSame, reopened } from "@/modules/money/domain"
+import {
+  billAnswered,
+  type Entry,
+  entryFrom,
+  type MoneyLists,
+  paysTheSame,
+  reopened,
+} from "@/modules/money/domain"
 import { knownFrom, type MoneySnapshot, withEntry } from "@/modules/timeline/domain"
 import type { DateKey } from "@/shared/date"
 import { invariant } from "@/shared/invariant"
 import { type BillOffer, billOffersFor, billPaid } from "./bill-offers"
-import { type Draft, toEntry } from "./draft"
+import { type Draft, mayNameGoal, toEntry } from "./draft"
 import { amountOf } from "./keypad"
 import { type Answered, type Match, matchesOf, matchOpened } from "./match-items"
 
@@ -96,6 +103,19 @@ export function askedOf(draft: Draft, snapshot: MoneySnapshot): Asked {
   const isAsking = bills.some(({ answer }) => answer === null)
   const paysBill = billPaid(bills, typed, snapshot)
   return { ...nothingAsked, offers, bills, isAsking, match, paysBill }
+}
+
+/**
+ * Fills in the goal of what it pays, until somebody picks one. An entry that is not complete yet
+ * keeps the goal that it had, as nobody can tell what it will pay.
+ */
+export function withGoal(
+  draft: Draft,
+  { lists, snapshot }: { lists: Pick<MoneyLists, "accounts">; snapshot: MoneySnapshot },
+): Draft {
+  if (draft.goalChosen || entryIn(draft, snapshot) === null) return draft
+  const goalId = askedOf(draft, snapshot).match?.item.goalId ?? null
+  return { ...draft, goalId: mayNameGoal(draft, lists) ? goalId : null }
 }
 
 /** The entries that a new one takes the place of. */

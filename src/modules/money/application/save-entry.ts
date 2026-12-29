@@ -41,11 +41,12 @@ export function entryToStore(
   typed: EntryInput,
   { today, now }: Pick<Context, "today" | "now">,
   /** What it pays, when that is an item. */
-  item?: Pick<StoredItem, "categoryId">,
+  item: Pick<StoredItem, "categoryId" | "goalId"> | null = null,
 ): Typed {
-  const { goalId = null } = typed
+  // A new one that says nothing of a goal is for that of what it pays.
+  const goalId = typed.goalId === undefined && known === null ? item?.goalId : typed.goalId
   const input =
-    typed.goalId === undefined
+    goalId === undefined
       ? typed
       : { ...typed, goalId: withItsGoal(stored, { ...typed, goalId }).goalId }
   const checksOf = (id: string) =>
@@ -68,7 +69,7 @@ export function entryToStore(
   refuseProblems(
     entryProblems(input, toLists(stored, today), {
       ...{ before, today },
-      ofItem: item?.categoryId ?? null,
+      ofItem: item,
     }),
   )
   return { before, after: rowFor(before), isStored: false }
