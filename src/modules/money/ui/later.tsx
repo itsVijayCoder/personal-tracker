@@ -28,6 +28,21 @@ export const OfferSheet = dynamic(() => import("./budget-sheets").then((file) =>
   ssr: false,
 })
 
+export const GoalSheet = dynamic(() => import("./goal-sheet").then((file) => file.GoalSheet), {
+  ssr: false,
+})
+export const GoalFormSheet = dynamic(
+  () => import("./goal-forms").then((file) => file.GoalFormSheet),
+  { ssr: false },
+)
+/** Asked by a change that takes away what goals hold, which is seldom. */
+export const AskedGoals = dynamic(() => import("./from-goals").then((file) => file.AskedGoals), {
+  ssr: false,
+})
+export const OverSheet = dynamic(() => import("./from-goals").then((file) => file.OverSheet), {
+  ssr: false,
+})
+
 /* What a page of its own shows. A page loads its frame first, so that no other page carries it. */
 
 export const AccountList = dynamic(

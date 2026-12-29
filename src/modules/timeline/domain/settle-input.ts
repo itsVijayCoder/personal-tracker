@@ -1,5 +1,5 @@
 import * as z from "zod"
-import { entryInput } from "@/modules/money/domain"
+import { asksGoals, entryInput } from "@/modules/money/domain"
 import { dateKey } from "@/shared/date"
 import { id } from "@/shared/id"
 
@@ -15,6 +15,7 @@ export const settleInput = z
     entry: entryInput.optional(),
     /** Nobody typed the amount, so of a loan it must not be more than what is owed now. */
     asExpected: z.literal(true).optional(),
+    ...asksGoals,
   })
   .refine(({ result, entry }) => result === "paid" || entry === undefined, {
     path: ["entry"],

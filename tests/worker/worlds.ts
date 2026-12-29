@@ -24,6 +24,8 @@ const inOrder = [
   "categories",
   "categoryWords",
   "balanceChecks",
+  "goals",
+  "goalCorrections",
   "items",
   "transactions",
   "settlements",
@@ -48,6 +50,9 @@ export const openD1 = async (start: Start): Promise<World> => {
       "UPDATE data_state SET revision = 0",
     ].map((sql) => env.DB.prepare(sql)),
   )
+  const known: readonly string[] = ["settings", ...inOrder]
+  const left = Object.keys(start).filter((name) => !known.includes(name))
+  if (left.length > 0) throw new Error(`nothing fills ${left.join(", ")}`)
   for (const name of inOrder) {
     const rows = start[name] ?? []
     // One statement takes no more bound values, and one batch is much faster than each on its own.

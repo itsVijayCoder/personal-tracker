@@ -12,7 +12,6 @@ import { cardsIn, upToDate } from "./cards"
 import { stateOf } from "./items"
 import { accountStates } from "./listed"
 import type { StoredLists } from "./ports"
-import { entryOf } from "./rows"
 
 /** What a screen needs to change each item. The uses of a series are those of its first item. */
 const detailsOf = ({ items, uses }: StoredLists): MoneySnapshot["details"] =>
@@ -66,9 +65,9 @@ export function factsOf(rows: StoredLists, today: DateKey): MoneySnapshot {
     items,
     details: detailsOf(stored),
     cards: cardsIn(stored, today),
-    assumed: [...stored.assumed, ...ofBills].map(entryOf),
+    assumed: [...stored.assumed, ...ofBills],
     settings: { ...startSettings, cushion: stored.settings.cushion },
-    everydayToday: spentToday(stored.spentToday.map(entryOf), today),
+    everydayToday: spentToday(stored.spentToday, today),
     waitsSince: waitsSince(stored),
     mainIncome: mainIncomeOf(items, today),
   }

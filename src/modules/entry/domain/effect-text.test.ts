@@ -28,6 +28,7 @@ const draft = (amount: number, change: Partial<Draft> = {}): Draft => ({
   accountId: bank.id,
   accountChosen: false,
   toAccountId: null,
+  goalId: null,
   payer: null,
   beforeCheck: false,
   toBeforeCheck: false,

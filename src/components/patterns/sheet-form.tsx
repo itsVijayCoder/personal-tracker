@@ -27,7 +27,8 @@ export function SheetForm({ save, onSave, isHeld = false, children, below }: She
     <>
       <form
         noValidate
-        className="grid gap-4"
+        // One column that is as wide as the sheet, whatever scrolls sideways in it.
+        className="grid grid-cols-1 gap-4"
         onSubmit={(event) => {
           event.preventDefault()
           const form = event.currentTarget
@@ -39,7 +40,7 @@ export function SheetForm({ save, onSave, isHeld = false, children, below }: She
             ?.focus()
         }}
       >
-        <div className="grid gap-4" inert={isHeld}>
+        <div className="grid grid-cols-1 gap-4" inert={isHeld}>
           {children}
         </div>
         <Button ref={button} type="submit" size="wide" className="mt-1">

@@ -13,7 +13,6 @@ import {
 import { isInTimeOf } from "./answers"
 import { cardsIn } from "./cards"
 import type { MoneyReader, MoneyRows, PaidBill, StoredLists, ToCard } from "./ports"
-import { entryOf } from "./rows"
 
 type Changes = readonly Change<MoneyRows>[]
 export type OldBillReader = Pick<MoneyReader, "lists" | "listsAndEntry" | "billPaidBy">
@@ -53,7 +52,7 @@ export async function replacedBy(
   for (const { after } of entrySteps(own)) {
     const facts = cards.find(({ accountId }) => accountId === after?.toAccountId)
     if (after?.kind !== "move" || facts === undefined || after.notForBill) continue
-    if (billOfDay(facts.bills, entryOf(after), facts) !== undefined) continue
+    if (billOfDay(facts.bills, after, facts) !== undefined) continue
     if (after.assumed && after.itemId === null) {
       const bill = await money.billPaidBy(after)
       if (bill === null || !isPaidAfter(bill, own, after.id)) continue

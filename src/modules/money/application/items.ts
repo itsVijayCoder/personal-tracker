@@ -9,10 +9,10 @@ import type { StoredLists } from "./ports"
 
 /** An item as the rules know it. */
 export function itemOf(row: StoredItem): Item {
-  const { id, seriesId, entryKind, label, accountId, toAccountId, name, amount } = row
+  const { id, seriesId, entryKind, label, accountId, toAccountId, goalId, name, amount } = row
   const { categoryId, rule, startsOn, endsOn, isMainIncome, trialEnds } = row
   return {
-    ...{ id, seriesId, entryKind, label, accountId, toAccountId, goalId: null, name, amount },
+    ...{ id, seriesId, entryKind, label, accountId, toAccountId, goalId, name, amount },
     ...{ categoryId, rule, startsOn, endsOn, isMainIncome, trialEnds },
   }
 }

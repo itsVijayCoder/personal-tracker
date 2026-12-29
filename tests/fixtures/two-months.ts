@@ -6,6 +6,7 @@ import {
   cardRow,
   categoryOf,
   checkRow,
+  goalRow,
   entryRow,
   idOf,
   itemRow,
@@ -64,7 +65,7 @@ const ahead = (name: string, category: string, day: number, rupees: number, acco
 const items = [
   ahead("Rent", "House", 1, 22_000, "Home account"),
   ahead("Electricity", "Bills", 9, 2_180, "Home account"),
-  ahead("Music", "Subscriptions", 7, 119, "Online card"),
+  { ...ahead("Music", "Subscriptions", 7, 119, "Online card"), label: "subscription" as const },
   itemRow("Salary", {
     ...{ entryKind: "in", label: "income", amount: 85_000_00, isMainIncome: true },
     ...{ categoryId: categoryOf("Salary").id, startsOn: "2026-12-31" },
@@ -124,6 +125,12 @@ const bought = everyday.flatMap((rupees, at): StoredEntry[] => {
   // Today has two.
   return date === today ? [one(note, 140, 1), one("Coffee", 120, 2)] : [one(note, rupees, 1)]
 })
+
+/** What all of the savings are for. */
+export const savedFor = [
+  goalRow("Emergency fund", { target: 1_00_000_00, monthly: 4_000_00, opening: 38_000_00 }),
+  goalRow("Goa trip", { target: 20_000_00, monthly: 2_500_00, opening: 6_500_00, position: 1 }),
+]
 
 export const twoMonths = {
   accountTypes: startTypes,

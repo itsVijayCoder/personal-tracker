@@ -19,13 +19,14 @@ import { AccountSheet } from "@/modules/money/ui"
 import { lastDayAhead } from "@/modules/timeline/domain"
 import { repeatName } from "@/modules/timeline/ui"
 import type { DateKey } from "@/shared/date"
-import { choicesFor, mayPay, mayPlan } from "../../domain"
+import { choicesFor, goalsFor, mayPay, mayPlan } from "../../domain"
+import { GoalChoice, nameOfGoal } from "./goal-choice"
 import { Held } from "./held"
 import type { PartProps } from "./part"
 import { RepeatChoice } from "./repeat"
 import { useAddPerson } from "./use-add-person"
 
-type PanelId = "account" | "from" | "to" | "when" | "more"
+type PanelId = "account" | "from" | "to" | "when" | "more" | "goal"
 interface OpenPanel {
   id: PanelId
   /** The list of accounts opens at the people below it. */
@@ -55,6 +56,7 @@ export function Panels({
   const { mode, date, payer, filled, repeat } = draft
   const isPlannable = mayPlan(draft)
   const isMove = mode === "move"
+  const goals = goalsFor(draft, lists)
 
   const accountPanel = (id: "account" | "from" | "to", label: string, width: number) => {
     const side = id === "to" ? "to" : "from"
@@ -152,6 +154,27 @@ export function Panels({
                       {isPlannable && <RepeatChoice {...{ draft, lists, change, today }} />}
                       {mode === "out" && <Payback {...{ draft, lists, change }} />}
                     </>
+                  ),
+                },
+              ]
+            : []),
+          ...(goals.length > 0
+            ? [
+                {
+                  id: "goal" as const,
+                  label: "Goal",
+                  value: nameOfGoal(draft, lists),
+                  width: 1,
+                  ...(isMove && { opensElsewhere: "phone" as const }),
+                  content: (close: () => void) => (
+                    <GoalChoice
+                      {...{ goals, isOld }}
+                      value={draft.goalId}
+                      onPick={(goalId) => {
+                        change({ do: "goal", goalId })
+                        close()
+                      }}
+                    />
                   ),
                 },
               ]

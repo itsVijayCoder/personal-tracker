@@ -119,6 +119,7 @@ describe.each(moneyWorlds)("entries in %s", (_, open) => {
         updatedAt: contextOf().now,
         enteredAt: contextOf().now,
         note: "Lunch with Meena",
+        goalId: null,
         itemId: null,
         assumed: false,
         beforeCheck: false,

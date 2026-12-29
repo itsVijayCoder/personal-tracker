@@ -1,6 +1,7 @@
 import * as z from "zod"
 import { dateKey } from "@/shared/date"
 import { id } from "@/shared/id"
+import { asksGoals } from "./goal-input"
 import { amountLimits, tooMuch } from "./limits"
 
 /** An item or a card by its id, and the day of it that is meant. */
@@ -43,5 +44,6 @@ export const checkInput = z.strictObject({
   rows: z.array(answeredRow).max(mostRows),
   /** The cash that was taken out and that nobody wrote down, when somebody said so. */
   missedWithdrawal: z.strictObject({ accountId: id, amount: z.int().min(1) }).nullable(),
+  ...asksGoals,
 })
 export type CheckInput = z.infer<typeof checkInput>

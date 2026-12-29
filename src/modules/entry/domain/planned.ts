@@ -45,14 +45,14 @@ const labels = { out: "bill", in: "income", move: "move" } as const satisfies Pa
  */
 export function toItem(draft: Draft, lists: MoneyLists, today: DateKey): SaveItemInput {
   const entry = toEntry(draft)
-  const { id, kind, accountId, toAccountId, amount, categoryId, date } = entry
+  const { id, kind, accountId, toAccountId, goalId, amount, categoryId, date } = entry
   invariant(kind !== "back" && entry.version === 0, "a refund or an old entry that is planned")
   const isSubscription = isForSubscription(draft, lists)
   const isAhead = date > today
   const rule = ruleFor(draft.repeat, date)
   return {
     // Its first entry has the same one, in another table.
-    ...{ id, version: 0, entryKind: kind, accountId, toAccountId, amount, rule },
+    ...{ id, version: 0, entryKind: kind, accountId, toAccountId, goalId, amount, rule },
     label: isSubscription ? "subscription" : labels[kind],
     name: nameOf(draft, lists),
     // What somebody pays back keeps the category in which it was spent.

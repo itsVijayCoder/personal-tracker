@@ -1,5 +1,5 @@
 import { categoryMeant, mayPay } from "@/modules/entry/domain"
-import { isHidden, type MoneyLists, shownCategories } from "@/modules/money/domain"
+import { isHidden, mayHaveGoal, type MoneyLists, shownCategories } from "@/modules/money/domain"
 import { addDays, addMonths, type DateKey, dateKey } from "@/shared/date"
 import { newId } from "@/shared/id"
 import { readAmount } from "@/shared/money"
@@ -21,6 +21,8 @@ export interface ItemDraft extends Pick<
   ItemInput,
   "id" | "version" | "entryKind" | "label" | "name" | "toAccountId" | "isMainIncome" | "tracksUse"
 > {
+  /** The goal that each entry of it is for. */
+  goalId: string | null
   amount: string | undefined
   repeat: Repeat | null
   /** What stands in the field for its next day, which need not be one. */
@@ -55,6 +57,7 @@ export function newItem(
     startsOn: label === "bill" ? addDays(today, 7) : addMonths(today, 1),
     accountId: (all.find(({ id }) => id === usual) ?? all[0])?.id ?? null,
     toAccountId: null,
+    goalId: null,
     categoryId: isSubscription ? (own?.id ?? null) : null,
     isMainIncome,
     ...{ isTrial: false, tracksUse: isSubscription, cancelUrl: "" },
@@ -69,9 +72,11 @@ const inTrial = ({ item: { trialEnds }, changesOn }: Repeating) =>
 export function startItem(before: Repeating): ItemDraft {
   const { item, details, changesOn } = before
   const { id, entryKind, label, name, accountId, toAccountId, categoryId, isMainIncome } = item
+  const { goalId } = item
   const { version, tracksUse, cancelUrl } = details
   return {
     ...{ id, version, entryKind, label, name, accountId, toAccountId, categoryId, isMainIncome },
+    goalId,
     ...{ amount: undefined, repeat: repeatOf(item.rule), startsOn: changesOn ?? item.startsOn },
     ...{ isTrial: inTrial(before), tracksUse, cancelUrl: cancelUrl ?? "" },
   }
@@ -108,6 +113,7 @@ export function checkItem(
   const input: ItemInput = {
     ...{ id, version, entryKind, label, name, toAccountId, tracksUse },
     accountId: draft.accountId ?? "",
+    goalId: mayHaveGoal(draft, lists.accounts) ? draft.goalId : null,
     amount:
       draft.amount === undefined && before !== null
         ? before.item.amount

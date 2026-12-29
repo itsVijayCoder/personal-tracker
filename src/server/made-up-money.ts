@@ -39,7 +39,8 @@ const account = (name: string, change: Partial<StoredAccount>): StoredAccount =>
 })
 const entry = (id: string, change: Partial<StoredEntry>): StoredEntry => ({
   ...{ ...row(id), kind: "out", accountId: "bank", toAccountId: null, amount: 100, date: today },
-  ...{ enteredAt: 0, note: "", categoryId: "house", itemId: null, assumed: false },
+  ...{ enteredAt: 0, note: "", categoryId: "house", goalId: null, itemId: null },
+  ...{ assumed: false },
   ...{
     beforeCheck: false,
     toBeforeCheck: false,
@@ -64,7 +65,7 @@ const paidRent = entry("rent paid", { date: "2026-01-05", itemId: "rent", assume
 const bought = entry("bought", { accountId: "card", date: "2025-12-19" })
 const rent: StoredItem = {
   ...{ ...row("rent"), seriesId: "rent", entryKind: "out", label: "bill", accountId: "bank" },
-  ...{ toAccountId: null, name: "rent", amount: 100, categoryId: "house" },
+  ...{ toAccountId: null, name: "rent", amount: 100, categoryId: "house", goalId: null },
   ...{ rule: { repeats: "month", every: 1, day: 5 }, startsOn: "2026-01-05", endsOn: null },
   ...{ isMainIncome: false, trialEnds: null, status: "active", tracksUse: false },
   ...{ cancelUrl: null, rateBps: null, clientId: null },
@@ -121,6 +122,10 @@ const stored: StoredLists = {
   assumed: [paidRent],
   uses: [],
   spentToday: [typed],
+  goals: [{ ...named("trip"), target: 100, monthly: null, opening: 0, status: "active" }],
+  goalSums: [{ ...typed, goalId: "trip" }],
+  goalsCorrected: [{ goalId: "trip", amount: 0 }],
+  usedGoalIds: ["trip"],
   words: [],
   settings: {
     ...{ ...row("settings"), timeZone: "UTC", payAccountId: "bank", incomeAccountId: "bank" },

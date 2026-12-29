@@ -1,8 +1,10 @@
 import {
   makeAssumeBills,
   makeCheckBalance,
+  makeCorrectGoals,
   makeCloseAccount,
   makeConfirmStatement,
+  makeEndGoal,
   makeEndItem,
   makeFollow,
   makeGetAccount,
@@ -21,11 +23,13 @@ import {
   makeRemoveType,
   makeReopenAccount,
   makeReopenBill,
+  makeReopenGoal,
   makeReorder,
   makeSaveAccount,
   makeSaveBudget,
   makeSaveCategory,
   makeSaveEntry,
+  makeSaveGoal,
   makeSaveItem,
   makeSavePerson,
   makeSaveType,
@@ -35,7 +39,7 @@ import {
   type MoneyReader,
 } from "../../src/modules/money/application"
 import { makeFinishMoneyStep } from "../../src/modules/access/application"
-import type { ListedAccount } from "../../src/modules/money/domain"
+import type { FromGoal, ListedAccount } from "../../src/modules/money/domain"
 import { type DecisionReader, makePutOff } from "../../src/modules/decisions/application"
 import { type ChangeReader, makeUndoChange } from "../../src/modules/settings/application"
 import { makeGetHome, makeGetMoneySnapshot } from "../../src/modules/timeline/application"
@@ -91,6 +95,10 @@ export function appOn(ports: Ports) {
     reorder: asked(makeReorder(ports)),
     saveType: asked(makeSaveType(ports)),
     removeType: asked(makeRemoveType(ports)),
+    saveGoal: asked(makeSaveGoal(ports)),
+    endGoal: asked(makeEndGoal(ports)),
+    reopenGoal: asked(makeReopenGoal(ports)),
+    correctGoals: asked(makeCorrectGoals(ports)),
     saveBudget: asked(makeSaveBudget(ports)),
     saveCategory: asked(makeSaveCategory(ports)),
     removeCategory: asked(makeRemoveCategory(ports)),
@@ -110,7 +118,13 @@ export function appOn(ports: Ports) {
     assumeBills: () => asked(makeAssumeBills(ports))({}),
     endItem: asked(makeEndItem(ports)),
     showCategory: asked(makeShowCategory(ports)),
-    undo: async ({ changeId }: { changeId: string | null }) =>
+    undo: async ({
+      changeId,
+      fromGoals,
+    }: {
+      changeId: string | null
+      fromGoals?: FromGoal[] | undefined
+    }) =>
       asked(
         makeUndoChange({
           ...{ changes: ports.changes, commit: ports.undoCommit },
@@ -118,6 +132,7 @@ export function appOn(ports: Ports) {
         }),
       )({
         changeId: changeId ?? "",
+        fromGoals,
       }),
   }
 }

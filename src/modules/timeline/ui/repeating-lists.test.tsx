@@ -20,6 +20,7 @@ import {
   cardRow,
   categoryOf,
   checkRow,
+  goalRow,
   idOf,
   itemRow,
 } from "../../../../tests/fixtures/lists"
@@ -184,6 +185,34 @@ describe("a bill", () => {
     const { notice } = useNotice.getState()
     if (notice?.kind === "stored") notice.onUndo?.()
     await expect.element(row(/Rent/)).toBeVisible()
+  })
+})
+
+describe("a planned transfer into the savings", () => {
+  const goals = [goalRow("Bike"), goalRow("Trip", { position: 1 })]
+  const putBy = itemRow("Put by", {
+    ...({ entryKind: "move", label: "move", toAccountId: idOf("Savings") } as const),
+    ...{ amount: 1_000_00, startsOn: "2027-01-05", goalId: idOf("Bike") },
+  })
+  const goal = page.getByRole("radiogroup", { name: "Goal" })
+
+  it("has a goal, which can be another", async () => {
+    await putBehind({ items: [putBy], goals })
+    await show()
+    await userEvent.click(row(/Put by/))
+    await expect.element(goal.getByRole("radio", { name: "Bike" })).toBeChecked()
+    await userEvent.click(goal.getByRole("radio", { name: "Trip" }))
+    await press("Save changes")
+    await gone("Put by")
+    expect(saved()).toMatchObject([{ goalId: idOf("Trip") }])
+  })
+
+  it("is not asked for a goal by a bill that the bank pays", async () => {
+    await putBehind({ items: [rent], goals })
+    await show()
+    await userEvent.click(row(/Rent/))
+    await expect.element(field("Name")).toBeVisible()
+    expect(goal.elements()).toEqual([])
   })
 })
 

@@ -95,6 +95,7 @@ export function newPayment(loanId: string, terms: Terms, after: DateKey): Stored
     label: "loan",
     toAccountId: loanId,
     categoryId: null,
+    goalId: null,
     startsOn: nextOn(terms.day, after),
     endsOn: null,
     isMainIncome: false,

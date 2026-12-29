@@ -10,7 +10,7 @@ import { SheetForm } from "@/components/patterns/sheet-form"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { mayPay } from "@/modules/entry/domain"
-import { type MoneyLists, shownCategories, smallerOf } from "@/modules/money/domain"
+import { mayHaveGoal, type MoneyLists, shownCategories, smallerOf } from "@/modules/money/domain"
 import type { DateKey } from "@/shared/date"
 import { lastDayAhead, type Repeating } from "../domain"
 import { CancelLink, HowOften } from "./how-often"
@@ -134,6 +134,7 @@ export function ItemForm({ about, lists, today, hasMainIncome, onDone, children 
       ) : (
         <CategoryChoice {...{ draft, lists, change }} {...errorOf("categoryId")} />
       )}
+      <GoalOfItem {...{ draft, lists, change }} />
       {label === "subscription" && (
         <CancelLink
           value={draft.cancelUrl}
@@ -180,6 +181,27 @@ function Accounts({
           value: id,
           label: name,
         }))}
+      />
+    </FormField>
+  )
+}
+
+/** Which goal it saves for, or takes from. Only where it changes what is set aside. */
+function GoalOfItem({ draft, lists: { accounts, goals }, change }: PartProps) {
+  const choices = goals.filter(({ id, ended }) => !ended || id === draft.goalId)
+  if (choices.length === 0 || !mayHaveGoal(draft, accounts)) return null
+  return (
+    <FormField label="Goal">
+      <ChoicePills
+        label="Goal"
+        value={draft.goalId ?? "none"}
+        onChange={(id) => {
+          change({ goalId: id === "none" ? null : id })
+        }}
+        options={[
+          { value: "none", label: "No goal" },
+          ...choices.map(({ id, name }) => ({ value: id, label: name })),
+        ]}
       />
     </FormField>
   )

@@ -100,7 +100,7 @@ function setOf(draw: Draw, bills: Awaited<ReturnType<typeof billSets>>[number]):
 
   const transactions = [...bills.entries, ...repeating.flatMap(({ entries }) => entries)]
   const items = repeating.map(({ item, settled }): ItemState => ({
-    item: { ...item, goalId: null },
+    item,
     settlements: settled,
   }))
   return {
@@ -114,7 +114,7 @@ function setOf(draw: Draw, bills: Awaited<ReturnType<typeof billSets>>[number]):
       {
         ...{ checks, items, settings: startSettings, statements: bills.statements },
         accounts: accounts.map(asKnown),
-        entries: transactions.map((row) => ({ ...row, goalId: null })),
+        entries: transactions,
       },
       (date) => startOf(addDays(date, 1), zone),
     ),

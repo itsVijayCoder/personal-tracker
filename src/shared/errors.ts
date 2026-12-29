@@ -8,6 +8,8 @@ export const STATUS = {
   conflict: 409,
   busy: 409,
   rule: 422,
+  /** Goals would hold what is not there, and a person has to say which one it came from. */
+  goals: 409,
   too_large: 413,
   too_many: 429,
   unavailable: 503,

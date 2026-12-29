@@ -1,7 +1,8 @@
 import { type AnyRows, BrokenConstraint, type Change, type Committer } from "@/shared/commit"
 import { AppError } from "@/shared/errors"
 import type { Context, UseCase } from "@/shared/use-case"
-import { turnRound, undoProblem } from "../domain"
+import type { FromGoal } from "@/modules/money/domain"
+import { turnRound, type Undone, undoProblem } from "../domain"
 import type { ChangeReader } from "./ports"
 
 /** Says in the words of undo why the commit was refused. */
@@ -27,9 +28,11 @@ export const makeUndoChange =
     follow: (
       changes: readonly Change<AnyRows>[],
       context: Context,
-    ) => Promise<readonly Change<AnyRows>[]>
-  }): UseCase<{ changeId: string }, { changeId: null }> =>
-  async ({ changeId }, context) => {
+      /** The goals that it came from, once somebody was asked. */
+      from: readonly FromGoal[] | undefined,
+    ) => Promise<{ changes: readonly Change<AnyRows>[]; emptied: Undone["emptied"] }>
+  }): UseCase<{ changeId: string; fromGoals?: readonly FromGoal[] | undefined }, Undone> =>
+  async ({ changeId, fromGoals }, context) => {
     const record = await ports.changes.find(changeId)
     const problem = undoProblem(record, context.now)
     if (problem === "done") throw new AppError("rule", "This was already undone.")
@@ -37,16 +40,14 @@ export const makeUndoChange =
 
     const undone = { ...record, undone: true }
     try {
+      const { changes, emptied } = await ports.follow(turnRound(record.list), context, fromGoals)
       await ports.commit.commit(
-        [
-          ...(await ports.follow(turnRound(record.list), context)),
-          { op: "update", table: "changes", before: record, after: undone },
-        ],
+        [...changes, { op: "update", table: "changes", before: record, after: undone }],
         { label: record.label, undo: false },
         context,
       )
+      return { changeId: null, emptied }
     } catch (error) {
       throw explain(error)
     }
-    return { changeId: null }
   }

@@ -169,6 +169,7 @@ describe.each(moneyWorlds)("settling a date, in %s", (_, open) => {
         changeId: null,
         balances: [{ accountId: bank, balance: 19_488_00 }],
         reopened: [],
+        emptied: [],
       })
       expect(await pay()).toMatchObject({ changeId: null })
       expect(await entries()).toHaveLength(1)

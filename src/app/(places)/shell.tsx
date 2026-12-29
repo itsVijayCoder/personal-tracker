@@ -6,6 +6,7 @@ import { openEntry } from "@/client/stores/entry"
 import { AppShell } from "@/components/patterns/app-shell"
 import { lockNow } from "@/modules/access/ui"
 import { EntryScreen } from "@/modules/entry/ui"
+import { AskingGoals } from "@/modules/money/ui"
 import { useHideAmounts } from "@/modules/settings/ui"
 import { places } from "../places"
 
@@ -27,6 +28,7 @@ export function Shell({ children }: { children: ReactNode }) {
       >
         {children}
       </AppShell>
+      <AskingGoals />
       <EntryScreen />
     </>
   )

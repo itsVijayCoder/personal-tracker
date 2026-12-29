@@ -22,7 +22,7 @@ import type { EntryStep } from "./after"
 import { withGuesses } from "./cards"
 import { accountStates } from "./listed"
 import type { StoredHistory } from "./ports"
-import { entryOf, seenEntryOf } from "./rows"
+import { seenEntryOf } from "./rows"
 
 /** What a month asks of an account, from its row. */
 const holderOf = ({ id, behaviour }: Pick<StoredAccount, "id" | "behaviour">) =>
@@ -70,8 +70,8 @@ export const addedTo =
 /** What the app takes for paid and has not stored yet, which counts here as everywhere. */
 export function guessesIn(steps: readonly EntryStep[]) {
   const guessed = steps.flatMap(({ before, after }) => [
-    ...(before === null ? [] : [{ entry: entryOf(before), sign: -1 }]),
-    ...(after === null ? [] : [{ entry: entryOf(after), sign: 1 }]),
+    ...(before === null ? [] : [{ entry: before, sign: -1 }]),
+    ...(after === null ? [] : [{ entry: after, sign: 1 }]),
   ])
   return (id: string, counts: (entry: Entry) => boolean): Paise =>
     guessed.reduce(
@@ -87,7 +87,7 @@ function balancesIn(rows: StoredHistory, whole: readonly Span[], today: DateKey)
   const { sums, checks, sinceChecks, loanEntries } = rows
   const { stored, steps } = withGuesses(rows.stored, today)
   const guessed = guessesIn(steps)
-  const entries = loanEntries.map(entryOf)
+  const entries = loanEntries
   const inPlace = Map.groupBy(sums, ({ place }) => place)
   const sinceCheck = Map.groupBy(sinceChecks, ({ checkId }) => checkId)
 

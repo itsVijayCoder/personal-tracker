@@ -90,7 +90,7 @@ describe("after ten years of entries", () => {
         const scans = results.map(({ detail }) => detail).filter((one) => /^SCAN/.test(one))
         // These are short, whatever their owner does. Everything else is searched.
         const short =
-          /^SCAN (accounts|items|settings|categories|\(subquery-\d+\)|CONSTANT ROW|oldest|start|paid$|one$)/
+          /^SCAN (accounts|items|settings|categories|\(subquery-\d+\)|CONSTANT ROW|oldest|start|paid$|one$|\w+ USING .*goal(s|_corrections)_)/
         expect(scans.filter((one) => !short.test(one))).toEqual([])
         expect(results.some(({ detail }) => /SEARCH.*transactions_/.test(detail))).toBe(true)
       }

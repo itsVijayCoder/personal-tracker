@@ -35,6 +35,7 @@ const draft = {
   accountId: "bank",
   accountChosen: false,
   toAccountId: null,
+  goalId: null,
   payer: null,
   beforeCheck: false,
   toBeforeCheck: false,

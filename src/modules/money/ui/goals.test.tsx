@@ -1,0 +1,383 @@
+import type { ReactNode } from "react"
+import { describe, expect, it } from "vitest"
+import { page, userEvent } from "vitest/browser"
+import { openEntry } from "@/client/stores/entry"
+import { useNotice } from "@/client/stores/notice"
+import { setPreferences } from "@/components/preferences/preferences"
+import {
+  accountRow,
+  checkRow,
+  entryRow,
+  goalRow,
+  idOf,
+  typeOf,
+} from "../../../../tests/fixtures/lists"
+import { settingsRow } from "../../../../tests/fixtures/settings"
+import { WithAddress } from "../../../../tests/helpers/address"
+import {
+  amountIs,
+  balance,
+  behind,
+  button,
+  field,
+  gone,
+  message,
+  open,
+  pick,
+  press,
+  putBehind,
+  saved,
+  screenForEach,
+  sheet,
+} from "../../../../tests/helpers/entry-screen"
+import { refuse } from "../../../../tests/helpers/fake-server"
+import { moneyContracts } from "../domain"
+import { AccountScreen, AskingGoals, Goals } from "."
+// Fetched before the first test, so that no test waits for them to be built.
+import "./one-account"
+import "./check-sheet"
+import "./goal-sheet"
+import "./goal-forms"
+import "./from-goals"
+
+/*
+ * Christmas Day 2026. ₹31,221 in the bank and ₹10,000 in the savings, of which the bike has ₹4,000
+ * of ₹50,000 and the trip all of its ₹3,000. ₹3,000 is in no goal.
+ */
+const bike = goalRow("Bike", { opening: 4_000_00, monthly: 5_000_00 })
+const trip = goalRow("Trip", { opening: 3_000_00, target: 3_000_00 })
+const saving = (savings: number) => ({
+  accounts: [
+    accountRow("Main bank", { colour: "blue" }),
+    accountRow("Savings", { position: 1, typeId: typeOf("Savings").id }),
+  ],
+  balanceChecks: [checkRow("Main bank", 31_221_00), checkRow("Savings", savings)],
+  settings: [settingsRow({ payAccountId: idOf("Main bank"), incomeAccountId: idOf("Main bank") })],
+})
+const behindIt = { ...saving(10_000_00), goals: [bike, trip] }
+screenForEach(behindIt)
+
+const part = page.getByRole("region", { name: "Saving for", exact: true })
+const words = (where: { query: () => Element | null }) =>
+  (where.query()?.textContent ?? "").replaceAll(/\s+/g, " ")
+const says = (text: string | RegExp) => expect.poll(() => words(part)).toMatch(text)
+const draw = (content: ReactNode = <Goals />) => {
+  open(
+    <WithAddress>
+      {content}
+      <AskingGoals />
+    </WithAddress>,
+  )
+}
+const inSheet = (name: string, label: string | RegExp) =>
+  sheet(name).getByRole(
+    "button",
+    typeof label === "string" ? { name: label, exact: true } : { name: label },
+  )
+const showGoal = async (name: string) => {
+  draw()
+  await userEvent.click(part.getByRole("button", { name: new RegExp(`^${name}`) }))
+  await expect.element(sheet(name)).toBeVisible()
+}
+const undo = () => {
+  const { notice } = useNotice.getState()
+  if (notice?.kind === "stored") notice.onUndo?.()
+}
+/** What the goals hold together with what is in none of them. */
+const held = async () => {
+  const { goals, setAside } = await behind.app.lists()
+  return Object.fromEntries([
+    ...goals.map(({ name, holds }) => [name, holds] as const),
+    ["free", setAside.free] as const,
+  ]) as Record<string, number>
+}
+const comesOutOf = sheet("Which goal did it come from?")
+
+describe("what is saved for", () => {
+  it("says how far each goal is, and what is in none of them", async () => {
+    draw()
+    await says(/Bike ?₹5,000 a month gets there in 10 months ?8%/)
+    await says(/Trip ?Reached ?100%/)
+    await says(/In no goal yet ?₹3,000/)
+  })
+
+  it("tells somebody without a goal to pick one, and without savings where to begin", async () => {
+    await putBehind({
+      goals: [],
+      accounts: [accountRow("Main bank")],
+      balanceChecks: [checkRow("Main bank", 0)],
+    })
+    draw()
+    await says("Pick something to save for.")
+    await expect
+      .element(part.getByRole("link", { name: "Add a savings account" }))
+      .toHaveAttribute("href", "/settings/accounts")
+    expect(words(part)).not.toMatch("In no goal yet")
+  })
+
+  it("shows no amount and no part of one while amounts are hidden", async () => {
+    setPreferences({ hidden: true })
+    draw()
+    await says(/Bike ?₹•••• a month/)
+    expect(words(part)).not.toMatch(/\d/)
+    await userEvent.click(part.getByRole("button", { name: /^Bike/ }))
+    await expect.element(inSheet("Bike", "Another amount")).toBeVisible()
+    expect(words(sheet("Bike"))).not.toMatch(/\d/)
+    await userEvent.click(inSheet("Bike", /^Change it/))
+    await expect.element(field("How much")).toHaveValue("")
+    expect(words(sheet("Change goal"))).not.toMatch(/\d/)
+  })
+
+  it("says that they could not be read, not that there are none", async () => {
+    behind.server.on(moneyContracts.lists, () => refuse("rule", "No."))
+    draw()
+    await expect.poll(() => words(part)).toMatch(/Try again/)
+    expect(words(part)).not.toMatch("Pick something")
+  })
+})
+
+describe("a new goal", () => {
+  it("takes a year unless told otherwise, and gets what is saved for it already", async () => {
+    draw()
+    await press("New goal")
+    await userEvent.fill(field("Saving for"), "New phone")
+    await userEvent.fill(field("How much"), "24000")
+    await expect.element(field("Each month")).toHaveValue("2,000")
+    await expect
+      .poll(() => words(sheet("New goal")))
+      .toMatch("₹2,000 a month gets there in a year.")
+    await userEvent.fill(field("Saved for it already"), "3001")
+    await press("Save goal")
+    await expect.element(page.getByText("That is more than is free in your savings.")).toBeVisible()
+    await userEvent.fill(field("Saved for it already"), "3000")
+    await press("Save goal")
+    await gone("New goal")
+    await expect.poll(message).toBe("Goal added")
+    expect(await held()).toEqual({ Bike: 4_000_00, Trip: 3_000_00, "New phone": 3_000_00, free: 0 })
+    await says(/New phone.*12%/)
+  })
+
+  it("needs a name of its own and an amount", async () => {
+    draw()
+    await press("New goal")
+    await press("Save goal")
+    await expect.element(page.getByText("Give it a name.")).toBeVisible()
+    await userEvent.fill(field("Saving for"), "bike")
+    await userEvent.fill(field("How much"), "0")
+    await expect.element(field("How much")).toHaveAccessibleDescription("Use ₹1 or more.")
+    await expect.element(field("Saving for")).toHaveAccessibleDescription(/already/)
+    expect(behind.server.asked(moneyContracts.saveGoal)).toEqual([])
+  })
+})
+
+describe("a goal", () => {
+  it("is saved for in one tap, out of the usual account", async () => {
+    await showGoal("Bike")
+    await expect.element(sheet("Bike")).toHaveAccessibleDescription("₹4,000 of ₹50,000")
+    await expect.poll(() => words(sheet("Bike"))).toMatch("Add from Main bank to Savings")
+    await userEvent.click(inSheet("Bike", "₹1,000"))
+    await gone("Bike")
+    await expect.poll(message).toBe("₹1,000 saved towards Bike")
+    expect(await held()).toEqual({ Bike: 5_000_00, Trip: 3_000_00, free: 3_000_00 })
+    expect(await balance("Main bank")).toBe(30_221_00)
+    await says(/Bike.*10%/)
+  })
+
+  it("is saved for by another amount on the Add screen, which knows the goal", async () => {
+    await showGoal("Bike")
+    await userEvent.click(inSheet("Bike", "Another amount"))
+    await expect.element(sheet("Add")).toBeVisible()
+    await amountIs("₹0")
+    for (const key of ["7", "5", "0"]) await press(key)
+    await press("Save ₹750")
+    await gone()
+    expect(saved()).toMatchObject([{ kind: "move", amount: 750_00, goalId: bike.id }])
+    expect((await held()).Bike).toBe(4_750_00)
+  })
+
+  it("changes, and holds what it held", async () => {
+    await showGoal("Bike")
+    await userEvent.click(inSheet("Bike", /^Change it/))
+    await expect.element(field("Saving for")).toHaveValue("Bike")
+    await expect.element(field("Saved for it already")).not.toBeInTheDocument()
+    await userEvent.fill(field("Each month"), "")
+    await userEvent.fill(field("How much"), "8000")
+    await press("Save goal")
+    await expect.poll(message).toBe("Goal saved")
+    // The goal is still open behind the form.
+    await expect.element(sheet("Bike")).toHaveAccessibleDescription("₹4,000 of ₹8,000")
+    await expect.poll(() => words(sheet("Bike"))).toMatch("₹4,000 left to save")
+  })
+
+  it("takes savings that are in no goal, and no more than there are", async () => {
+    await showGoal("Bike")
+    await userEvent.click(inSheet("Bike", /^Change what it holds/))
+    await userEvent.fill(field("It holds"), "7001")
+    await userEvent.click(inSheet("What Bike holds", "Save"))
+    await expect.element(page.getByText("That is more than is free in your savings.")).toBeVisible()
+    await userEvent.fill(field("It holds"), "6500")
+    await userEvent.click(inSheet("What Bike holds", "Save"))
+    await expect.poll(message).toBe("Bike holds ₹6,500 now")
+    expect(await held()).toEqual({ Bike: 6_500_00, Trip: 3_000_00, free: 500_00 })
+    expect(await balance("Savings")).toBe(10_000_00)
+  })
+
+  it("ends, frees what it held, and opens again with all of it", async () => {
+    await putBehind({
+      ...behindIt,
+      balanceChecks: [checkRow("Main bank", 31_221_00), checkRow("Savings", 9_000_00)],
+      transactions: [
+        entryRow("Put by", {
+          ...{ kind: "move", toAccountId: idOf("Savings"), amount: 1_000_00, goalId: bike.id },
+          date: "2026-12-22",
+        }),
+      ],
+    })
+    await showGoal("Bike")
+    await userEvent.click(inSheet("Bike", "End it"))
+    await gone("Bike")
+    await expect.poll(message).toBe("Bike ended. ₹5,000 is free again")
+    await says(/Trip.*Bike ?Ended/)
+    await says(/In no goal yet ?₹7,000/)
+    await userEvent.click(part.getByRole("button", { name: /^Bike/ }))
+    await userEvent.click(inSheet("Bike", "Open it again"))
+    await expect.poll(message).toBe("Bike is open again")
+    expect((await held()).Bike).toBe(5_000_00)
+  })
+
+  it("is deleted when nothing was ever for it, and is there again after Undo", async () => {
+    await showGoal("Trip")
+    await userEvent.click(inSheet("Trip", "Delete it"))
+    await expect.poll(message).toBe("Trip deleted. ₹3,000 is free again")
+    await expect.poll(() => words(part)).not.toMatch("Trip")
+    undo()
+    await says(/Trip ?Reached/)
+  })
+})
+
+describe("goals that hold more than there is", () => {
+  // ₹1,000 less than the goals have, as after the job stored a payment.
+  const less = { ...behindIt, ...saving(6_000_00) }
+
+  it("say so, promise nothing, and ask which one it came from until somebody says", async () => {
+    await putBehind(less)
+    draw()
+    await says("Your goals hold ₹1,000 more than you have set aside.")
+    await says(/Bike ?At most ₹4,000 of ₹50,000 ?Trip ?At most ₹3,000 of ₹3,000/)
+    expect(words(part)).not.toMatch(/%|Reached|left to save|gets there|In no goal/)
+    await press("Say where it came from")
+    await expect
+      .element(comesOutOf)
+      .toHaveAccessibleDescription("Your goals hold ₹1,000 more than you have set aside.")
+    await userEvent.click(comesOutOf.getByRole("button", { name: "Save", exact: true }))
+    await expect.poll(() => words(comesOutOf)).toMatch("₹1,000 still to take out")
+    await userEvent.fill(field("From Bike"), "400")
+    await expect.poll(() => words(comesOutOf)).toMatch("₹600 still to take out")
+    await userEvent.fill(field("From Trip"), "700")
+    await expect.poll(() => words(comesOutOf)).toMatch("₹100 too much")
+    await userEvent.fill(field("From Trip"), "600")
+    await userEvent.click(comesOutOf.getByRole("button", { name: "Save", exact: true }))
+    await expect.poll(message).toBe("Goals saved")
+    expect(await held()).toEqual({ Bike: 3_600_00, Trip: 2_400_00, free: 0 })
+    await says(/Trip ?₹600 left to save ?80%/)
+    expect(words(part)).not.toMatch("more than you have")
+  })
+
+  it("name the only one that holds something, still to be confirmed", async () => {
+    await putBehind({ ...less, goals: [goalRow("Bike", { opening: 7_000_00 }), goalRow("Trip")] })
+    draw()
+    await press("Say where it came from")
+    const only = sheet("This comes out of Bike")
+    await expect.element(only.getByRole("textbox", { name: "From Bike" })).toHaveValue("1,000")
+    expect(await held()).toMatchObject({ Bike: 7_000_00 })
+    await userEvent.click(only.getByRole("button", { name: "Save", exact: true }))
+    await expect.poll(message).toBe("Goals saved")
+    expect(await held()).toEqual({ Bike: 6_000_00, Trip: 0, free: 0 })
+  })
+
+  it("take no more from one than it holds", async () => {
+    await putBehind({ ...less, ...saving(2_000_00) })
+    draw()
+    await press("Say where it came from")
+    await userEvent.fill(field("From Bike"), "4500")
+    await userEvent.fill(field("From Trip"), "500")
+    await userEvent.click(comesOutOf.getByRole("button", { name: "Save", exact: true }))
+    await expect.element(field("From Bike")).toHaveAccessibleDescription(/more than it holds/)
+    expect(await held()).toMatchObject({ Bike: 4_000_00 })
+  })
+
+  it("free nothing that is not there when one ends", async () => {
+    await putBehind(less)
+    await showGoal("Trip")
+    await userEvent.click(inSheet("Trip", "Delete it"))
+    await expect.poll(message).toBe("Trip deleted")
+    await says(/In no goal yet ?₹2,000/)
+  })
+})
+
+describe("a change that takes what goals hold", () => {
+  /** Spends ₹5,000 of the savings, though only ₹3,000 is in no goal. */
+  const spend = async () => {
+    draw()
+    openEntry("out")
+    for (const key of ["5", "0", "0", "0"]) await press(key)
+    await press(/^Paid with/)
+    await userEvent.click(
+      page.getByRole("group", { name: "Paid with" }).getByRole("button", { name: /^Savings/ }),
+    )
+    await pick("House")
+    await press("Save ₹5,000")
+    await expect.element(comesOutOf).toBeVisible()
+  }
+  const all = { show: "all", search: "", amounts: "shown" } as const
+  const entries = async () => (await behind.app.entries(all)).entries
+
+  it("asks on top of the Add screen, and stores both in one, for one Undo", async () => {
+    await spend()
+    await expect
+      .element(comesOutOf)
+      .toHaveAccessibleDescription("Your goals would hold ₹2,000 more than you have set aside.")
+    await userEvent.click(comesOutOf.getByRole("button", { name: "Trip", exact: true }))
+    await expect.element(field("From Trip")).toHaveValue("2,000")
+    await userEvent.click(comesOutOf.getByRole("button", { name: "Save", exact: true }))
+    await gone()
+    expect(await held()).toEqual({ Bike: 4_000_00, Trip: 1_000_00, free: 0 })
+    undo()
+    await expect.poll(held).toEqual({ Bike: 4_000_00, Trip: 3_000_00, free: 3_000_00 })
+    expect(await entries()).toEqual([])
+  })
+
+  it("keeps what was typed when nobody wants to say, and stores nothing", async () => {
+    await spend()
+    await userEvent.keyboard("{Escape}")
+    await expect.element(comesOutOf).not.toBeInTheDocument()
+    await expect.element(sheet("Add")).toBeVisible()
+    await amountIs("₹5,000")
+    await expect.element(button("Save ₹5,000")).toBeEnabled()
+    expect(await entries()).toEqual([])
+    expect(await held()).toEqual({ Bike: 4_000_00, Trip: 3_000_00, free: 3_000_00 })
+    await press("Save ₹5,000")
+    await expect.element(comesOutOf).toBeVisible()
+  })
+
+  it("asks when the savings are found to be less, on top of that sheet", async () => {
+    window.history.replaceState(null, "", `${window.location.pathname}?id=${idOf("Savings")}`)
+    draw(<AccountScreen />)
+    await press("Adjust")
+    const check = sheet("What does Savings show?")
+    await userEvent.fill(field("Amount"), "6500")
+    await press("Save amount")
+    await expect.element(comesOutOf).toBeVisible()
+    await userEvent.keyboard("{Escape}")
+    await expect.element(comesOutOf).not.toBeInTheDocument()
+    await expect.element(check).toBeVisible()
+    await expect.element(field("Amount")).toHaveValue("6500")
+    expect(await balance("Savings")).toBe(10_000_00)
+    await press("Save amount")
+    await userEvent.click(comesOutOf.getByRole("button", { name: "Bike", exact: true }))
+    await userEvent.click(comesOutOf.getByRole("button", { name: "Save", exact: true }))
+    await expect.element(check).not.toBeInTheDocument()
+    expect(await held()).toEqual({ Bike: 3_500_00, Trip: 3_000_00, free: 0 })
+    window.history.replaceState(null, "", window.location.pathname)
+  })
+})

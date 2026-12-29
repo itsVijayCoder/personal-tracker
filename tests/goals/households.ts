@@ -1,0 +1,382 @@
+import * as fc from "fast-check"
+import type { StoredGoal } from "../../src/modules/money/domain"
+import { safeToSpend } from "../../src/modules/timeline/domain"
+import { addDays, type DateKey } from "../../src/shared/date"
+import { AppError } from "../../src/shared/errors"
+import { newId } from "../../src/shared/id"
+import {
+  accountRow,
+  cardRow,
+  categoryOf,
+  checkRow,
+  goalRow,
+  idOf,
+  itemRow,
+  personRow,
+  startCategories,
+  startTypes,
+  typeOf,
+} from "../fixtures/lists"
+import { checkFor } from "../helpers/check-balance"
+import { type MoneyApp, openMoney } from "../memory/money-app"
+import type { Start } from "../memory/world"
+import { plainGoals } from "./plain-goals"
+
+/* Households with savings and goals, and somebody who does anything that a screen lets them do. */
+
+export const today: DateKey = "2026-12-25"
+const accountIds = ["Main bank", "Cash", "Savings", "Deposit", "Everyday card", "Ravi"].map(idOf)
+const [bank = "", cash = "", savings = "", deposit = "", card = "", person = ""] = accountIds
+const food = categoryOf("Food").id
+const salary = categoryOf("Salary").id
+
+const place = fc.nat(11)
+/** In rupees, and often the same, so that things come out even. */
+const some = fc.oneof(
+  { weight: 3, arbitrary: fc.integer({ min: 1, max: 8 }).map((one) => one * 500) },
+  fc.integer({ min: 1, max: 5_000 }),
+)
+/** Where money goes. Null is the world outside. Most of it touches what is set aside. */
+type Way = readonly [string | null, string | null]
+const ways = fc.constantFrom<Way>(
+  ...([[bank, savings] as const, [bank, savings] as const, [bank, deposit] as const] as const),
+  ...([[savings, bank] as const, [savings, bank] as const, [deposit, cash] as const] as const),
+  ...([[savings, null] as const, [deposit, null] as const, [null, savings] as const] as const),
+  ...([[savings, deposit] as const, [savings, card] as const, [bank, card] as const] as const),
+  ...([[bank, null] as const, [card, null] as const, [savings, person] as const] as const),
+  ...([[person, deposit] as const, [bank, cash] as const] as const),
+)
+/** Small shares of the question go to one goal after the other. */
+const answer = fc.record({
+  says: fc.constantFrom("right", "right", "right", "nothing", "wrong"),
+  shares: fc.array(fc.nat(100), { minLength: 4, maxLength: 4 }),
+})
+const typed = fc.record({ way: ways, amount: some, back: fc.nat(9), goal: place, held: fc.nat(5) })
+
+const act = fc.oneof(
+  { weight: 5, arbitrary: fc.record({ do: fc.constant("add"), typed }) },
+  {
+    weight: 5,
+    arbitrary: fc.record({ do: fc.constant("edit"), which: place, typed, keep: place }),
+  },
+  { weight: 4, arbitrary: fc.record({ do: fc.constant("remove"), which: place }) },
+  {
+    weight: 4,
+    arbitrary: fc.record({
+      do: fc.constant("check"),
+      who: fc.constantFrom(savings, savings, deposit, bank, card),
+      off: fc.integer({ min: -4_000, max: 1_500 }),
+    }),
+  },
+  { weight: 2, arbitrary: fc.record({ do: fc.constant("settle"), which: place, how: fc.nat(3) }) },
+  {
+    weight: 3,
+    arbitrary: fc.record({
+      do: fc.constant("type"),
+      who: fc.constantFrom(savings, deposit, deposit, cash),
+    }),
+  },
+  { weight: 1, arbitrary: fc.record({ do: fc.constant("close"), who: fc.constantFrom(deposit) }) },
+  {
+    weight: 2,
+    arbitrary: fc.record({ do: fc.constant("goal"), part: fc.nat(120), of: place, is: fc.nat(2) }),
+  },
+  { weight: 3, arbitrary: fc.record({ do: fc.constant("end"), which: place }) },
+  {
+    weight: 3,
+    arbitrary: fc.record({ do: fc.constant("give"), which: place, part: fc.nat(120), to: place }),
+  },
+  { weight: 2, arbitrary: fc.record({ do: fc.constant("undo"), which: fc.nat(3) }) },
+)
+export type Act = typeof act extends fc.Arbitrary<infer T> ? T : never
+
+const step = fc.oneof(
+  {
+    weight: 12,
+    arbitrary: fc.record({
+      step: fc.constant("one"),
+      act,
+      answer,
+      undone: fc.boolean(),
+      then: answer,
+    }),
+  },
+  {
+    weight: 2,
+    arbitrary: fc.record({
+      ...{ step: fc.constant("two"), acts: fc.tuple(act, act), answers: fc.tuple(answer, answer) },
+    }),
+  },
+  {
+    weight: 2,
+    arbitrary: fc.record({ step: fc.constant("days"), days: fc.integer({ min: 1, max: 9 }) }),
+  },
+)
+
+const drawn = fc.record({
+  holds: fc.record({
+    ...{ bank: some, savings: some, deposit: fc.oneof(fc.constant(0), some) },
+    ...{ card: fc.integer({ min: 0, max: 40 }).map((one) => one * 100), paidBy: fc.nat(1) },
+  }),
+  goals: fc.array(fc.record({ part: fc.nat(100), ended: fc.nat(5) }), { maxLength: 4 }),
+  plans: fc.array(
+    fc.record({ way: ways, amount: some, in: fc.integer({ min: 0, max: 12 }), goal: place }),
+    { maxLength: 4 },
+  ),
+  typeOfDeposit: fc.nat(3),
+  steps: fc.array(step, { minLength: 3, maxLength: 9 }),
+})
+type Drawn = typeof drawn extends fc.Arbitrary<infer T> ? T : never
+
+const sides = ([from, to]: Way) =>
+  ({
+    kind: from === null ? "in" : to === null ? "out" : "move",
+    accountId: from ?? to ?? "",
+    toAccountId: from === null || to === null ? null : to,
+    categoryId: from === null ? salary : to === null ? food : null,
+  }) as const
+
+function startOf({ holds, goals, plans, typeOfDeposit }: Drawn): Start {
+  const kindOfDeposit = typeOf(typeOfDeposit === 0 ? "Wallet" : "Investment").id
+  let free = holds.savings + (typeOfDeposit === 0 ? 0 : holds.deposit)
+  const rows = goals.map(({ part, ended }, index): StoredGoal => {
+    const opening = Math.floor((free * part) / 100)
+    if (ended !== 0) free -= opening
+    return goalRow(`Goal ${String(index)}`, {
+      ...{ opening: opening * 100, status: ended === 0 ? "ended" : "active", position: index },
+    })
+  })
+  return {
+    accountTypes: startTypes,
+    categories: startCategories,
+    accounts: [
+      accountRow("Main bank"),
+      accountRow("Cash", { position: 1, typeId: typeOf("Cash").id }),
+      accountRow("Savings", { position: 2, typeId: typeOf("Savings").id }),
+      accountRow("Deposit", { position: 3, typeId: kindOfDeposit }),
+      cardRow("Everyday card", { position: 4, paidFromId: holds.paidBy === 0 ? bank : savings }),
+      personRow("Ravi"),
+    ],
+    balanceChecks: [
+      checkRow("Main bank", holds.bank * 100, { date: "2026-12-10" }),
+      checkRow("Cash", 500_00, { date: "2026-12-10" }),
+      checkRow("Savings", holds.savings * 100, { date: "2026-12-14" }),
+      checkRow("Deposit", holds.deposit * 100, { date: "2026-12-14" }),
+      checkRow("Everyday card", 0 - holds.card * 100, { date: "2026-12-10" }),
+      checkRow("Ravi", 0, { date: "2026-12-10" }),
+    ],
+    goals: rows,
+    items: plans.map(({ way, amount, in: days, goal }, index) => {
+      const { kind: entryKind, ...where } = sides(way)
+      return itemRow(`Plan ${String(index)}`, {
+        ...{ entryKind, ...where, amount: amount * 100, startsOn: addDays(today, days) },
+        ...{ rule: { repeats: "week", every: 1 }, goalId: rows[goal]?.id ?? null },
+        label: entryKind === "move" ? "move" : entryKind === "in" ? "income" : "bill",
+      })
+    }),
+  }
+}
+export const anyHousehold = drawn.map(({ steps, ...rest }) => ({
+  start: startOf({ steps, ...rest }),
+  steps,
+}))
+
+/** What somebody says when they are asked which goals it came from. */
+export type FromGoals = { goalId: string; amount: number }[]
+interface Sent {
+  changeId: string | null
+}
+/** Sends the same thing each time, with or without an answer. */
+export type Send = (fromGoals?: FromGoals) => Promise<Sent>
+
+const pick = <T>(all: readonly T[], index: number): T | undefined => all[index % (all.length || 1)]
+
+export interface Asks {
+  over: number
+  goals: { id: string; name: string; holds: number }[]
+}
+export const questionIn = (error: unknown): Asks | null =>
+  error instanceof AppError && error.code === "goals"
+    ? {
+        over: Number(error.detail?.over),
+        goals: JSON.parse(error.detail?.goals ?? "[]") as Asks["goals"],
+      }
+    : null
+
+/** Splits what is too much among the goals, each no more than it holds. */
+export function share({ over, goals }: Asks, shares: readonly number[]): FromGoals {
+  const parts = goals.map(({ id, holds }, index) => ({
+    ...{ goalId: id, holds },
+    amount: Math.floor((Math.min(holds, over) * (shares[index] ?? 0)) / 100),
+  }))
+  let rest = over
+  for (const part of parts) {
+    part.amount = Math.min(part.amount, rest)
+    rest -= part.amount
+  }
+  for (const part of parts) {
+    const more = Math.min(part.holds - part.amount, rest)
+    part.amount += more
+    rest -= more
+  }
+  return parts.flatMap(({ goalId, amount }) => (amount > 0 ? [{ goalId, amount }] : []))
+}
+
+/** What a screen would send for something, or null when there is nothing to do it with. */
+export async function sendFor(
+  app: MoneyApp,
+  one: Act,
+  done: readonly string[],
+): Promise<{ send: Send; about: string } | null> {
+  const as = (send: Send) => ({ send, about: one.do })
+  const lists = await app.lists()
+  const open = lists.goals.filter(({ ended }) => !ended)
+  const entries = (await app.rows("transactions")).toSorted((a, b) => (a.id < b.id ? -1 : 1))
+  const day = (back: number) => addDays(app.clock.today, -back)
+  const goalOf = (index: number) => open[index]?.id ?? null
+  switch (one.do) {
+    case "add": {
+      const { way, amount, back, goal, held } = one.typed
+      const input = {
+        ...{ id: newId(), version: 0, ...sides(way), amount: amount * 100, date: day(back) },
+        ...{ note: "", goalId: goalOf(goal), beforeCheck: held === 0, toBeforeCheck: held === 1 },
+      }
+      return as((fromGoals) => app.saveEntry({ ...input, ...(fromGoals && { fromGoals }) }))
+    }
+    case "edit": {
+      const row = pick(entries, one.which)
+      if (row === undefined) return null
+      const { way, amount, back, goal } = one.typed
+      const { id, version, kind, accountId, toAccountId, categoryId, note, goalId } = row
+      const input = {
+        ...{ id, version, note, beforeCheck: row.beforeCheck, toBeforeCheck: row.toBeforeCheck },
+        ...(one.keep % 2 === 0 ? { kind, accountId, toAccountId, categoryId } : sides(way)),
+        amount: one.keep % 3 === 0 ? row.amount : amount * 100,
+        date: one.keep % 4 === 0 ? row.date : day(back),
+        goalId: one.keep % 5 === 0 ? goalOf(goal) : goalId,
+        ...(row.itemId !== null && { bill: "skipped" as const }),
+      }
+      return as((fromGoals) => app.saveEntry({ ...input, ...(fromGoals && { fromGoals }) }))
+    }
+    case "remove": {
+      const row = pick(entries, one.which)
+      if (row === undefined) return null
+      const input = {
+        ...{ id: row.id, version: row.version },
+        ...(row.itemId !== null && { bill: "skipped" as const }),
+      }
+      return as((fromGoals) => app.removeEntry({ ...input, ...(fromGoals && { fromGoals }) }))
+    }
+    case "check": {
+      const account = lists.accounts.find(({ id }) => id === one.who)
+      if (account === undefined) return null
+      const about = { accountId: one.who, amount: account.balance + one.off * 100 }
+      const input = checkFor(await app.snapshot(), about)
+      return as((fromGoals) => app.checkBalance({ ...input, ...(fromGoals && { fromGoals }) }))
+    }
+    case "settle": {
+      const states = (await app.snapshot()).items
+      const item = pick(states, one.which)?.item
+      if (item === undefined) return null
+      const dates = (await app.rows("settlements")).filter(({ itemId }) => itemId === item.id)
+      const date = one.how === 3 ? item.startsOn : (dates.at(-1)?.date ?? item.startsOn)
+      const result = (["paid", "skipped", "reopened"] as const)[one.how % 3] ?? "paid"
+      return as((fromGoals) =>
+        app.settle({ itemId: item.id, date, result, ...(fromGoals && { fromGoals }) }),
+      )
+    }
+    case "type": {
+      const account = lists.accounts.find(({ id }) => id === one.who)
+      if (account === undefined) return null
+      const type = typeOf(account.behaviour === "aside" ? "Wallet" : "Investment")
+      const { id, version, name, colour, counts } = account
+      const input = {
+        ...{ id, version, name, colour, typeId: type.id, behaviour: type.behaviour, opening: null },
+        details: { counts },
+      }
+      return as((fromGoals) => app.saveAccount({ ...input, ...(fromGoals && { fromGoals }) }))
+    }
+    case "close": {
+      const account = lists.accounts.find(({ id }) => id === one.who)
+      if (account === undefined) return null
+      const { id, version } = account
+      return as((fromGoals) =>
+        account.closed
+          ? app.reopenAccount({ id, version })
+          : app.closeAccount({ id, version, insteadId: null, ...(fromGoals && { fromGoals }) }),
+      )
+    }
+    case "goal": {
+      const name = `Goal ${newId().slice(0, 8)}`
+      const opening = Math.floor((lists.setAside.free * one.part) / 100)
+      const goal = pick(lists.goals, one.of)
+      const fresh = { id: newId(), version: 0, name, target: 1_000_00, monthly: null, opening }
+      const input =
+        one.is === 0 && goal !== undefined
+          ? { id: goal.id, version: goal.version, name, target: 2_000_00, monthly: 100_00 }
+          : fresh
+      return as(() => app.saveGoal(input))
+    }
+    case "end": {
+      const goal = pick(lists.goals, one.which)
+      if (goal === undefined) return null
+      const about = { id: goal.id, version: goal.version }
+      return as((fromGoals) =>
+        goal.ended
+          ? app.reopenGoal({ ...about, ...(fromGoals && { fromGoals }) })
+          : app.endGoal(about),
+      )
+    }
+    case "give": {
+      const goal = pick(open, one.which)
+      if (goal === undefined) return null
+      const other = pick(open, one.to)
+      const more = Math.floor((lists.setAside.free * one.part) / 100)
+      const isShift = other !== undefined && other !== goal && one.part % 2 === 0
+      const goals = isShift
+        ? [
+            { goalId: goal.id, was: goal.holds, now: 0 },
+            { goalId: other.id, was: other.holds, now: other.holds + goal.holds },
+          ]
+        : [{ goalId: goal.id, was: goal.holds, now: goal.holds + more }]
+      return as(() => app.correctGoals({ goals }))
+    }
+    case "undo": {
+      const changeId = done.at(-1 - one.which)
+      if (changeId === undefined) return null
+      return as((fromGoals) => app.undo({ changeId, ...(fromGoals && { fromGoals }) }))
+    }
+  }
+}
+
+const tables = [
+  ...(["accountTypes", "accounts", "categories", "balanceChecks", "cardStatements"] as const),
+  ...(["items", "transactions", "settlements", "goals", "goalCorrections", "settings"] as const),
+]
+/** Everything that is stored, as a start of its own. */
+export async function rowsIn(app: MoneyApp): Promise<Start> {
+  const all = await Promise.all(tables.map(async (table) => [table, await app.rows(table)]))
+  return Object.fromEntries(all) as Start
+}
+
+export const plainOf = async (app: MoneyApp) => plainGoals(await rowsIn(app), app.clock.today)
+
+/** The same household, with nobody who ever had a goal. */
+async function withoutGoals(app: MoneyApp): Promise<MoneyApp> {
+  const { transactions = [], items = [], ...rows } = await rowsIn(app)
+  const plain = await openMoney({
+    ...rows,
+    transactions: transactions.map((one) => ({ ...one, goalId: null })),
+    items: items.map((one) => ({ ...one, goalId: null })),
+    ...{ goals: [], goalCorrections: [] },
+  })
+  plain.clock.today = app.clock.today
+  plain.clock.now = app.clock.now
+  return plain
+}
+
+/** Safe to spend, as it is and as it would be without goals. */
+export const safeBothWays = async (app: MoneyApp) => ({
+  safe: safeToSpend(await app.snapshot()),
+  without: safeToSpend(await (await withoutGoals(app)).snapshot()),
+})

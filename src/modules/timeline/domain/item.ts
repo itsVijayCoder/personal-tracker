@@ -36,8 +36,8 @@ export interface Item {
 /** What says on which days an item happens. */
 export type Dated = Pick<Item, "rule" | "startsOn" | "endsOn" | "trialEnds">
 
-/** An item as it is stored. Goals come later, and so does the column that points to them. */
-export interface StoredItem extends Omit<Item, "goalId">, Stored {
+/** An item as it is stored. */
+export interface StoredItem extends Item, Stored {
   /** An ended one was a payment of a loan that was closed, and no date of it is open any more. */
   status: "active" | "ended"
   /** Whether to ask if a subscription is used. */

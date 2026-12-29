@@ -21,6 +21,7 @@ import { type MoneySnapshot, timelineContracts } from "@/modules/timeline/domain
 import { newId } from "@/shared/id"
 import type { Paise } from "@/shared/money"
 import { behaviourOf, type CheckInput, type ListedAccount, moneyContracts } from "../domain"
+import { AskingGoals } from "./asking-goals"
 import { BeforeCheckRow } from "./before-check-row"
 import { moreOrLess } from "./change-text"
 import { type CheckDraft, checkForm, startCheck } from "./check-form"
@@ -64,6 +65,7 @@ export function CheckSheet({ sheet, isCash }: CheckSheetProps) {
         // Out of sight it keeps what is typed, and its figures are not shown as if they were right.
         <div hidden={home.is === "failed"}>
           <CheckForm key={times} {...{ account, owes, snapshot, open }} onDone={onOpenChange} />
+          <AskingGoals isOpen={open} />
         </div>
       ) : (
         home.is === "loading" && <RowShapes />

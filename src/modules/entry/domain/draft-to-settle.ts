@@ -11,6 +11,7 @@ export const draftToSettle = (
 ): Draft => ({
   ...blankDraft({ id, mode, today: date, accountId: item.accountId }),
   toAccountId: item.toAccountId,
+  goalId: item.goalId,
   accountChosen: true,
   keypad: keypadOf(amount),
   filled: true,

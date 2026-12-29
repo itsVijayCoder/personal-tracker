@@ -1,9 +1,15 @@
 import { type Change, movedVersion, type Stored } from "@/shared/commit"
 import type { DateKey } from "@/shared/date"
 import { invariant } from "@/shared/invariant"
-import { behaviourOf, countsAfter, type EntrySum, latestCheck, type StoredEntry } from "../domain"
+import {
+  behaviourOf,
+  countsAfter,
+  type EntrySum,
+  type GoalSum,
+  latestCheck,
+  type StoredEntry,
+} from "../domain"
 import type { MoneyRows, StoredLists } from "./ports"
-import { entryOf } from "./rows"
 
 interface Step<Row> {
   before: Row | null
@@ -54,6 +60,22 @@ export const statementSteps = (changes: readonly Change<MoneyRows>[]) =>
     change.table === "cardStatements" && change.op !== "repoint" ? [stepOf(change)] : [],
   )
 
+/** What it says of goals, and of what they hold beside their entries. */
+const goalSteps = (changes: readonly Change<MoneyRows>[]) =>
+  changes.flatMap((change) =>
+    change.table === "goals" && change.op !== "repoint" ? [stepOf(change)] : [],
+  )
+/** Below zero for what is taken away. */
+export const goalAmounts = (changes: readonly Change<MoneyRows>[]) =>
+  changes.flatMap((change) => {
+    if (change.table !== "goalCorrections" || change.op === "repoint") return []
+    const { before, after } = stepOf(change)
+    return [
+      ...(before === null ? [] : [{ ...before, amount: 0 - before.amount }]),
+      ...(after === null ? [] : [after]),
+    ]
+  })
+
 /** The rows once some of them are changed, in the order that they had. */
 export function rowsAfter<Row extends Stored>(
   rows: readonly Row[],
@@ -90,11 +112,30 @@ function sumsAfter(
   for (const { entry, sign, of } of entries) {
     for (const countedFor of of) {
       const check = checks.find(({ accountId }) => accountId === countedFor)
-      if (check === undefined || !countsAfter(check, entryOf(entry))) continue
+      if (check === undefined || !countsAfter(check, entry)) continue
       add({ ...entry, countedFor, amount: sign * entry.amount })
     }
   }
   // Something is to be taken away that is not there any more, as when Undo comes too late.
+  if ([...all.values()].some(({ amount }) => amount < 0)) throw movedVersion()
+  return [...all.values()].filter(({ amount }) => amount !== 0)
+}
+
+/** What the entries of goals come to, with some of them added or taken away. */
+function goalSumsAfter(
+  sums: readonly GoalSum[],
+  entries: readonly { entry: StoredEntry; sign: 1 | -1 }[],
+): GoalSum[] {
+  const own = entries.flatMap(({ entry: { goalId, ...entry }, sign }) =>
+    goalId === null ? [] : [{ ...entry, goalId, amount: sign * entry.amount }],
+  )
+  if (own.length === 0) return [...sums]
+  const all = new Map<string, GoalSum>()
+  for (const { goalId, kind, accountId, toAccountId, amount } of [...sums, ...own]) {
+    const key = `${goalId} ${kind} ${accountId} ${toAccountId ?? ""}`
+    const before = all.get(key)?.amount ?? 0
+    all.set(key, { goalId, kind, accountId, toAccountId, amount: before + amount })
+  }
   if ([...all.values()].some(({ amount }) => amount < 0)) throw movedVersion()
   return [...all.values()].filter(({ amount }) => amount !== 0)
 }
@@ -176,6 +217,9 @@ export function storedAfter(
     ...{ accounts, checks, sums, cardEntries },
     statements: rowsAfter(stored.statements, statementSteps(changes)),
     settlements: rowsAfter(stored.settlements, settlementSteps(changes)),
+    goals: rowsAfter(stored.goals, goalSteps(changes)),
+    goalSums: goalSumsAfter(stored.goalSums, moved),
+    goalsCorrected: [...stored.goalsCorrected, ...goalAmounts(changes)],
     cardChecks: allChecks.filter(({ accountId }) => cards.has(accountId)),
     loanEntries: touching(loans, stored.loanEntries),
   }

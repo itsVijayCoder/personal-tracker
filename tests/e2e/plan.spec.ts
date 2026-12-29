@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test"
-import { trackedSince, twoMonths } from "../fixtures/two-months"
+import { savedFor, trackedSince, twoMonths } from "../fixtures/two-months"
 import { button } from "../helpers/add-screen"
 import { changeSettings } from "../helpers/database"
 import { insertMoney } from "../helpers/lists"
@@ -19,7 +19,7 @@ async function openPlan(page: Page, cushion: number) {
     ...one,
     budget: budgets[one.name] ?? null,
   }))
-  await insertMoney(state, { ...twoMonths, categories })
+  await insertMoney(state, { ...twoMonths, categories, goals: savedFor })
   await changeSettings(state, {
     ...{ tracking_since: trackedSince, cushion, monthly_budget: 40_000_00 },
   })
@@ -32,6 +32,7 @@ test("the bar, what comes and what is paid again and again", async ({ page, isMo
   await expect(page.getByRole("img", { name: /^What your money is for/ })).toBeVisible()
   await expect(part(page, "Subscriptions")).toContainText("Music")
   await expect(part(page, "Budgets")).toContainText("of ₹40,000 this month")
+  await expect(part(page, "Saving for")).toContainText("Goa trip")
   await look(page, "plan")
   await expectNothingSideways(page, isMobile)
 
@@ -54,7 +55,7 @@ test("short of money it says so, and the cushion is the first to go", async ({
   page,
   isMobile,
 }) => {
-  await openPlan(page, 2_00_000_00)
+  await openPlan(page, 3_00_000_00)
   await expect(page.getByText(/ short /)).toBeVisible()
   await look(page, "plan-short")
   await expectNothingSideways(page, isMobile)

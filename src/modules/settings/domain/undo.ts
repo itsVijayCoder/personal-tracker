@@ -18,6 +18,12 @@ export const turnRound = (list: readonly Change<AnyRows>[]): Change<AnyRows>[] =
     }
   })
 
+export interface Undone {
+  changeId: null
+  /** The goals that hold nothing now, by name, as more was taken out of them than they held. */
+  emptied: readonly string[]
+}
+
 /** What was saved by then cannot be undone any more. */
 export const undoEndsBy = (now: number): number => now - oneDay
 

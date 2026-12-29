@@ -20,6 +20,7 @@ import type { EntrySaved } from "../domain"
 import { entryChange } from "./after"
 import { answered, toCard } from "./answers"
 import { refuseDoubts } from "./doubts"
+import { withItsGoal } from "./goals"
 import { itemOf, stateOf } from "./items"
 import { toLists } from "./listed"
 import { teach } from "./learned-words"
@@ -46,14 +47,17 @@ function refuseLoan(row: StoredItem): void {
 }
 
 type Columns = Omit<ItemChange, "status" | "clientId" | "rateBps">
+type Form = Omit<SaveItemInput, "entry" | "fromGoals">
 
 /** The columns that a form fills. Only a subscription has a trial, its use and a link to cancel. */
-function columnsOf(input: Omit<SaveItemInput, "entry">): Columns {
+function columnsOf(stored: StoredLists, input: Form, before: StoredItem | null): Columns {
   const { entryKind, label, accountId, toAccountId, name, amount, categoryId } = input
   const { rule, startsOn, isMainIncome, trialEnds, tracksUse, cancelUrl } = input
   const isSubscription = label === "subscription"
+  const { goalId = before?.goalId ?? null } = input
   return {
-    ...{ entryKind, label, accountId, toAccountId, name, amount, categoryId },
+    ...{ entryKind, label, name, amount, categoryId },
+    ...withItsGoal(stored, { accountId, toAccountId, goalId }),
     ...{ rule, startsOn, isMainIncome },
     trialEnds: isSubscription ? trialEnds : null,
     tracksUse: isSubscription && tracksUse,
@@ -115,7 +119,7 @@ type Ports = Pick<MoneyPorts, "commit"> & {
  */
 export const makeSaveItem =
   ({ money, commit }: Ports): UseCase<SaveItemInput, EntrySaved> =>
-  async ({ entry, ...input }, context) => {
+  async ({ entry, fromGoals: from, ...input }, context) => {
     const { today } = context
     const {
       stored,
@@ -127,7 +131,7 @@ export const makeSaveItem =
     const nothing = () =>
       nothingStored(stored, [known?.row.accountId, known?.row.toAccountId], today)
     const { before, isRepeated } = rowToSave(stored.items, input)
-    const columns = columnsOf(input)
+    const columns = columnsOf(stored, input, before)
     if (isRepeated) {
       const row = stored.items.find(({ id }) => id === input.id)
       if (row?.startsOn === columns.startsOn && isSameAs(row, columns)) return nothing()
@@ -187,7 +191,12 @@ export const makeSaveItem =
     const step = { before: was, after }
     refuseDoubts(stored, step, { today, notFor: entry?.notFor })
     const first = [entryChange(step), ...teach(stored, step.before, step.after)]
-    return storeMoney({ commit }, stored, { changes: [...changes, ...first], reopens }, context)
+    return storeMoney(
+      { commit },
+      stored,
+      { changes: [...changes, ...first], reopens, from },
+      context,
+    )
   }
 
 /**

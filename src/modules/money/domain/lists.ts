@@ -2,6 +2,7 @@ import type { Paise } from "@/shared/money"
 import type { OwnAccount, Person } from "./account"
 import type { Obstacle } from "./closing"
 import type { AccountColour } from "./colours"
+import type { Goal, SetAside } from "./goals"
 import type { AccountType, Category, StoredWords } from "./stored"
 
 /* The lists as every screen gets them. The order is the owner's. */
@@ -43,6 +44,15 @@ export interface ListedPerson extends Person {
   balance: Paise
 }
 
+/** A goal with what it holds now. */
+export interface ListedGoal extends Pick<Goal, "id" | "name" | "target" | "monthly"> {
+  version: number
+  holds: Paise
+  ended: boolean
+  /** One that was never used is deleted instead of ended. */
+  used: boolean
+}
+
 export type LearnedWords = Pick<StoredWords, "kind" | "words" | "categoryId">
 
 export interface MoneyLists {
@@ -57,4 +67,6 @@ export interface MoneyLists {
   incomeAccountId: string | null
   /** For everything that is spent in a month. Null for none. */
   monthlyBudget: Paise | null
+  goals: readonly ListedGoal[]
+  setAside: SetAside
 }

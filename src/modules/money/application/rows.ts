@@ -1,21 +1,19 @@
 import type { Stored } from "@/shared/commit"
 import { AppError } from "@/shared/errors"
 import { newId } from "@/shared/id"
-import { type Entry, nameKey, type SeenEntry, type StoredEntry } from "../domain"
+import { nameKey, type SeenEntry, type StoredEntry } from "../domain"
 
 /** What every new row starts with. */
 export const newRow = (id = newId()): Stored => ({ id, version: 0, updatedAt: 0 })
 
-/** An entry as the rules of money know it. */
-export const entryOf = (row: StoredEntry): Entry => ({ ...row, goalId: null })
-
 /** An entry as a screen gets it, in the version that it changes. */
 export function seenEntryOf(row: StoredEntry): SeenEntry {
   const { id, version, kind, accountId, toAccountId, amount, date, enteredAt, note } = row
-  const { categoryId, itemId, assumed, beforeCheck, toBeforeCheck, nextBill, notForBill } = row
+  const { categoryId, goalId, itemId, assumed, beforeCheck, toBeforeCheck, nextBill, notForBill } =
+    row
   return {
     ...{ id, version, kind, accountId, toAccountId, amount, date, enteredAt, note },
-    ...{ categoryId, goalId: null, itemId, assumed, beforeCheck, toBeforeCheck, nextBill },
+    ...{ categoryId, goalId, itemId, assumed, beforeCheck, toBeforeCheck, nextBill },
     notForBill,
   }
 }

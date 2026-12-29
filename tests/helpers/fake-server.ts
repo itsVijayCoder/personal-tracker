@@ -9,8 +9,8 @@ interface Asked {
 }
 type Answer = (input: never) => unknown
 
-export const refuse = (code: ErrorCode, message: string): Response =>
-  Response.json({ code, message }, { status: STATUS[code] })
+export const refuse = (code: ErrorCode, message: string, detail?: unknown): Response =>
+  Response.json({ code, message, detail }, { status: STATUS[code] })
 
 /** Stands in for the network of a page. A request that no test expects fails the test. */
 export function fakeServer() {

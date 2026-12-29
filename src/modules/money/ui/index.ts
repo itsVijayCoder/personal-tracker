@@ -1,6 +1,7 @@
 export { AccountScreen } from "./account-screen"
 export { AccountsScreen } from "./accounts-screen"
 export { CategoryScreen } from "./category-screen"
+export { AskingGoals } from "./asking-goals"
 export { BeforeCheckRow } from "./before-check-row"
 export { Budgets } from "./budgets"
 export { Balance, OpenWith } from "./balance"
@@ -12,6 +13,7 @@ export {
   CategorySheet,
   TypeList,
 } from "./later"
+export { Goals } from "./goals"
 export { IncomeScreen } from "./income-screen"
 export { MoneyRows } from "./money-rows"
 export { MoneySky } from "./money-sky"

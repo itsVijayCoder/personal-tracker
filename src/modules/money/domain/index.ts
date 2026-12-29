@@ -79,7 +79,12 @@ export {
   withoutSpending,
 } from "./card-facts"
 export { type AnsweredRow, type CheckInput, checkInput } from "./check-input"
-export { type BillInput, type PayBillInput, type StatementInput } from "./bill-input"
+export {
+  type BillInput,
+  type PayBillInput,
+  type ReopenBillInput,
+  type StatementInput,
+} from "./bill-input"
 export type { Loan } from "./account"
 export { changeOf, type Effect, effect } from "./effect"
 export type { Entry, EntryKind, SeenEntry } from "./entry"
@@ -109,6 +114,7 @@ export {
   type AccountFormField,
   type AccountInput,
   accountInput,
+  type SaveAccountInput,
   accountProblems,
   canPay,
   fieldsOf,
@@ -121,11 +127,42 @@ export {
   type EntryInput,
   entryFrom,
   entryInput,
+  type SaveEntryInput,
   entryProblems,
   isHidden,
   isStoredAs,
   paysTheSame,
 } from "./entry-input"
+export {
+  answers,
+  asideChange,
+  type FromGoal,
+  type Goal,
+  type GoalFacts,
+  goalHolds,
+  type GoalsKept,
+  type GoalsQuestion,
+  type GoalSum,
+  inOneYear,
+  isSetAside,
+  keepGoals,
+  mayHaveGoal,
+  monthsToGoal,
+  type SetAside,
+  setAside,
+  setAsideFor,
+  touchesAside,
+} from "./goals"
+export {
+  asksGoals,
+  type CorrectGoalsInput,
+  type GoalInput,
+  goalInput,
+  goalProblems,
+  moreThanFree,
+  questionAsked,
+  questionIn,
+} from "./goal-input"
 export { personCalled, type PersonInput, personInput } from "./person-input"
 export { inOrder, type ReorderInput } from "./reorder-input"
 export { type TypeInput, typeInput, typeProblems, usesOfType } from "./type-input"
@@ -156,6 +193,7 @@ export type {
   LearnedWords,
   ListedAccount,
   ListedCategory,
+  ListedGoal,
   ListedPerson,
   ListedType,
   LoanPayment,
@@ -201,7 +239,9 @@ export type {
   StarterKey,
   StoredAccount,
   StoredCheck,
+  StoredCorrection,
   StoredEntry,
+  StoredGoal,
   StoredStatement,
   StoredWords,
 } from "./stored"

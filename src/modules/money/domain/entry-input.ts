@@ -3,6 +3,7 @@ import { dateKey, type DateKey } from "@/shared/date"
 import { id } from "@/shared/id"
 import type { BalanceCheck } from "./balance"
 import type { Entry } from "./entry"
+import { asksGoals } from "./goal-input"
 import { amountInput } from "./limits"
 import type { ListedCategory, MoneyLists } from "./lists"
 
@@ -29,6 +30,8 @@ export const entryInput = z
     date: dateKey,
     note,
     categoryId: id.nullable(),
+    /** The goal whose money it is. Left out, it stays what it was. */
+    goalId: id.nullable().optional(),
     /** The figure that was checked on its day included it already, for `accountId`. */
     beforeCheck: z.boolean(),
     /** The same for `toAccountId`. */
@@ -49,9 +52,11 @@ export const entryInput = z
   })
 export type EntryInput = z.infer<typeof entryInput>
 
-export type EntryField = "date" | "accountId" | "toAccountId" | "categoryId"
-/** An entry before it is given a goal, which comes later. */
-type Written = Omit<Entry, "goalId">
+/** The same as it is sent by itself. */
+export const saveEntryInput = entryInput.safeExtend(asksGoals)
+export type SaveEntryInput = z.infer<typeof saveEntryInput>
+
+export type EntryField = "date" | "accountId" | "toAccountId" | "categoryId" | "goalId"
 
 interface Known {
   /** The moment at which it is stored. */
@@ -70,9 +75,9 @@ interface Known {
  */
 export function entryFrom(
   input: EntryInput,
-  before: Written | null,
+  before: Entry | null,
   { now, checksOf }: Known,
-): Written {
+): Entry {
   const { id: own, kind, accountId, toAccountId, amount, date, note: text, categoryId } = input
   const isWhereItWas = before?.accountId === accountId && before.date === date
   const isWhereItWent = before?.toAccountId === toAccountId && before.date === date
@@ -92,6 +97,7 @@ export function entryFrom(
     enteredAt: isSame ? before.enteredAt : now,
     note: text,
     categoryId,
+    goalId: input.goalId === undefined ? (before?.goalId ?? null) : input.goalId,
     itemId: before?.itemId ?? null,
     assumed: false,
     beforeCheck: input.beforeCheck || (!isSame && isWhereItWas && wasHeld(accountId)),
@@ -111,11 +117,12 @@ const sentFields = [
 
 /** Whether an entry is stored, or was sent before, just as a form sends it. */
 export const isStoredAs = (
-  stored: Pick<Entry, "id" | "note" | (typeof sentFields)[number]>,
+  stored: Pick<Entry, "id" | "note" | (typeof sentFields)[number]> & Pick<EntryInput, "goalId">,
   input: EntryInput,
 ): boolean =>
   stored.id === input.id &&
   note.parse(stored.note) === note.parse(input.note) &&
+  (input.goalId === undefined || (stored.goalId ?? null) === input.goalId) &&
   sentFields.every((field) => stored[field] === input[field])
 
 /** Whether an entry can go on paying what it paid: it is of that kind still, and goes there. */
@@ -124,10 +131,10 @@ export const paysTheSame = (
   after: Pick<Entry, "kind" | "toAccountId">,
 ): boolean => before.kind === after.kind && before.toAccountId === after.toAccountId
 
-type Lists = Pick<MoneyLists, "accounts" | "people" | "categories">
+type Lists = Pick<MoneyLists, "accounts" | "people" | "categories" | "goals">
 
-/** Accounts and categories that an entry has already may stay, whatever became of them since. */
-type Before = Pick<Entry, "accountId" | "toAccountId" | "categoryId"> | null
+/** What an entry has already may stay, whatever became of it since. */
+type Before = Pick<Entry, "accountId" | "toAccountId" | "categoryId" | "goalId"> | null
 
 function accountProblem(accountId: string, { accounts, people }: Lists, before: Before) {
   if (accountId === before?.accountId || accountId === before?.toAccountId) return undefined
@@ -167,8 +174,18 @@ function targetProblem({ kind, accountId, toAccountId }: Placed, lists: Lists, b
   return accountProblem(toAccountId, lists, before)
 }
 
+function goalProblem({ goalId }: Placed, { goals }: Lists, before: Before) {
+  if (goalId == null || goalId === before?.goalId) return undefined
+  const goal = goals.find(({ id }) => id === goalId)
+  if (goal === undefined) return "This goal is not there any more. Pick another one."
+  return goal.ended ? `${goal.name} has ended. Pick another goal.` : undefined
+}
+
 /** What an entry has that depends on the lists and the day. */
-type Placed = Pick<EntryInput, "kind" | "accountId" | "toAccountId" | "categoryId" | "date">
+type Placed = Pick<
+  EntryInput,
+  "kind" | "accountId" | "toAccountId" | "categoryId" | "goalId" | "date"
+>
 
 /** What is wrong with an entry in the lists as they are now, for the form and the server alike. */
 export function entryProblems(
@@ -190,6 +207,7 @@ export function entryProblems(
     accountId: accountProblem(input.accountId, lists, before),
     toAccountId: targetProblem(input, lists, before),
     categoryId: categoryProblem(input, lists, [before?.categoryId, ofItem]),
+    goalId: goalProblem(input, lists, before),
   }
   return Object.fromEntries(Object.entries(problems).filter(([, problem]) => problem !== undefined))
 }

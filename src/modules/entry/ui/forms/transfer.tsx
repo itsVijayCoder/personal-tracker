@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button"
 import type { MoneyLists } from "@/modules/money/domain"
 import type { MoneySnapshot } from "@/modules/timeline/domain"
 import { repeatName } from "@/modules/timeline/ui"
-import { mayPlan, type Shortcut, shortcutsIn } from "../../domain"
+import { goalsFor, mayPlan, type Shortcut, shortcutsIn } from "../../domain"
+import { nameOfGoal } from "./goal-choice"
 import { Held } from "./held"
 import type { PanelState } from "./panels"
 import type { PartProps } from "./part"
@@ -45,7 +46,11 @@ export function Transfer({
   const { today } = snapshot
   const { accountId, toAccountId, date, repeat } = draft
   const shortcuts = shortcutsIn(lists, snapshot)
-  const pill = (id: "when" | "more", label: string, about: { icon: IconName; value: string }) => (
+  const pill = (
+    id: "when" | "more" | "goal",
+    label: string,
+    about: { icon: IconName; value: string },
+  ) => (
     <Button
       variant="secondary"
       size="pill"
@@ -57,7 +62,7 @@ export function Transfer({
       className="text-sm whitespace-nowrap aria-expanded:bg-primary aria-expanded:text-primary-foreground pair:hidden"
     >
       <Icon name={about.icon} />
-      {id === "more" && about.value === "No" ? label : about.value}
+      {about.value === "No" ? label : about.value}
     </Button>
   )
   return (
@@ -94,6 +99,8 @@ export function Transfer({
                 icon: "subscription",
                 value: repeat === null ? "No" : repeatName(repeat),
               })}
+            {goalsFor(draft, lists).length > 0 &&
+              pill("goal", "Goal", { icon: "flag", value: nameOfGoal(draft, lists) })}
           </>
         }
       />

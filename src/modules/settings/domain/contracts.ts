@@ -2,9 +2,11 @@ import * as z from "zod"
 import { contract } from "@/shared/contract"
 import { id } from "@/shared/id"
 import type { Done } from "@/modules/access/domain"
+import { asksGoals } from "@/modules/money/domain"
 import { definitions, settingKeys, type Settings } from "./definitions"
 import { type CopyPage, ownTables } from "./export"
 import type { Choice } from "./stored"
+import type { Undone } from "./undo"
 
 const anyChoice = z.strictObject({ key: z.enum(settingKeys), value: z.unknown() })
 
@@ -27,11 +29,11 @@ export const settingsContracts = {
     access: "unlocked",
     input: choice,
   }),
-  undo: contract<{ changeId: null }>()({
+  undo: contract<Undone>()({
     method: "POST",
     path: "/api/settings/undo",
     access: "unlocked",
-    input: z.object({ changeId: id }),
+    input: z.object({ changeId: id, ...asksGoals }),
   }),
   /** Spends a fresh check for the permission to read everything on this device for ten minutes. */
   startExport: contract<Done>()({

@@ -3,7 +3,9 @@ import type {
   Category,
   StoredAccount,
   StoredCheck,
+  StoredCorrection,
   StoredEntry,
+  StoredGoal,
   StoredStatement,
   StoredWords,
 } from "@/modules/money/domain"
@@ -19,6 +21,8 @@ export interface OwnRows {
   categoryWords: StoredWords
   settings: StoredSettings
   balanceChecks: StoredCheck
+  goals: StoredGoal
+  goalCorrections: StoredCorrection
   items: StoredItem
   transactions: StoredEntry
   settlements: StoredSettlement
@@ -40,6 +44,8 @@ export const ownTables = [
   "categoryWords",
   "settings",
   "balanceChecks",
+  "goals",
+  "goalCorrections",
   "items",
   "transactions",
   "settlements",

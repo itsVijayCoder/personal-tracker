@@ -20,7 +20,7 @@ import { billIn } from "./pay-bill"
 import { type OldBillReader, replacedBy } from "./old-bills"
 import { toLists } from "./listed"
 import type { MoneyPorts, MoneyRows, StoredLists } from "./ports"
-import { entryOf, newRow } from "./rows"
+import { newRow } from "./rows"
 import { nothingStored, storeMoney } from "./store"
 
 const isOpen = ({ accounts }: StoredLists, id: string) =>
@@ -73,7 +73,7 @@ export const makeGetLateCharges =
   async ({ cardId, statementDate }, { today }) => {
     const stored = await money.lists(today)
     const names = toLists(stored, today)
-    const charges = chargedLate(stored.cardEntries.map(entryOf), cardId, statementDate)
+    const charges = chargedLate(stored.cardEntries, cardId, statementDate)
     return {
       charges: charges
         .map((entry) => ({
@@ -94,7 +94,7 @@ export const makeConfirmStatement =
     money,
     commit,
   }: Pick<MoneyPorts, "commit"> & { money: OldBillReader }): UseCase<StatementInput, EntrySaved> =>
-  async ({ accountId, statementDate, amount, nextBill, onlyFirst }, context) => {
+  async ({ accountId, statementDate, amount, nextBill, onlyFirst, fromGoals: from }, context) => {
     const { today, now } = context
     const stored = await money.lists(today)
     const cards = cardsIn(stored, today).filter((facts) => isOpen(stored, facts.accountId))
@@ -102,7 +102,7 @@ export const makeConfirmStatement =
     const bill = billIn(cards, asked, today)
     const facts = cards.find((one) => one.accountId === accountId)
 
-    const charges = chargedLate(stored.cardEntries.map(entryOf), accountId, statementDate)
+    const charges = chargedLate(stored.cardEntries, accountId, statementDate)
     const late = new Set(charges.map(({ id }) => id))
     if (nextBill.some((id) => !late.has(id))) {
       throw new AppError(
@@ -130,16 +130,14 @@ export const makeConfirmStatement =
       )
     }
     // What was typed for its day since the last look was not on it then, and is now.
-    const isSeenAnew = stored.cardEntries
-      .map(entryOf)
-      .some(
-        (entry) =>
-          entry.date === statementDate &&
-          [entry.accountId, entry.toAccountId].includes(accountId) &&
-          !nextBill.includes(entry.id) &&
-          facts !== undefined &&
-          placeOf(entry, facts).date !== statementDate,
-      )
+    const isSeenAnew = stored.cardEntries.some(
+      (entry) =>
+        entry.date === statementDate &&
+        [entry.accountId, entry.toAccountId].includes(accountId) &&
+        !nextBill.includes(entry.id) &&
+        facts !== undefined &&
+        placeOf(entry, facts).date !== statementDate,
+    )
     const isSame = row.confirmed && row.amount === amount && moved.length === 0
     if (isSame && !isSeenAnew) return known
 
@@ -168,6 +166,7 @@ export const makeConfirmStatement =
       {
         changes: [...changes, ...(await replacedBy(money, stored, changes, today))],
         label: stored.accounts.find(({ id }) => id === accountId)?.name ?? "Card bill",
+        from,
       },
       context,
     )

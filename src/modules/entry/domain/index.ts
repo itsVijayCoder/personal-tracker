@@ -1,6 +1,7 @@
 export { askedAbout } from "./before-check"
 export { billsToPay, type BillToPay, draftFrom, draftToPay, draftToPayLoan } from "./bills-to-pay"
 export { type CashToExplain, cashToExplain, draftOfCashOut, usualBank } from "./cash-out"
+export { draftForGoal, readyEntry } from "./draft-for-goal"
 export { draftToSettle } from "./draft-to-settle"
 export {
   categoryFor,
@@ -19,6 +20,7 @@ export {
   draftOf,
   isWritten,
   linkOf,
+  goalsFor,
   missing,
   newDraft,
   mayPay,

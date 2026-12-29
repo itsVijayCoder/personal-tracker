@@ -17,4 +17,4 @@ export {
   rowsOnPage,
 } from "./export"
 export { type Choice, readSettings, store, type StoredSettings } from "./stored"
-export { turnRound, undoEndsBy, undoProblem } from "./undo"
+export { turnRound, type Undone, undoEndsBy, undoProblem } from "./undo"

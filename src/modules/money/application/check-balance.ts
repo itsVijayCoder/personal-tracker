@@ -102,6 +102,7 @@ export const makeCheckBalance =
             : [],
         ),
         label: account.name,
+        from: input.fromGoals,
       },
       context,
     )

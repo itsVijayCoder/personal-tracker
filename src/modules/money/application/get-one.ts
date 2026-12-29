@@ -20,7 +20,6 @@ import { earlier, type MonthPorts, readCalendar } from "./calendar"
 import { withGuesses } from "./cards"
 import { addedTo, guessesIn } from "./get-months"
 import { accountStates } from "./listed"
-import { entryOf } from "./rows"
 
 /** One of your accounts, closed ones too, on each day of the last months. */
 export const makeGetAccount =
@@ -45,7 +44,7 @@ export const makeGetAccount =
         const moved = [...loanEntries, ...checks].map(({ date }) => date)
         const on = [...new Set([...known, ...moved])].filter((date) => date <= today).sort()
         const each = on.map((date) => ({ start: date, end: date }))
-        const ends = loanBalances(account, checks, loanEntries.map(entryOf), each)
+        const ends = loanBalances(account, checks, loanEntries, each)
         return on.map((date, at) => ({ date, amount: ends[at] ?? null }))
       }
       const added = addedTo(id)

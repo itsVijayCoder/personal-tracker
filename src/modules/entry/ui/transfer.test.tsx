@@ -5,7 +5,8 @@ import { closeEntry, openEntry, openEntryToChange, useEntryScreen } from "@/clie
 import { useLock } from "@/client/stores/lock"
 import { setPreferences } from "@/components/preferences/preferences"
 import { moneyContracts as routes, type MoneyLists } from "@/modules/money/domain"
-import { categoryOf, idOf } from "../../../../tests/fixtures/lists"
+import { categoryOf, entryRow, goalRow, idOf } from "../../../../tests/fixtures/lists"
+import { EntryButtons } from "."
 import {
   amount,
   amountIs,
@@ -16,8 +17,10 @@ import {
   field,
   gone,
   message,
+  open,
   pick,
   press,
+  putBehind,
   saved,
   screenForEach,
   start,
@@ -89,6 +92,63 @@ describe("a transfer", () => {
     ;(cash.element() as HTMLElement).focus()
     await userEvent.keyboard("{Enter}")
     await expect.poll(() => document.activeElement?.textContent).toMatch(/^To Cash/)
+  })
+})
+
+describe("the goal of a transfer", () => {
+  const goals = [
+    goalRow("Bike", { opening: 0, monthly: 5_000_00 }),
+    goalRow("Trip", { position: 1 }),
+  ]
+  const one = (name: string | RegExp) =>
+    page.getByRole("radiogroup", { name: "Goal" }).getByRole("radio", { name })
+  const pill = button(/^Goal/)
+
+  it("can be said once the money goes into the savings", async () => {
+    await putBehind({ goals })
+    await start("move")
+    await type("1000")
+    await expect.element(pill).not.toBeInTheDocument()
+    await choose("To", "Savings")
+    await expect.element(pill).toHaveAccessibleName("Goal No")
+    await userEvent.click(pill)
+    await expect.element(one(/^No goal/)).toBeChecked()
+    await expect.element(one("Bike ₹0 of ₹50,000")).toBeVisible()
+    await userEvent.click(one(/^Bike/))
+    await expect.element(pill).toHaveAccessibleName("Goal Bike")
+    await expect.poll(() => document.activeElement).toBe(pill.element())
+    await press("Save ₹1,000")
+    await gone()
+    expect(saved()).toMatchObject([{ goalId: idOf("Bike"), amount: 1_000_00 }])
+    expect((await behind.app.lists()).goals).toMatchObject([{ holds: 1_000_00 }, { holds: 0 }])
+  })
+
+  it("is left out where nobody saves for anything", async () => {
+    await start("move")
+    await choose("To", "Savings")
+    await expect.element(button(/^To Savings/)).toBeVisible()
+    await expect.element(pill).not.toBeInTheDocument()
+  })
+
+  it("shows as it is on an entry that is changed, also when it ended", async () => {
+    await putBehind({
+      goals: [goalRow("Bike", { status: "ended" }), goalRow("Trip", { position: 1 })],
+      transactions: [
+        entryRow("Put by", {
+          ...{ kind: "move", toAccountId: idOf("Savings"), goalId: idOf("Bike") },
+        }),
+      ],
+    })
+    open(<EntryButtons />)
+    const [stored] = (await behind.app.entries({ show: "all", search: "", amounts: "shown" }))
+      .entries
+    if (stored === undefined) throw new Error("it is not there")
+    openEntryToChange(stored)
+    await expect.element(pill).toHaveAccessibleName("Goal Bike")
+    await userEvent.click(pill)
+    await expect.element(one("Bike Ended")).toBeChecked()
+    await userEvent.click(one(/^No goal/))
+    await expect.element(pill).toHaveAccessibleName("Goal No")
   })
 })
 

@@ -7,6 +7,7 @@ import {
   type EntryKind,
   entryFrom,
   isHidden,
+  mayHaveGoal,
   isStoredAs,
   loanTakes,
   type ListedAccount,
@@ -65,6 +66,8 @@ export interface Draft {
   /** A person chose the account, so another kind keeps it if it can. */
   accountChosen: boolean
   toAccountId: string | null
+  /** The goal whose money it is, where it changes what is set aside. */
+  goalId: string | null
   /** Set when an expense will be paid back, with nobody until one is chosen. */
   payer: { personId: string | null } | null
   /** What was answered to "Was this before you checked?", for each side. No until somebody says so. */
@@ -99,6 +102,7 @@ export type DraftAction =
   | { do: "account"; accountId: string }
   | { do: "to"; accountId: string | null }
   | { do: "swap" }
+  | { do: "goal"; goalId: string | null }
   | { do: "shortcut"; shortcut: Shortcut }
   | { do: "payer"; payer: Draft["payer"] }
   | { do: "date"; date: DateKey }
@@ -263,8 +267,7 @@ function withDue(draft: Draft, snapshot: MoneySnapshot | undefined): Draft {
   )
   if (loan === undefined || draft.accountId === null) return filled
   const written = entryFrom(toEntry(filled), null, knownFrom(snapshot))
-  const payment = { ...written, goalId: null }
-  const taken = loanTakes(loan, payment, snapshot.today)
+  const taken = loanTakes(loan, written, snapshot.today)
   return taken === 0 ? filled : { ...draft, keypad: keypadOf(taken) }
 }
 
@@ -343,6 +346,7 @@ export function blankDraft({
     categoryId: null,
     accountChosen: false,
     toAccountId: null,
+    goalId: null,
     payer: null,
     beforeCheck: false,
     toBeforeCheck: false,
@@ -358,7 +362,7 @@ export const newDraft = (
 
 /** An entry that is there already, opened to be changed. */
 export function draftOf(entry: SeenEntry): Draft {
-  const { id, kind, accountId, toAccountId, amount, date, note, categoryId } = entry
+  const { id, kind, accountId, toAccountId, goalId, amount, date, note, categoryId } = entry
   const { beforeCheck, toBeforeCheck } = entry
   // Only what somebody pays back is a transfer with a category.
   const isOwed = kind === "move" && toAccountId !== null && categoryId !== null
@@ -374,6 +378,7 @@ export function draftOf(entry: SeenEntry): Draft {
     accountId,
     accountChosen: true,
     toAccountId: isOwed ? null : toAccountId,
+    goalId,
     payer: isOwed ? { personId: toAccountId } : null,
     beforeCheck,
     toBeforeCheck,
@@ -432,9 +437,29 @@ const withoutDue = (before: Draft, after: Draft): Draft =>
     ? after
     : { ...after, openedFor: { ...after.openedFor, fills: false } }
 
+/** Whether a goal can be named. Lent money is of none, unless it leaves the savings. */
+const mayNameGoal = (draft: Draft, { accounts }: Pick<MoneyLists, "accounts">): boolean =>
+  mayHaveGoal({ accountId: draft.accountId, toAccountId: goalOf(draft) }, accounts)
+
+/** The goals that an entry can be for. One that has ended stays with an entry that it has. */
+export const goalsFor = (
+  draft: Draft,
+  lists: Pick<MoneyLists, "accounts" | "goals">,
+): MoneyLists["goals"] =>
+  mayNameGoal(draft, lists)
+    ? lists.goals.filter(({ id, ended }) => !ended || id === draft.goalId)
+    : []
+
+/** What moves between other accounts by now is of no goal. */
+const withoutGoal = (draft: Draft, lists: MoneyLists): Draft =>
+  draft.goalId === null || mayNameGoal(draft, lists) ? draft : { ...draft, goalId: null }
+
 /** The entry after one thing was done on the screen. */
 export const reduceDraft = (draft: Draft, action: DraftAction, lists: MoneyLists): Draft =>
-  withoutDue(draft, withoutBill(withAnswers(draft, reduce(draft, action, lists))))
+  withoutGoal(
+    withoutDue(draft, withoutBill(withAnswers(draft, reduce(draft, action, lists)))),
+    lists,
+  )
 
 function reduce(draft: Draft, action: DraftAction, lists: MoneyLists): Draft {
   switch (action.do) {
@@ -454,6 +479,8 @@ function reduce(draft: Draft, action: DraftAction, lists: MoneyLists): Draft {
       return withSide(draft, "to", action.accountId)
     case "swap":
       return draft.toAccountId === null ? draft : withSide(draft, "from", draft.toAccountId)
+    case "goal":
+      return { ...draft, goalId: action.goalId }
     case "shortcut":
       return withShortcut(draft, action.shortcut)
     case "payer":
@@ -498,7 +525,7 @@ const aboutAmount: Record<NonNullable<SumResult["problem"]>, string> = {
 function isChanged(draft: Draft, entry: SeenEntry): boolean {
   const before = draftOf(entry)
   const fields = [
-    ...(["mode", "note", "categoryId", "accountId", "toAccountId", "date"] as const),
+    ...(["mode", "note", "categoryId", "accountId", "toAccountId", "goalId", "date"] as const),
     ...(["beforeCheck", "toBeforeCheck"] as const),
   ]
   return (
@@ -568,7 +595,7 @@ export const kindOf = ({ mode, payer }: Pick<Draft, "mode" | "payer">): EntryKin
 /** What is sent to be stored. Only for a draft that nothing is missing from. */
 export function toEntry(draft: Draft): EntryInput {
   const { id, mode, keypad, note, categoryId, accountId, toAccountId, payer, date, editing } = draft
-  const { beforeCheck, toBeforeCheck, notFor } = draft
+  const { beforeCheck, toBeforeCheck, notFor, goalId } = draft
   const { amount } = amountOf(keypad)
   invariant(amount !== null && accountId !== null, "an entry that is saved before it is complete")
   const isOwed = mode === "out" && payer !== null
@@ -582,6 +609,7 @@ export function toEntry(draft: Draft): EntryInput {
     date,
     note,
     categoryId: mode === "move" ? null : categoryId,
+    goalId,
     beforeCheck,
     toBeforeCheck,
     ...(notFor.length > 0 && { notFor: [...notFor] }),

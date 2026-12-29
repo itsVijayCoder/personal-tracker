@@ -1,5 +1,6 @@
 import type { GalleryEntry } from "@/components/gallery/entry"
 import { accountPicker } from "@/components/patterns/account-picker.gallery"
+import { addButton } from "@/components/patterns/add-button.gallery"
 import { addName } from "@/components/patterns/add-name.gallery"
 import { amountDisplay } from "@/components/patterns/amount-display.gallery"
 import { amountInput } from "@/components/patterns/amount-input.gallery"
@@ -74,6 +75,7 @@ import { walletStack } from "@/components/patterns/wallet-stack.gallery"
 /** Every pattern of docs/engineering/ui.md. A test finds the ones that are missing. */
 export const entries: readonly GalleryEntry[] = [
   accountPicker,
+  addButton,
   addName,
   amount,
   amountDisplay,

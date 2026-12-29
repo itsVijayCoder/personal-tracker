@@ -169,6 +169,7 @@ export type Committer<R> = {
 - `BrokenConstraint` means that the database refused a row. A use case checks first, so it is a bug there and answers `unexpected`. Undo turns it into a sentence.
 - A new table is one line in `platform/database/tables.ts`.
 - Undo is the same list turned round: insert becomes delete, `before` and `after` swap. No use case writes its own undo.
+- `AppError("goals")` is a question, not a failure: the change would leave the goals with more than there is. Its detail says how much and which goals. `use-change.ts` asks, and sends the same change again with `fromGoals`. So no form has a check or a question of its own.
 - A moved version is `AppError("conflict")`. The screen says what happened and shows the current values.
 - Readers never write.
 
@@ -178,7 +179,7 @@ export type Committer<R> = {
 // shared/errors.ts
 export const STATUS = {
   invalid: 422, signed_out: 401, locked: 423, needs_fresh: 403, wrong_origin: 403, not_found: 404,
-  conflict: 409, busy: 409, rule: 422, too_large: 413, too_many: 429, unavailable: 503, unexpected: 500,
+  conflict: 409, busy: 409, goals: 409, rule: 422, too_large: 413, too_many: 429, unavailable: 503, unexpected: 500,
 } as const
 export type ErrorCode = keyof typeof STATUS
 export class AppError extends Error { constructor(readonly code: ErrorCode, message: string, readonly detail?: Record<string, string>) }

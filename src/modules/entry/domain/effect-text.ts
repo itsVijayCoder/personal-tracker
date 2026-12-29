@@ -100,7 +100,7 @@ const loanBack = ({ accounts }: MoneyLists, after: MoneySnapshot) =>
 
 /** The snapshot with what an item will do, as if nothing else came of it. */
 const withPlan = (snapshot: MoneySnapshot, item: SaveItemInput) =>
-  withItem(snapshot, { ...item, seriesId: item.id, goalId: null, endsOn: null })
+  withItem(snapshot, { ...item, seriesId: item.id, goalId: item.goalId ?? null, endsOn: null })
 
 /**
  * What an entry will do, in a sentence or two, before it is saved: what it means, and what is safe

@@ -6,6 +6,7 @@ import {
   type StoredAccount,
   type StoredCheck,
   type StoredEntry,
+  type StoredGoal,
   type StoredStatement,
 } from "../../src/modules/money/domain"
 import type { StoredItem, StoredSettlement, StoredUse } from "../../src/modules/timeline/domain"
@@ -120,6 +121,7 @@ export const itemRow = (name: string, change: Partial<StoredItem> = {}): StoredI
   name,
   amount: 500_00,
   categoryId: null,
+  goalId: null,
   rule: { repeats: "month", every: 1, day: 5 },
   startsOn: "2026-10-05",
   endsOn: null,
@@ -176,6 +178,16 @@ export const billRow = (name: string, change: Partial<StoredStatement> = {}): St
   ...change,
 })
 
+/** A goal of ₹50,000 with nothing in it, unless told otherwise. */
+export const goalRow = (name: string, change: Partial<StoredGoal> = {}): StoredGoal => ({
+  ...row(name),
+  target: 50_000_00,
+  monthly: null,
+  opening: 0,
+  status: "active",
+  ...change,
+})
+
 /** An expense of ₹200 from the main bank on 21 December 2026, unless told otherwise. */
 export const entryRow = (name: string, change: Partial<StoredEntry> = {}): StoredEntry => ({
   id: idOf(name),
@@ -189,6 +201,7 @@ export const entryRow = (name: string, change: Partial<StoredEntry> = {}): Store
   enteredAt: 1,
   note: "",
   categoryId: null,
+  goalId: null,
   itemId: null,
   assumed: false,
   beforeCheck: false,

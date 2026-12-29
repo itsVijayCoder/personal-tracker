@@ -4,6 +4,7 @@ import { AppError } from "@/shared/errors"
 import type { UseCase } from "@/shared/use-case"
 import {
   type EntrySaved,
+  type FromGoal,
   isAboutChoice,
   isToSpend,
   nameKey,
@@ -12,6 +13,7 @@ import {
   type StoredStatement,
 } from "../domain"
 import { settlementSteps } from "./after"
+import { askGoalsOf } from "./goals"
 import { toLists } from "./listed"
 import { endPayment, goOn, paymentsOf, resumePayment } from "./loan-payment"
 import type { MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
@@ -60,8 +62,11 @@ export const makeCloseAccount =
     commit,
   }: Pick<MoneyPorts, "commit"> & {
     money: Pick<MoneyReader, "lists" | "statementsAbout">
-  }): UseCase<Seen & { insteadId: string | null }, { changeId: string | null; deleted: boolean }> =>
-  async ({ id, version, insteadId }, context) => {
+  }): UseCase<
+    Seen & { insteadId: string | null; fromGoals?: readonly FromGoal[] | undefined },
+    { changeId: string | null; deleted: boolean }
+  > =>
+  async ({ id, version, insteadId, fromGoals: from }, context) => {
     const { today, now } = context
     const stored = await money.lists(today)
     const before = seen(stored.accounts, { id, version })
@@ -109,8 +114,11 @@ export const makeCloseAccount =
     } else {
       changes.push(...removeAll(stored, before, await money.statementsAbout(id)))
     }
+    // One that is deleted takes with it what it was added with.
+    const kept = askGoalsOf(stored, changes, { today, from })
     const about = { label: account.name, undo: true }
-    return { ...(await commit.commit(changes, about, context)), deleted: !account.used }
+    const { changeId } = await commit.commit([...changes, ...kept.changes], about, context)
+    return { changeId, deleted: !account.used }
   }
 
 interface Together {

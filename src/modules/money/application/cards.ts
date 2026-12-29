@@ -1,10 +1,9 @@
 import { addDays, type DateKey, startOf } from "@/shared/date"
-import { invariant } from "@/shared/invariant"
 import type { BillInput, CardFacts, Entry, StoredEntry, StoredStatement } from "../domain"
 import { cardBills, cardFacts, followBills } from "../domain"
 import { entryChange, type EntryStep, storedAfter } from "./after"
 import type { StoredLists } from "./ports"
-import { entryOf, newRow } from "./rows"
+import { newRow } from "./rows"
 
 /** What the bills of every card are worked out from, closed ones too. */
 export function cardsIn(stored: StoredLists, today: DateKey): readonly CardFacts[] {
@@ -12,7 +11,7 @@ export function cardsIn(stored: StoredLists, today: DateKey): readonly CardFacts
   for (const { id, statementDay } of stored.accounts) if (statementDay !== null) byCard.set(id, [])
   if (byCard.size === 0) return []
   for (const row of stored.cardEntries) {
-    const entry = entryOf(row)
+    const entry = row
     byCard.get(row.accountId)?.push(entry)
     if (row.toAccountId !== null) byCard.get(row.toAccountId)?.push(entry)
   }
@@ -37,7 +36,7 @@ export function guessSteps(
   cards: readonly CardFacts[] = cardsIn(stored, today),
 ): readonly EntryStep[] {
   const assumed = stored.cardEntries.filter((entry) => entry.assumed)
-  const guesses = assumed.map(entryOf)
+  const guesses = assumed
   const rowOf = (entry: Entry | undefined) => assumed.find(({ id }) => id === entry?.id) ?? null
   return cards
     .flatMap((facts) => followBills(facts, guesses, today))
@@ -48,10 +47,10 @@ export function guessSteps(
 }
 
 /** An entry that the rules of money made, as it is stored. */
-export function asRow({ goalId, ...entry }: Entry, row: StoredEntry | null): StoredEntry {
-  invariant(goalId === null, "an assumed payment that is set aside for a goal")
-  return { ...(row ?? { ...newRow(entry.id), clientId: null }), ...entry }
-}
+export const asRow = (entry: Entry, row: StoredEntry | null): StoredEntry => ({
+  ...(row ?? { ...newRow(entry.id), clientId: null }),
+  ...entry,
+})
 
 /**
  * What is stored, with the assumed payments that the next save or the next run of the job will

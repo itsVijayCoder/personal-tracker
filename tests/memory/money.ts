@@ -69,7 +69,7 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
         const last = lastOf(id)
         if (last === null || addsInterest(behaviour)) return []
         return past
-          .filter((row) => touches(row, id) && countsAfter(last, { ...row, goalId: null }))
+          .filter((row) => touches(row, id) && countsAfter(last, row))
           .map((row) => ({ ...row, countedFor: id }))
       }),
       loanEntries: past.filter((row) => loans.some(({ id }) => touches(row, id))),
@@ -105,7 +105,7 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
       ),
       settlements: items.flatMap((item) => {
         const own = settlements.filter(({ itemId }) => itemId === item.id)
-        return settledState({ ...item, goalId: null }, own, today).settlements
+        return settledState(item, own, today).settlements
       }),
       assumed: entries.filter(
         ({ id, assumed }) =>
@@ -124,6 +124,17 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
       spentToday: entries.filter(
         ({ kind, itemId, date }) => kind === "out" && itemId === null && date === today,
       ),
+      goals: store.rows("goals").sort(byPosition),
+      goalSums: past.flatMap(({ goalId, ...row }) => (goalId === null ? [] : [{ ...row, goalId }])),
+      goalsCorrected: store.rows("goalCorrections"),
+      usedGoalIds: store
+        .rows("goals")
+        .map(({ id }) => id)
+        .filter((id) =>
+          [...entries, ...items, ...store.rows("goalCorrections")].some(
+            ({ goalId }) => goalId === id,
+          ),
+        ),
       words: store
         .rows("categoryWords")
         .sort((a, b) => a.updatedAt - b.updatedAt || a.id.localeCompare(b.id)),
@@ -133,7 +144,7 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
   const salaries = () =>
     salariesDue(
       store.rows("items").map((item) => ({
-        item: { ...item, goalId: null },
+        item: item,
         settlements: store.rows("settlements").filter(({ itemId }) => itemId === item.id),
       })),
     )
@@ -247,7 +258,7 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
         check && {
           check,
           sums: past
-            .filter((row) => !isLoan && countsAfter(check, { ...row, goalId: null }))
+            .filter((row) => !isLoan && countsAfter(check, row))
             .map((row) => ({ ...row, countedFor: accountId })),
           loanEntries: isLoan ? past : [],
         },
@@ -300,7 +311,7 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
       const entries = store
         .rows("transactions")
         .filter((row) => {
-          const entry = { ...row, goalId: null }
+          const entry = row
           return (
             isShown(entry, show) &&
             isFound(entry, words, lists) &&
@@ -366,8 +377,7 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
           past
             .filter(
               (row) =>
-                row.date <= (months[placeOf(check.date)]?.end ?? "") &&
-                countsAfter(check, { ...row, goalId: null }),
+                row.date <= (months[placeOf(check.date)]?.end ?? "") && countsAfter(check, row),
             )
             .map((row) => ({ ...row, checkId: check.id })),
         ),
@@ -385,7 +395,7 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
         ...{ stored: await lists(today), checks, loanEntries: counted, sums: counted },
         sinceChecks: checks.flatMap((check) =>
           counted
-            .filter((row) => row.date <= check.date && countsAfter(check, { ...row, goalId: null }))
+            .filter((row) => row.date <= check.date && countsAfter(check, row))
             .map((row) => ({ ...row, checkId: check.id })),
         ),
         entries: past.length,

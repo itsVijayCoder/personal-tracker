@@ -3,6 +3,7 @@ import type { ReactNode } from "react"
 import { afterEach, beforeEach, expect, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
 import { makeQueryClient } from "../../src/client/query-client"
+import { forgetGoals } from "../../src/client/stores/asked-goals"
 import { clearSearch } from "../../src/client/stores/entry-search"
 import { closeEntry, openEntry } from "../../src/client/stores/entry"
 import { useNotice } from "../../src/client/stores/notice"
@@ -110,6 +111,7 @@ export function screenForEach(change: Start = {}): void {
     useNotice.setState({ notice: null })
     closeEntry()
     clearSearch()
+    forgetGoals()
     setPreferences({ hidden: false })
     // A sheet is then where it belongs at once.
     await device({ "prefers-reduced-motion": "reduce" })

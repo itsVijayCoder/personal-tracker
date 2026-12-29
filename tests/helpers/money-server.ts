@@ -12,7 +12,7 @@ export const answer =
   <I, O>(useCase: (input: I) => Promise<O>) =>
   (input: I): Promise<O | Response> =>
     useCase(input).catch((error: unknown) => {
-      if (error instanceof AppError) return refuse(error.code, error.message)
+      if (error instanceof AppError) return refuse(error.code, error.message, error.detail)
       throw error
     })
 
@@ -32,6 +32,10 @@ export function moneyServer(app: MoneyApp) {
   server.on(moneyContracts.removeCategory, answer(app.removeCategory))
   server.on(moneyContracts.showCategory, answer(app.showCategory))
   server.on(moneyContracts.saveBudget, answer(app.saveBudget))
+  server.on(moneyContracts.saveGoal, answer(app.saveGoal))
+  server.on(moneyContracts.endGoal, answer(app.endGoal))
+  server.on(moneyContracts.reopenGoal, answer(app.reopenGoal))
+  server.on(moneyContracts.correctGoals, answer(app.correctGoals))
   server.on(moneyContracts.savePerson, answer(app.savePerson))
   server.on(moneyContracts.entries, answer(app.entries))
   server.on(moneyContracts.entry, answer(app.entry))

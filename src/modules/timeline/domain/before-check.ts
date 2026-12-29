@@ -26,12 +26,12 @@ export const knownFrom = ({ accounts, cards }: Pick<MoneySnapshot, "accounts" | 
 export function isAskedOf(
   check: BalanceCheck,
   entry: EntryInput,
-  before: Omit<Entry, "goalId"> | null,
+  before: Entry | null,
   snapshot: Pick<MoneySnapshot, "accounts" | "cards">,
 ): boolean {
   const countsIfHeld = (isHeld: boolean) => {
     const answered = { ...entry, beforeCheck: isHeld, toBeforeCheck: isHeld }
-    return countsAfter(check, { ...entryFrom(answered, before, knownFrom(snapshot)), goalId: null })
+    return countsAfter(check, entryFrom(answered, before, knownFrom(snapshot)))
   }
   return countsIfHeld(false) && !countsIfHeld(true)
 }

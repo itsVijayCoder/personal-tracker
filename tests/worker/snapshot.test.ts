@@ -97,7 +97,7 @@ describe.each(moneyWorlds)("the facts of the figures in %s", (_, open) => {
   ])("become after %s what the screen said before it was saved", async (_kind, change) => {
     const input = newEntry(change)
     const said = withEntry(await app.snapshot(), {
-      after: { ...entryFrom(input, null, storedAt(Number.MAX_SAFE_INTEGER)), goalId: null },
+      after: entryFrom(input, null, storedAt(Number.MAX_SAFE_INTEGER)),
     })
     await app.saveEntry(input)
     const now = await app.snapshot()

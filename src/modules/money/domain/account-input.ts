@@ -4,6 +4,7 @@ import type { Paise } from "@/shared/money"
 import { type AccountField, type Behaviour, behaviourOf } from "./behaviours"
 import { isToSpend, lastSpendable } from "./closing"
 import { accountColours } from "./colours"
+import { asksGoals } from "./goal-input"
 import { amountInput, zeroOrMore } from "./limits"
 import type { ListedAccount, MoneyLists } from "./lists"
 import { nameInput, nameKey } from "./name"
@@ -59,6 +60,10 @@ export const accountInput = z.strictObject({
   details,
 })
 export type AccountInput = z.infer<typeof accountInput>
+
+/** The same as it is sent: another type can take away what goals hold. */
+export const saveAccountInput = accountInput.extend(asksGoals)
+export type SaveAccountInput = z.infer<typeof saveAccountInput>
 
 export type AccountFormField = AccountField | "name" | "typeId" | "opening"
 type Problems<Field extends string> = Partial<Record<Field, string>>

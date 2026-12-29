@@ -1,10 +1,12 @@
 import type { Stored } from "@/shared/commit"
+import type { DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 import type { BalanceCheck } from "./balance"
 import type { BehaviourId } from "./behaviours"
 import type { CardStatement } from "./bill-days"
 import type { AccountColour } from "./colours"
 import type { Entry } from "./entry"
+import type { Goal } from "./goals"
 import type { ListIcon } from "./icons"
 
 /* The rows of the lists that a person owns, as they are stored. */
@@ -93,8 +95,22 @@ export interface StoredStatement extends CardStatement, Stored {
   transactionId: string | null
 }
 
-/** An entry as it is stored. Goals come later, and so does the column that points to them. */
-export interface StoredEntry extends Omit<Entry, "goalId">, Stored {
+export interface StoredGoal extends Named, Omit<Goal, "id" | "name"> {}
+
+/** What changes what a goal holds, and is no entry. */
+export interface StoredCorrection extends Stored {
+  goalId: string
+  /** Signed, and never nothing. */
+  amount: Paise
+  date: DateKey
+  /** The check of an account that it came from. */
+  balanceCheckId: string | null
+  /** Made because an account became something else, see `keepGoals`. */
+  keeps: boolean
+}
+
+/** An entry as it is stored. */
+export interface StoredEntry extends Entry, Stored {
   /** Made on a device without a connection, so that it cannot be stored twice. */
   clientId: string | null
 }

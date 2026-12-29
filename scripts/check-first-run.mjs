@@ -19,7 +19,7 @@ const budgets = {
   "access/state": 20,
   "access/unlock/start": 4.3,
   "access/unlock/finish": 8,
-  "money/lists": 2.3,
+  "money/lists": 2.8,
   "money/save-account": 11,
   "money/save-entry": 1.5,
   "money/confirm-statement": 1.5,
@@ -40,7 +40,7 @@ const budgets = {
   "timeline/log-use": 1.5,
   "settings/start-export": 1.5,
   "settings/export-page": 1.5,
-  "scheduled run": 8.1,
+  "scheduled run": 9.2,
 }
 
 /** @typedef {{ route: string, KB: number }} Row */

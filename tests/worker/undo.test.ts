@@ -35,7 +35,10 @@ describe.each([
   }
   const undo = async (later = 0, revision?: number) => {
     const context = contextOf({ revision: revision ?? (await store.revision()) })
-    const undoChange = makeUndoChange({ ...store, follow: (list) => Promise.resolve(list) })
+    const undoChange = makeUndoChange({
+      ...store,
+      follow: (list) => Promise.resolve({ changes: list, emptied: [] }),
+    })
     return undoChange({ changeId }, { ...context, now: context.now + later })
   }
   /** Everything there is, to see that a refusal touches nothing. */
@@ -155,7 +158,10 @@ it("says why when the database refuses, such as a title that is in use again", a
   const { changeId } = await store.commit.commit([remove(a)], about, context)
   const taken = insert(note("c", { title: a.title }))
   await store.commit.commit([taken], { label: "", undo: false }, contextOf({ revision: 1 }))
-  const undoChange = makeUndoChange({ ...store, follow: (list) => Promise.resolve(list) })
+  const undoChange = makeUndoChange({
+    ...store,
+    follow: (list) => Promise.resolve({ changes: list, emptied: [] }),
+  })
   await expect(
     undoChange({ changeId: changeId ?? "" }, contextOf({ revision: 2 })),
   ).rejects.toMatchObject({

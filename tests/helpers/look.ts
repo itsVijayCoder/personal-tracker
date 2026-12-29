@@ -41,8 +41,16 @@ export async function expectNothingSideways(page: Page, isMobile: boolean): Prom
       await page.evaluate((size) => {
         document.documentElement.style.fontSize = size
       }, text)
+      const about = `at ${width} with text at ${text}`
       const wide = await page.evaluate(() => document.documentElement.scrollWidth)
-      expect(wide, `at ${width} with text at ${text}`).toBeLessThanOrEqual(width)
+      expect(wide, about).toBeLessThanOrEqual(width)
+      // A sheet scrolls by itself, so the page does not tell.
+      const beside = await page.evaluate(() =>
+        [...document.querySelectorAll('[data-slot="drawer-content"]')].map(
+          ({ scrollWidth, clientWidth }) => scrollWidth - clientWidth,
+        ),
+      )
+      expect(Math.max(0, ...beside), `in a sheet ${about}`).toBe(0)
     }
   }
   await page.evaluate(() => {

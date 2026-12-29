@@ -1,4 +1,4 @@
-import { entryOf, factsOf, type MoneyReader, type StoredHome } from "@/modules/money/application"
+import { factsOf, type MoneyReader, type StoredHome } from "@/modules/money/application"
 import { lineOf, type NamedLists } from "@/modules/money/domain"
 import { addDays, startOf } from "@/shared/date"
 import type { UseCase } from "@/shared/use-case"
@@ -38,7 +38,7 @@ export const makeGetHome =
     return {
       snapshot,
       addedToday: rows.added.map((row): AddedRow => {
-        const { title, tone } = lineOf(entryOf(row), names)
+        const { title, tone } = lineOf(row, names)
         return { id: row.id, area: "money", title, tone, amount: row.amount }
       }),
       glance: { money: { days: spentByDay(rows.spent, today) } },

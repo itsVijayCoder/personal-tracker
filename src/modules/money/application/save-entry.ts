@@ -8,6 +8,7 @@ import {
   type EntryInput,
   entryProblems,
   type EntrySaved,
+  type SaveEntryInput,
   isStoredAs,
   paysTheSame,
   type StoredEntry,
@@ -16,11 +17,12 @@ import { entryChange, type EntryStep } from "./after"
 import { answered, toCard } from "./answers"
 import { refuseDoubts } from "./doubts"
 import { teach } from "./learned-words"
+import { withItsGoal } from "./goals"
 import { toLists } from "./listed"
 import type { KnownEntry, MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
-import { entryOf, gone, newRow, refuseProblems, rowToSave, seen } from "./rows"
+import { gone, newRow, refuseProblems, rowToSave, seen } from "./rows"
 import { letGo } from "./settlements"
-import { nothingStored, storeMoney } from "./store"
+import { nothingStored, storeMoney, type ToStore } from "./store"
 
 export type EntryPorts = Pick<MoneyPorts, "commit"> & {
   money: Pick<MoneyReader, "listsAndEntry">
@@ -36,18 +38,23 @@ export interface Typed extends EntryStep {
 export function entryToStore(
   stored: StoredLists,
   known: KnownEntry | null,
-  input: EntryInput,
+  typed: EntryInput,
   { today, now }: Pick<Context, "today" | "now">,
   /** What it pays, when that is an item. */
   item?: Pick<StoredItem, "categoryId">,
 ): Typed {
+  const { goalId = null } = typed
+  const input =
+    typed.goalId === undefined
+      ? typed
+      : { ...typed, goalId: withItsGoal(stored, { ...typed, goalId }).goalId }
   const checksOf = (id: string) =>
     [...stored.checks, ...stored.cardChecks].filter(({ accountId }) => accountId === id)
   const rowFor = (before: StoredEntry | null): StoredEntry => ({
     ...(before ?? { ...newRow(), clientId: null }),
     ...entryFrom(input, before, { now, checksOf }),
   })
-  if (known !== null && isStoredAs(entryOf(known.row), input)) {
+  if (known !== null && isStoredAs(known.row, input)) {
     const before = { ...known.row, version: input.version || known.row.version }
     return { before, after: rowFor(before), isStored: true }
   }
@@ -74,17 +81,17 @@ export function entryToStore(
  * One that looks like something that is due is stored once somebody has said that it is not.
  */
 export const makeSaveEntry =
-  ({ money, commit }: EntryPorts): UseCase<EntryInput, EntrySaved> =>
-  async (input, context) => {
+  ({ money, commit }: EntryPorts): UseCase<SaveEntryInput, EntrySaved> =>
+  async ({ fromGoals, ...input }, context) => {
     const asked = await money.listsAndEntry(context.today, input.id, toCard(input))
-    return storeTyped({ commit }, asked, input, context)
+    return storeTyped({ commit }, asked, { input, from: fromGoals }, context)
   }
 
 /** Stores what a form sends about an entry, with what it says of items and of the bills of cards. */
 export async function storeTyped(
   { commit }: Pick<MoneyPorts, "commit">,
   { stored, entry: known, oldBills }: Awaited<ReturnType<MoneyReader["listsAndEntry"]>>,
-  input: EntryInput,
+  { input, from }: { input: EntryInput; from: ToStore["from"] },
   context: Context,
 ): Promise<EntrySaved> {
   const { today } = context
@@ -108,7 +115,7 @@ export async function storeTyped(
   if (isSame) return nothing()
   refuseDoubts(stored, step, { today, notFor: input.notFor })
   const changes = [...opened, entryChange(step), ...teach(stored, step.before, after)]
-  return storeMoney({ commit }, stored, { changes, reopens }, context)
+  return storeMoney({ commit }, stored, { changes, reopens, from }, context)
 }
 
 /** Deletes an entry. Undo brings it back. If it paid a bill, somebody says what becomes of that. */
@@ -117,10 +124,13 @@ export const makeRemoveEntry =
     money,
     commit,
   }: EntryPorts): UseCase<
-    Pick<Stored, "id" | "version"> & { bill?: BillAnswer | undefined },
+    Pick<Stored, "id" | "version"> & {
+      bill?: BillAnswer | undefined
+      fromGoals?: ToStore["from"]
+    },
     EntrySaved
   > =>
-  async ({ bill, ...given }, context) => {
+  async ({ bill, fromGoals: from, ...given }, context) => {
     const { stored, entry: known } = await money.listsAndEntry(context.today, given.id, null)
     if (known === null) throw gone()
     const before = seen([known.row], given)
@@ -128,5 +138,5 @@ export const makeRemoveEntry =
       ...letGo(stored, known, bill, context),
       entryChange({ before, after: null }),
     ]
-    return storeMoney({ commit }, stored, { changes }, context)
+    return storeMoney({ commit }, stored, { changes, from }, context)
   }

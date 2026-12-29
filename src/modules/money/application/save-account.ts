@@ -5,17 +5,18 @@ import type { Paise } from "@/shared/money"
 import type { UseCase } from "@/shared/use-case"
 import {
   type AccountDetails,
-  type AccountInput,
   accountProblems,
   type Behaviour,
   behaviourOf,
   billAtStart,
   keptBills,
+  type SaveAccountInput,
   signedOpening,
   type StoredAccount,
   usualIn,
 } from "../domain"
 import { cardsIn, rowOfBill } from "./cards"
+import { askGoalsOf } from "./goals"
 import { toLists } from "./listed"
 import { changePayment, paymentsOf, startPayment, type Terms } from "./loan-payment"
 import type { MoneyPorts, MoneyRows, StoredLists } from "./ports"
@@ -106,7 +107,7 @@ function choices({ settings, accounts, types }: StoredLists, saved: StoredAccoun
  * own. Two devices: the second one that saves the same account is told.
  */
 export const makeSaveAccount =
-  ({ money, commit }: MoneyPorts): UseCase<AccountInput, { changeId: string | null }> =>
+  ({ money, commit }: MoneyPorts): UseCase<SaveAccountInput, { changeId: string | null }> =>
   async (input, context) => {
     const { today, now } = context
     const stored = await money.lists(today)
@@ -175,5 +176,7 @@ export const makeSaveAccount =
       }
     }
     changes.push(...choices(stored, row))
-    return commit.commit(changes, { label: input.name, undo: true }, context)
+    // Its money is set aside from now on, or no longer.
+    const kept = askGoalsOf(stored, changes, { today, from: input.fromGoals })
+    return commit.commit([...changes, ...kept.changes], { label: input.name, undo: true }, context)
   }

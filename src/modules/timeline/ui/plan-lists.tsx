@@ -1,13 +1,13 @@
 "use client"
 
+import { AddButton } from "@/components/patterns/add-button"
 import { Box } from "@/components/patterns/box"
 import { Icon } from "@/components/patterns/icon"
 import { ListRow } from "@/components/patterns/list-row"
 import { Section } from "@/components/patterns/section"
 import { ShowMore } from "@/components/patterns/show-more"
 import { useSheet } from "@/components/patterns/use-sheet"
-import { Button } from "@/components/ui/button"
-import { Budgets } from "@/modules/money/ui"
+import { Budgets, Goals } from "@/modules/money/ui"
 import {
   comingIn,
   type ComingRow,
@@ -69,29 +69,13 @@ export function PlanLists({ snapshot }: { snapshot: MoneySnapshot }) {
         />
         <Budgets />
       </div>
+      <div className="min-w-0">
+        <Goals />
+      </div>
       <ItemSheet sheet={sheet} />
     </div>
   )
 }
-
-interface AddButtonProps {
-  label: string
-  /** What the words leave out, for a screen reader. It begins with them. */
-  name?: string
-  onPress: () => void
-}
-
-const AddButton = ({ label, name, onPress }: AddButtonProps) => (
-  <Button
-    variant="secondary"
-    size="sm"
-    {...(name !== undefined && { "aria-label": name })}
-    onClick={onPress}
-  >
-    <Icon name="plus" />
-    {label}
-  </Button>
-)
 
 interface ComingUpProps {
   snapshot: MoneySnapshot

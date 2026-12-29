@@ -7,6 +7,7 @@ import {
   startCategories,
   cardRow,
   checkRow,
+  goalRow,
   idOf,
   startTypes,
   typeOf,
@@ -20,8 +21,11 @@ import {
   withAccountAgain,
   withCategory,
   withCategoryAgain,
+  withGoal,
+  withGoalsHeld,
   withoutAccount,
   withoutCategory,
+  withoutGoal,
   withoutType,
   withPerson,
   withType,
@@ -40,10 +44,15 @@ beforeEach(async () => {
       accountRow("Second bank", { position: 1 }),
       cardRow("Everyday card", { position: 2 }),
       accountRow("Old wallet", { position: 3, closedAt: 1 }),
+      accountRow("Deposit", { position: 4, typeId: typeOf("Savings").id }),
     ],
-    balanceChecks: ["Main bank", "Second bank", "Everyday card", "Old wallet"].map((name) =>
-      checkRow(name, 0),
-    ),
+    balanceChecks: [
+      ...["Main bank", "Second bank", "Everyday card", "Old wallet"].map((name) =>
+        checkRow(name, 0),
+      ),
+      checkRow("Deposit", 9_000_00),
+    ],
+    goals: [goalRow("Bike", { opening: 5_000_00 })],
     categories: [
       ...startCategories,
       categoryRow("Lunch", { parentId: categoryOf("Food").id }),
@@ -110,6 +119,35 @@ it("an account that is closed or deleted, and what it was chosen for", async () 
 
   await app.reopenAccount(seen("Old wallet"))
   await check(withAccountAgain(withoutAccount(before, input), seen("Old wallet")))
+})
+
+it("goals", async () => {
+  const [bike] = before.goals
+  const trip = {
+    ...{ id: idOf("Trip"), version: 0, name: "Trip", target: 9_000_00, monthly: 500_00 },
+    opening: 1_000_00,
+  }
+  await app.saveGoal(trip)
+  const added = withGoal(before, trip)
+  await check(added)
+
+  const renamed = { ...trip, version: 1, name: "The trip", monthly: null, opening: undefined }
+  await app.saveGoal(renamed)
+  const changed = withGoal(added, renamed)
+  await check(changed)
+
+  const held = { goals: [{ goalId: trip.id, was: 1_000_00, now: 2_500_00 }] }
+  await app.correctGoals(held)
+  const moved = withGoalsHeld(changed, held)
+  await check(moved)
+
+  // One that was used stays to be opened again. The other one is gone.
+  await app.endGoal({ id: trip.id, version: 2 })
+  const ended = withoutGoal(moved, { id: trip.id, version: 2 })
+  await check(ended)
+  const { id = "", version = 0 } = bike ?? {}
+  await app.endGoal({ id, version })
+  await check(withoutGoal(ended, { id, version }))
 })
 
 it("types", async () => {

@@ -25,7 +25,7 @@ import { asRow } from "./cards"
 import { itemOf } from "./items"
 import { accountStates } from "./listed"
 import type { MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
-import { entryOf, gone } from "./rows"
+import { gone } from "./rows"
 import { entryToStore } from "./save-entry"
 import { settlementChange, turned } from "./settlements"
 import { nothingStored, storeMoney } from "./store"
@@ -82,7 +82,7 @@ export const makeSettle =
   }: Pick<MoneyPorts, "commit"> & {
     money: Pick<MoneyReader, "listsAndDate">
   }): UseCase<SettleInput, EntrySaved> =>
-  async ({ itemId, date, result, entry: input, asExpected }, context) => {
+  async ({ itemId, date, result, entry: input, asExpected, fromGoals: from }, context) => {
     const { today, now } = context
     const {
       stored,
@@ -104,7 +104,7 @@ export const makeSettle =
     const store = (
       changes: readonly Change<MoneyRows>[],
       about: { reopens?: readonly BillInput[]; label?: string } = {},
-    ) => storeMoney({ commit }, stored, { changes, ...about }, context)
+    ) => storeMoney({ commit }, stored, { changes, from, ...about }, context)
 
     if (settlement === null) {
       const isOpen = item.status === "active" && occurrences(itemOf(item), date, date).length > 0
@@ -128,7 +128,7 @@ export const makeSettle =
       const on = date < today ? date : today
       const about = { amount: item.amount, date: on, assumed: false, now }
       const planned = entryOfItem(itemOf(item), about)
-      const row = { ...planned, amount: takenBy(entryOf(planned), { stored }, today) }
+      const row = { ...planned, amount: takenBy(planned, { stored }, today) }
       refuseTwice(stored, { after: row, oldBills }, today)
       return store([entryChange({ before: null, after: row }), settled(row.id)])
     }
@@ -143,7 +143,7 @@ export const makeSettle =
     }
     // One that was there already is among what the loan has.
     if (known === null) {
-      const taken = takenBy(entryOf(typed.after), { stored, assumed: paidBy }, today)
+      const taken = takenBy(typed.after, { stored, assumed: paidBy }, today)
       if (asExpected && taken < input.amount) {
         const words = "Less is owed on it now. Look at the amount and save it again."
         throw new AppError("conflict", words)

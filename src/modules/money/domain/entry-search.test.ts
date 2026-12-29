@@ -23,7 +23,7 @@ const lunch = entryRow("lunch", {
   amount: 1_570_00,
 })
 const finds = (text: string, entry = lunch, byAmount = true) =>
-  isFound({ ...entry, goalId: null }, searchFor(text), { ...lists, byAmount })
+  isFound(entry, searchFor(text), { ...lists, byAmount })
 
 describe("a search", () => {
   it.each([

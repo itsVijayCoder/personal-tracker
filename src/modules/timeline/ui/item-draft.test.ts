@@ -5,10 +5,12 @@ import {
   cardRow,
   categoryOf,
   checkRow,
+  goalRow,
   idOf,
   itemRow,
   startCategories,
   startTypes,
+  typeOf,
 } from "../../../../tests/fixtures/lists"
 import { settingsRow } from "../../../../tests/fixtures/settings"
 import { openMoney } from "../../../../tests/memory/money-app"
@@ -104,6 +106,26 @@ describe("a new one", () => {
   })
 })
 
+describe("the goal of one", () => {
+  it("goes with it while its transfer changes the savings, and not to another account", async () => {
+    const goalId = idOf("Bike")
+    const saving = await openMoney({
+      accountTypes: startTypes,
+      accounts: [accountRow("Main bank"), accountRow("Savings", { typeId: typeOf("Savings").id })],
+      balanceChecks: [checkRow("Main bank", 0), checkRow("Savings", 0)],
+      categories: startCategories,
+      goals: [goalRow("Bike")],
+    })
+    const known = { before: null, lists: await saving.lists(), today } as const
+    const draft = {
+      ...newItem("bill", { lists, today, hasMainIncome: true }),
+      ...{ name: "Bike shop", amount: "500", categoryId: house ?? null, goalId },
+    }
+    expect(checkItem({ ...draft, accountId: idOf("Savings") }, known).input?.goalId).toBe(goalId)
+    expect(checkItem({ ...draft, accountId: idOf("Main bank") }, known).input?.goalId).toBeNull()
+  })
+})
+
 describe("one that is there", () => {
   it("opens as it is, and is sent as it is when nothing was touched", async () => {
     const before = await stored({
@@ -117,7 +139,7 @@ describe("one that is there", () => {
       ...{ accountId: idOf("Main bank"), toAccountId: null, name: "Rent", amount: 500_00 },
       ...{ categoryId: house, rule: { repeats: "month", every: 1, day: 31 } },
       ...{ startsOn: "2027-02-28", isMainIncome: false },
-      ...{ trialEnds: null, tracksUse: false, cancelUrl: null },
+      ...{ trialEnds: null, tracksUse: false, cancelUrl: null, goalId: null },
     })
   })
 

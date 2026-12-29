@@ -145,7 +145,7 @@ function HasCome({
     ...{ date: today, note: item.name, ...held },
   }
   const typed = {
-    entry: { ...entryFrom(entry, null, knownFrom(snapshot)), goalId: null },
+    entry: entryFrom(entry, null, knownFrom(snapshot)),
     before: [],
   }
   const bills = billOffersFor(said, typed, snapshot)

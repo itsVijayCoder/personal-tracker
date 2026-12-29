@@ -34,7 +34,8 @@ const entry = (kind: "out" | "move", more: object = {}) => ({
   ...{ id: newId(), version: 0, kind, accountId: bank, toAccountId: null, amount: 250_00 },
   ...{ date: today, note: "", categoryId: food, beforeCheck: false, toBeforeCheck: false, ...more },
 })
-const [made, person, account, category, type, item] = [0, 0, 0, 0, 0, 0].map(() => newId()) as [
+const [made, person, account, category, type, item, goal] = Array.from({ length: 7 }, newId) as [
+  string,
   string,
   string,
   string,
@@ -51,8 +52,8 @@ let changeId: string | null = null
 const lists = async () => (await phone.send(moneyContracts.lists, {})).body
 /** The version that a row has by now. */
 const seen = async (id: string) => {
-  const { accounts, categories, types } = await lists()
-  const row = [...accounts, ...categories, ...types].find((one) => one.id === id)
+  const { accounts, categories, types, goals } = await lists()
+  const row = [...accounts, ...categories, ...types, ...goals].find((one) => one.id === id)
   return { id, version: row?.version }
 }
 const ownAccount = {
@@ -70,6 +71,9 @@ const ownItem = {
   ...{ rule: { repeats: "month", every: 1, day: 25 }, isMainIncome: false },
   ...{ trialEnds: null, tracksUse: true, cancelUrl: null },
 }
+const ownGoal = { id: goal, version: 0, name: "Trip", target: 9_000_00, monthly: null, opening: 0 }
+/** Of those that all the years were saved for. */
+const first = idOf("Goal 0")
 const nextBill: string[] = []
 
 type AnyContract = Contract<z.ZodType, object>
@@ -117,6 +121,13 @@ const tries: [string, Try][] = [
       }),
       rows: 3_000,
     },
+  ],
+  ["POST /api/money/save-goal", { input: () => ownGoal, rows: 3_000 }],
+  ["POST /api/money/end-goal", { input: () => seen(first), rows: 3_000 }],
+  ["POST /api/money/reopen-goal", { input: () => seen(first), rows: 3_000 }],
+  [
+    "POST /api/money/correct-goals",
+    { input: () => ({ goals: [{ goalId: goal, was: 0, now: 500_00 }] }), rows: 3_000 },
   ],
   ["POST /api/money/remove-category", { input: () => seen(food), rows: 3_000 }],
   ["POST /api/money/show-category", { input: () => seen(food), rows: 3_000 }],

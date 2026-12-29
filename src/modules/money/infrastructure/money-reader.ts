@@ -32,6 +32,8 @@ import {
   cardStatements,
   categories,
   categoryWords,
+  goalCorrections,
+  goals,
   items,
   settlements,
   transactions,
@@ -48,6 +50,7 @@ import {
   type EntryPlace,
   daysLate,
   endOfRow,
+  type GoalSum,
   lastBills,
   manyEntries,
   manyUses,
@@ -152,6 +155,40 @@ const usesOfItem = rowsOf(
     ORDER BY used.week_of DESC LIMIT ${weeksOfUse}
   ) AS one`,
 )
+
+const listOf = <T>(json: string) => JSON.parse(json) as T[]
+/** Everything about goals, in the values of another row. */
+const ofGoals = {
+  goals: rowsOf(goals, sql`${goals} AS one`),
+  /** Entries of one kind between the same accounts are one row, so that `effect` can finish it. */
+  goalSums: sql`(
+    SELECT json_group_array(json_array(goal_id, kind, account_id, to_account_id, total)) FROM (
+      SELECT put.goal_id, put.kind, put.account_id, put.to_account_id, sum(put.amount) AS total
+      FROM ${transactions} AS put WHERE put.goal_id IS NOT NULL AND put.date <= ${today}
+      GROUP BY put.goal_id, put.kind, put.account_id, put.to_account_id
+    )
+  )`.mapWith((json: string) =>
+    listOf<[string, GoalSum["kind"], string, string | null, number]>(json).map(
+      ([goalId, kind, accountId, toAccountId, amount]): GoalSum => ({
+        ...{ goalId, kind, accountId, toAccountId, amount },
+      }),
+    ),
+  ),
+  goalsCorrected: sql`(
+    SELECT json_group_array(json_array(goal_id, total)) FROM (
+      SELECT one.goal_id, sum(one.amount) AS total FROM ${goalCorrections} AS one GROUP BY one.goal_id
+    )
+  )`.mapWith((json: string) =>
+    listOf<[string, number]>(json).map(([goalId, amount]) => ({ goalId, amount })),
+  ),
+  /** Those that something points to. */
+  usedGoalIds: sql`(
+    SELECT json_group_array(own.id) FROM ${goals} AS own
+    WHERE EXISTS (SELECT 1 FROM ${transactions} AS one WHERE one.goal_id = own.id)
+      OR EXISTS (SELECT 1 FROM ${items} AS one WHERE one.goal_id = own.id)
+      OR EXISTS (SELECT 1 FROM ${goalCorrections} AS one WHERE one.goal_id = own.id)
+  )`.mapWith((json: string) => listOf<string>(json)),
+}
 
 /** How far from a statement a charge can be that it left for the next one, as in `movedPast`. */
 const beforeStatement = sql.raw(`'-${String(daysLate)} days'`)
@@ -387,8 +424,9 @@ const listReads = (database: Database) => {
           sql`+${transactions.itemId} IS NULL`,
         ),
       ),
-    // The one row of settings brings what was asked for, so that it is no statement of its own.
-    database.select({ settings, ...askedRows }).from(settings),
+    // The one row of settings brings the goals and what was asked for, so that these are no
+    // statements of their own.
+    database.select({ settings, ...askedRows, ...ofGoals }).from(settings),
   ] as const
 }
 
@@ -784,6 +822,10 @@ function toStored([
     assumed: planned.flatMap(({ assumed }) => assumed),
     uses: planned.flatMap(({ uses }) => uses),
     spentToday,
+    goals: row.goals.sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : 1)),
+    goalSums: row.goalSums,
+    goalsCorrected: row.goalsCorrected,
+    usedGoalIds: row.usedGoalIds,
     words: all
       .flatMap(({ words }) => words)
       .toSorted((one, other) => one.updatedAt - other.updatedAt || (one.id < other.id ? -1 : 1)),
@@ -798,7 +840,8 @@ function toBalances(
 ): StoredLists {
   invariant(settings !== undefined, "a database without its first rows")
   const payments = planned.map((item) => ({ item, settlements: [], assumed: [], uses: [] }))
-  const known = { settings, ...nothingFound }
+  const noGoals = { goals: [], goalSums: [], goalsCorrected: [], usedGoalIds: [] }
+  const known = { settings, ...nothingFound, ...noGoals }
   return toStored([types, own, [], looks, sums, loanEntries, payments, [], [known]])
 }
 

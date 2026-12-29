@@ -23,7 +23,7 @@ export function entryIn(draft: Draft, snapshot: MoneySnapshot): Entry | null {
   const entry = entryFrom(toEntry(draft), editing, knownFrom(snapshot))
   // One that becomes something else pays no more what it paid.
   const itemId = editing !== null && paysTheSame(editing, entry) ? entry.itemId : null
-  return { ...entry, itemId, goalId: editing?.goalId ?? null }
+  return { ...entry, itemId }
 }
 
 function answerOf({ id, asks, isOn }: Match, draft: Draft): Offer["answer"] {

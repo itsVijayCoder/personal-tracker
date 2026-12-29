@@ -15,13 +15,16 @@ import type {
   EntryFilter,
   EntryPlace,
   EntrySum,
+  GoalSum,
   MonthEntry,
   OftenBought,
   Span,
   SearchWord,
   StoredAccount,
   StoredCheck,
+  StoredCorrection,
   StoredEntry,
+  StoredGoal,
   StoredStatement,
   StoredWords,
 } from "../domain"
@@ -58,6 +61,14 @@ export interface StoredLists {
   uses: StoredUse[]
   /** The expenses of today that paid no item. */
   spentToday: StoredEntry[]
+  /** Active and ended, in the order in which they were added. */
+  goals: StoredGoal[]
+  /** What their entries come to, up to today. */
+  goalSums: GoalSum[]
+  /** What the corrections of each come to. */
+  goalsCorrected: { goalId: string; amount: Paise }[]
+  /** The goals that an entry, an item or a correction points to. */
+  usedGoalIds: string[]
   /** What corrections have taught, the oldest first. */
   words: StoredWords[]
   settings: StoredSettings
@@ -273,6 +284,8 @@ export interface MoneyRows {
   items: StoredItem
   transactions: StoredEntry
   settlements: StoredSettlement
+  goals: StoredGoal
+  goalCorrections: StoredCorrection
   usage: StoredUse
   settings: StoredSettings
 }

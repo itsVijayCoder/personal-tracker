@@ -21,7 +21,7 @@ const isSameRule = (a: Item["rule"], b: Item["rule"]): boolean =>
 
 type Figures = Pick<
   Item,
-  "amount" | "accountId" | "toAccountId" | "rule" | "isMainIncome" | "trialEnds"
+  "amount" | "accountId" | "toAccountId" | "goalId" | "rule" | "isMainIncome" | "trialEnds"
 >
 
 /** Whether two items differ in nothing that a past month was worked out from. */
@@ -29,6 +29,7 @@ export const hasSameFigures = (a: Figures, b: Figures): boolean =>
   a.amount === b.amount &&
   a.accountId === b.accountId &&
   a.toAccountId === b.toAccountId &&
+  a.goalId === b.goalId &&
   a.isMainIncome === b.isMainIncome &&
   a.trialEnds === b.trialEnds &&
   isSameRule(a.rule, b.rule)

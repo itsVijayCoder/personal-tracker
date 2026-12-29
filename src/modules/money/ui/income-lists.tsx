@@ -108,9 +108,9 @@ const CameIn = ({ view: { month }, isNow }: PartProps) => (
       </SectionLink>
     }
   >
-    <Box>
-      <WithLists>
-        {(lists) => (
+    <WithLists>
+      {(lists) => (
+        <Box>
           <EntryRows
             key={month.start}
             of={{ show: "in", from: month.start, to: month.end }}
@@ -118,9 +118,9 @@ const CameIn = ({ view: { month }, isNow }: PartProps) => (
             first={5}
             empty={isNow ? "Nothing received yet." : "Nothing received in this month."}
           />
-        )}
-      </WithLists>
-    </Box>
+        </Box>
+      )}
+    </WithLists>
   </Section>
 )
 
