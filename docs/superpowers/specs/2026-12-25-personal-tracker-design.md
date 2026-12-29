@@ -164,7 +164,7 @@ Each comes from a known UX law. That these make the app easier for the owner is 
 | Bill still waiting | A bill reopened by a balance check is 3 days older. At once for a payment to a card of which the app cannot tell the bill | It has gone out: enter the day. Today is filled in, or the day it was planned for when nobody has said "Not yet" or checked its accounts since | Not yet: asks again in 3 days |
 | Income not confirmed | Any income item is due and not settled | It arrived: enter the amount and the day, prefilled with what was expected | Not yet: asks again tomorrow. After 7 days it becomes "Skip this one". |
 | Card bill ready, one for each card | The day after that card's statement day | It matches | Enter the amount: replaces the app's figure with the statement's |
-| Short of cushion | Lowest − set aside for cards, both from section 5, is under the cushion, and no account is asked about above | See the bills: opens that day | Got it: quiet unless the shortfall grows by ₹500 or a tenth of the cushion, whichever is more |
+| Short of cushion | Lowest − set aside for cards, both from section 5, is under the cushion, and no account is asked about above | See the bills: opens that day, or the list of bills when it is today or beyond the horizon | Got it: quiet unless the shortfall grows by ₹500 or a tenth of the cushion, whichever is more |
 | Trial ending | From 3 days before the last day of a trial to that day | Keep it: quiet for 90 days | Cancel it |
 | Little-used subscription | Charge due within 7 days, use known for at least 3 of the last 4 finished weeks, and fewer than 4 uses lately (4.4) | Keep it: quiet for 90 days | Cancel it |
 | Reminder due | A reminder's date has arrived | Done | Tomorrow |

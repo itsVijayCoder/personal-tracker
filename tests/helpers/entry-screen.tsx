@@ -1,5 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query"
-import type { ReactNode } from "react"
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime"
+import type { ComponentProps, ReactNode } from "react"
 import { afterEach, beforeEach, expect, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
 import { makeQueryClient } from "../../src/client/query-client"
@@ -59,6 +60,8 @@ export const behind = {} as {
   app: MoneyApp
   server: ReturnType<typeof moneyServer>
   client: ReturnType<typeof makeQueryClient>
+  /** The pages that something other than a link opened. */
+  went: string[]
 }
 
 export const button = (name: string | RegExp) =>
@@ -86,11 +89,20 @@ export const gone = (name = "Add") => expect.element(sheet(name)).not.toBeInTheD
 /** Draws a part of the app with the screen behind it. */
 export const open = (content: ReactNode) => {
   behind.client = makeQueryClient()
+  behind.went = []
+  const router = {
+    push: (path: string) => {
+      behind.went.push(path)
+    },
+    prefetch: () => undefined,
+  } as unknown as ComponentProps<typeof AppRouterContext>["value"]
   show(
-    <QueryClientProvider client={behind.client}>
-      {content}
-      <EntryScreen />
-    </QueryClientProvider>,
+    <AppRouterContext value={router}>
+      <QueryClientProvider client={behind.client}>
+        {content}
+        <EntryScreen />
+      </QueryClientProvider>
+    </AppRouterContext>,
   )
 }
 export const start = async (mode?: EntryKind) => {

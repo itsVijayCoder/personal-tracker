@@ -83,7 +83,7 @@ export {
 } from "./movements"
 export { type OpenPerson, openPeople, paidSooner, type PayingBack, payingBack } from "./paying-back"
 export { type PlanBar, planBar, type PlanPart } from "./plan-bar"
-export { type DayProjection, project } from "./project"
+export { type DayProjection, daysOnHorizon, project } from "./project"
 export { monthlyTotal, type Repeating, repeatingIn } from "./repeating"
 export { everyText, type Repeat, repeatOf, ruleFor } from "./rule-text"
 export { type SafeToSpend, safeToSpend, type SumLine } from "./safe-to-spend"

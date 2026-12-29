@@ -5,6 +5,7 @@ import { useNotice } from "@/client/stores/notice"
 import { setPreferences } from "@/components/preferences/preferences"
 import { safeToSpend } from "@/modules/timeline/domain"
 import { HomeScreen } from "@/modules/timeline/ui"
+import type { DateKey } from "@/shared/date"
 import {
   accountRow,
   checkRow,
@@ -116,6 +117,21 @@ describe("short of the cushion", () => {
     await expect.poll(() => useHomeView.getState().day).toBe(4)
     await press("Back to today")
     await says("Short of your cushion on Tuesday")
+  })
+
+  it.each<[string, DateKey, string]>([
+    ["today", "2026-12-25", "today"],
+    ["a day after the horizon", "2027-01-30", "on 30 January"],
+  ])("opens the list of bills for %s, as Home has no such day", async (_, startsOn, when) => {
+    const late = { ...salary, startsOn: "2027-02-05" } as const
+    const once = itemRow("Rent", {
+      ...{ amount: 38_000_00, accountId: second.id, startsOn, rule: { repeats: "once" } },
+    })
+    await putBehind({ ...inside, items: [late, once] })
+    await show(`Short of your cushion ${when}`)
+    await press("See the bills")
+    expect(behind.went).toEqual(["/money/bills"])
+    expect(useHomeView.getState().day).toBe(0)
   })
 
   it("shows no amount while they are hidden", async () => {

@@ -1,5 +1,6 @@
 "use client"
 
+import { useRouter } from "next/navigation"
 import { openEntryWith } from "@/client/stores/entry"
 import { chooseDay } from "@/client/stores/home"
 import { type Notice, useNotice } from "@/client/stores/notice"
@@ -9,7 +10,7 @@ import { DecisionStack } from "@/components/patterns/decision-stack"
 import { useSheet } from "@/components/patterns/use-sheet"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
 import { draftToMove, draftToPay, draftToSettle } from "@/modules/entry/domain"
-import { type Home, timelineContracts } from "@/modules/timeline/domain"
+import { daysOnHorizon, type Home, timelineContracts } from "@/modules/timeline/domain"
 import { addDays, daysBetween } from "@/shared/date"
 import { newId } from "@/shared/id"
 import { type Act, type Choice, findCards, type Opening } from "../domain"
@@ -24,6 +25,7 @@ const shownAs = (choice: Choice) => ({ label: choice.label, asks: "opens" in cho
 export function Decisions({ home }: { home: Home }) {
   const write = useWriteAmount()
   const send = useSend()
+  const router = useRouter()
   const statement = useSheet<AboutStatement>()
   const { today, accounts } = home.snapshot
   const cards = findCards(home, write)
@@ -58,7 +60,13 @@ export function Decisions({ home }: { home: Home }) {
     } else if (opening.sheet === "move") {
       openEntryWith(draftToMove(opening, { id: newId(), today }))
     } else if (opening.sheet === "day") {
-      chooseDay(daysBetween(today, opening.date))
+      const day = daysBetween(today, opening.date)
+      // Home stands on today already, and has no day after its horizon. The list has them all.
+      if (day < 1 || day > daysOnHorizon) {
+        router.push("/money/bills")
+        return
+      }
+      chooseDay(day)
       window.scrollTo({ top: 0, behavior: "smooth" })
     } else {
       const name = accounts.find(({ account }) => account.id === opening.cardId)?.account.name

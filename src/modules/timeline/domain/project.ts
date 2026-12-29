@@ -12,8 +12,11 @@ export interface DayProjection {
   movements: readonly Movement[]
 }
 
+/** So many days lie on the horizon after today. */
+export const daysOnHorizon = 30
+
 /** The horizon: today and the days after it, with card bills on their due days. */
-export function project(snapshot: MoneySnapshot, days = 30): readonly DayProjection[] {
+export function project(snapshot: MoneySnapshot, days = daysOnHorizon): readonly DayProjection[] {
   const { today, accounts } = snapshot
   const counts = countedIn(snapshot)
   const byDay = Map.groupBy(movementsUntil(snapshot, addDays(today, days)), ({ on }) => on)
