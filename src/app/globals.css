@@ -162,6 +162,10 @@
     -webkit-text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior: none;
+    /* What the keys reach stops above the bar of a phone, which grows with the text. */
+    @variant max-wide {
+      scroll-padding-bottom: calc(18px + 3.25rem + var(--safe-bottom));
+    }
   }
   body {
     position: relative;

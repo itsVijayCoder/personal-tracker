@@ -225,6 +225,41 @@ for (const text of ["100%", "200%"]) {
   })
 }
 
+for (const text of ["100%", "200%"]) {
+  test(`the bar covers nothing that the keys reach with text at ${text}`, async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(!isMobile, "a desktop has no bar over the page")
+    const covered: string[] = []
+    // What ends up under the bar depends on where the page is cut off.
+    for (const height of [600, 620, 640, 660]) {
+      await page.setViewportSize({ width: 360, height })
+      await page.goto("/settings")
+      // The last that arrives, and it makes the page longer.
+      await expect(page.getByRole("link", { name: /0 accounts/ })).toBeVisible()
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = size
+      }, text)
+      for (let reached = 0; ; reached += 1) {
+        await page.keyboard.press("Tab")
+        const at = await navigation(page).evaluate((bar) => {
+          const element = document.activeElement
+          if (element === null || element === document.body || bar.contains(element)) return null
+          const below = element.getBoundingClientRect().bottom - bar.getBoundingClientRect().top
+          return { name: element.textContent, below: Math.round(below) }
+        })
+        if (at === null) {
+          expect(reached).toBeGreaterThan(5)
+          break
+        }
+        if (at.below > 0) covered.push(`${at.name} by ${at.below} at ${height}`)
+      }
+    }
+    expect(covered).toEqual([])
+  })
+}
+
 test("the first Tab on a desktop offers to skip the navigation", async ({ page, isMobile }) => {
   test.skip(isMobile, "on a phone the navigation comes after the page")
   await page.goto("/money")
