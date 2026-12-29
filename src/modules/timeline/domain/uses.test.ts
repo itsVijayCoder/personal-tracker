@@ -82,8 +82,12 @@ describe("the cost of a use", () => {
     expect(costPerUse({ amount: 1_200_00, rule: yearly }, 4)).toBe(25_00)
   })
 
-  it("is never nothing for something that costs", () => {
-    expect(costPerUse({ amount: 10_00, rule: monthly }, 60)).toBe(1_00)
+  it("is said in paise below a rupee, and never nothing for something that costs", () => {
+    const yearly = { repeats: "year", every: 1, day: 5 } as const
+    // ₹8.25 a month over 28.
+    expect(costPerUse({ amount: 99_00, rule: yearly }, 28)).toBe(29)
+    expect(costPerUse({ amount: 10_00, rule: monthly }, 60)).toBe(17)
+    expect(costPerUse({ amount: 1_00, rule: yearly }, 40)).toBe(1)
   })
 
   it("is not there without a use", () => {

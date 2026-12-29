@@ -37,14 +37,16 @@ export function usesLately(uses: readonly WeekOfUse[], today: DateKey): number |
   return Math.round((used * weeksLately) / finished.length) + usesIn(uses, today).count
 }
 
-/** What one use costs, by the price of a month and to the rupee. Null without a use. */
-export const costPerUse = (
-  item: Pick<Item, "amount" | "rule">,
-  uses: number | null,
-): Paise | null =>
-  uses === null || uses === 0
-    ? null
-    : rupees(Math.max(1, Math.round(monthlyPrice(item) / uses / rupees(1))))
+/**
+ * What one use costs, by the price of a month: to the rupee, and to the paisa below one. Null
+ * without a use.
+ */
+export function costPerUse(item: Pick<Item, "amount" | "rule">, uses: number | null): Paise | null {
+  if (uses === null || uses === 0) return null
+  const cost = monthlyPrice(item) / uses
+  const step = cost < rupees(1) ? 1 : rupees(1)
+  return Math.max(1, Math.round(cost / step)) * step
+}
 
 /**
  * How often a subscription was used in one week, all of it. A sum and not one more, so that sending
