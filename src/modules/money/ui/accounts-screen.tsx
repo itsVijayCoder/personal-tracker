@@ -6,6 +6,7 @@ import { RowsLoading } from "@/components/patterns/rows-loading"
 import { SkyFigure } from "@/components/patterns/sky-figure"
 import { TryAgain } from "@/components/patterns/try-again"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
+import { usePreferences } from "@/components/preferences/preferences"
 import type { Paise } from "@/shared/money"
 import { haveIn, type ListedAccount, type MoneyLists, wealthIn } from "../domain"
 import { AccountsBelow } from "./later"
@@ -42,6 +43,7 @@ export function AccountsScreen() {
 
 function Known({ lists }: { lists: MoneyLists }) {
   const write = useWriteAmount()
+  const { hidden } = usePreferences()
   const { accounts, people } = lists
   return (
     <>
@@ -49,7 +51,7 @@ function Known({ lists }: { lists: MoneyLists }) {
         <SkyFigure
           above={above}
           value={haveIn(wealthIn([...accounts, ...people]))}
-          below={onCards(accounts, write)}
+          below={onCards(accounts, { write, hidden })}
         />
       </MoneySky>
       {/* Which account is in front is in the address, which a fixed page does not know at first. */}
@@ -62,15 +64,23 @@ function Known({ lists }: { lists: MoneyLists }) {
   )
 }
 
-/** What is owed on cards, or where the money is for somebody without one. */
-function onCards(accounts: readonly ListedAccount[], write: (amount: Paise) => string): string {
+/**
+ * What is owed on cards, or where the money is for somebody without one. Somebody who hides amounts
+ * tells nobody either whether a card owes anything, or which one.
+ */
+function onCards(
+  accounts: readonly ListedAccount[],
+  { write, hidden }: { write: (amount: Paise) => string; hidden: boolean },
+): string {
   const open = accounts.filter(({ closed }) => !closed)
   const cards = open.filter(({ card }) => card !== null)
+  const all = `your ${cards.length === 1 ? "card" : "cards"}`
+  if (hidden && cards.length > 0) return `${write(0)} owed on ${all}`
   const owing = cards.filter(({ balance }) => balance < 0)
   const [one] = owing
   if (one !== undefined) {
     return `${write(0 - wealthIn(open).cards)} owed on ${owing.length === 1 ? one.name : `${owing.length} cards`}`
   }
-  if (cards.length > 0) return `nothing owed on your ${cards.length === 1 ? "card" : "cards"}`
+  if (cards.length > 0) return `nothing owed on ${all}`
   return `in ${open.length} ${open.length === 1 ? "account" : "accounts"}`
 }
