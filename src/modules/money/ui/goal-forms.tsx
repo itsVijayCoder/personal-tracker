@@ -81,7 +81,7 @@ function GoalForm({ goal, lists, onDone }: GoalFormProps) {
   // Until somebody types one, a new goal takes a year.
   const suggested = goal === null ? (isTarget ? inOneYear(wanted ?? 0) : null) : goal.monthly
   const each = monthly === undefined ? suggested : amountIn(monthly, null)
-  const { free } = lists.setAside
+  const { free, over } = lists.setAside
   const input = {
     ...{ id, version: goal?.version ?? 0, name, target: wanted ?? Number.NaN, monthly: each },
     ...(goal === null && { opening: amountIn(opening, 0) ?? 0 }),
@@ -94,8 +94,10 @@ function GoalForm({ goal, lists, onDone }: GoalFormProps) {
 
   const holds = goal?.holds ?? input.opening ?? 0
   const isEach = each !== null && goalInput.shape.monthly.safeParse(each).success
+  // While the goals hold more than there is, nobody knows what this one has.
+  const isUnsure = goal !== null && over > 0
   const months =
-    isTarget && isEach && !Number.isNaN(holds)
+    isTarget && isEach && !isUnsure && !Number.isNaN(holds)
       ? monthsToGoal({ target: input.target, monthly: each }, holds)
       : null
   return (

@@ -296,6 +296,17 @@ describe("goals that hold more than there is", () => {
     await says(/Trip ?100% ?Reached/)
   })
 
+  it("promise no month either where one of them is changed", async () => {
+    await putBehind(less)
+    await showGoal("Bike")
+    await userEvent.click(inSheet("Bike", /^Change it/))
+    await expect.element(field("Each month")).toHaveValue("5,000")
+    expect(words(sheet("Change goal"))).not.toMatch("gets there")
+    await expect
+      .element(field("Each month"))
+      .toHaveAccessibleDescription("A plan for yourself. It moves no money.")
+  })
+
   it("name the only one that holds something, still to be confirmed", async () => {
     await putBehind({ ...less, goals: [goalRow("Bike", { opening: 7_000_00 }), goalRow("Trip")] })
     draw()
