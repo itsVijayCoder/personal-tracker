@@ -207,13 +207,17 @@ interface Terms {
 }
 /** To the nearest paisa, a half of one up. */
 const share = (whole: number, of: number) => Math.floor((2 * whole + of) / (2 * of))
-/** What a loan cost and costs, from the items that are its payment. */
+/**
+ * What a loan cost and costs, from the items that are its payment. What the last one says goes on
+ * after it ended, as what is still owed costs no less without a payment.
+ */
 const termsOf = ({ rows }: Household, id: string): Terms[] =>
   (rows.items ?? [])
     .filter(({ label, toAccountId }) => label === "loan" && toAccountId === id)
-    .map(({ startsOn, endsOn, rule, rateBps }) => ({
+    .sort((a, b) => toDay(a.startsOn) - toDay(b.startsOn))
+    .map(({ startsOn, endsOn, rule, rateBps }, index, all) => ({
       since: toDay(startsOn),
-      until: endsOn === null ? Infinity : toDay(endsOn),
+      until: endsOn === null || index === all.length - 1 ? Infinity : toDay(endsOn),
       day: "day" in rule ? rule.day : 1,
       rate: rateBps ?? 0,
     }))
@@ -246,7 +250,7 @@ function loanAt(home: Household, checks: StoredCheck[], id: string, end: Day): n
     }
     owed -= changeOn(day)
   }
-  return -owed
+  return 0 - owed
 }
 
 /** What was there at the end of a month, for each account. */

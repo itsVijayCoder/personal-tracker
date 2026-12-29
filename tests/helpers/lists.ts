@@ -59,6 +59,7 @@ export async function insertMoney(state: string, start: Start): Promise<void> {
     items = [],
     transactions = [],
     goals = [],
+    usage = [],
   } = start
   await insertRows(state, {
     account_types: accountTypes.map(inColumns),
@@ -68,6 +69,7 @@ export async function insertMoney(state: string, start: Start): Promise<void> {
     items: items.map(inColumns),
     transactions: transactions.map(inColumns),
     goals: goals.map(inColumns),
+    usage: usage.map(inColumns),
   })
 }
 
