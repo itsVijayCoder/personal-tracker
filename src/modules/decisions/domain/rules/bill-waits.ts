@@ -1,8 +1,7 @@
-import { cardBills, isDoubtful } from "@/modules/money/domain"
+import { cardBills } from "@/modules/money/domain"
 import {
   amountDue,
   countedIn,
-  entryFor,
   type Item,
   mustBeConfirmed,
   openOccurrences,
@@ -29,11 +28,9 @@ export const billWaits: DecisionRule = {
       return addDays(due > since ? due : since, quietDays) <= today
     }
     /** The app opened it by itself, as it cannot tell which bill it pays. Nobody was asked yet. */
-    const isNew = (item: Item, due: DateKey) => {
-      if (waitsSince[waitKey(item.id, due)] !== null) return false
-      const entry = entryFor(item, { id: item.id, amount: item.amount, date: due, now: 0 })
-      return cards.some((facts) => isDoubtful(facts, entry, today))
-    }
+    const isNew = ({ id, toAccountId }: Item, due: DateKey) =>
+      waitsSince[waitKey(id, due)] === null &&
+      cards.some(({ accountId }) => accountId === toAccountId)
     const ofItems = items
       .filter(({ item }) => !mustBeConfirmed(item, counts))
       .flatMap((state) => {
@@ -46,8 +43,10 @@ export const billWaits: DecisionRule = {
             const amount = amountDue(snapshot, { itemId, due })
             // Nothing is owed any more on the loan that it paid.
             if (amount === null) return []
-            // It was still there when somebody looked, so it went out after that.
-            const opens = { sheet: "settle", item: state.item, due, date: today, amount } as const
+            // If it was still there when somebody looked, it went out after that. If nobody has
+            // looked, it is taken to have gone out on its day, before the app took the whole bill.
+            const date = isNew(state.item, due) ? due : today
+            const opens = { sheet: "settle", item: state.item, due, date, amount } as const
             return [{ id: itemId, date: due, due, name, amount, fromId, opens }]
           })
       })

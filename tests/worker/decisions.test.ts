@@ -44,6 +44,11 @@ const start: Start = {
     entryRow("Lamp", { accountId: card, amount: 500_00, date: "2026-12-18", note: "Lamp" }),
   ],
 }
+const planned = (startsOn: DateKey) =>
+  itemRow("Part of the bill", {
+    ...{ entryKind: "move", label: "move", toAccountId: card, amount: 1_000_00 },
+    ...{ startsOn, rule: { repeats: "once" }, categoryId: null },
+  })
 const late = "income:"
 const ready = "statement:"
 
@@ -52,6 +57,11 @@ describe.each(moneyWorlds)("the cards of Home, in %s", (_, open) => {
   beforeEach(async () => {
     app = await open(start)
   })
+  const wakeUp = async (day: DateKey) => {
+    app.clock.now += daysBetween(app.clock.today, day) * 86_400_000
+    app.clock.today = day
+    await runJob(app)
+  }
   const cards = async () => findCards(await app.home(), String)
   const kinds = async () => (await cards()).map(({ key }) => key.split(":", 1)[0])
   const keyOf = async (kind: string) =>
@@ -153,21 +163,18 @@ describe.each(moneyWorlds)("the cards of Home, in %s", (_, open) => {
   })
 
   it("ask at once about a payment that the app waits with, but not twice on one day", async () => {
-    const part = itemRow("Part of the bill", {
-      ...{ entryKind: "move", label: "move", toAccountId: card, amount: 1_000_00 },
-      ...{ startsOn: "2027-01-10", rule: { repeats: "once" }, categoryId: null },
-    })
+    const part = planned("2027-01-10")
     app = await open({ ...start, items: [part] })
-    const wakeUp = async (day: DateKey) => {
-      app.clock.now += daysBetween(app.clock.today, day) * 86_400_000
-      app.clock.today = day
-      await runJob(app)
-    }
     // By then the whole bill was taken as paid, so nobody knows what the payment was for.
     await wakeUp("2027-01-09")
     await wakeUp("2027-01-11")
     expect((await app.snapshot()).waitsSince).toEqual({ [waitKey(part.id, "2027-01-10")]: null })
-    expect(await kinds()).toContain("waits")
+    const opens = async () => {
+      const yes = (await cards()).find(({ key }) => key.startsWith("waits:"))?.yes
+      return yes !== undefined && "opens" in yes ? yes.opens : undefined
+    }
+    // It went out on its day, as far as anybody knows. One of today would come after the bill.
+    expect(await opens()).toMatchObject({ due: "2027-01-10", date: "2027-01-10" })
 
     const payment = {
       ...{ id: newId(), kind: "move" as const, accountId: idOf("Main bank"), toAccountId: card },
@@ -188,7 +195,20 @@ describe.each(moneyWorlds)("the cards of Home, in %s", (_, open) => {
     })
     expect(await kinds()).not.toContain("waits")
     await wakeUp("2027-01-14")
-    expect(await kinds()).toContain("waits")
+    // Somebody looked on the 11th, and it was still there.
+    expect(await opens()).toMatchObject({ due: "2027-01-10", date: "2027-01-14" })
+  })
+
+  it("go on asking about such a payment when the next statement is out", async () => {
+    const accounts = [
+      accountRow("Main bank"),
+      cardRow("Everyday card", { position: 1, statementDay: 10, dueDay: 10 }),
+    ]
+    app = await open({ ...start, accounts, items: [planned("2027-02-09")] })
+    for (const day of ["2027-01-11", "2027-02-10", "2027-02-11", "2027-02-12"] as const) {
+      await wakeUp(day)
+      expect([day, (await kinds()).includes("waits")]).toEqual([day, day > "2027-02-09"])
+    }
   })
 
   it("show a card that is closed no bill", async () => {

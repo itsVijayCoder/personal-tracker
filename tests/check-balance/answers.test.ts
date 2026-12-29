@@ -24,10 +24,12 @@ import { momentOf, today } from "./random-world"
 /*
  * A payment to a card that the app has to ask about is on the horizon with only the rest of the bill
  * beside it. Whatever somebody answers, at once or when the whole bill was taken already, what the
- * accounts that count hold in the end is no less than was said, but for two amounts that the answer
+ * accounts that count hold in the end is no less than was said, but for amounts that the answer
  * itself brings:
  *
- * - "Not for the bill" pays more than the bill. The payment is left on the card as credit.
+ * - The payment is not for the bill of its day. It leaves besides, and is on the card as credit until
+ *   something is bought. That is so when somebody says "not for the bill", when they say that it went
+ *   out after the bill was due, and when they had looked at the card since.
  * - A bill that was taken as paid turns out not to have been, and what was assumed for it does not
  *   come back to these accounts: another one had paid it, or they were looked at since.
  */
@@ -41,6 +43,7 @@ interface Manner {
   onItsDay: boolean
 }
 
+const total = (all: readonly number[]) => all.reduce((sum, one) => sum + one, 0)
 const until = addDays(today, 135)
 const inHand = (snapshot: MoneySnapshot) => holdsIn(snapshot, bank) + holdsIn(snapshot, cash)
 const factsOf = (snapshot: MoneySnapshot, cardId: string | null) => {
@@ -59,14 +62,18 @@ const asked = ({ items }: MoneySnapshot) =>
       : [],
   )
 
+/** The payments to cards that nobody entered. */
+const assumedIn = async (app: MoneyApp) =>
+  (await app.rows("transactions")).filter(({ kind, assumed }) => kind === "move" && assumed)
+
 /** Gives one answer, as the Add screen sends it. Says what it brings that no plan could know. */
 async function give(
   app: MoneyApp,
   { item, due }: { item: Item; due: DateKey },
   { answer, onItsDay }: Manner,
 ) {
-  const before = await app.snapshot()
-  const facts = factsOf(before, item.toAccountId)
+  const facts = factsOf(await app.snapshot(), item.toAccountId)
+  const before = await assumedIn(app)
   const { accountId, toAccountId, amount } = item
   const payment = {
     ...{ id: newId(), kind: "move" as const, accountId, toAccountId, amount, note: "" },
@@ -83,27 +90,43 @@ async function give(
   const older = offered.find(({ statementDate }) => statementDate !== own)
   const isOwnAsked = offered.some(({ statementDate }) => statementDate === own)
   const settle = { itemId: item.id, date: due }
-  if (answer === "skipped") {
+  const skip = async () => {
     await app.settle({ ...settle, result: "skipped" })
-    return { answer, credit: 0, notBack: 0 }
+    return { answer: "skipped", credit: 0, notBack: 0 }
   }
+  if (answer === "skipped") return skip()
   const [said, paysBill] =
     answer === "the earlier one" && older !== undefined
       ? [answer, older.statementDate]
       : answer === "not for the bill" && isOwnAsked
         ? [answer, null]
         : (["this bill", offered.length === 0 ? undefined : own] as const)
-  await app.settle({
-    ...{ ...settle, result: "paid" },
-    entry: { ...payment, version: 0, ...(paysBill !== undefined && { paysBill }) },
-  })
-  const leaves = counts(accountId) ? amount : 0
-  const taken = offered.find(({ statementDate }) => statementDate === paysBill)?.taken ?? 0
-  const cameBack = inHand(await app.snapshot()) - inHand(before) + leaves
+  try {
+    await app.settle({
+      ...{ ...settle, result: "paid" },
+      entry: { ...payment, version: 0, ...(paysBill !== undefined && { paysBill }) },
+    })
+  } catch (error) {
+    // A bill from before the last two takes no payment any more.
+    if (!String(error).includes("was taken as paid")) throw error
+    return skip()
+  }
+
+  const checks = await app.rows("balanceChecks")
+  const isLooked = (id: string, since: DateKey) =>
+    checks.some((check) => check.accountId === id && check.date >= since)
+  const meant = billOn(facts.bills, due)
+  const isAfter = meant !== undefined && due <= meant.dueDate && payment.date > meant.dueDate
+  const isBesides =
+    said === "not for the bill" || isAfter || isLooked(entry.toAccountId ?? "", payment.date)
+  const after = await assumedIn(app)
+  const notBack = before
+    .filter((one) => !counts(one.accountId) || isLooked(one.accountId, one.date))
+    .map((one) => one.amount - (after.find(({ id }) => id === one.id)?.amount ?? 0))
   return {
     answer: said,
-    credit: said === "not for the bill" ? leaves : 0,
-    notBack: Math.max(0, taken - cameBack),
+    credit: isBesides && counts(accountId) ? amount : 0,
+    notBack: total(notBack.filter((gone) => gone > 0)),
   }
 }
 
@@ -171,8 +194,6 @@ function morningsOf({ accounts = [], items = [] }: Start): DateKey[] {
   return [...days].filter((day) => day > today && day <= until).toSorted()
 }
 
-const total = (all: readonly number[]) => all.reduce((sum, one) => sum + one, 0)
-
 describe("a payment to a card that is asked about", () => {
   // The bank holds ₹2,500 once ₹2,000 was taken for December. ₹3,000 is owed since, and ₹1,000 of it
   // is planned from the other account before the due day.
@@ -198,6 +219,7 @@ describe("a payment to a card that is asked about", () => {
       }),
     ],
   }
+  const now = Date.parse(`${today}T06:30:00Z`)
   const manners = [false, true].flatMap((isLate) =>
     [false, true].map((onItsDay) => ({ isLate, onItsDay })),
   )
@@ -210,9 +232,43 @@ describe("a payment to a card that is asked about", () => {
     ["not for the bill", 6_500_00],
   ] as const)("ends as it was said after the answer %s", async (answer, held) => {
     for (const manner of manners) {
-      const now = Date.parse(`${today}T06:30:00Z`)
       const lived = await live(start, now, { ...manner, answer })
       expect(lived).toMatchObject({ said: 7_500_00, held, given: [{ answer }] })
+    }
+  })
+
+  it("leaves besides the bill only when somebody says that it went out after it", async () => {
+    // Both days are the 10th. On 11 February ₹3,000 was taken for the bill, and the payment of the
+    // 8th may still be a part of it. The one of 10 March is all that is owed by then.
+    const pays = (name: string, startsOn: DateKey) =>
+      itemRow(name, {
+        ...{ entryKind: "move", label: "move", accountId: bank, toAccountId: cards[0] },
+        ...{ amount: 1_000_00, startsOn, rule: { repeats: "once" } },
+      })
+    const sameDay: Start = {
+      ...start,
+      accounts: [
+        ...(start.accounts ?? []).slice(0, 2),
+        cardRow("Everyday card", { statementDay: 10, dueDay: 10 }),
+      ],
+      balanceChecks: [
+        checkRow("Main bank", 12_000_00, { date: "2026-12-01", checkedAt: 1 }),
+        checkRow("Cash", 500_00, { date: "2026-12-01", checkedAt: 1 }),
+        checkRow("Everyday card", -2_000_00, { date: "2026-12-01", checkedAt: 1 }),
+      ],
+      items: [
+        pays("Part of the bill", "2027-02-08"),
+        itemRow("Food", {
+          ...{ accountId: cards[0], amount: 1_000_00, startsOn: "2027-02-09" },
+          rule: { repeats: "once" },
+        }),
+        pays("The next one", "2027-03-10"),
+      ],
+    }
+    for (const manner of manners) {
+      const { said, held } = await live(sameDay, now, { ...manner, answer: "this bill" })
+      const isAfter = manner.isLate && !manner.onItsDay
+      expect({ said, held }).toEqual({ said: 6_500_00, held: isAfter ? 5_500_00 : 6_500_00 })
     }
   })
 

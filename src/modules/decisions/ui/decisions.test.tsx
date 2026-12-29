@@ -14,6 +14,7 @@ import {
   idOf,
   itemRow,
 } from "../../../../tests/fixtures/lists"
+import { runJob } from "../../../../tests/card-bills/play"
 import {
   amountIs,
   balance,
@@ -354,6 +355,45 @@ it("a bill that was still waiting goes out today, unless another day is chosen",
   await press("Save ₹8,000")
   await topIs("Nothing needs you")
   expect(await balance("Main bank")).toBe(42_000_00)
+})
+
+it("a payment that nobody was asked about shows its own day, which can be changed", async () => {
+  const part = itemRow("Part of the bill", {
+    ...{ entryKind: "move", label: "move", toAccountId: idOf("Everyday card"), amount: 1_000_00 },
+    ...{ startsOn: "2026-12-24", rule: { repeats: "once" }, categoryId: null },
+  })
+  await putBehind({
+    accounts: [accountRow("Main bank"), cardRow("Everyday card", { position: 1 })],
+    balanceChecks: [
+      checkRow("Main bank", 50_000_00, { date: "2026-11-10" }),
+      checkRow("Everyday card", -1_801_00, { date: "2026-11-10" }),
+    ],
+    transactions: [shoes],
+    items: [part],
+  })
+  await runJob(behind.app)
+  await show("Part of the bill is still waiting")
+  await press("It has gone out")
+  await amountIs("₹1,000")
+  // The day decides which bill it can pay, so it is in sight before anything is said.
+  await expect.element(button("When Yesterday")).toBeInViewport({ ratio: 1 })
+  await expect.element(button("When Yesterday")).toHaveTextContent("Yesterday")
+  await press("When Yesterday")
+  await press(/^Today/)
+  await expect.element(button("When Today")).toBeInViewport({ ratio: 1 })
+  await press("When Today")
+  await press("Thu 24")
+  const pays = page.getByRole("radiogroup", { name: "This pays the bill of Everyday card" })
+  await userEvent.click(pays.first().getByRole("radio", { name: "No" }))
+  await userEvent.click(pays.last().getByRole("radio", { name: "Yes" }))
+  await expect.element(button("When Yesterday")).toBeInViewport({ ratio: 1 })
+  await press("Save ₹1,000")
+  await expect
+    .poll(async () => {
+      const rows = await behind.app.rows("transactions")
+      return rows.filter(({ assumed, kind }) => kind === "move" && !assumed).map(({ date }) => date)
+    })
+    .toEqual(["2026-12-24"])
 })
 
 it("writes no amount while amounts are hidden", async () => {
