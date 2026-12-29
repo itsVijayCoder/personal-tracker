@@ -62,7 +62,7 @@ interface GoalProps {
 function Goal({ goal, lists, isUnsure, onDone }: GoalProps) {
   const { id, name, holds, target, version, used } = goal
   const words = useGoalWords(isUnsure)
-  const end = useEndGoal(goal, isUnsure)
+  const end = useEndGoal(name)
   const reopen = useReopenGoal(name)
   const form = useSheet<ListedGoal | null>()
   const amount = useSheet<ListedGoal>()

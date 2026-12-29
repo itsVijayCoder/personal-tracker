@@ -383,6 +383,19 @@ describe.each(moneyWorlds)("goals in %s", (_, open) => {
       expect(await said(app)).toMatchObject({ holds: { Bike: 2_000_00 }, free: 9_000_00 })
     })
 
+    it("say how much is free once one ends: what it holds by then, and is there", async () => {
+      const checks = (amount: number) => ({
+        balanceChecks: [
+          ...[checkRow("Main bank", 60_000_00), checkRow("Savings", amount)],
+          ...[checkRow("Deposit", 0), checkRow("Cash", 300_00)],
+        ],
+      })
+      await begin(openings(6_000_00, 4_000_00), checks(7_000_00))
+      expect(await app.endGoal({ id: bike, version: 1 })).toMatchObject({ freed: 6_000_00 })
+      await begin(openings(6_000_00, 4_000_00), checks(6_000_00))
+      expect(await app.endGoal({ id: trip, version: 1 })).toMatchObject({ freed: 3_000_00 })
+    })
+
     it("ask when an ended one opens again and its money is in another", async () => {
       await begin(openings(6_000_00, 4_000_00))
       await app.saveEntry(newEntry({ goalId: trip }))

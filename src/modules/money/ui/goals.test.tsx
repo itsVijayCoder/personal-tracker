@@ -6,6 +6,7 @@ import { useNotice } from "@/client/stores/notice"
 import { setPreferences } from "@/components/preferences/preferences"
 import {
   accountRow,
+  categoryOf,
   checkRow,
   entryRow,
   goalRow,
@@ -247,6 +248,17 @@ describe("a goal", () => {
     expect((await held()).Bike).toBe(5_000_00)
   })
 
+  it("says what is free by then, not what it held when it was opened", async () => {
+    await showGoal("Bike")
+    await behind.app.saveEntry({
+      ...{ id: idOf("Tyres"), version: 0, kind: "out", date: "2026-12-25", note: "" },
+      ...{ accountId: idOf("Savings"), toAccountId: null, amount: 1_000_00, goalId: bike.id },
+      ...{ categoryId: categoryOf("House").id, beforeCheck: false, toBeforeCheck: false },
+    })
+    await userEvent.click(inSheet("Bike", "Delete it"))
+    await expect.poll(message).toBe("Bike ended. ₹3,000 is free again")
+  })
+
   it("is deleted when nothing was ever for it, and is there again after Undo", async () => {
     await showGoal("Trip")
     await userEvent.click(inSheet("Trip", "Delete it"))
@@ -336,7 +348,7 @@ describe("goals that hold more than there is", () => {
     await putBehind(less)
     await showGoal("Trip")
     await userEvent.click(inSheet("Trip", "Delete it"))
-    await expect.poll(message).toBe("Trip deleted")
+    await expect.poll(message).toBe("Trip deleted. ₹2,000 is free again")
     await says(/In no goal yet ?₹2,000/)
   })
 })

@@ -127,7 +127,8 @@ export const moneyContracts = {
     input: goalInput,
   }),
   /** Ends a goal, or deletes one that nothing was ever put into. */
-  endGoal: contract<Saved & { deleted: boolean }>()({
+  /** `freed` is how much is in no goal because of it. */
+  endGoal: contract<Saved & { deleted: boolean; freed: Paise }>()({
     method: "POST",
     path: "/api/money/end-goal",
     access: "unlocked",

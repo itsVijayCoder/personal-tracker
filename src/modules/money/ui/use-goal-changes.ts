@@ -2,7 +2,7 @@
 
 import { useChange } from "@/client/use-change"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
-import { type FromGoal, type GoalsQuestion, type ListedGoal, moneyContracts } from "../domain"
+import { type FromGoal, type GoalsQuestion, moneyContracts } from "../domain"
 import { withGoal, withGoalsHeld, withoutGoal } from "./previews"
 import { useListChange } from "./use-list-changes"
 
@@ -11,11 +11,11 @@ export const useSaveGoal = () =>
     version === 0 ? "Goal added" : "Goal saved",
   )
 
-/** While the goals hold more than there is, nobody knows how much of it is free again. */
-export function useEndGoal({ name, holds }: ListedGoal, isUnsure: boolean) {
+/** What is free by then is for the server to say, as it can have changed on another device. */
+export function useEndGoal(name: string) {
   const write = useWriteAmount()
-  return useListChange(moneyContracts.endGoal, withoutGoal, ({ deleted }) => {
-    const free = holds > 0 && !isUnsure ? `. ${write(holds)} is free again` : ""
+  return useListChange(moneyContracts.endGoal, withoutGoal, ({ deleted, freed }) => {
+    const free = freed > 0 ? `. ${write(freed)} is free again` : ""
     return `${name} ${deleted ? "deleted" : "ended"}${free}`
   })
 }

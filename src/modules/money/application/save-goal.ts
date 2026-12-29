@@ -1,5 +1,6 @@
 import type { Change, Stored } from "@/shared/commit"
 import { AppError } from "@/shared/errors"
+import type { Paise } from "@/shared/money"
 import type { UseCase } from "@/shared/use-case"
 import {
   type CorrectGoalsInput,
@@ -55,19 +56,27 @@ export const makeSaveGoal =
     )
   }
 
-/** Ends a goal, so that what it holds is free, or deletes one that nothing points to. */
+/**
+ * Ends a goal, so that what it holds is free, or deletes one that nothing points to. It says how
+ * much that is by now: less than it held if the goals held more than there is.
+ */
 export const makeEndGoal =
-  ({ money, commit }: MoneyPorts): UseCase<Seen, { changeId: string | null; deleted: boolean }> =>
+  ({
+    money,
+    commit,
+  }: MoneyPorts): UseCase<Seen, { changeId: string | null; deleted: boolean; freed: Paise }> =>
   async (given, context) => {
     const stored = await money.lists(context.today)
     const before = seen(stored.goals, given)
     const deleted = !stored.usedGoalIds.includes(before.id)
-    if (before.status === "ended" && !deleted) return { changeId: null, deleted }
+    if (before.status === "ended" && !deleted) return { changeId: null, deleted, freed: 0 }
     const change: Change<MoneyRows> = deleted
       ? { op: "delete", table: "goals", before }
       : { op: "update", table: "goals", before, after: { ...before, status: "ended" } }
+    const facts = goalFacts(upToDate(stored, context.today), context.today)
+    const freed = Math.max(0, goalHolds(before, facts) - setAsideFor(facts).over)
     const about = { label: before.name, undo: true }
-    return { ...(await commit.commit([change], about, context)), deleted }
+    return { ...(await commit.commit([change], about, context)), deleted, freed }
   }
 
 /** Opens an ended goal again. It holds what it did, if that is still there. */
