@@ -1,7 +1,9 @@
-import { cardBills } from "@/modules/money/domain"
+import { cardBills, isDoubtful } from "@/modules/money/domain"
 import {
   amountDue,
   countedIn,
+  entryFor,
+  type Item,
   mustBeConfirmed,
   openOccurrences,
   waitKey,
@@ -25,12 +27,19 @@ export const billWaits: DecisionRule = {
       const since = waitsSince[waitKey(id, date)] ?? today
       return addDays(due > since ? due : since, quietDays) <= today
     }
+    /** The app opened it by itself, as it cannot tell which bill it pays. Nobody was asked yet. */
+    const isUnclear = (item: Item, due: DateKey) => {
+      const entry = entryFor(item, { id: item.id, amount: item.amount, date: due, now: 0 })
+      return cards.some((facts) => isDoubtful(facts, entry, today))
+    }
     const ofItems = items
       .filter(({ item }) => !mustBeConfirmed(item, counts))
       .flatMap((state) => {
         const { id: itemId, name, accountId: fromId } = state.item
         return openOccurrences(state, today, today)
-          .filter(({ due, reopened }) => reopened && isTime(itemId, due, due))
+          .filter(({ due, reopened }) => {
+            return reopened && (isUnclear(state.item, due) || isTime(itemId, due, due))
+          })
           .flatMap(({ due }) => {
             const amount = amountDue(snapshot, { itemId, due })
             // Nothing is owed any more on the loan that it paid.
