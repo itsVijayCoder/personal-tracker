@@ -363,7 +363,7 @@ export async function measure({ bundle, migrations }) {
     amount: accounts.find(({ account }) => account.id === accountId)?.balance,
     rows: [
       {
-        ...{ key: `${filmsId} ${today}`, amount: 649_00, was: false, happened: true },
+        ...{ key: `${filmsId} ${today}`, change: -649_00, was: false, happened: true },
         ...{ otherId: null, beforeOther: null },
       },
     ],
