@@ -110,6 +110,18 @@ describe("a payment that is due today", () => {
   })
 })
 
+describe("a payment that has not begun yet", () => {
+  it("is still there once it is raised", () => {
+    const now = snapshot({
+      today: "2027-01-05",
+      accounts: [holds(bank, 38_400_00, "2027-01-05"), holds(loan, -1_01_000_00, "2027-01-05")],
+      items: [{ item: payment({ startsOn: "2027-02-05" }), settlements: [] }],
+    })
+    const [one] = debtOf(raised(now, { loanId: "loan", amount: 7_000_00 })).loans
+    expect(one).toMatchObject({ state: { payment: 7_000_00, nextPayment: "2027-02-05" } })
+  })
+})
+
 describe("a day on which nothing was owed", () => {
   it("takes nothing of what was borrowed since", () => {
     // Paid off, so that nobody settled the 5th. ₹2,000 were borrowed on the 10th.

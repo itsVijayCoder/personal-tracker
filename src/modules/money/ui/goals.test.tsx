@@ -326,6 +326,19 @@ describe("a goal", () => {
     expect(await balance("Savings")).toBe(10_000_00)
   })
 
+  it("says no old amount as held when the lists could not be read again", async () => {
+    await showGoal("Bike")
+    await userEvent.click(inSheet("Bike", /^Change what it holds/))
+    await userEvent.fill(field("It holds"), "6500")
+    behind.server.on(moneyContracts.lists, () => refuse("rule", "Try later."))
+    await behind.client.invalidateQueries()
+    await expect.poll(() => words(sheet("What Bike holds"))).toMatch(/Try later\. ?Try again/)
+    await expect.element(field("It holds")).not.toBeInTheDocument()
+    behind.server.on(moneyContracts.lists, behind.app.lists)
+    await userEvent.click(inSheet("What Bike holds", "Try again"))
+    await expect.element(field("It holds")).toHaveValue("6500")
+  })
+
   it("says what it can hold by then when that is less than was seen", async () => {
     await showGoal("Bike")
     await userEvent.click(inSheet("Bike", /^Change what it holds/))

@@ -28,7 +28,7 @@ import { HeldWords, saveWords } from "./held-words"
 import { WhileRead } from "./not-read"
 import { useHoldInGoal, useSaveGoal } from "./use-goal-changes"
 import { useHeld } from "./use-held"
-import { useLists, useListsOfForm } from "./use-lists"
+import { useLists } from "./use-lists"
 
 interface GoalFormSheetProps {
   /** About a goal that is there, or about nothing yet. */
@@ -39,7 +39,7 @@ interface GoalFormSheetProps {
 export function GoalFormSheet({ sheet }: GoalFormSheetProps) {
   const { about: goal, times, open, onOpenChange } = sheet
   const answer = useLists()
-  const lists = useKept(answer)
+  const lists = useKept(answer, open)
   return (
     <ResponsiveSheet
       open={open}
@@ -179,10 +179,11 @@ function GoalForm({ goal, lists, open, onDone }: GoalFormProps) {
 /** Puts savings that are in no goal into one, or takes some out again. No account changes. */
 export function HoldsSheet({ sheet }: { sheet: Sheet<ListedGoal> }) {
   const { about, times, open, onOpenChange } = sheet
-  const lists = useListsOfForm()
-  if (about === undefined || lists === undefined) return null
+  const answer = useLists()
+  const lists = useKept(answer, open)
+  if (about === undefined) return null
   // As it is by now, so that it can be said again when it was changed on another device.
-  const goal = lists.goals.find(({ id }) => id === about.id) ?? about
+  const goal = lists?.goals.find(({ id }) => id === about.id) ?? about
   return (
     <ResponsiveSheet
       open={open}
@@ -190,14 +191,18 @@ export function HoldsSheet({ sheet }: { sheet: Sheet<ListedGoal> }) {
       title={`What ${goal.name} holds`}
       description="Your accounts stay as they are. Only what the savings are for changes."
     >
-      <HoldsForm
-        key={times}
-        {...{ goal, open }}
-        {...lists.setAside}
-        onDone={() => {
-          onOpenChange(false)
-        }}
-      />
+      <WhileRead answers={[answer]}>
+        {lists !== undefined && (
+          <HoldsForm
+            key={times}
+            {...{ goal, open }}
+            {...lists.setAside}
+            onDone={() => {
+              onOpenChange(false)
+            }}
+          />
+        )}
+      </WhileRead>
     </ResponsiveSheet>
   )
 }

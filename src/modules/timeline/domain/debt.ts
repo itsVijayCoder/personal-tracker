@@ -42,11 +42,16 @@ export interface Debt {
   states: readonly LoanState[]
 }
 
-/** The payments of a loan, the last one that began first. */
+const goesOn = ({ item }: ItemState) => Number(item.endsOn === null)
+
+/** The payments of a loan, the last one that began first. One that goes on is after one that ended. */
 const paymentsOf = (items: Facts["items"], loanId: string): readonly ItemState[] =>
   items
     .filter(({ item }) => isLoanPayment(item) && item.toAccountId === loanId)
-    .toSorted((one, other) => other.item.startsOn.localeCompare(one.item.startsOn))
+    .toSorted(
+      (one, other) =>
+        other.item.startsOn.localeCompare(one.item.startsOn) || goesOn(other) - goesOn(one),
+    )
 
 /** Everything that is owed on loans, with what is planned to pay it. */
 export function debtOf(facts: Facts): Debt {
