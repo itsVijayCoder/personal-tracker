@@ -233,18 +233,26 @@ describe("what is not known", () => {
     saysNot("₹")
   })
 
-  it("says since when, in the month in which somebody began", async () => {
+  it("says of the month in which somebody began that only what was added is known", async () => {
     await putBehind({ ...behindIt, ...since("2026-12-04"), transactions: inDecember.slice(1) })
     show()
-    await says("Received this month₹0₹0₹18,900 more went out since 4 Dec, when you began")
+    await says("Received this month₹0₹0₹18,900 more went out, by what you added here")
     await partSays("Came in", "Nothing received yet.")
+  })
+
+  it("claims no first day for what was added from before somebody began", async () => {
+    // The salary of 1 December was added on the 4th.
+    await putBehind({ ...behindIt, ...since("2026-12-04") })
+    show()
+    await says("₹31,100 not spent yet, by what you added here")
+    saysNot("since 4 Dec")
   })
 
   it("says of an earlier month that only what was added is known", async () => {
     await putBehind({ ...behindIt, ...since("2026-12-04") })
     show()
     await month("November")
-    await says("Received in November₹40,000₹40,000₹30,000 kept, 75%, of what you added here")
+    await says("Received in November₹40,000₹40,000₹30,000 kept, 75%, by what you added here")
   })
 })
 

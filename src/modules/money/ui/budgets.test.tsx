@@ -127,14 +127,14 @@ describe("Budgets on Plan", () => {
     expect(words(part("Budgets"))).not.toMatch("Travel")
   })
 
-  it("say since when they count in the month in which somebody began", async () => {
+  it("say that they count what was added, in the month in which somebody began", async () => {
     await putBehind({
       ...behindIt,
       ...has({}, 20_000_00),
       settings: [tracked("2026-12-12", 20_000_00)],
     })
     draw(<Budgets />)
-    await partSays("Budgets", "of ₹20,000 since 12 Dec")
+    await partSays("Budgets", "of ₹20,000 this month, by what you added here")
   })
 
   it("write no amount while amounts are hidden, nor on which side of it one is", async () => {
@@ -203,17 +203,19 @@ describe("Budgets on Plan", () => {
         })
       await began(20_000_00)
       draw(<Budgets />)
-      await partSays("Budgets", /of ₹20,000 since 4 Dec/)
+      await partSays("Budgets", /of ₹20,000 this month, by what you added here/)
       const rows =
-        /At least ₹3,000 over your ₹5,000.*Only ₹60 left of ₹1,000 at most.*At most ₹1,700 left of ₹2,000/
+        /₹3,000 over your ₹5,000 budget, by what you added here.*Only ₹60 left of ₹1,000, by what you added here.*₹1,700 left of ₹2,000, by what you added here/
       await partSays("Budgets", rows)
       await press("Change monthly budget")
       const says = (text: string) => expect.poll(() => words(sheet("Monthly budget"))).toMatch(text)
-      await says("At most ₹10,760 left this month")
+      await says("₹10,760 left this month, by what you added here")
       await userEvent.fill(field("Amount"), "9000")
-      await says("At least ₹240 over this month")
+      await says("₹240 over this month, by what you added here")
       await press("Save budget")
-      await partSays("Budgets", /₹9,000 since 4 Dec.*At least ₹240 over/)
+      await partSays("Budgets", /₹9,000 this month, by what you added here.*₹240 over/)
+      // What came back before may be missing as well, so it is neither the least nor the most.
+      expect(words(part("Budgets"))).not.toMatch(/[Aa]t (most|least)/)
     })
 
     it("has to be an amount", async () => {
@@ -314,13 +316,13 @@ describe("Spending", () => {
   it("keeps the days of the month in which somebody began", async () => {
     await putBehind({ ...behindIt, settings: [tracked("2026-12-12", 20_000_00)] })
     draw(<SpendingScreen buttons={null} />)
-    await says("since 12 Dec, when you began")
+    await says(/1 Dec to 3[01] Dec, by what you added here/)
   })
 
   it("says no more of a budget than is known in that month", async () => {
     await putBehind({ ...behindIt, ...has({ Food: 1_000_00 }), settings: [tracked("2026-12-12")] })
     draw(<SpendingScreen buttons={null} />)
-    await partSays("Where it went", /Food ?₹940 ?Only ₹60 left of ₹1,000 at most/)
+    await partSays("Where it went", /Food ?₹940 ?Only ₹60 left of ₹1,000, by what you added here/)
   })
 
   it("shows how far each budget is used", async () => {
@@ -351,7 +353,14 @@ describe("a category", () => {
   it("says no more than is known in the month in which somebody began", async () => {
     await putBehind({ ...behindIt, ...has({ Food: 5_000_00 }), settings: [tracked("2026-12-12")] })
     draw(<CategoryScreen />, `?id=${food.id}`)
-    await says("this month, At most ₹4,060 left of ₹5,000")
+    await says("this month, ₹4,060 left of ₹5,000, by what you added here")
+  })
+
+  it("says of a month from before somebody began that only what was added is known", async () => {
+    await putBehind({ ...behindIt, settings: [tracked("2026-12-12")] })
+    draw(<CategoryScreen />, `?id=${food.id}`)
+    await userEvent.click(page.getByRole("radio", { name: /^November/ }))
+    await says("in November, by what you added here")
   })
 
   it("is measured by none while it is hidden, as that counts nowhere", async () => {

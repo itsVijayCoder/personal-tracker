@@ -19,6 +19,7 @@ import {
   type MonthView,
 } from "../domain"
 import { type AskedMonth, MonthFigure, noMonthYet, NoMonth, useAskedMonth } from "./asked-month"
+import { asAdded } from "./as-added"
 import { useBudgetWords } from "./budget-words"
 import { SpendingLists } from "./later"
 import { MoneySky } from "./money-sky"
@@ -116,7 +117,7 @@ function useMonthlyBudget(view: MonthView | null): { below: string; warmth: numb
   if (!isWholeMonth(month, trackingSince)) return null
 
   const spent = totals.spending
-  const said = words(budget, spent, { isWhole: true })
+  const said = words(budget, spent)
   if (home.is !== "there") {
     const rest = home.is === "failed" ? ", before bills to come" : ""
     return { below: said + rest, warmth: budgetWarmth(budget, spent, 0) }
@@ -133,10 +134,8 @@ function useMonthlyBudget(view: MonthView | null): { below: string; warmth: numb
 }
 
 /** Which days the figure is about. */
-function spanText({ today, month: { start, end }, trackingSince }: MonthView): string {
-  if (trackingSince !== null && trackingSince > start && trackingSince <= end)
-    return `since ${plainDayText(trackingSince, today)}, when you began`
-  return `${plainDayText(start, today)} to ${plainDayText(end, today)}`
+function spanText({ today, month, trackingSince }: MonthView): string {
+  return `${plainDayText(month.start, today)} to ${plainDayText(month.end, today)}${asAdded(month, trackingSince)}`
 }
 
 /** All that was spent on a day, bills too, which its bar leaves out. */

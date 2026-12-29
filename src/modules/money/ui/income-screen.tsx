@@ -5,9 +5,10 @@ import { type Answer, useAnswerOfToday } from "@/client/use-answer"
 import { PairedBars } from "@/components/patterns/paired-bars"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
 import { usePreferences } from "@/components/preferences/preferences"
-import { monthText, plainDayText, shortMonthText } from "@/components/text/day"
+import { monthText, shortMonthText } from "@/components/text/day"
 import type { Paise } from "@/shared/money"
-import { isWholeMonth, type MoneyHistory, moneyContracts, type MonthView } from "../domain"
+import { type MoneyHistory, moneyContracts, type MonthView } from "../domain"
+import { asAdded } from "./as-added"
 import {
   type AskedMonth,
   MonthFigure,
@@ -63,21 +64,16 @@ function Month({ month, buttons }: IncomeScreenProps & { month: AskedMonth }) {
 
 /** What is left of the income, or by how much it was not enough. */
 function leftText(
-  { today, month, after, trackingSince, totals: { income, notSpentYet } }: MonthView,
+  { month, after, trackingSince, totals: { income, notSpentYet } }: MonthView,
   { write, hidden }: { write: (amount: Paise) => string; hidden: boolean },
 ): string {
   const amount = write(Math.abs(notSpentYet))
   if (hidden) return `${amount} left or short`
-  // What came in before the first day is not known, so this is not all of the month.
-  const since = isWholeMonth(month, trackingSince)
-    ? ""
-    : trackingSince !== null && trackingSince <= month.end
-      ? ` since ${plainDayText(trackingSince, today)}, when you began`
-      : ", of what you added here"
-  if (notSpentYet < 0) return `${amount} more went out${since}`
-  if (after === null) return `${amount} not spent yet${since}`
+  const known = asAdded(month, trackingSince)
+  if (notSpentYet < 0) return `${amount} more went out${known}`
+  if (after === null) return `${amount} not spent yet${known}`
   const share = income > 0 ? `, ${Math.floor((notSpentYet * 100) / income)}%` : ""
-  return `${amount} kept${share}${since}`
+  return `${amount} kept${share}${known}`
 }
 
 const names = ["Came in", "Went out"] as const

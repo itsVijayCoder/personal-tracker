@@ -19,7 +19,6 @@ import { Button } from "@/components/ui/button"
 import { dateKey } from "@/shared/date"
 import {
   budgetTone,
-  isWholeMonth,
   type CategoryMonth,
   type CategoryView,
   type ListedCategory,
@@ -28,6 +27,7 @@ import {
   smallerOf,
 } from "../domain"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
+import { asAdded } from "./as-added"
 import { useBudgetWords } from "./budget-words"
 import { EntryRows } from "./entry-rows"
 import { CategorySheet } from "./later"
@@ -82,10 +82,7 @@ function Month({
   /** Only of this month, as nobody knows what the budget of an older one was. */
   const against =
     isNow && budget !== null && amount !== null
-      ? {
-          ...{ budget, amount, tone: budgetTone(budget, amount, chosen.largestBill) },
-          isWhole: isWholeMonth(chosen, trackingSince),
-        }
+      ? { budget, amount, tone: budgetTone(budget, amount, chosen.largestBill) }
       : null
   const when = isNow ? "this month" : `in ${monthText(chosen.name, today)}`
   return (
@@ -95,7 +92,8 @@ function Month({
         below={
           <span className="text-base font-normal text-muted-foreground">
             {amount === null ? `Not known ${when}` : when}
-            {against !== null && `, ${words(against.budget, against.amount, against)}`}
+            {against !== null && `, ${words(against.budget, against.amount, against.tone)}`}
+            {amount !== null && asAdded(chosen, trackingSince)}
           </span>
         }
       />

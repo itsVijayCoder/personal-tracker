@@ -12,18 +12,18 @@ import { ShowMore } from "@/components/patterns/show-more"
 import { TryAgain } from "@/components/patterns/try-again"
 import { useSheet } from "@/components/patterns/use-sheet"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
-import { monthText, plainDayText } from "@/components/text/day"
+import { monthText } from "@/components/text/day"
 import { Button } from "@/components/ui/button"
 import {
   budgetLines,
   type BudgetOffer,
   budgetsToOffer,
   budgetTone,
-  isWholeMonth,
   moneyContracts,
   type MoneyLists,
   type MonthView,
 } from "../domain"
+import { asAdded } from "./as-added"
 import { useBudgetWarning, useBudgetWords } from "./budget-words"
 import { MonthBudgetSheet, OfferSheet } from "./later"
 import { WithLists } from "./with-lists"
@@ -62,7 +62,7 @@ function OfMonth({ view, lists }: PartProps) {
   const sheet = useSheet<null>()
   const { monthlyBudget } = lists
   const lines = budgetLines(lists.categories, view.totals.byCategory)
-  const isWhole = isWholeMonth(view.month, view.trackingSince)
+  const known = asAdded(view.month, view.trackingSince)
   const change = () => {
     sheet.show(null)
   }
@@ -70,16 +70,16 @@ function OfMonth({ view, lists }: PartProps) {
     <>
       <Box>
         {monthlyBudget !== null ? (
-          <Whole {...{ view, isWhole, change }} budget={monthlyBudget} />
+          <Whole {...{ view, known, change }} budget={monthlyBudget} />
         ) : (
           <>
             {lines.length === 0 && <Start {...{ view, lists }} />}
             <ListRow title="Monthly budget" value="Set one" onPress={change} />
           </>
         )}
-        {lines.length > 0 && <Lines {...{ lines, isWhole }} />}
+        {lines.length > 0 && <Lines {...{ lines, known }} />}
       </Box>
-      <MonthBudgetSheet sheet={sheet} spent={view.totals.spending} isWhole={isWhole} />
+      <MonthBudgetSheet sheet={sheet} spent={view.totals.spending} known={known} />
     </>
   )
 }
@@ -87,24 +87,23 @@ function OfMonth({ view, lists }: PartProps) {
 interface WholeProps {
   view: MonthView
   budget: number
-  isWhole: boolean
+  known: string
   change: () => void
 }
 
 /** All that was spent this month against its budget. */
-function Whole({ view, budget, isWhole, change }: WholeProps) {
+function Whole({ view, budget, known, change }: WholeProps) {
   const write = useWriteAmount()
-  const { today, month, trackingSince, totals } = view
+  const { totals } = view
   const tone = budgetTone(budget, totals.spending, 0)
-  const warning = useBudgetWarning()(budget, totals.spending, { tone, isWhole })
-  const when = isWhole ? "this month" : `since ${plainDayText(trackingSince ?? month.start, today)}`
+  const warning = useBudgetWarning()(budget, totals.spending, tone)
   return (
     <div className="grid gap-1.5 pt-2.5 pb-3">
       <div className="flex flex-wrap items-center justify-between gap-x-3">
         <p className="flex min-w-[min(9rem,100%)] flex-1 flex-wrap items-baseline gap-x-2">
           <Amount value={totals.spending} size="sum" />
           <span className="text-sm text-muted-foreground">
-            of {write(budget)} {when}
+            of {write(budget)} this month{known}
           </span>
         </p>
         <Button variant="secondary" size="sm" aria-label="Change monthly budget" onClick={change}>
@@ -119,10 +118,10 @@ function Whole({ view, budget, isWhole, change }: WholeProps) {
 
 interface LinesProps {
   lines: ReturnType<typeof budgetLines>
-  isWhole: boolean
+  known: string
 }
 
-function Lines({ lines, isWhole }: LinesProps) {
+function Lines({ lines, known }: LinesProps) {
   const words = useBudgetWords()
   return (
     <ShowMore items={lines.map((line) => ({ ...line, id: line.category.id }))}>
@@ -132,7 +131,7 @@ function Lines({ lines, isWhole }: LinesProps) {
           lead={<RowMark name={category.icon ?? "other"} />}
           title={category.name}
           used={{ value: spent, max: budget, tone }}
-          note={words(budget, spent, { tone, isWhole })}
+          note={`${words(budget, spent, tone)}${known}`}
           value={<Amount value={spent} />}
         />
       )}

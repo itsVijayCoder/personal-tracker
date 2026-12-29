@@ -323,14 +323,14 @@ describe("what is not known", () => {
     saysNot("₹")
   })
 
-  it("draws nothing for the days before the first check, and says since when", async () => {
+  it("draws nothing for the days before the first check, and says what is known", async () => {
     await putBehind({
       ...behindIt,
       ...since("2026-12-20"),
       transactions: [lunch],
     })
     await show()
-    await says("Spent this month₹600₹600since 20 Dec, when you began")
+    await says(/Spent this month₹600₹6001 Dec to 3[01] Dec, by what you added here/)
     expect(document.querySelectorAll("[data-slot=none]")).toHaveLength(5)
     await key("Home")
     await says("Sunday 20 Dec₹0")

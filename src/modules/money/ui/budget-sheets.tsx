@@ -24,13 +24,13 @@ export function readBudget(typed: string | undefined, stored: Paise | null) {
 
 interface MonthBudgetSheetProps {
   sheet: Sheet<null>
-  /** In this month so far, and whether that is all of it. */
+  /** In this month so far, and what is said when that may not be all of it. */
   spent: Paise
-  isWhole: boolean
+  known: string
 }
 
 /** Sets, changes or takes away the budget for all of a month. */
-export function MonthBudgetSheet({ sheet, spent, isWhole }: MonthBudgetSheetProps) {
+export function MonthBudgetSheet({ sheet, spent, known }: MonthBudgetSheetProps) {
   const { times, open, onOpenChange } = sheet
   const lists = useListsOfForm()
   return (
@@ -44,7 +44,7 @@ export function MonthBudgetSheet({ sheet, spent, isWhole }: MonthBudgetSheetProp
         <MonthBudgetForm
           key={times}
           now={lists.monthlyBudget}
-          {...{ spent, isWhole }}
+          {...{ spent, known }}
           onDone={() => {
             onOpenChange(false)
           }}
@@ -57,11 +57,11 @@ export function MonthBudgetSheet({ sheet, spent, isWhole }: MonthBudgetSheetProp
 interface MonthBudgetFormProps {
   now: Paise | null
   spent: Paise
-  isWhole: boolean
+  known: string
   onDone: () => void
 }
 
-function MonthBudgetForm({ now, spent, isWhole, onDone }: MonthBudgetFormProps) {
+function MonthBudgetForm({ now, spent, known, onDone }: MonthBudgetFormProps) {
   /** What was there when the form opened. Another device may change it meanwhile. */
   const [was] = useState(now)
   const [typed, setTyped] = useState<string>()
@@ -84,7 +84,7 @@ function MonthBudgetForm({ now, spent, isWhole, onDone }: MonthBudgetFormProps) 
         note={
           budget === null || problem !== undefined
             ? "Leave it empty for no budget."
-            : leaves(budget, spent, isWhole)
+            : leaves(budget, spent, known)
         }
         {...(tried && problem !== undefined && { error: problem })}
       >
