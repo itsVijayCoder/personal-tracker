@@ -1,7 +1,7 @@
 import { addDays, type DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 import type { Account } from "./account"
-import { type BalanceCheck, balanceOf, latestCheck } from "./balance"
+import { type BalanceCheck, balanceFrom, latestCheck } from "./balance"
 import type { Entry } from "./entry"
 import type { MoneyMonth } from "./money-month"
 
@@ -93,8 +93,13 @@ export const loanBalances = (
   checks: readonly BalanceCheck[],
   entries: readonly Entry[],
   months: readonly Span[],
-): (Paise | null)[] =>
-  months.map(({ end }) => {
+): (Paise | null)[] => {
+  const found = new Map<BalanceCheck, ReturnType<typeof balanceFrom>>()
+  return months.map(({ end }) => {
     const check = latestCheck(checks.filter(({ date }) => date <= end))
-    return check && balanceOf(account, check, entries, end)
+    if (check === null) return null
+    const balanceAt = found.get(check) ?? balanceFrom(account, check, entries)
+    found.set(check, balanceAt)
+    return balanceAt(end)
   })
+}

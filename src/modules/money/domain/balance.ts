@@ -56,32 +56,49 @@ export const withSums = (check: BalanceCheck, sums: readonly EntrySum[]): Paise 
     check.amount,
   )
 
-/** What an account holds at the end of a day, below zero for what is owed. */
-export function balanceOf(
+/**
+ * What an account holds at the end of a day, below zero for what is owed. It goes through the
+ * entries and the interest once, so it has to be asked for its days in their order.
+ */
+export function balanceFrom(
+  account: Account,
+  check: BalanceCheck,
+  entries: readonly Entry[],
+): (day: DateKey) => Paise {
+  invariant(check.accountId === account.id, "the check of another account")
+  const loan = account.holder === "me" ? account.loan : null
+  const waiting = entries
+    .filter((entry) => countsAfter(check, entry))
+    .toSorted((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+    .values()
+  let entry = waiting.next().value
+  let balance = check.amount
+  let next = loan && { from: check.date, ...nextInterest(loan, check.date) }
+
+  return (today) => {
+    const addWhile = (isIn: (date: DateKey) => boolean) => {
+      for (; entry !== undefined && isIn(entry.date); entry = waiting.next().value) {
+        balance += changeOf(entry, account.id)
+      }
+    }
+    while (loan !== null && next !== null && next.day <= today) {
+      const { from, day, terms } = next
+      addWhile((date) => date < day)
+      balance -= interestBetween(from, day, Math.max(0, -balance), terms)
+      next = { from: day, ...nextInterest(loan, day) }
+    }
+    addWhile((date) => date <= today)
+    return balance
+  }
+}
+
+/** The same for one day. */
+export const balanceOf = (
   account: Account,
   check: BalanceCheck,
   entries: readonly Entry[],
   today: DateKey,
-): Paise {
-  invariant(check.accountId === account.id, "the check of another account")
-  const counted = entries.filter((entry) => entry.date <= today && countsAfter(check, entry))
-  const sum = (some: readonly Entry[]) =>
-    some.reduce((balance, entry) => balance + changeOf(entry, account.id), check.amount)
-  const loan = account.holder === "me" ? account.loan : null
-  if (loan === null) return sum(counted)
-
-  let interest = 0
-  let from = check.date
-  let next = nextInterest(loan, from)
-  while (next.day <= today) {
-    const { day, terms } = next
-    const before = sum(counted.filter(({ date }) => date < day)) - interest
-    interest += interestBetween(from, day, Math.max(0, -before), terms)
-    from = day
-    next = nextInterest(loan, from)
-  }
-  return sum(counted) - interest
-}
+): Paise => balanceFrom(account, check, entries)(today)
 
 /**
  * How much of a payment a loan takes: never so much that more is paid than is owed on its day, or
