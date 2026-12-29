@@ -1,8 +1,7 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useState } from "react"
 import { now } from "@/client/clock"
-import { useNotice } from "@/client/stores/notice"
 import { useAnswerOfToday, useKept } from "@/client/use-answer"
 import { useChange } from "@/client/use-change"
 import { AmountInput } from "@/components/patterns/amount-input"
@@ -25,6 +24,8 @@ import { AskingGoals } from "./asking-goals"
 import { BeforeCheckRow } from "./before-check-row"
 import { moreOrLess } from "./change-text"
 import { type CheckDraft, checkForm, startCheck } from "./check-form"
+import { HeldWords, saveWords } from "./held-words"
+import { useHeld } from "./use-held"
 import { useSettled } from "./use-settled"
 
 interface CheckSheetProps {
@@ -88,10 +89,10 @@ function CheckForm({ account, owes, snapshot, open, onDone }: CheckFormProps) {
   const { hidden } = usePreferences()
   const [draft, setDraft] = useState(() => startCheck(newId()))
   const [tried, setTried] = useState(false)
-  const { sent, refusal, send, forget } = useSendCheck({ name, owes, open, onDone })
+  const held = useSendCheck({ name, owes, open, onDone })
   const change = (part: Partial<CheckDraft>) => {
     setDraft((before) => ({ ...before, ...part }))
-    forget()
+    held.forget()
   }
 
   // Rows would come and go with every digit.
@@ -101,20 +102,18 @@ function CheckForm({ account, owes, snapshot, open, onDone }: CheckFormProps) {
   const form = formOf(tried ? draft.figure : settled)
   const { rows, problem, gap, offered } = form
   const { today } = snapshot
-  const isLost = sent?.isLost === true
   return (
     <SheetForm
-      save={sent === null ? "Save amount" : isLost ? "Try again" : "Saving…"}
-      isHeld={sent !== null}
+      save={saveWords(held, "Save amount")}
+      isHeld={held.isHeld}
       onSave={() => {
-        if (sent !== null) {
-          // Nobody knows what became of it. The very same again is stored once.
-          if (isLost) send(sent.input)
+        if (held.isHeld) {
+          held.sendAgain()
           return
         }
         setTried(true)
         const { input } = formOf(draft.figure)
-        if (input !== null) send(input)
+        if (input !== null) held.send(input)
       }}
     >
       <FormField label="Amount" {...(tried && problem !== null && { error: problem })}>
@@ -175,16 +174,9 @@ function CheckForm({ account, owes, snapshot, open, onDone }: CheckFormProps) {
           )}
         </div>
       )}
-      {refusal !== null && (
-        <p role="alert" className="text-sm font-semibold text-destructive">
-          {refusal}
-        </p>
-      )}
-      <p role="status" className="min-h-5 text-sm text-muted-foreground">
-        {isLost
-          ? "The last try may have worked. Try again to be sure."
-          : gap !== null && differenceText(gap, owes, { write, hidden })}
-      </p>
+      <HeldWords held={held}>
+        {gap !== null && differenceText(gap, owes, { write, hidden })}
+      </HeldWords>
     </SheetForm>
   )
 }
@@ -233,7 +225,7 @@ const YesOrNo = ({ title, note, label, value, isMissing, onChange }: YesOrNoProp
   />
 )
 
-/** Sends a check, and keeps what was sent until an answer says what became of it. */
+/** Sends a check. What it changes besides is for the server to say. */
 function useSendCheck({
   name,
   owes,
@@ -241,17 +233,7 @@ function useSendCheck({
   onDone,
 }: Pick<CheckFormProps, "owes" | "open" | "onDone"> & { name: string }) {
   const write = useWriteAmount()
-  const [sent, setSent] = useState<{ input: CheckInput; isLost: boolean } | null>(null)
-  const [refusal, setRefusal] = useState<string | null>(null)
-  const isOpen = useRef(open)
-  useEffect(() => {
-    isOpen.current = open
-    return () => {
-      isOpen.current = false
-    }
-  }, [open])
   const { mutate } = useChange(moneyContracts.checkBalance, {
-    // What it changes besides is for the server to say.
     update: () => undefined,
     message: ({ reopened }, { amount }) =>
       [
@@ -259,29 +241,11 @@ function useSendCheck({
         ...reopened.map((one) => `${one} is open again`),
       ].join(". "),
   })
-  const send = (input: CheckInput) => {
-    setSent({ input, isLost: false })
-    setRefusal(null)
-    mutate(input, {
-      stored: (notice) => {
-        useNotice.setState({ notice })
-        if (isOpen.current) onDone(false)
-      },
-      refused: (why, { mayBeStored }) => {
-        setSent(mayBeStored ? { input, isLost: true } : null)
-        setRefusal(why)
-        if (isOpen.current) return
-        const onRetry = () => {
-          mutate(input)
-        }
-        useNotice.setState({
-          notice: { kind: "refused", message: why, onRetry: mayBeStored ? onRetry : null },
-        })
-      },
-    })
-  }
-  const forget = () => {
-    setRefusal(null)
-  }
-  return { sent, refusal, send, forget }
+  return useHeld<CheckInput>({
+    mutate,
+    open,
+    onStored: () => {
+      onDone(false)
+    },
+  })
 }

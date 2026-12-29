@@ -32,9 +32,11 @@ import {
 } from "../../../../tests/helpers/entry-screen"
 import { refuse } from "../../../../tests/helpers/fake-server"
 import { moneyContracts } from "../domain"
-import { AccountScreen, AskingGoals, Goals } from "."
+import { AccountList, AccountScreen, AskingGoals, Goals } from "."
 // Fetched before the first test, so that no test waits for them to be built.
 import "./one-account"
+import "./account-list"
+import "./account-sheet"
 import "./check-sheet"
 import "./goal-sheet"
 import "./goal-forms"
@@ -382,6 +384,30 @@ describe("a change that takes what goals hold", () => {
     expect(await held()).toEqual({ Bike: 4_000_00, Trip: 3_000_00, free: 3_000_00 })
     await press("Save ₹5,000")
     await expect.element(comesOutOf).toBeVisible()
+  })
+
+  it("asks when savings become money to spend, on top of the form with all that is typed", async () => {
+    draw(<AccountList />)
+    await press(/^Savings/)
+    const form = sheet("Edit account")
+    await userEvent.fill(field("Name"), "Everyday money")
+    await userEvent.click(form.getByRole("radio", { name: "Wallet" }))
+    await press("Save changes")
+    await expect.element(comesOutOf).toBeVisible()
+    await userEvent.keyboard("{Escape}")
+    await expect.element(comesOutOf).not.toBeInTheDocument()
+    await expect.element(form).toBeVisible()
+    await expect.poll(() => words(form)).toMatch("Not saved. Say which goal it came from")
+    await expect.element(field("Name")).toHaveValue("Everyday money")
+    expect(await balance("Savings")).toBe(10_000_00)
+
+    await press("Save changes")
+    await userEvent.fill(comesOutOf.getByRole("textbox", { name: "From Bike" }), "4000")
+    await userEvent.fill(comesOutOf.getByRole("textbox", { name: "From Trip" }), "3000")
+    await userEvent.click(comesOutOf.getByRole("button", { name: "Save", exact: true }))
+    await expect.element(form).not.toBeInTheDocument()
+    await expect.poll(message).toBe("Account saved")
+    expect(await held()).toEqual({ Bike: 0, Trip: 0, free: 0 })
   })
 
   it("asks when the savings are found to be less, on top of that sheet", async () => {

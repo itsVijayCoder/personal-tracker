@@ -47,7 +47,11 @@ export function SheetForm({ save, onSave, isHeld = false, children, below }: She
           {save}
         </Button>
       </form>
-      {below !== undefined && <div className="mt-2.5 grid gap-2.5">{below}</div>}
+      {below !== undefined && (
+        <div className="mt-2.5 grid gap-2.5" inert={isHeld}>
+          {below}
+        </div>
+      )}
     </>
   )
 }
