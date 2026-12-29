@@ -83,9 +83,9 @@ interface ComingUpProps {
   onOpen: (one: Repeating) => void
 }
 
-/** What goes out or moves in the next thirty days. What comes in is on Income. */
+/** What goes out or moves in the next thirty days. Income is on its own page. */
 function ComingUp({ snapshot, all, onOpen }: ComingUpProps) {
-  const rows = comingIn(project(snapshot), snapshot).filter(({ tone }) => tone !== "in")
+  const rows = comingIn(project(snapshot), snapshot).filter(({ kind }) => kind !== "in")
   if (rows.length === 0)
     return (
       <p className="py-3 text-sm text-muted-foreground">

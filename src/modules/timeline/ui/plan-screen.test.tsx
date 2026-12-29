@@ -114,6 +114,30 @@ describe("coming up", () => {
     expect(words(part("Coming up"))).not.toContain("Salary")
   })
 
+  it("has what comes back from the savings, as that is no income", async () => {
+    await putBehind({
+      items: [
+        itemRow("Pocket money", {
+          ...({ entryKind: "move", label: "move" } as const),
+          ...{ accountId: idOf("Savings"), toAccountId: idOf("Main bank") },
+          ...{ amount: 5_000_00, startsOn: "2027-01-02" },
+        }),
+        itemRow("Interest", {
+          ...({ entryKind: "in", label: "income", accountId: idOf("Savings") } as const),
+          ...{ amount: 900_00, startsOn: "2027-01-03", categoryId: categoryOf("Salary").id },
+        }),
+      ],
+      accounts: [
+        accountRow("Main bank"),
+        accountRow("Savings", { position: 1, typeId: typeOf("Savings").id }),
+      ],
+      balanceChecks: [checkRow("Main bank", 50_000_00), checkRow("Savings", 20_000_00)],
+    })
+    show()
+    await partSays("Coming up", /2 Jan.*Pocket money.*\+₹5,000/)
+    expect(words(part("Coming up"))).not.toContain("Interest")
+  })
+
   it("opens what it is about", async () => {
     show()
     await expect

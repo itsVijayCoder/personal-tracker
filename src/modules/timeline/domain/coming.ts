@@ -12,6 +12,7 @@ export interface ComingRow {
   date: DateKey
   name: string
   amount: Paise
+  kind: Item["entryKind"]
   /** What it does to the money that can be spent. `moved` changes nothing about it. */
   tone: "in" | "out" | "moved"
   /** It was due, and only a person can say what became of it. */
@@ -38,14 +39,15 @@ const rowOf = (
     const { card, bill } = move
     return {
       ...{ id: `${card.id} ${bill.statementDate}`, date: bill.dueDate, name: `${card.name} bill` },
-      ...{ amount, tone, waits: bill.dueDate < today ? "move" : null },
+      ...{ amount, kind: "move", tone, waits: bill.dueDate < today ? "move" : null },
       leads: { to: "bill-of", accountId: card.id },
     }
   }
   const { item, due, awaited } = move
+  const { entryKind: kind } = item
   return {
-    ...{ id: `${item.id} ${due}`, date: due, name: item.name, amount, tone },
-    waits: awaited || due < today ? item.entryKind : null,
+    ...{ id: `${item.id} ${due}`, date: due, name: item.name, amount, kind, tone },
+    waits: awaited || due < today ? kind : null,
     // The payment of a loan is changed with its account.
     leads:
       isLoanPayment(item) && item.toAccountId !== null
