@@ -3,7 +3,6 @@
 import { useNotice } from "@/client/stores/notice"
 import { useChange } from "@/client/use-change"
 import { dateText } from "@/components/text/day"
-import type { EntryInput } from "@/modules/money/domain"
 import type { DateKey } from "@/shared/date"
 import {
   type ItemDetails,
@@ -71,22 +70,14 @@ export function useEndItem({ item, details, next }: Repeating, today: DateKey) {
 const came = { out: "is paid", in: "came in", move: "is done" } as const
 
 /** Says what became of a date that has come: paid today, at its price, or skipped. */
-export function useSettleItem({ next: { item, due } }: Repeating, today: DateKey) {
-  const { id: itemId, name, entryKind: kind } = item
-  const { mutate } = useChange(timelineContracts.settle, {
+export const useSettleItem = ({ next: { item, due } }: Repeating, today: DateKey) =>
+  useChange(timelineContracts.settle, {
     update,
     message: (_, { result }) =>
-      result === "paid" ? `${name} ${came[kind]}` : `${name} skipped for ${dateText(due, today)}`,
-  })
-  return {
-    skip: () => {
-      mutate({ itemId, date: due, result: "skipped" })
-    },
-    pay: (entry: EntryInput) => {
-      mutate({ itemId, date: due, result: "paid", entry })
-    },
-  }
-}
+      result === "paid"
+        ? `${item.name} ${came[item.entryKind]}`
+        : `${item.name} skipped for ${dateText(due, today)}`,
+  }).mutate
 
 export function useLogUse({ item, details }: Repeating, today: DateKey) {
   const { mutate } = useChange(timelineContracts.logUse, {

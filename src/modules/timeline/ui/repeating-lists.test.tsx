@@ -23,7 +23,11 @@ import {
   goalRow,
   idOf,
   itemRow,
+  typeOf,
 } from "../../../../tests/fixtures/lists"
+import { refuse } from "../../../../tests/helpers/fake-server"
+import { answer as answerOf } from "../../../../tests/helpers/money-server"
+import { AskingGoals } from "@/modules/money/ui"
 import { type ItemInput, timelineContracts } from "../domain"
 import { BillsAndSubscriptions } from "./repeating-lists"
 
@@ -259,6 +263,28 @@ describe("a salary that has not come", () => {
     expect(page.getByText("Was this before you checked?").elements()).toEqual([])
   })
 
+  it("stands still after a lost answer, and sends the very same once more", async () => {
+    const before = (await balance("Main bank")) ?? 0
+    await openSalary()
+    behind.server.on(timelineContracts.settle, async (input) => {
+      await behind.app.settle(input)
+      return refuse("unexpected", "Something broke.")
+    })
+    await press("It came in")
+    await says(sheet("Salary"), "The last try may have worked. Try again to be sure.")
+    // The list knows by now that the next one is in January.
+    await expect.poll(() => document.body.textContent).toMatch(/20 Jan.*Salary/)
+    await expect.element(button("Skip this one")).toBeDisabled()
+    behind.server.on(timelineContracts.settle, answerOf(behind.app.settle))
+    await press("Try again")
+    await gone("Salary")
+    await expect.poll(message).toBe("Salary came in")
+    const [first, again, ...more] = behind.server.asked(timelineContracts.settle)
+    expect(again).toEqual(first)
+    expect(more).toEqual([])
+    expect(await balance("Main bank")).toBe(before + 80_000_00)
+  })
+
   it("is skipped, and the next one stays", async () => {
     const before = await balance("Main bank")
     await openSalary()
@@ -285,6 +311,49 @@ describe("a move that repeats for a goal", () => {
     await press("It is done")
     await gone("Put by")
     await expect.poll(async () => (await behind.app.lists()).goals[0]?.holds).toBe(1_000_00)
+  })
+
+  it("keeps what was said about it when nobody wants to say which goal it came from", async () => {
+    await putBehind({
+      goals: [goalRow("Bike", { opening: 10_000_00 })],
+      accounts: [
+        accountRow("Main bank"),
+        accountRow("Savings", { position: 1, typeId: typeOf("Savings").id }),
+      ],
+      balanceChecks: [
+        checkRow("Main bank", 90_000_00, { date: "2026-12-25" }),
+        checkRow("Savings", 10_000_00),
+      ],
+      items: [
+        itemRow("To the bank", {
+          ...({ entryKind: "move", label: "move", accountId: idOf("Savings") } as const),
+          ...{ toAccountId: idOf("Main bank"), amount: 1_000_00 },
+          ...{ rule: monthly(25), startsOn: "2026-12-25" },
+        }),
+      ],
+    })
+    open([<BillsAndSubscriptions key="lists" />, <AskingGoals key="asks" />])
+    await expect.element(part("Bills")).toBeVisible()
+    await userEvent.click(row(/To the bank/))
+    const wasBefore = page
+      .getByRole("radiogroup", { name: "Was this before you checked?" })
+      .getByRole("radio", { name: "Yes" })
+    await userEvent.click(wasBefore)
+    await press("It is done")
+    const question = page.getByRole("dialog", { name: "This comes out of Bike" })
+    await expect.element(question).toBeVisible()
+    await userEvent.keyboard("{Escape}")
+    await expect.element(question).not.toBeInTheDocument()
+    await says(sheet("To the bank"), "Not saved. Say which goal it came from")
+    await expect.element(wasBefore).toBeChecked()
+    expect(await balance("Savings")).toBe(10_000_00)
+
+    await press("It is done")
+    await userEvent.click(question.getByRole("button", { name: "Save", exact: true }))
+    await gone("To the bank")
+    await expect.poll(message).toBe("To the bank is done")
+    expect(await balance("Savings")).toBe(9_000_00)
+    expect(await balance("Main bank")).toBe(90_000_00)
   })
 })
 

@@ -3,6 +3,7 @@ import { page, userEvent } from "vitest/browser"
 import { useNotice } from "@/client/stores/notice"
 import { setPreferences } from "@/components/preferences/preferences"
 import { moneyContracts } from "@/modules/money/domain"
+import { AskingGoals } from "@/modules/money/ui"
 import { timelineContracts } from "@/modules/timeline/domain"
 import { HomeScreen } from "@/modules/timeline/ui"
 import {
@@ -11,8 +12,10 @@ import {
   categoryOf,
   checkRow,
   entryRow,
+  goalRow,
   idOf,
   itemRow,
+  typeOf,
 } from "../../../../tests/fixtures/lists"
 import { runJob } from "../../../../tests/card-bills/play"
 import {
@@ -318,6 +321,44 @@ describe("the amount of the real statement", () => {
     expect(bill()).toMatchObject([{ amount: 1_801_00, nextBill: [shoes.id] }])
     // It goes on the next bill, and is owed as before.
     expect(await balance("Everyday card")).toBe(-2_301_00)
+  })
+
+  it("keeps what was typed when nobody wants to say which goal the payment came from", async () => {
+    const card = { statementDay: 1, dueDay: 10, paidFromId: idOf("Savings") }
+    await putBehind({
+      accounts: [
+        accountRow("Main bank"),
+        accountRow("Savings", { position: 1, typeId: typeOf("Savings").id }),
+        cardRow("Everyday card", { position: 2, ...card }),
+      ],
+      balanceChecks: [
+        checkRow("Main bank", 50_000_00),
+        checkRow("Savings", 10_000_00, { date: "2026-11-30" }),
+        checkRow("Everyday card", -801_00, { date: "2026-11-30" }),
+      ],
+      goals: [goalRow("Bike", { opening: 9_199_00 })],
+    })
+    await runJob(behind.app)
+    expect(await balance("Savings")).toBe(9_199_00)
+    open([<HomeScreen key="home" />, <AskingGoals key="asks" />])
+    await topIs(billCard)
+    await press("Enter the amount")
+    const form = sheet("Everyday card bill")
+    await userEvent.fill(amount, "1,801")
+    await press("Save")
+    const question = sheet("This comes out of Bike")
+    await expect.element(question).toBeVisible()
+    await userEvent.keyboard("{Escape}")
+    await expect.element(question).not.toBeInTheDocument()
+    await expect.element(form.getByText(/^Not saved\. Say which goal/)).toBeVisible()
+    await expect.element(amount).toHaveValue("1,801")
+    await topIs(billCard)
+
+    await press("Save")
+    await userEvent.click(question.getByRole("button", { name: "Save", exact: true }))
+    await gone("Everyday card bill")
+    await expect.poll(message).toBe("Everyday card bill saved")
+    expect(await balance("Savings")).toBe(8_199_00)
   })
 
   it("stores nothing before it is known what may be missing", async () => {

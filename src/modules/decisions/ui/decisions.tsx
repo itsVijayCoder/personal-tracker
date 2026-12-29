@@ -1,7 +1,8 @@
 "use client"
 
 import { openEntryWith } from "@/client/stores/entry"
-import { useSend } from "@/client/use-change"
+import type { Cached } from "@/client/changes"
+import { type Asker, useSend } from "@/client/use-change"
 import { DecisionStack } from "@/components/patterns/decision-stack"
 import { useSheet } from "@/components/patterns/use-sheet"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
@@ -24,16 +25,17 @@ export function Decisions({ home }: { home: Home }) {
   const cards = findCards(home, write)
 
   /** The card goes at once. What the answer did to the figures is read again when it is stored. */
-  const store = (key: string, { contract, input, said }: Act) => {
-    send(contract, input, {
-      update: (cached) => {
+  const store = (key: string, { contract, input, said }: Act, asker?: Asker) => {
+    const shown = {
+      update: (cached: Cached) => {
         cached.update(timelineContracts.home, {}, (before) => ({
           ...before,
           putOff: [...before.putOff, { key, until: addDays(today, 1) }],
         }))
       },
       message: () => said,
-    })
+    }
+    send(contract, input, shown, asker)
   }
   const open = (key: string, opening: Opening) => {
     if (opening.sheet === "settle") {

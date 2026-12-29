@@ -14,11 +14,13 @@ export {
   TypeList,
 } from "./later"
 export { Goals } from "./goals"
+export { HeldWords, saveWords } from "./held-words"
 export { IncomeScreen } from "./income-screen"
 export { MoneyRows } from "./money-rows"
 export { MoneySky } from "./money-sky"
 export { SpendingScreen } from "./spending-screen"
 export { FirstAccount, OwnAccounts } from "./own-accounts"
+export { useHeld } from "./use-held"
 export { useSaveCategory, useSavePerson } from "./use-list-changes"
 export { useLists, useListsOfForm } from "./use-lists"
 export { useListsInWords } from "./use-lists-in-words"

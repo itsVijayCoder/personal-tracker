@@ -12,7 +12,14 @@ import { dateText } from "@/components/text/day"
 import { Button } from "@/components/ui/button"
 import { billOffersFor, billPaid, type SaidOfBills, withSaid } from "@/modules/entry/domain"
 import { entryFrom, type MoneyLists } from "@/modules/money/domain"
-import { BeforeCheckRow, useListsOfForm } from "@/modules/money/ui"
+import {
+  AskingGoals,
+  BeforeCheckRow,
+  HeldWords,
+  saveWords,
+  useHeld,
+  useListsOfForm,
+} from "@/modules/money/ui"
 import type { DateKey } from "@/shared/date"
 import { newId } from "@/shared/id"
 import {
@@ -24,6 +31,7 @@ import {
   monthlyPrice,
   type Repeating,
   repeatingIn,
+  type SettleInput,
   timelineContracts,
   usesIn,
 } from "../domain"
@@ -57,11 +65,12 @@ export function ItemSheet({ sheet }: { sheet: Sheet<ItemAbout> }) {
     >
       <Content
         key={times}
-        {...{ about, lists, snapshot }}
+        {...{ about, lists, snapshot, open }}
         onDone={() => {
           onOpenChange(false)
         }}
       />
+      <AskingGoals isOpen={open} />
     </ResponsiveSheet>
   )
 }
@@ -70,17 +79,18 @@ interface ContentProps {
   about: ItemAbout
   lists: MoneyLists
   snapshot: MoneySnapshot
+  open: boolean
   onDone: () => void
 }
 
-function Content({ about, lists, snapshot, onDone }: ContentProps) {
+function Content({ about, lists, snapshot, open, onDone }: ContentProps) {
   const { today, mainIncome } = snapshot
   const form = { lists, today, onDone, hasMainIncome: mainIncome !== null }
   if (typeof about === "string") return <ItemForm about={about} {...form} />
   // As it is by now. Once it is over, as it was, while the sheet goes away.
   const seriesOf = ({ item }: Repeating) => item.seriesId
   const now = repeatingIn(snapshot).find((one) => seriesOf(one) === seriesOf(about)) ?? about
-  return <Known one={now} snapshot={snapshot} {...form} />
+  return <Known one={now} {...{ snapshot, open }} {...form} />
 }
 
 type KnownProps = Omit<ContentProps, "about"> & {
@@ -89,9 +99,15 @@ type KnownProps = Omit<ContentProps, "about"> & {
   hasMainIncome: boolean
 }
 
-function Known({ one, snapshot, ...form }: KnownProps) {
+function Known({ one: now, snapshot, open, ...form }: KnownProps) {
   const { today, onDone } = form
-  const [isChanging, setChanging] = useState(one.item.label !== "subscription")
+  const [isChanging, setChanging] = useState(now.item.label !== "subscription")
+  // It can be asked then which goal the money came from, and what was said here is still right.
+  const settle = useSettleItem(now, today)
+  const held = useHeld<SettleInput>({ mutate: settle, open, onStored: onDone })
+  // Without an answer the date may be settled by now, and the next one has another question.
+  const [sent, setSent] = useState(now)
+  const one = held.isHeld ? sent : now
   const end = useEndItem(one, today)
   const endAndClose = () => {
     end()
@@ -99,50 +115,69 @@ function Known({ one, snapshot, ...form }: KnownProps) {
   }
   return (
     <div className="grid gap-4">
-      {one.next.due <= today && <HasCome key={one.next.due} {...{ one, snapshot, onDone }} />}
-      {!isChanging ? (
-        <Subscription
-          {...{ one, today, onDone }}
-          lists={form.lists}
-          onEnd={endAndClose}
-          onChange={() => {
-            setChanging(true)
+      {one.next.due <= today && (
+        <HasCome
+          key={one.next.due}
+          {...{ one, snapshot, held }}
+          onSkip={(input) => {
+            settle(input)
+            onDone()
+          }}
+          onPay={(input) => {
+            setSent(one)
+            held.send(input)
           }}
         />
-      ) : (
-        one.changesOn !== null && (
-          <ItemForm about={one} {...form}>
-            {one.goesOn && (
-              <Button variant="destructive" size="wide" onClick={endAndClose}>
-                {one.item.label === "subscription" ? "Cancel it" : "End it"}
-              </Button>
-            )}
-          </ItemForm>
-        )
       )}
+      <div className="contents" inert={held.isHeld}>
+        {!isChanging ? (
+          <Subscription
+            {...{ one, today, onDone }}
+            lists={form.lists}
+            onEnd={endAndClose}
+            onChange={() => {
+              setChanging(true)
+            }}
+          />
+        ) : (
+          one.changesOn !== null && (
+            <ItemForm about={one} {...form}>
+              {one.goesOn && (
+                <Button variant="destructive" size="wide" onClick={endAndClose}>
+                  {one.item.label === "subscription" ? "Cancel it" : "End it"}
+                </Button>
+              )}
+            </ItemForm>
+          )
+        )}
+      </div>
     </div>
   )
 }
 
+interface HasComeProps {
+  one: Repeating
+  snapshot: MoneySnapshot
+  held: ReturnType<typeof useHeld<SettleInput>>
+  onSkip: (input: SettleInput) => void
+  onPay: (input: SettleInput) => void
+}
+
 /** A date that is here or past, and what became of it. */
-function HasCome({
-  one,
-  snapshot,
-  onDone,
-}: Omit<ContentProps, "about" | "lists"> & { one: Repeating }) {
+function HasCome({ one, snapshot, held, onSkip, onPay }: HasComeProps) {
   const { today, accounts } = snapshot
   const write = useWriteAmount()
   const [id] = useState(newId)
-  const [held, setHeld] = useState({ beforeCheck: false, toBeforeCheck: false })
+  const [before, setBefore] = useState({ beforeCheck: false, toBeforeCheck: false })
   const [said, setSaid] = useState<SaidOfBills>({})
-  const { skip, pay } = useSettleItem(one, today)
   const { item, due, waits } = one.next
+  const about = { itemId: item.id, date: due }
   const day = due === today ? "today" : dateText(due, today)
   const { entryKind: kind, accountId, toAccountId, amount, categoryId } = item
   // Of today, not of the day it was due: a check since then would not know of it.
   const entry = {
     ...{ id, version: 0, kind, accountId, toAccountId, amount, categoryId },
-    ...{ date: today, note: item.name, ...held },
+    ...{ date: today, note: item.name, ...before },
   }
   const typed = {
     entry: entryFrom(entry, null, knownFrom(snapshot)),
@@ -161,32 +196,37 @@ function HasCome({
         {!waits && !isDoubtful && "Without an answer it counts as paid from the day after. "}
         {dueWords[kind].yes} means {write(amount)} today. For another amount or day, add an entry.
       </p>
-      {accounts.filter(isAsked).map(({ account }) => {
-        const side = account.id === accountId ? "beforeCheck" : "toBeforeCheck"
-        return (
-          <BeforeCheckRow
-            key={account.id}
-            name={account.name}
-            value={held[side]}
-            onChange={(is) => {
-              setHeld((before) => ({ ...before, [side]: is }))
-            }}
-          />
-        )
-      })}
-      <BillRows
-        {...{ bills, today }}
-        typed={amount}
-        onAnswer={(offer, is) => {
-          setSaid((before) => withSaid(before, offer, is))
-        }}
-      />
+      <div inert={held.isHeld}>
+        {accounts.filter(isAsked).map(({ account }) => {
+          const side = account.id === accountId ? "beforeCheck" : "toBeforeCheck"
+          return (
+            <BeforeCheckRow
+              key={account.id}
+              name={account.name}
+              value={before[side]}
+              onChange={(is) => {
+                setBefore((was) => ({ ...was, [side]: is }))
+                held.forget()
+              }}
+            />
+          )
+        })}
+        <BillRows
+          {...{ bills, today }}
+          typed={amount}
+          onAnswer={(offer, is) => {
+            setSaid((was) => withSaid(was, offer, is))
+            held.forget()
+          }}
+        />
+      </div>
+      <HeldWords held={held} />
       <ButtonPair>
         <Button
           variant="secondary"
+          disabled={held.isHeld}
           onClick={() => {
-            skip()
-            onDone()
+            onSkip({ ...about, result: "skipped" })
           }}
         >
           Skip this one
@@ -194,11 +234,14 @@ function HasCome({
         <Button
           disabled={isWaiting}
           onClick={() => {
-            pay({ ...entry, ...(paysBill !== undefined && { paysBill }) })
-            onDone()
+            if (held.isHeld) held.sendAgain()
+            else {
+              const paid = { ...entry, ...(paysBill !== undefined && { paysBill }) }
+              onPay({ ...about, result: "paid", entry: paid })
+            }
           }}
         >
-          {isWaiting ? "Say what it pays" : dueWords[kind].yes}
+          {isWaiting ? "Say what it pays" : saveWords(held, dueWords[kind].yes)}
         </Button>
       </ButtonPair>
     </section>
