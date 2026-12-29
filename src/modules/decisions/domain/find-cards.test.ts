@@ -237,26 +237,52 @@ describe("a bill that has not gone out", () => {
     expect(cardsOn("2026-12-25", { ...rent("2026-12-22"), waitsSince: {} })).toEqual([])
   })
 
-  it("is asked at once when the app cannot tell which bill of a card a payment is for", () => {
+  describe("when the app cannot tell which bill of a card a payment is for", () => {
     // The bill of 10 December was taken as paid, so nobody but a person knows what this one paid.
     const own = { ...card, card: { ...card.card, statementDay: 1, dueDay: 10 } }
     const pay = once("2026-12-28", {
       ...{ id: "part", name: "Part of the bill", entryKind: "move", label: "move" },
       ...{ toAccountId: "card", amount: 1_000_00 },
     })
-    const settled = { itemId: "part", date: pay.startsOn, result: "reopened" } as const
-    const facts = {
+    const key = waitKey("part", pay.startsOn)
+    const settled = { itemId: "part", date: pay.startsOn, transactionId: null }
+    const facts = (since: DateKey | null, result: "reopened" | "paid" = "reopened") => ({
       accounts: [holds(bank, 20_000_00), holds(own, -3_000_00)],
       bills: [bill({ statementDate: "2026-12-01", dueDate: "2026-12-10" })],
-      items: [{ item: pay, settlements: [{ ...settled, transactionId: null }] }],
-      waitsSince: { [waitKey("part", pay.startsOn)]: "2026-12-29" as const },
-    }
-    const about = (today: DateKey, quiet?: DateKey) =>
-      cardsOn(today, facts, quiet && [{ key: "waits:part:2026-12-28", until: quiet }])
-        .filter(({ key }) => key.startsWith("waits:part"))
-        .map(({ title }) => title)
-    expect(about("2026-12-29")).toEqual(["Part of the bill is still waiting"])
-    expect(about("2026-12-29", "2027-01-01")).toEqual([])
+      items: [{ item: pay, settlements: [{ ...settled, result }] }],
+      waitsSince: { [key]: since },
+    })
+
+    it("asks at once, and in its place among the others", () => {
+      expect(titles(cardsOn("2026-12-29", facts(null)))).toEqual([
+        "Part of the bill is still waiting",
+      ])
+      const { items, ...others } = facts(null)
+      const gift = (day: DateKey) =>
+        once(day, { id: day, entryKind: "in", label: "income", name: `Gift ${day}` })
+      const all = [...items, ...open(gift("2026-12-29"), gift("2026-12-27"))]
+      expect(titles(cardsOn("2026-12-29", { ...others, items: all }))).toEqual([
+        "Gift 2026-12-27 was due 2 days ago",
+        "Part of the bill is still waiting",
+        "Gift 2026-12-29 is due today",
+      ])
+    })
+
+    it("does not come back on the day of an answer or of Not yet", () => {
+      const [asked] = cardsOn("2026-12-29", facts(null))
+      const no = asked?.no
+      if (no === undefined || !("does" in no)) throw new Error("nothing to put off")
+      const quiet = [no.does.input as { key: string; until: DateKey }]
+      expect(cardsOn("2026-12-29", facts(null), quiet)).toEqual([])
+      expect(cardsOn("2026-12-31", facts(null), quiet)).toEqual([])
+      expect(cardsOn("2027-01-01", facts(null), quiet)).toHaveLength(1)
+
+      expect(cardsOn("2026-12-29", facts(null, "paid"))).toEqual([])
+      // Somebody took the payment back and said that it has not gone out yet.
+      expect(cardsOn("2026-12-29", facts("2026-12-29"))).toEqual([])
+      expect(cardsOn("2026-12-31", facts("2026-12-29"))).toEqual([])
+      expect(cardsOn("2027-01-01", facts("2026-12-29"))).toHaveLength(1)
+    })
   })
 
   it("is left to time as long as nobody said anything, and income has a card of its own", () => {

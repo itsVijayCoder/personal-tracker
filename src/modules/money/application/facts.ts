@@ -26,12 +26,17 @@ const detailsOf = ({ items, uses }: StoredLists): MoneySnapshot["details"] =>
       }),
   )
 
-/** Since when somebody waits for what has not happened. The row that says so still has its time. */
+/**
+ * Since when somebody waits for what has not happened. The row that says so still has its time. One
+ * that was never changed is not what somebody said: the app opened the date by itself.
+ */
 function waitsSince({ settlements, statements, settings }: StoredLists) {
   const reopened = [
     ...settlements
       .filter(({ result }) => result === "reopened")
-      .map(({ itemId, date, updatedAt }) => ({ key: waitKey(itemId, date), updatedAt })),
+      .map(({ itemId, date, updatedAt, version }) => {
+        return { key: waitKey(itemId, date), updatedAt: version === 1 ? null : updatedAt }
+      }),
     ...statements
       .filter((row) => row.reopened)
       .map(({ accountId, statementDate, updatedAt }) => ({
@@ -39,7 +44,10 @@ function waitsSince({ settlements, statements, settings }: StoredLists) {
       })),
   ]
   return Object.fromEntries(
-    reopened.map(({ key, updatedAt }) => [key, todayIn(updatedAt, settings.timeZone)]),
+    reopened.map(({ key, updatedAt }) => [
+      key,
+      updatedAt === null ? null : todayIn(updatedAt, settings.timeZone),
+    ]),
   )
 }
 

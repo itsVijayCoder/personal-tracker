@@ -24,11 +24,13 @@ export const billWaits: DecisionRule = {
     const counts = countedIn(snapshot)
     /** It counts from the answer. One that was only just given is not here yet. */
     const isTime = (id: string, date: DateKey, due: DateKey) => {
-      const since = waitsSince[waitKey(id, date)] ?? today
+      const said = waitsSince[waitKey(id, date)]
+      const since = said === undefined ? today : (said ?? due)
       return addDays(due > since ? due : since, quietDays) <= today
     }
     /** The app opened it by itself, as it cannot tell which bill it pays. Nobody was asked yet. */
-    const isUnclear = (item: Item, due: DateKey) => {
+    const isNew = (item: Item, due: DateKey) => {
+      if (waitsSince[waitKey(item.id, due)] !== null) return false
       const entry = entryFor(item, { id: item.id, amount: item.amount, date: due, now: 0 })
       return cards.some((facts) => isDoubtful(facts, entry, today))
     }
@@ -38,7 +40,7 @@ export const billWaits: DecisionRule = {
         const { id: itemId, name, accountId: fromId } = state.item
         return openOccurrences(state, today, today)
           .filter(({ due, reopened }) => {
-            return reopened && (isUnclear(state.item, due) || isTime(itemId, due, due))
+            return reopened && (isNew(state.item, due) || isTime(itemId, due, due))
           })
           .flatMap(({ due }) => {
             const amount = amountDue(snapshot, { itemId, due })

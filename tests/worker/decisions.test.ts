@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it } from "vitest"
 import { findCards } from "../../src/modules/decisions/domain"
 import type { StatementInput } from "../../src/modules/money/domain"
 import { waitKey } from "../../src/modules/timeline/domain"
-import { addDays } from "../../src/shared/date"
+import { addDays, type DateKey, daysBetween } from "../../src/shared/date"
+import { newId } from "../../src/shared/id"
+import { runJob } from "../card-bills/play"
 import {
   accountRow,
   cardRow,
@@ -147,6 +149,45 @@ describe.each(moneyWorlds)("the cards of Home, in %s", (_, open) => {
     app.clock.today = "2027-01-12"
     expect(await kinds()).not.toContain("waits")
     app.clock.today = "2027-01-13"
+    expect(await kinds()).toContain("waits")
+  })
+
+  it("ask at once about a payment that the app waits with, but not twice on one day", async () => {
+    const part = itemRow("Part of the bill", {
+      ...{ entryKind: "move", label: "move", toAccountId: card, amount: 1_000_00 },
+      ...{ startsOn: "2027-01-10", rule: { repeats: "once" }, categoryId: null },
+    })
+    app = await open({ ...start, items: [part] })
+    const wakeUp = async (day: DateKey) => {
+      app.clock.now += daysBetween(app.clock.today, day) * 86_400_000
+      app.clock.today = day
+      await runJob(app)
+    }
+    // By then the whole bill was taken as paid, so nobody knows what the payment was for.
+    await wakeUp("2027-01-09")
+    await wakeUp("2027-01-11")
+    expect((await app.snapshot()).waitsSince).toEqual({ [waitKey(part.id, "2027-01-10")]: null })
+    expect(await kinds()).toContain("waits")
+
+    const payment = {
+      ...{ id: newId(), kind: "move" as const, accountId: idOf("Main bank"), toAccountId: card },
+      ...{ amount: 1_000_00, note: "", categoryId: null, date: "2027-01-11" as const },
+      ...{ beforeCheck: false, toBeforeCheck: false },
+    }
+    const settle = { itemId: part.id, date: "2027-01-10" as const }
+    await app.settle({
+      ...settle,
+      result: "paid",
+      entry: { ...payment, version: 0, paysBill: null },
+    })
+    expect(await kinds()).not.toContain("waits")
+    // It has not gone out yet after all, which is an answer too.
+    await app.removeEntry({ id: payment.id, version: 1, bill: "reopened" })
+    expect((await app.snapshot()).waitsSince).toMatchObject({
+      [waitKey(part.id, "2027-01-10")]: "2027-01-11",
+    })
+    expect(await kinds()).not.toContain("waits")
+    await wakeUp("2027-01-14")
     expect(await kinds()).toContain("waits")
   })
 

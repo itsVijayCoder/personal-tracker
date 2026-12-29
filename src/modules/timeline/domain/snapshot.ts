@@ -59,9 +59,9 @@ export interface MoneySnapshot {
   everydayToday: Readonly<Record<string, Paise>>
   /**
    * The day on which somebody said that something has not happened yet, by `waitKey`. What was only
-   * just said on this device is left out.
+   * just said on this device is left out, and null means that the app opened it: nobody was asked.
    */
-  waitsSince: Readonly<Partial<Record<string, DateKey>>>
+  waitsSince: Readonly<Partial<Record<string, DateKey | null>>>
   /** Null when no item is marked as the main income. */
   mainIncome: MainIncomeState | null
 }
