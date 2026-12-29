@@ -144,11 +144,12 @@ export function billsAhead(
     const leaves = { statementDate, dueDate, on, paidFromId }
     if (due !== undefined && due.taken > 0) {
       // One that was taken as paid before today has left already.
+      open = lowerTo(open, due.taken)
       if (!isLate) gone.push(...open, { ...leaves, amount: due.taken - total(open) })
       open = []
     } else if (due !== undefined) {
-      open = lowerTo(open, total(open) - due.paid)
-      open = [...lowerTo(open, due.left), { ...leaves, amount: due.left - total(open) }]
+      open = lowerTo(open, Math.min(total(open) - due.paid, due.left))
+      open = [...open, { ...leaves, amount: due.left - total(open) }]
     }
 
     playUntil(endsOn)

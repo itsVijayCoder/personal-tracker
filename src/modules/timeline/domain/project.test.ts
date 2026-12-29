@@ -195,6 +195,29 @@ describe("the days ahead", () => {
     expect(steps({ accounts, bills, items })).toEqual(all)
   })
 
+  it("never let more leave for a late bill than there is to pay once the next one is due", () => {
+    // ₹1,000 of the late ₹3,000 is asked about, and ₹1,000 more is paid before the next due day. So
+    // only ₹1,000 is left for the bill, and it leaves today.
+    const own = { ...card, card: { ...card.card, statementDay: 10, dueDay: 20 } }
+    const accounts = [holds(bank, 9_000_00), holds(own, -3_000_00)]
+    const looks = [
+      { date: "2026-11-10", checkedAt: 0, ofStatement: true, owed: 1_000_00 },
+      { date: "2026-12-10", checkedAt: 0, ofStatement: true, owed: 3_000_00 },
+    ] as const
+    const [older] = bill({ statementDate: "2026-11-10", dueDate: "2026-11-20" }).bills
+    const late = bill({ statementDate: "2026-12-10", dueDate: "2026-12-20", reopened: true })
+    const bills = [{ ...late, bills: [...(older ? [older] : []), ...late.bills], looks }]
+    const items = open(
+      move("2026-12-26", "bank", "card", 1_000_00, { id: "first" }),
+      move("2027-01-15", "bank", "card", 1_000_00, { id: "second" }),
+    )
+    expect(steps({ accounts, bills, items }, 60)).toEqual([
+      [today, -1_000_00],
+      ["2026-12-26", -1_000_00],
+      ["2027-01-15", -1_000_00],
+    ])
+  })
+
   it("have a planned payment pay the bill that is still open on its day", () => {
     const own = { ...card, card: { ...card.card, statementDay: 1, dueDay: 10 } }
     const accounts = [holds(bank, 20_000_00), holds(own, -5_000_00)]
