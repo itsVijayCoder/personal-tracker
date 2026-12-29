@@ -19,6 +19,8 @@ const arrived = (page: Page): Promise<unknown> =>
  */
 export async function look(page: Page, name: string): Promise<void> {
   const width = page.viewportSize()?.width ?? 0
+  // Until the server has said who may see the page, there is only "Opening the app…".
+  await expect(page.locator("h1").first()).toBeAttached()
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" })
     await arrived(page)
