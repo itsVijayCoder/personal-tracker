@@ -89,6 +89,8 @@ const followLoans = (accounts: readonly AccountState[], today: DateKey) =>
     }),
   )
 
+const inTime = (a: DateKey, b: DateKey) => (a < b ? -1 : a > b ? 1 : 0)
+
 /** What the items will move up to a day, in order, with everything that is overdue. */
 export function plannedUntil(snapshot: MoneySnapshot, until: DateKey): readonly PlannedMove[] {
   const { today, accounts, items } = snapshot
@@ -109,8 +111,10 @@ export function plannedUntil(snapshot: MoneySnapshot, until: DateKey): readonly 
       return { item: state.item, due, on, awaited, waits }
     })
   })
+  // What time has settled since happened on its own day, before anything of today. What waits did not.
+  const happens = ({ on, due, waits }: (typeof dates)[number]) => (waits ? on : due)
   return dates
-    .sort((a, b) => (a.on < b.on ? -1 : a.on > b.on ? 1 : 0))
+    .sort((a, b) => inTime(a.on, b.on) || inTime(happens(a), happens(b)))
     .flatMap((date) => {
       const { entryKind: kind, accountId, toAccountId } = date.item
       let { amount } = date.item

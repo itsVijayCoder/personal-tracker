@@ -588,6 +588,27 @@ describe("two payments that clear a loan on one day", () => {
     }
   })
 
+  it("are taken in the order of their days when one was due before today", () => {
+    const pay = (accountId: string, due: DateKey) =>
+      once(due, { id: accountId, entryKind: "move", accountId, toAccountId: "loan" })
+    const accounts = [holds(bank, 16_000_00), holds(savings, 900_00), holds(loan, -1_000_00)]
+    const items = open(
+      { ...pay("savings", "2026-12-24"), amount: 400_00 },
+      { ...pay("bank", "2026-12-25"), amount: 1_000_00 },
+      salary(),
+    )
+    // The savings paid 400 yesterday, so 600 are left for the bank.
+    expect(safeToSpend(given({ accounts, items })).raw).toBe(5_400_00)
+    expect(assumedPayments(given({ accounts, items }))).toMatchObject([{ amount: 400_00 }])
+    // Said to be waiting, it can come after that of today, which then takes all.
+    const about = { itemId: "savings", date: "2026-12-24", transactionId: null } as const
+    const waits = items.map((state) => {
+      const isIt = state.item.id === about.itemId
+      return { ...state, settlements: isIt ? [{ ...about, result: "reopened" } as const] : [] }
+    })
+    expect(safeToSpend(given({ accounts, items: waits })).raw).toBe(5_000_00)
+  })
+
   it("also pay what is added to the loan that day", () => {
     const pay = { entryKind: "move", toAccountId: "loan", amount: 5_000_00 } as const
     const fee = { id: "fee", accountId: "loan", amount: 300_00 }
