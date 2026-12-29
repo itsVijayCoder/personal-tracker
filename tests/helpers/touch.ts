@@ -24,3 +24,15 @@ export async function drag(from: Point, to: Point, steps = 10): Promise<void> {
   }
   await send("touchEnd", [])
 }
+
+/** Touches the middle of something with a finger, and lets it go. */
+export async function tap(element: Element): Promise<void> {
+  const { left, right, top, bottom } = element.getBoundingClientRect()
+  // A row that scrolls sideways may show only a part of it.
+  const x = (Math.max(left, 0) + Math.min(right, innerWidth)) / 2
+  const y = (top + bottom) / 2
+  if (!element.contains(document.elementFromPoint(x, y))) {
+    throw new Error(`something lies over ${element.textContent}`)
+  }
+  await drag([x, y], [x, y], 0)
+}

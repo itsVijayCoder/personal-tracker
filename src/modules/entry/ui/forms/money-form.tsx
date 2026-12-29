@@ -239,7 +239,7 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
         // A name that is half-typed belongs to one category.
         <Categories key={draft.mode === "out" ? "out" : "in"} {...{ draft, lists, change }} />
       )}
-      <Right>
+      <Right className="pb-1">
         {/* Its day decides which bill a transfer can pay, so that is in sight above the questions. */}
         {draft.mode !== "move" && questions}
         <Panels {...{ draft, lists, isOld, change, today, panel }}>
@@ -248,7 +248,7 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
       </Right>
       <Right
         ref={keepClear}
-        className="sticky bottom-0 mt-auto flex flex-wrap gap-2 bg-popover pt-1.5 pb-[calc(6px+var(--safe-bottom))] *:scroll-mb-[calc(-1*var(--foot,0px))] pair:pb-6"
+        className="sticky bottom-0 mt-auto flex flex-wrap gap-2 bg-popover pt-0.5 pb-[calc(6px+var(--safe-bottom))] *:scroll-mb-[calc(-1*var(--foot,0px))] pair:pb-6"
       >
         <Button
           variant={draft.editing === null ? "secondary" : "destructive"}
@@ -281,19 +281,22 @@ const Right = ({ className = "", ...props }: ComponentProps<"div">) => (
   <div className={`shrink-0 pair:col-start-2 ${className}`} {...props} />
 )
 
-/** Lets the sheet scroll nothing under the row that stays at its end, however high that is. */
+/**
+ * Lets the sheet scroll nothing under the row that stays at its end, however high that is, and
+ * leaves room for the line around what has the focus.
+ */
 function keepClear(foot: HTMLElement | null) {
   const sheet = foot?.closest<HTMLElement>('[data-slot="drawer-content"]')
   if (foot === null || sheet === null || sheet === undefined) return
   const observer = new ResizeObserver(() => {
-    sheet.style.setProperty("--foot", `${foot.offsetHeight}px`)
-    sheet.style.scrollPaddingBlockEnd = "var(--foot)"
+    sheet.style.setProperty("--foot", `${foot.offsetHeight + 4}px`)
+    sheet.style.scrollPaddingBlock = "4px var(--foot)"
   })
   observer.observe(foot)
   return () => {
     observer.disconnect()
     sheet.style.removeProperty("--foot")
-    sheet.style.removeProperty("scroll-padding-block-end")
+    sheet.style.removeProperty("scroll-padding-block")
   }
 }
 

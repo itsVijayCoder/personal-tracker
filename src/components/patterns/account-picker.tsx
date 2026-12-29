@@ -56,7 +56,7 @@ export function AccountPicker({
       ref={list}
       role="group"
       aria-label={label}
-      className="edge h-full divide-y divide-border overflow-y-auto overscroll-contain rounded-lg bg-secondary px-3 py-1 [scrollbar-width:none]"
+      className="edge h-full scroll-py-1 divide-y divide-border overflow-y-auto overscroll-contain rounded-lg bg-secondary px-3 py-1 [scrollbar-width:none]"
     >
       {people && <p className={heading}>Your accounts</p>}
       {accounts.map(({ id, name: called, icon, colour, note }) => (

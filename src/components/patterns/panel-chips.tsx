@@ -1,6 +1,6 @@
 "use client"
 
-import { type ReactNode, useId, useLayoutEffect, useRef } from "react"
+import { type ReactNode, useEffect, useId, useRef } from "react"
 
 interface Panel<Id extends string> {
   id: Id
@@ -35,39 +35,75 @@ export const opens = (panel: string, { space, open }: { space: string; open: str
   "aria-controls": space,
 })
 
-const openersOf = (panel: string, space: string) =>
+/** The one of them that is drawn. A phone and a computer have their own. */
+const openerOf = (panel: string, space: string) =>
   Array.from(
     document.querySelectorAll<HTMLElement>(`[data-panel="${panel}"][aria-controls="${space}"]`),
-  )
+  ).find((opener) => opener.checkVisibility())
 
-/** What is open in the space. It moves the sheet and the focus as it comes and goes, never between. */
-function OpenPanel({ id, space, children }: { id: string; space: string; children: ReactNode }) {
+/** Moves what scrolls around it no further than it takes to see all of it. */
+const reveal = (element: Element) => {
+  element.scrollIntoView({ block: "nearest" })
+}
+
+/** Where somebody goes on in a panel: at what is chosen, or at the first thing there. */
+const startOf = (panel: HTMLElement) =>
+  panel.querySelector<HTMLElement>("[aria-pressed=true], [aria-checked=true]") ??
+  panel.querySelector<HTMLElement>("button, [role=radio]")
+
+/**
+ * Whoever opens a panel keeps the focus, and whoever was in one goes back to its chip. Either way
+ * what has the focus is in sight, and nothing moves for another reason.
+ */
+function useFocusInSight(open: string | undefined, space: string) {
   const place = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const panel = place.current
-    if (panel === null) return
-    const opener = openersOf(id, space).find((one) => one.matches(":focus-visible"))
-    const top = opener?.getBoundingClientRect().top
-    // In a low window, or with large text, it can open out of sight.
-    panel.scrollIntoView({ block: "nearest" })
-    // What opened it may be out of sight then, so somebody at a keyboard goes on in here.
-    if (opener?.getBoundingClientRect().top !== top) panel.focus({ preventScroll: true })
-    return () => {
-      const chip = openersOf(id, space).find((one) => one.checkVisibility())
-      chip?.scrollIntoView({ block: "nearest", inline: "nearest" })
-      // However it closes, whoever was in it goes on at its chip.
-      if (panel.contains(document.activeElement)) chip?.focus({ preventScroll: true })
+  const panel = useRef<HTMLDivElement>(null)
+  /** The panel that went away with the focus in it. */
+  const left = useRef<string>(undefined)
+
+  // Later than the layout, as a list in the panel first goes to where it starts.
+  useEffect(() => {
+    if (open === undefined) {
+      const chip = left.current && openerOf(left.current, space)
+      if (!chip) return
+      chip.focus({ preventScroll: true })
+      reveal(chip)
+      return
     }
-  }, [id, space])
-  return (
-    <div
-      ref={place}
-      tabIndex={-1}
-      className="min-h-0 overflow-y-auto [scrollbar-width:none] [grid-area:1/1]"
-    >
-      {children}
-    </div>
-  )
+    if (place.current === null || panel.current === null) return
+    reveal(place.current)
+    const on = document.activeElement
+    // A finger may leave the focus with the sheet or the page, and there it can stay.
+    if (on === null || on.contains(place.current)) return
+    reveal(on)
+    const { top } = place.current.getBoundingClientRect()
+    reveal(place.current)
+    // Nothing had to move back, so there is room for both.
+    if (place.current.getBoundingClientRect().top === top) return
+    const start = startOf(panel.current)
+    if (start === null) return
+    start.focus({ preventScroll: true })
+    reveal(start)
+  }, [open, space])
+
+  /** Where the space stands in the form, however far that is scrolled. */
+  const stood = useRef<number>(undefined)
+  useEffect(() => {
+    const stands = place.current?.offsetTop
+    const on = document.activeElement
+    // What comes into the form above a panel takes it along, with whoever is in it.
+    if (stands !== stood.current && on !== null && panel.current?.contains(on) === true) reveal(on)
+    stood.current = stands
+  })
+
+  const hold = (element: HTMLDivElement) => {
+    panel.current = element
+    // While it is still there. A moment later nobody knows where the focus was.
+    return () => {
+      left.current = element.contains(document.activeElement) ? open : undefined
+    }
+  }
+  return { place, hold }
 }
 
 /**
@@ -87,6 +123,7 @@ export function PanelChips<Id extends string>({
   const chips = panels.filter(({ opensElsewhere }) => opensElsewhere !== "everywhere")
   const isEmptyOnPhone = chips.every(({ opensElsewhere }) => opensElsewhere === "phone")
   const chosen = panels.find(({ id }) => id === open)
+  const { place, hold } = useFocusInSight(chosen?.id, space)
   const close = () => {
     onOpen(null)
   }
@@ -114,13 +151,22 @@ export function PanelChips<Id extends string>({
         ))}
       </div>
       {children}
-      <div id={space} className="grid h-51 shrink-0 short:h-48">
+      <div
+        ref={place}
+        id={space}
+        className="grid h-51 shrink-0 grid-rows-[minmax(0,1fr)] short:h-48"
+      >
         {/* Out of sight it still hears the keys of a computer. */}
         <div className={`[grid-area:1/1] ${chosen ? "invisible" : ""}`}>{rest}</div>
         {chosen && (
-          <OpenPanel key={chosen.id} id={chosen.id} space={space}>
+          <div
+            key={chosen.id}
+            ref={hold}
+            // Wider than the space by the line around what has the focus.
+            className="-m-1 min-h-0 scroll-p-1 overflow-y-auto p-1 [scrollbar-width:none] [grid-area:1/1]"
+          >
             {chosen.content(close)}
-          </OpenPanel>
+          </div>
         )}
       </div>
     </>

@@ -32,7 +32,7 @@ If a screen needs a look that no pattern has, extend a pattern. If two modules d
 | `SheetForm`, `AmountInput` | The frame of every form in a sheet, held while its answer is on the way, and an amount in it. A stored amount stays hidden while amounts are. | M6 |
 | `RowsLoading`, `TryAgain` | A list on its way, and what could not be read | M6 |
 | `AmountDisplay`, `CategoryGrid`, `AccountPicker`, `DayPicker` | The money screen: the amount that is typed with what it will do, and what is chosen | M7 |
-| `PanelChips` | Chips that open in one space, which the keypad fills at rest. Opening one moves nothing. | M7 |
+| `PanelChips` | Chips that open in one space, which the keypad fills at rest. Whoever opens one keeps the focus, and the form moves only to show what has it. | M7 |
 | `ChipRow`, `AddName`, `AddInPlace` | Small things to pick in one line, a field that makes one more, and a button that turns into it | M7 |
 | `TransferSides` | Where money leaves and where it arrives, with a button that swaps them | M7 |
 | `LineInput`, `QuickActions` | A field that may stay empty, and what is done most often on a page | M7 |
@@ -88,6 +88,7 @@ Loading (skeleton in the shape of the content, no spinner), empty (says what to 
 - Every gesture has a button or a key that does the same.
 - `Horizon` and `Skyline` are sliders to a screen reader, with the day and the amount read out.
 - Opening a sheet moves focus in, closing returns it. Nothing traps the keyboard.
+- What has the focus is all in sight, with the line around it, also above a row that stays at the end of a sheet.
 - Works at 200% text. Colour never carries meaning alone.
 - axe runs on every page in the browser tests, by day and night.
 
