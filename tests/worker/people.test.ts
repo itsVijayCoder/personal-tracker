@@ -5,6 +5,7 @@ import {
   accountRow,
   categoryOf,
   checkRow,
+  formOf,
   idOf,
   itemRow,
   personRow,
@@ -245,5 +246,110 @@ describe.each(moneyWorlds)("Call it even in %s", (_, open) => {
     const before = await safe()
     await app.settlePerson(even(1_370_00, { ends: [planned] }))
     expect(await safe()).toBe(before)
+  })
+})
+
+/* I owe Ravi ₹3,000 and pay it back on 5 January, long before or in parts, with no date named. */
+describe.each(moneyWorlds)("what is planned once with a person, in %s", (_, open) => {
+  const bank = idOf("Main bank")
+  const payBack = (name: string, amount: number, change: object = {}) =>
+    itemRow(name, {
+      ...({ entryKind: "move", label: "move", accountId: bank, toAccountId: ravi } as const),
+      ...({ rule: { repeats: "once" }, startsOn: "2027-01-05", amount, ...change } as const),
+    })
+  const owed = (balance: number, items: ReturnType<typeof itemRow>[]) =>
+    open({
+      accountTypes: startTypes,
+      accounts: [accountRow("Main bank"), personRow("Ravi")],
+      balanceChecks: [checkRow("Main bank", 33_000_00), checkRow("Ravi", balance)],
+      categories: startCategories,
+      items,
+    })
+  const paid = (amount: number, change: object = {}) => ({
+    ...{ ...lent("2026-12-25"), amount, categoryId: null, ...change },
+  })
+  const planned = async (app: MoneyApp) =>
+    (await app.snapshot()).items.map(({ item }) => [item.name, item.amount])
+  const safe = async (app: MoneyApp) => safeToSpend(await app.snapshot()).amount
+
+  it("ends when everything is paid back before its day, and comes back with Undo", async () => {
+    const app = await owed(-3_000_00, [payBack("Back to Ravi", 3_000_00)])
+    const before = await app.snapshot()
+    const was = await safe(app)
+    const saved = await app.saveEntry(paid(3_000_00))
+    expect(await planned(app)).toEqual([])
+    // The same ₹3,000 left, only earlier.
+    expect(await safe(app)).toBe(was)
+    app.clock.today = "2027-01-06"
+    app.clock.now = Date.parse("2027-01-06T06:00:00Z")
+    await app.assumeBills()
+    expect((await app.account("Main bank")).balance).toBe(30_000_00)
+    expect((await app.lists()).people).toMatchObject([{ balance: 0 }])
+    app.clock.today = "2026-12-25"
+    app.clock.now = Date.parse("2026-12-25T06:00:00Z")
+    await app.undo(saved)
+    expect((await app.snapshot()).items.map(({ item }) => item)).toEqual(
+      before.items.map(({ item }) => item),
+    )
+  })
+
+  it("is what is left after a part of it", async () => {
+    const app = await owed(-3_000_00, [payBack("Back to Ravi", 3_000_00)])
+    const was = await safe(app)
+    await app.saveEntry(paid(1_000_00))
+    expect(await planned(app)).toEqual([["Back to Ravi", 2_000_00]])
+    expect(await safe(app)).toBe(was)
+  })
+
+  it("goes by its days when it is split", async () => {
+    const app = await owed(-3_000_00, [
+      payBack("Second half", 1_500_00, { startsOn: "2027-02-05" }),
+      payBack("First half", 1_500_00),
+    ])
+    await app.saveEntry(paid(1_000_00))
+    expect(await planned(app)).toEqual(
+      expect.arrayContaining([
+        ["First half", 1_500_00],
+        ["Second half", 500_00],
+      ]),
+    )
+    await app.saveEntry(paid(1_500_00))
+    expect(await planned(app)).toEqual([["First half", 500_00]])
+  })
+
+  it("follows when they pay you back early, or what was lent is deleted", async () => {
+    const back = { accountId: ravi, toAccountId: bank }
+    const app = await owed(0, [payBack("Ravi pays back", 800_00, back)])
+    const { id } = paid(0)
+    await app.saveEntry(paid(800_00, { id }))
+    expect(await planned(app)).toEqual([["Ravi pays back", 800_00]])
+    const [row] = await app.rows("transactions")
+    await app.removeEntry({ id, version: row?.version ?? 0 })
+    expect(await planned(app)).toEqual([])
+  })
+
+  it("follows when what was lent is taken back with Undo", async () => {
+    const app = await owed(0, [])
+    const lent800 = await app.saveEntry(paid(800_00))
+    const back = payBack("Ravi pays back", 800_00, { accountId: ravi, toAccountId: bank })
+    await app.saveItem({ ...formOf(back, "2027-01-05"), id: newId(), version: 0 })
+    await app.undo(lent800)
+    expect((await app.lists()).people).toMatchObject([{ balance: 0 }])
+    expect(await planned(app)).toEqual([])
+  })
+
+  it("stays when it was more than that before, as it lends then", async () => {
+    const app = await owed(-500_00, [payBack("Lend to Ravi", 2_000_00)])
+    await app.saveEntry(paid(500_00))
+    expect(await planned(app)).toEqual([["Lend to Ravi", 2_000_00]])
+  })
+
+  it("stays when it repeats, as only a person can say what it is for then", async () => {
+    const monthly = payBack("Each month", 1_000_00, {
+      rule: { repeats: "month", every: 1, day: 5 },
+    })
+    const app = await owed(-3_000_00, [monthly])
+    await app.saveEntry(paid(3_000_00))
+    expect(await planned(app)).toEqual([["Each month", 1_000_00]])
   })
 })

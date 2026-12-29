@@ -3,7 +3,7 @@ import type { DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 import type { Item, ItemState } from "./item"
 import { nextOpen, openOccurrences } from "./open"
-import type { MoneySnapshot } from "./snapshot"
+import type { AccountState, MoneySnapshot } from "./snapshot"
 
 /** Something that is planned to pay back what is open with a person. */
 export interface PayingBack {
@@ -35,6 +35,44 @@ export const payingBack = (
       return due === null ? [] : [{ item: state.item, due, waiting, next }]
     })
     .toSorted((one, other) => one.due.localeCompare(other.due))
+
+interface Held extends Pick<MoneySnapshot, "items"> {
+  accounts: readonly Pick<AccountState, "account" | "balance">[]
+}
+
+const planOnce = (items: readonly ItemState[]) =>
+  items.filter(({ item }) => item.rule.repeats === "once")
+
+/**
+ * What is planned once to pay somebody back never pays more than is still open. So when less is
+ * open than before, whatever fitted into it goes down to what is left, by its days, and to nothing
+ * at the end. What was more than was open lends more, and what repeats may be for something else
+ * each time. Both stay, so that never too little is taken as planned.
+ */
+export const paidSooner = (
+  before: Held & Pick<MoneySnapshot, "today">,
+  now: Held,
+): readonly (PayingBack & { pays: Paise })[] =>
+  before.accounts.flatMap(({ account: { id, holder }, balance }) => {
+    if (holder !== "person" || balance === 0) return []
+    const held = now.accounts.find(({ account }) => account.id === id)?.balance ?? 0
+    let left = Math.max(0, Math.sign(balance) * held)
+    let open = Math.abs(balance)
+    if (left >= open) return []
+    const { today } = before
+    const fitted = new Set<string>()
+    for (const { item } of payingBack({ items: planOnce(before.items), today }, { id, balance })) {
+      if (item.amount > open) continue
+      open -= item.amount
+      fitted.add(item.id)
+    }
+    return payingBack({ items: planOnce(now.items), today }, { id, balance }).flatMap((one) => {
+      if (!fitted.has(one.item.id)) return []
+      const pays = Math.min(one.item.amount, left)
+      left -= pays
+      return pays === one.item.amount ? [] : [{ ...one, pays }]
+    })
+  })
 
 /** Somebody with whom something is open. */
 export interface OpenPerson {

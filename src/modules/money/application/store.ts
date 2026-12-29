@@ -18,6 +18,7 @@ import { reopenLeftOver } from "./close-account"
 import { askGoals, withItsGoal } from "./goals"
 import { accountStates } from "./listed"
 import { type OldBillReader, replacedBy } from "./old-bills"
+import { paidBackSooner } from "./paying-back"
 import type { MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
 
 type Changes = readonly Change<MoneyRows>[]
@@ -173,6 +174,7 @@ export async function storeMoney(
       ...own.filter((change) => !takesEntry(change)),
       // Nothing points to it any more by then.
       ...own.filter(takesEntry),
+      ...paidBackSooner(stored, whole, context),
       ...leftOver.changes,
       ...kept.changes,
     ],
@@ -209,6 +211,7 @@ const money: ReadonlySet<string> = new Set<keyof MoneyRows>([
 ])
 const rowIn = (change: Exclude<Change<AnyRows>, { op: "repoint" }>): { id: string } =>
   change.op === "insert" ? change.row : change.before
+const isItem = (change: Change<AnyRows>): change is Change<MoneyRows> => change.table === "items"
 const isOfMoney = (change: Change<AnyRows>): change is Change<MoneyRows> => money.has(change.table)
 
 /** Two changes of one row, the second made of what the first left. Nothing when both cancel out. */
@@ -261,15 +264,20 @@ export const makeFollow =
   ({ money }: { money: OldBillReader & Pick<MoneyReader, "lookBefore"> }) =>
   async (
     changes: readonly Change<AnyRows>[],
-    { today }: Pick<Context, "today">,
+    context: Context,
     from?: readonly FromGoal[],
   ): Promise<{ changes: readonly Change<AnyRows>[]; emptied: readonly string[] }> => {
     const own = changes.filter(isOfMoney)
     if (own.length === 0) return { changes, emptied: [] }
+    const { today } = context
     const now = await money.lists(today)
     const stored = await withOlderLooks(money, now, own, today)
     const replaced = await replacedBy(money, stored, own, today)
-    const { after, whole, following, balances } = followersOf(stored, [...own, ...replaced], today)
+    const { after, whole, following, balances } = followersOf(
+      stored,
+      [...own, ...changes.filter(isItem), ...replaced],
+      today,
+    )
     const leftOver = reopenLeftOver(after, { changes: own, balances }, today)
     const kept = askGoals(now, { changes: own, after: whole }, { today, from })
     const all = new Map<string, Change<AnyRows>>()
@@ -277,6 +285,7 @@ export const makeFollow =
       ...replaced,
       ...leftOver.changes,
       ...following,
+      ...paidBackSooner(now, whole, context),
       ...kept.changes,
     ] as Change<AnyRows>[]
     for (const change of [...changes, ...then]) {

@@ -38,11 +38,7 @@ function withNewLoan(
   refuseProblems(accountProblems(input, toLists(stored, context.today)))
   // It was looked at before the transfer, or that would be part of what it began with.
   const { changes } = newAccount(stored, input, { ...context, now: context.now - 1 })
-  const items = changes.flatMap((change) =>
-    change.op === "insert" && change.table === "items" ? [change.row] : [],
-  )
-  const after = storedAfter(stored, changes, context.today)
-  return { stored: { ...after, items: [...items, ...after.items] }, first: changes }
+  return { stored: storedAfter(stored, changes, context.today), first: changes }
 }
 
 /** What a card owes now. */

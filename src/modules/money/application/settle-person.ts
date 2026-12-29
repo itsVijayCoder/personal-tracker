@@ -1,19 +1,15 @@
-import { type PayingBack, payingBack } from "@/modules/timeline/domain"
-import { type Change, movedVersion } from "@/shared/commit"
-import { addDays } from "@/shared/date"
-import { invariant } from "@/shared/invariant"
+import { payingBack } from "@/modules/timeline/domain"
+import { movedVersion } from "@/shared/commit"
 import type { Context, UseCase } from "@/shared/use-case"
 import type { EntryInput, EntrySaved, SettlePersonInput } from "../domain"
 import { entryChange } from "./after"
 import { stateOf } from "./items"
 import { accountStates } from "./listed"
-import type { MoneyRows, StoredLists } from "./ports"
+import { endWholly } from "./paying-back"
+import type { StoredLists } from "./ports"
 import { gone } from "./rows"
 import { entryToStore, type EntryPorts } from "./save-entry"
-import { settlementChange } from "./settlements"
 import { nothingStored, storeMoney } from "./store"
-
-type Changes = Change<MoneyRows>[]
 
 /** What is open with a person, in the lists as they are now. */
 function openWith(stored: StoredLists, personId: string, { today }: Pick<Context, "today">) {
@@ -28,31 +24,6 @@ function openWith(stored: StoredLists, personId: string, { today }: Pick<Context
     balance,
     planned: payingBack({ items, today }, { id: account.id, balance }),
   }
-}
-
-/** Nothing of it is due any more, also not on the days that are over. */
-function endWholly(
-  stored: StoredLists,
-  { item: { id }, waiting, next }: PayingBack,
-  context: Context,
-): Changes {
-  const row = stored.items.find((one) => one.id === id)
-  invariant(row !== undefined, "something planned that is not stored")
-  const known = stored.settlements.filter(({ itemId }) => itemId === id)
-  const skipped = waiting.map((date) => {
-    const before = known.find((one) => one.date === date) ?? null
-    const settled = { date, result: "skipped", transactionId: null } as const
-    return settlementChange(stored, row, before, settled, context)
-  })
-  if (next === null) return skipped
-  // One that has no past at all is deleted, as when somebody ends it by hand.
-  const hasPast = known.length > 0 || waiting.length > 0 || row.startsOn <= context.today
-  return [
-    ...skipped,
-    hasPast
-      ? { op: "update", table: "items", before: row, after: { ...row, endsOn: addDays(next, -1) } }
-      : { op: "delete", table: "items", before: row },
-  ]
 }
 
 /** The planned payments as somebody saw them, in any order. */

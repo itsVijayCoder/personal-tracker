@@ -61,6 +61,12 @@ export const statementSteps = (changes: readonly Change<MoneyRows>[]) =>
     change.table === "cardStatements" && change.op !== "repoint" ? [stepOf(change)] : [],
   )
 
+/** What it says of what is planned. */
+const itemSteps = (changes: readonly Change<MoneyRows>[]) =>
+  changes.flatMap((change) =>
+    change.table === "items" && change.op !== "repoint" ? [stepOf(change)] : [],
+  )
+
 /** What it says of goals, and of what they hold beside their entries. */
 const goalSteps = (changes: readonly Change<MoneyRows>[]) =>
   changes.flatMap((change) =>
@@ -230,6 +236,7 @@ export function storedAfter(
     ...stored,
     ...{ accounts, checks, sums, cardEntries },
     statements: rowsAfter(stored.statements, statementSteps(changes)),
+    items: rowsAfter(stored.items, itemSteps(changes)),
     settlements: rowsAfter(stored.settlements, settlementSteps(changes)),
     goals: rowsAfter(stored.goals, goalSteps(changes)),
     goalSums: goalSumsAfter(stored.goalSums, moved),

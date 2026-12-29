@@ -7,6 +7,7 @@ import {
   cardRow,
   categoryOf,
   checkRow,
+  formOf,
   entryRow,
   idOf,
   itemRow,
@@ -49,16 +50,6 @@ const start: Start = {
   settlements: paidDays.map((date) => settlementRow("Rent", date)),
 }
 
-/** What the sheet of an item sends when nothing was changed on it. */
-const formOf = (row: StoredItem, startsOn: ItemInput["startsOn"]): ItemInput => {
-  const { id, version, entryKind, label, accountId, toAccountId, name, amount } = row
-  const { categoryId, rule, isMainIncome, trialEnds, tracksUse, cancelUrl } = row
-  if (label === "loan") throw new Error("a loan has a form of its own")
-  return {
-    ...{ id, version, entryKind, label, accountId, toAccountId, name, amount, categoryId },
-    ...{ rule, startsOn, isMainIncome, trialEnds, tracksUse, cancelUrl },
-  }
-}
 const newItem = (change: Partial<ItemInput> = {}): ItemInput => ({
   ...formOf(itemRow("Internet", { categoryId: categoryOf("Bills").id }), "2027-01-05"),
   id: newId(),

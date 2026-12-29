@@ -11,6 +11,7 @@ import {
   withChange,
 } from "@/modules/money/domain"
 import type { Item, ItemState, Settlement } from "./item"
+import { paidSooner } from "./paying-back"
 import type { AccountState, MoneySnapshot } from "./snapshot"
 import { withSpending } from "./spent-today"
 import { mainIncomeOf } from "./window"
@@ -115,6 +116,16 @@ function itemsAfter(
   return settle(reopened, { itemId, date, result: "paid", transactionId })
 }
 
+/** What was planned once to pay somebody back is not paid twice. */
+function withoutPaid(before: MoneySnapshot, now: MoneySnapshot): readonly ItemState[] {
+  const sooner = new Map(paidSooner(before, now).map(({ item, pays }) => [item.id, pays]))
+  if (sooner.size === 0) return now.items
+  return now.items.flatMap((state) => {
+    const pays = sooner.get(state.item.id) ?? state.item.amount
+    return pays === 0 ? [] : [{ ...state, item: { ...state.item, amount: pays } }]
+  })
+}
+
 export interface EntryChange {
   before?: Entry | undefined
   after?: Entry | undefined
@@ -129,7 +140,7 @@ export interface EntryChange {
  * The snapshot as it will be once an entry is added, changed or deleted: `before` is taken out and
  * `after` put in. The preview on the Add screen is safe to spend of this. A bill that it pays is
  * settled in it, and one that it no longer pays is open again, so nothing is counted twice. What is
- * assumed for the bill of a card follows.
+ * assumed for the bill of a card follows, and what was planned to pay somebody back.
  */
 export function withEntry(snapshot: MoneySnapshot, change: EntryChange): MoneySnapshot {
   const { today } = snapshot
@@ -138,7 +149,7 @@ export function withEntry(snapshot: MoneySnapshot, change: EntryChange): MoneySn
     cards: snapshot.cards.map((facts) => withChange(facts, change, today)),
     everydayToday: spentAfter(snapshot, change),
   })
-  const items = itemsAfter(snapshot, change)
+  const items = withoutPaid(snapshot, { ...now, items: itemsAfter(snapshot, change) })
   if (items === snapshot.items) return now
   return { ...now, items, mainIncome: mainIncomeOf(items, snapshot.today) }
 }

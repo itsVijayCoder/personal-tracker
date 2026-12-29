@@ -9,7 +9,12 @@ import {
   type StoredGoal,
   type StoredStatement,
 } from "../../src/modules/money/domain"
-import type { StoredItem, StoredSettlement, StoredUse } from "../../src/modules/timeline/domain"
+import type {
+  ItemInput,
+  StoredItem,
+  StoredSettlement,
+  StoredUse,
+} from "../../src/modules/timeline/domain"
 import type { DateKey } from "../../src/shared/date"
 
 /* Rows of the lists that a person owns, as the database holds them. */
@@ -211,3 +216,14 @@ export const entryRow = (name: string, change: Partial<StoredEntry> = {}): Store
   clientId: null,
   ...change,
 })
+
+/** What the sheet of an item sends when nothing was changed on it. */
+export const formOf = (row: StoredItem, startsOn: ItemInput["startsOn"]): ItemInput => {
+  const { id, version, entryKind, label, accountId, toAccountId, name, amount } = row
+  const { categoryId, rule, isMainIncome, trialEnds, tracksUse, cancelUrl } = row
+  if (label === "loan") throw new Error("a loan has a form of its own")
+  return {
+    ...{ id, version, entryKind, label, accountId, toAccountId, name, amount, categoryId },
+    ...{ rule, startsOn, isMainIncome, trialEnds, tracksUse, cancelUrl },
+  }
+}
