@@ -246,7 +246,10 @@
   display: block;
   width: 100%;
   height: calc(var(--spacing) * 11);
+  margin-block: calc(var(--spacing) * 0.5);
   border-radius: var(--radius-md);
+  /* Close to it, as there are words right above and below. */
+  outline-offset: 0;
   @media not (forced-colors: active) {
     appearance: none;
     background: none;
