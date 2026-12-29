@@ -120,6 +120,20 @@ describe.each(moneyWorlds)("Make this my plan in %s", (_, open) => {
     expect(await figures(app)).toEqual(before)
   })
 
+  it("is not lost to a form of the loan that was open before it", async () => {
+    const app = await open(household())
+    const { id, version, typeId, behaviour, colour } = await app.account("Laptop loan")
+    const form = {
+      ...{ id, version, typeId, behaviour, colour, name: "Old laptop", opening: null },
+      details: { rateBps: 2400, payment: 3_000_00, paymentDay: 5, paidFromId: bank },
+    }
+    await app.saveLoanPlan({ loanId: laptop, was: 3_000_00, now: 8_000_00 })
+    const was = await safe(app)
+    expect(await refusal(app.saveAccount(form))).toBe(moved)
+    expect(await app.account("Laptop loan")).toMatchObject({ payment: { amount: 8_000_00 } })
+    expect(await safe(app)).toBe(was)
+  })
+
   it("is stored once when it is sent twice", async () => {
     const app = await open(household())
     const plan = { loanId: laptop, was: 3_000_00, now: 8_000_00 }
@@ -317,6 +331,40 @@ describe.each(moneyWorlds)("the payment of a loan that is paid off, in %s", (_, 
     expect(await safe(app)).toBe(before.safe.amount - 3_000_00)
     await app.undo(saved)
     expect(await figures(app)).toEqual(before)
+  })
+
+  it("is not lost to a form of either loan that was open before it", async () => {
+    const app = await open(cleared())
+    const forms = await Promise.all(
+      ["Bike loan", "Laptop loan"].map(async (name) => {
+        const { id, version, typeId, behaviour, colour, payment } = await app.account(name)
+        const amount = payment?.amount ?? 0
+        return {
+          ...{ id, version, typeId, behaviour, colour, name: `Old ${name}`, opening: null },
+          details: { rateBps: null, payment: amount, paymentDay: 5, paidFromId: bank },
+        }
+      }),
+    )
+    await app.endLoanPayment(toBike)
+    for (const form of forms) expect(await refusal(app.saveAccount(form))).toBe(moved)
+    expect(await planned(app)).toEqual([[bike, 7_000_00]])
+  })
+
+  it("begins on its new day when it starts again before it was ever paid", async () => {
+    const app = await open(cleared())
+    await app.endLoanPayment({ ...toBike, to: null })
+    await app.moveToLoan({
+      ...{ id: newId(), cardId: card, loanId: laptop, amount: 5_000_00, newLoan: null },
+    })
+    const { id, version, typeId, behaviour, colour, name } = await app.account("Laptop loan")
+    const was = await safe(app)
+    await app.saveAccount({
+      ...{ id, version, typeId, behaviour, colour, name, opening: null },
+      details: { rateBps: 2400, payment: 3_000_00, paymentDay: 27, paidFromId: bank },
+    })
+    const [again] = (await app.snapshot()).items.filter(({ item }) => item.toAccountId === laptop)
+    expect(again?.item).toMatchObject({ startsOn: "2026-12-27", endsOn: null, rule: { day: 27 } })
+    expect(await safe(app)).toBe(was - 3_000_00)
   })
 
   it("can only stop", async () => {

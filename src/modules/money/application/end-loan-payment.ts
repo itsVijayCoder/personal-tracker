@@ -3,7 +3,7 @@ import { movedVersion } from "@/shared/commit"
 import type { UseCase } from "@/shared/use-case"
 import type { EndLoanPaymentInput, EntrySaved } from "../domain"
 import { factsOf } from "./facts"
-import { endPayment, paymentsOf, termsIn, withTerms } from "./loan-payment"
+import { endPayment, ofLoan, paymentsOf, termsIn, withTerms } from "./loan-payment"
 import type { MoneyPorts } from "./ports"
 import { nothingStored, storeMoney } from "./store"
 
@@ -29,7 +29,10 @@ export const makeEndLoanPayment =
 
     const cleared = clearedLoans(facts).find(({ id }) => id === loanId)
     if (cleared?.amount !== amount) throw movedVersion()
-    const ends = active.map((item) => endPayment(stored, item, today))
+    const ends = [
+      ...ofLoan(stored, loanId),
+      ...active.map((item) => endPayment(stored, item, today)),
+    ]
     const about = { from, label: cleared.name }
     if (to === null) return storeMoney({ commit }, stored, { changes: ends, ...about }, context)
 
@@ -38,6 +41,9 @@ export const makeEndLoanPayment =
       throw movedVersion()
     }
     const terms = { ...termsIn(next), amount: to.was + amount }
-    const more = withTerms(stored, [next, ...earlier], terms, today)
+    const more = [
+      ...ofLoan(stored, to.loanId),
+      ...withTerms(stored, [next, ...earlier], terms, today),
+    ]
     return storeMoney({ commit }, stored, { changes: [...ends, ...more], ...about }, context)
   }

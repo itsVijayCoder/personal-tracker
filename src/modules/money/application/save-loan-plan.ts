@@ -3,7 +3,7 @@ import { movedVersion } from "@/shared/commit"
 import type { UseCase } from "@/shared/use-case"
 import type { EntrySaved, SaveLoanPlanInput } from "../domain"
 import { factsOf } from "./facts"
-import { paymentsOf, termsIn, withTerms } from "./loan-payment"
+import { ofLoan, paymentsOf, termsIn, withTerms } from "./loan-payment"
 import type { MoneyPorts } from "./ports"
 import { nothingStored, storeMoney } from "./store"
 
@@ -26,6 +26,9 @@ export const makeSaveLoanPlan =
       throw movedVersion()
     }
     const terms = { ...termsIn(payment), amount: now }
-    const changes = withTerms(stored, [payment, ...earlier], terms, today)
+    const changes = [
+      ...ofLoan(stored, loanId),
+      ...withTerms(stored, [payment, ...earlier], terms, today),
+    ]
     return storeMoney({ commit }, stored, { changes, from, label: first.name }, context)
   }

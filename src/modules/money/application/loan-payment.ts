@@ -45,6 +45,15 @@ const columnsOf = ({ name, amount, day, paidFromId, rateBps }: Terms) =>
     rule: { repeats: "month", every: 1, day },
   }) satisfies Partial<StoredItem>
 
+/**
+ * A payment is a part of its loan, for whoever has the form of the loan open. So a change of it is
+ * one of the loan too, and that form is refused.
+ */
+export const ofLoan = ({ accounts }: Pick<StoredLists, "accounts">, loanId: string) =>
+  accounts
+    .filter(({ id }) => id === loanId)
+    .map((row): Change<MoneyRows> => ({ op: "update", table: "accounts", before: row, after: row }))
+
 /** Whether it ended before its first day, because its loan was closed. */
 const neverHeld = ({ startsOn, endsOn }: StoredItem) => endsOn !== null && endsOn < startsOn
 
@@ -231,7 +240,9 @@ export function resumePayment(
   if (!neverHeld(item)) {
     return [...waiting, startPayment(item.seriesId, terms, later(done, item.endsOn ?? done))]
   }
-  const startsOn = item.startsOn > done ? item.startsOn : nextOn(terms.day, done)
+  const isKept = item.startsOn > done && dayOf(item) === terms.day
+  const held = payments.find((one) => !neverHeld(one))
+  const startsOn = isKept ? item.startsOn : firstAfter(held, terms.day, done)
   const again = { ...columnsOf(terms), startsOn, endsOn: null, status: "active" } as const
   return [...waiting, update(item, again)]
 }
