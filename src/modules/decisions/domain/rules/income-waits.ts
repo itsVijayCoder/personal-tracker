@@ -1,7 +1,7 @@
 import {
-  countedIn,
   mustBeConfirmed,
   openOccurrences,
+  sidesIn,
   timelineContracts,
 } from "@/modules/timeline/domain"
 import { type DateKey, daysBetween } from "@/shared/date"
@@ -16,7 +16,7 @@ const lateDays = 7
 export const incomeWaits: DecisionRule = {
   area: "money",
   find: ({ snapshot }, { today, write }) => {
-    const counts = countedIn(snapshot)
+    const sides = sidesIn(snapshot)
     const { accounts } = snapshot
     /** As expected. If the account was checked since, it was not in then, and came later. */
     const dayFor = (into: string, due: DateKey) => {
@@ -24,7 +24,7 @@ export const incomeWaits: DecisionRule = {
       return check && check.date > due ? today : due
     }
     return snapshot.items
-      .filter(({ item }) => mustBeConfirmed(item, counts))
+      .filter(({ item }) => mustBeConfirmed(item, sides))
       .flatMap((state) =>
         openOccurrences(state, today, today).map(({ due }) => ({ ...state, due })),
       )

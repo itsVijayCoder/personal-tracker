@@ -4,7 +4,7 @@ import { nextToChange } from "./change-item"
 import { monthlyPrice } from "./horizon-sky"
 import type { ItemInput } from "./item-input"
 import { isLoanPayment, type Item, type ItemDetails, type ItemState } from "./item"
-import { countedIn } from "./movements"
+import { sidesIn } from "./movements"
 import { mustBeConfirmed, nextOpen, openOccurrences } from "./open"
 import type { MoneySnapshot } from "./snapshot"
 
@@ -33,13 +33,13 @@ export interface Repeating {
 /** What goes on, the next date first. The payment of a loan belongs to its account. */
 export function repeatingIn(snapshot: MoneySnapshot): readonly Repeating[] {
   const { items, details, today } = snapshot
-  const counts = countedIn(snapshot)
+  const sides = sidesIn(snapshot)
   const nextOf = (state: ItemState): readonly Repeating["next"][] => {
     const { item } = state
     const [first] = openOccurrences(state, today, today)
     if (first !== undefined) {
       const { due, reopened } = first
-      return [{ item, due, waits: reopened || mustBeConfirmed(item, counts) }]
+      return [{ item, due, waits: reopened || mustBeConfirmed(item, sides) }]
     }
     const due = nextOpen(state, today)
     return due === null ? [] : [{ item, due, waits: false }]

@@ -50,23 +50,36 @@ export function nextOpen(state: DatedState, today: DateKey): DateKey | null {
 export const stillHappens = (state: DatedState, today: DateKey): boolean =>
   openOccurrences(state, today, today).length > 0 || nextOpen(state, today) !== null
 
+/** What the rules ask about an account by its id. */
+export interface Sides {
+  /** It is part of safe to spend. */
+  counts: (accountId: string) => boolean
+  isPerson: (accountId: string) => boolean
+}
+
+/** Whether somebody else is to pay. No figure counts on it, whatever its day, until it is there. */
+export const isFromPerson = (
+  { entryKind, accountId }: Pick<Item, "entryKind" | "accountId">,
+  { isPerson }: Pick<Sides, "isPerson">,
+): boolean => entryKind === "move" && isPerson(accountId)
+
 /**
- * Whether money comes in, from outside or from an account that does not count into one that does.
- * It is never taken as arrived until somebody says so. `counts` says what is part of safe to spend.
+ * Whether money comes in, from outside, from a person, or from an account that does not count into
+ * one that does. It is never taken as arrived until somebody says so.
  */
-export const mustBeConfirmed = (
-  { entryKind, accountId, toAccountId }: Item,
-  counts: (accountId: string) => boolean,
-): boolean =>
-  entryKind === "in" || (toAccountId !== null && counts(toAccountId) && !counts(accountId))
+export const mustBeConfirmed = (item: Item, sides: Sides): boolean => {
+  const { entryKind, accountId, toAccountId } = item
+  const { counts } = sides
+  return (
+    entryKind === "in" ||
+    isFromPerson(item, sides) ||
+    (toAccountId !== null && counts(toAccountId) && !counts(accountId))
+  )
+}
 
 /** The dates that are settled as paid without a question, from the day after each was due. */
-export const takenAsPaid = (
-  state: ItemState,
-  counts: (accountId: string) => boolean,
-  today: DateKey,
-): readonly DateKey[] =>
-  mustBeConfirmed(state.item, counts)
+export const takenAsPaid = (state: ItemState, sides: Sides, today: DateKey): readonly DateKey[] =>
+  mustBeConfirmed(state.item, sides)
     ? []
     : openOccurrences(state, today, today)
         .filter(({ due, reopened }) => due < today && !reopened)

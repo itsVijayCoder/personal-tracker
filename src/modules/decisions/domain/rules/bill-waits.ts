@@ -2,10 +2,10 @@ import { cardBills } from "@/modules/money/domain"
 import {
   amountDue,
   answersKept,
-  countedIn,
   type Item,
   mustBeConfirmed,
   openOccurrences,
+  sidesIn,
   waitKey,
 } from "@/modules/timeline/domain"
 import { addDays, type DateKey } from "@/shared/date"
@@ -23,7 +23,7 @@ export const billWaits: DecisionRule = {
   area: "money",
   find: ({ snapshot, putOff }, { today, write }) => {
     const { accounts, items, cards, waitsSince } = snapshot
-    const counts = countedIn(snapshot)
+    const sides = sidesIn(snapshot)
     /** It counts from the answer. One that was only just given is not here yet. */
     const isTime = (id: string, date: DateKey, due: DateKey) => {
       const said = waitsSince[waitKey(id, date)]
@@ -46,7 +46,7 @@ export const billWaits: DecisionRule = {
         return (account.id === accountId || account.id === toAccountId) && check.date >= due
       })
     const ofItems = items
-      .filter(({ item }) => !mustBeConfirmed(item, counts))
+      .filter(({ item }) => !mustBeConfirmed(item, sides))
       .flatMap((state) => {
         const { id: itemId, name, accountId: fromId } = state.item
         return openOccurrences(state, today, today)

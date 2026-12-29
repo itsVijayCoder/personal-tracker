@@ -176,6 +176,8 @@ function plainSum(snapshot: MoneySnapshot) {
     datesOf(item).flatMap((due) => {
       const comesIn =
         item.entryKind === "in" || (counts(item.toAccountId) && !counts(item.accountId))
+      // What a friend is to pay counts once somebody says that it is there, whatever its day.
+      if (item.entryKind === "move" && item.accountId === ravi.id) return []
       if (comesIn && due <= today) return []
       return [{ ...item, on: due < today ? today : due }]
     }),

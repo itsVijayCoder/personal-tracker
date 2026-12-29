@@ -379,12 +379,23 @@ describe("money that comes in", () => {
 
   it.each<[string, (startsOn: DateKey) => Item]>([
     ["income", income],
-    ["a friend's repayment", (day) => move(day, "ravi", "bank", 800_00)],
     ["money out of savings", (day) => move(day, "savings", "bank", 800_00)],
   ])("%s is in when it is due in three days, and left out once it is due", (_, coming) => {
     expect(steps({ accounts, items: open(coming("2026-12-28")) })).toEqual([["2026-12-28", 800_00]])
     expect(steps({ accounts, items: open(coming(today)) })).toEqual([])
     expect(steps({ accounts, items: open(coming("2026-12-20")) })).toEqual([])
+  })
+
+  it("from somebody who owes you is never in before it is confirmed, and drawn on its day", () => {
+    const back = (day: DateKey) => ({ accounts, items: open(move(day, "ravi", "bank", 800_00)) })
+    for (const day of ["2026-12-20", today, "2026-12-28"] as const) {
+      expect(steps(back(day)), day).toEqual([])
+    }
+    const lines = project(snapshot(back("2026-12-28"))).map((day) => day.withAwaited)
+    expect(lines.slice(0, 5)).toEqual([0, 0, 0, 800_00, 800_00])
+    // What you are to pay back leaves on its day, as a bill does.
+    const items = open(move("2026-12-28", "bank", "ravi", 800_00))
+    expect(steps({ accounts, items })).toEqual([["2026-12-28", -800_00]])
   })
 
   it("is drawn as a lighter line when it is due and nobody confirmed it", () => {

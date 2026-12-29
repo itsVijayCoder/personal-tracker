@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { bank, card, savings } from "../../../../tests/fixtures/money"
+import { bank, card, ravi, savings } from "../../../../tests/fixtures/money"
 import {
   bill,
   type Given,
@@ -58,6 +58,17 @@ describe("what is coming", () => {
     ])
     expect(coming({ accounts, items: open(once(today, { name: "Fee" })) }, 0)).toMatchObject([
       { name: "Fee", waits: null },
+    ])
+  })
+
+  it("does not call money late that a friend is to pay on a day to come", () => {
+    const back = once("2026-12-28", {
+      ...{ name: "From Ravi", entryKind: "move", label: "move", amount: 800_00 },
+      ...{ accountId: "ravi", toAccountId: "bank" },
+    })
+    const withRavi = [...accounts, holds(ravi, 800_00)]
+    expect(coming({ accounts: withRavi, items: open(back) })).toMatchObject([
+      { name: "From Ravi", tone: "in", waits: null },
     ])
   })
 

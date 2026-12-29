@@ -17,7 +17,7 @@ import {
 } from "@/modules/money/domain"
 import type { Item } from "./item"
 import { entryFor } from "./item-entry"
-import { mustBeConfirmed, openOccurrences } from "./open"
+import { isFromPerson, mustBeConfirmed, openOccurrences, type Sides } from "./open"
 import type { AccountState, MoneySnapshot } from "./snapshot"
 
 /** Money that will move on a day to come. */
@@ -31,7 +31,7 @@ export interface PlannedMove extends Moves {
   of: "item"
   item: Item
   due: DateKey
-  /** Money that was due by today and that nobody has confirmed. No figure counts on it. */
+  /** Money to come that no figure counts on: due by today and not confirmed, or from a person. */
   awaited: boolean
   /** Somebody said that it has not happened yet, so time does not settle it. */
   waits: boolean
@@ -49,6 +49,14 @@ export function countedIn({ accounts }: Pick<MoneySnapshot, "accounts">) {
     accounts.flatMap(({ account }) => (isCounted(account) ? [account.id] : [])),
   )
   return (accountId: string) => counted.has(accountId)
+}
+
+/** The same, and which of them are people. */
+export function sidesIn(snapshot: Pick<MoneySnapshot, "accounts">): Sides {
+  const people = new Set(
+    snapshot.accounts.flatMap(({ account }) => (account.holder === "person" ? [account.id] : [])),
+  )
+  return { counts: countedIn(snapshot), isPerson: (accountId) => people.has(accountId) }
 }
 
 /** The accounts that behave as cards. */
@@ -84,7 +92,8 @@ const followLoans = (accounts: readonly AccountState[], today: DateKey) =>
 /** What the items will move up to a day, in order, with everything that is overdue. */
 export function plannedUntil(snapshot: MoneySnapshot, until: DateKey): readonly PlannedMove[] {
   const { today, accounts, items } = snapshot
-  const counts = countedIn(snapshot)
+  const sides = sidesIn(snapshot)
+  const { counts } = sides
   const loans = followLoans(accounts, today)
   // On one day a loan grows first, then the accounts that count pay it, so that a last payment is
   // shared out in one way only, the one that shows less as safe.
@@ -93,9 +102,11 @@ export function plannedUntil(snapshot: MoneySnapshot, until: DateKey): readonly 
     .map((state) => ({ state, order: `${rank(state.item)} ${state.item.id}` }))
     .sort((a, b) => (a.order < b.order ? -1 : 1))
   const dates = inOrder.flatMap(({ state }) => {
-    const confirmed = mustBeConfirmed(state.item, counts)
+    const isAsked = mustBeConfirmed(state.item, sides)
+    const isNeverCounted = isFromPerson(state.item, sides)
     return openOccurrences(state, today, until).map(({ due, on, reopened: waits }) => {
-      return { item: state.item, due, on, awaited: confirmed && due <= today, waits }
+      const awaited = isNeverCounted || (isAsked && due <= today)
+      return { item: state.item, due, on, awaited, waits }
     })
   })
   return dates

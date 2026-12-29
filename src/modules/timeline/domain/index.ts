@@ -63,6 +63,7 @@ export {
   amountDue,
   type CardBillMove,
   countedIn,
+  sidesIn,
   type Movement,
   type PlannedMove,
   plannedUntil,

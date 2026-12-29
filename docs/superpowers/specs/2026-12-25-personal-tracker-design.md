@@ -485,7 +485,7 @@ Everything else is a use of these four:
 - Changing an item's amount or day applies from its next date. The app ends the old item and starts a new one in the same series, so past months keep their figures and their start dates. A day that a month lacks falls on that month's last day.
 - Each occurrence is **open** until it is settled as **paid** or **skipped**. Open bills are always counted as coming, dated today if overdue. A skipped one never comes back.
 - The day after its due date, an open bill is settled as paid and marked **assumed**. You can edit it, or skip it.
-- Income is never assumed. Someone has to confirm it, or add a matching entry. Until then, income due **today or earlier** is left out of safe to spend and the short-of-cushion card, and is drawn on the horizon as a lighter line. Income due later is part of the projection, but joins no balance until it is confirmed.
+- Income is never assumed. Someone has to confirm it, or add a matching entry. Until then, income due **today or earlier** is left out of safe to spend and the short-of-cushion card, and is drawn on the horizon as a lighter line. Income due later is part of the projection, but joins no balance until it is confirmed. What a person is to pay you, back or into any of your accounts, is never part of it, whatever its day: it is a lighter line from its day on, until you say that it is there.
 - **Any item that brings money into an account that counts from one that does not** follows the same rule as income: a friend paying you back, or money coming out of savings. It is never assumed, is left out once due, and gets the "It arrived" card.
 
 **Balances**

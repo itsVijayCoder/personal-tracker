@@ -47,7 +47,7 @@ const rowOf = (
   const { entryKind: kind } = item
   return {
     ...{ id: `${item.id} ${due}`, date: due, name: item.name, amount, kind, tone },
-    waits: awaited || due < today ? kind : null,
+    waits: due < today || (due === today && awaited) ? kind : null,
     // The payment of a loan is changed with its account.
     leads:
       isLoanPayment(item) && item.toAccountId !== null

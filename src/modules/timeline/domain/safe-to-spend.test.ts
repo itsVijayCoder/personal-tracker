@@ -9,6 +9,7 @@ import {
   check,
   entry,
   loan,
+  ravi,
   savings,
   secondBank,
   secondCard,
@@ -509,6 +510,33 @@ describe("what is set aside for cards", () => {
     const quick = { ...card, card: { ...card.card, statementDay: 26, dueDay: 28 } }
     const soon = { accounts: [holds(bank, 38_400_00), holds(quick, -100_00)], settings: next }
     expect(withCards({ ...soon, items: open(salary(), advance) })[0]?.amount).toBe(100_00)
+  })
+})
+
+describe("money that a friend is to pay", () => {
+  const accounts = [
+    ...[holds(bank, 38_400_00), holds(card, -3_000_00), holds(ravi, 5_000_00)],
+    holds(savings, 0),
+  ]
+  const without = given({ accounts, items: open(bankBills, salary()) })
+  const from = (accountId: string, toAccountId: string) =>
+    once("2026-12-27", {
+      ...{ id: "friend", entryKind: "move", label: "move", amount: 2_000_00 },
+      ...{ accountId, toAccountId },
+    })
+
+  it.each(["bank", "card", "savings"])("changes nothing before it is there, into %s", (into) => {
+    const items = open(bankBills, salary(), from("ravi", into))
+    for (const settings of [without.settings, next]) {
+      const figure = safeToSpend(given({ accounts, items, settings }))
+      expect(figure).toEqual(safeToSpend({ ...without, settings }))
+    }
+  })
+
+  it("leaves like a bill when it is you who pays", () => {
+    const items = open(bankBills, salary(), from("bank", "ravi"))
+    const { amount } = safeToSpend(given({ accounts, items }))
+    expect(amount).toBe(safeToSpend(without).amount - 2_000_00)
   })
 })
 
