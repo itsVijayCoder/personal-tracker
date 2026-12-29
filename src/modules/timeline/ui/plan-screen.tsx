@@ -7,6 +7,7 @@ import { PartsInSky } from "@/components/patterns/parts-in-sky"
 import { RowsLoading } from "@/components/patterns/rows-loading"
 import { SkyFigure } from "@/components/patterns/sky-figure"
 import { TryAgain } from "@/components/patterns/try-again"
+import { usePreferences } from "@/components/preferences/preferences"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
 import { buttonVariants } from "@/components/ui/button"
 import { MoneySky } from "@/modules/money/ui"
@@ -81,6 +82,7 @@ const looks = {
 /** The figure of Home, under the same sky, and the bar that it is a part of. */
 function Bar({ snapshot }: { snapshot: MoneySnapshot }) {
   const write = useWriteAmount()
+  const { hidden } = usePreferences()
   const all = ahead(snapshot)
   const { amount, below } = wordsFor({ snapshot, ahead: all, day: 0, write })
   const { parts, over } = planBar(all.safe)
@@ -98,7 +100,10 @@ function Bar({ snapshot }: { snapshot: MoneySnapshot }) {
       <SkyFigure
         above={above}
         value={amount}
-        below={over > 0 ? `Bills and cards are ${write(over)} more than you have` : below}
+        // Hidden, it says no more than Home does.
+        below={
+          over > 0 && !hidden ? `Bills and cards are ${write(over)} more than you have` : below
+        }
       />
     </MoneySky>
   )

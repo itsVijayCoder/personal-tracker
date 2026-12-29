@@ -277,3 +277,11 @@ it("gives no amount away while amounts are hidden", async () => {
   await says("Bills ₹••••")
   expect(document.body.textContent).not.toMatch(/₹ ?\d|\d%/)
 })
+
+it("says not which is more while amounts are hidden", async () => {
+  await putBehind(holding(20_000_00))
+  setPreferences({ hidden: true })
+  show()
+  await says("Bills ₹••••")
+  expect(document.body.textContent).not.toMatch("more than")
+})
