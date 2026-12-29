@@ -494,7 +494,7 @@ describe.each(moneyWorlds)("goals in %s", (_, open) => {
       expect(await refusal(take(bike, 6_000_00, 900_00))).toBe(old)
       await take(bike, 6_000_00)
       // The answer to the first got lost, so it comes again.
-      expect(await take(bike, 6_000_00)).toEqual({ changeId: null })
+      expect(await take(bike, 6_000_00)).toEqual({ changeId: null, over: 0 })
       expect(await refusal(take(trip, 4_000_00))).toBe(old)
       expect(await said(app)).toMatchObject({ holds: { Bike: 5_000_00, Trip: 4_000_00 }, free: 0 })
     })
@@ -564,7 +564,7 @@ describe.each(moneyWorlds)("goals in %s", (_, open) => {
       await begin(openings(5_000_00))
       const goals = [{ goalId: bike, was: 5_000_00, now: 6_000_00 }]
       expect((await app.correctGoals({ goals })).changeId).not.toBeNull()
-      expect(await app.correctGoals({ goals })).toEqual({ changeId: null })
+      expect(await app.correctGoals({ goals })).toEqual({ changeId: null, over: 0 })
       const old = app.correctGoals({ goals: [{ goalId: bike, was: 5_000_00, now: 7_000_00 }] })
       await expect(old).rejects.toMatchObject({ code: "conflict" })
       expect((await said(app)).holds).toEqual({ Bike: 6_000_00 })
