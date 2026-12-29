@@ -1,5 +1,7 @@
+import { makePutOff } from "@/modules/decisions/application"
 import { toBase64Url } from "@/shared/bytes"
 import type { Change, AnyRows, Stored } from "@/shared/commit"
+import { addDays } from "@/shared/date"
 import { makeNowhere, nowhere } from "./container"
 import type { Route } from "./define-route"
 import { runMoney } from "./made-up-money"
@@ -15,6 +17,12 @@ function madeUpChanges(): Change<AnyRows>[] {
     { op: "delete", table: "grants", before: row("gone") },
   ]
 }
+
+/** With stores of its own, as what can be undone needs a new id. */
+const putOff = makePutOff({
+  decisions: { find: () => Promise.resolve([]) },
+  commit: { commit: () => Promise.resolve({ changeId: null }) },
+})
 
 /** An answer that nobody can have signed, as its key is no point of the curve. */
 async function madeUpAnswer() {
@@ -63,6 +71,8 @@ export async function runAhead(
     context,
   )
   await runMoney()
+  const card = { key: "", until: addDays(context.today, 1), amount: null }
+  await putOff({ cards: [card] }, context)
   await use.access.clearExpired({}, context)
   await use.settings.clearUndo({}, context)
   await use.quietJobs.has("", context)

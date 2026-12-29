@@ -307,7 +307,8 @@ export async function measure({ bundle, migrations }) {
   await step(`money/account?id=${accountId}`)
   await step(`money/category?id=${category?.id}`)
   const tomorrow = new Date(Date.parse(today) + 86_400_000).toISOString().slice(0, 10)
-  await step("decisions/put-off", { key: `income:${itemId}:${today}`, until: tomorrow })
+  const asked = { key: `income:${itemId}:${today}`, until: tomorrow, amount: null }
+  await step("decisions/put-off", { cards: [asked] })
   await step("timeline/settle", {
     ...{ itemId, date: today, result: "paid" },
     entry: {
