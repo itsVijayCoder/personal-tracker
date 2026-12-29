@@ -357,10 +357,11 @@ export async function measure({ bundle, migrations }) {
   })
   // Exactly what the app shows, so that nothing but the subscription of today is spoken of.
   const { accounts } = await send(worker, "timeline/money-snapshot")
+  const shown = accounts.find(({ account }) => account.id === accountId)?.balance
   await count()
   await step("money/check-balance", {
     ...{ id: crypto.randomUUID(), accountId, date: today, missedWithdrawal: null },
-    amount: accounts.find(({ account }) => account.id === accountId)?.balance,
+    ...{ amount: shown, expected: shown },
     rows: [
       {
         ...{ key: `${filmsId} ${today}`, change: -649_00, was: false, happened: true },
