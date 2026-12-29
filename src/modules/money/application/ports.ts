@@ -179,7 +179,7 @@ interface StoredAccountPast extends Pick<StoredHistory, "stored" | "checks" | "l
   entries: number
 }
 
-/** What a category came to, by month, kind and part. */
+/** What a category came to, by month, kind, part and item. */
 interface StoredCategoryPast {
   /** The main category, or null when it is not there. */
   categoryId: string | null
@@ -189,6 +189,7 @@ interface StoredCategoryPast {
     due: DateKey | null
     kind: StoredEntry["kind"]
     categoryId: string
+    itemId: string | null
     amount: Paise
     entries: number
   }[]

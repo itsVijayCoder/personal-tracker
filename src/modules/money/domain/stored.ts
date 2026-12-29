@@ -70,6 +70,8 @@ export interface Category extends Named {
   /** Null for a smaller one, which has the icon of its main one. */
   icon: ListIcon | null
   hidden: boolean
+  /** Of a month. Null for none, and for income and a smaller one, which have none. */
+  budget: Paise | null
   /** Null for one of your own. */
   starter: StarterKey | null
 }

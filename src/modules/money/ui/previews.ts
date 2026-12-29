@@ -2,6 +2,7 @@ import {
   type AccountInput,
   alwaysStays,
   behaviourOf,
+  type BudgetInput,
   type CategoryInput,
   inOrder,
   isUsedCategory,
@@ -134,7 +135,7 @@ function apart(categories: readonly ListedCategory[], kind: ListedCategory["kind
 
 /** A new one stands in front of "Other". */
 export function withCategory(lists: MoneyLists, input: CategoryInput): MoneyLists {
-  const { id, version, kind, name, icon, smaller } = input
+  const { id, version, kind, name, icon, budget, smaller } = input
   const all = lists.categories
   const before = all.find((one) => one.id === id)
   const inside = smallerOf(all, id)
@@ -146,6 +147,7 @@ export function withCategory(lists: MoneyLists, input: CategoryInput): MoneyList
     kind,
     name,
     icon,
+    budget,
     uses: gone.reduce((sum, { uses }) => sum + uses, before?.uses ?? 0),
   }
   const [mains, others] = apart(
@@ -162,12 +164,23 @@ export function withCategory(lists: MoneyLists, input: CategoryInput): MoneyList
       ...others,
       ...smaller.map((one) => {
         const known = inside.find((other) => other.id === one.id)
-        const fixed = { kind, parentId: id, icon: null, hidden: false, starter: null }
+        const fixed = { kind, parentId: id, icon: null, hidden: false, starter: null, budget: null }
         return { uses: 0, ...known, ...fixed, ...one, version: (known?.version ?? 0) + 1 }
       }),
     ],
   }
 }
+
+export const withBudgets = (lists: MoneyLists, { month, categories }: BudgetInput): MoneyLists => ({
+  ...lists,
+  monthlyBudget: month === null ? lists.monthlyBudget : month.now,
+  categories: lists.categories.map((one) => {
+    const change = categories.find(({ id }) => id === one.id)
+    return change === undefined || change.now === one.budget
+      ? one
+      : { ...one, version: one.version + 1, budget: change.now }
+  }),
+})
 
 export function withoutCategory(lists: MoneyLists, { id }: Seen): MoneyLists {
   const { categories } = lists

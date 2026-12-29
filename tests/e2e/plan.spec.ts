@@ -12,8 +12,17 @@ const state = process.env.E2E_STATE ?? ""
 const part = (page: Page, name: string) => page.getByRole("region", { name, exact: true })
 
 async function openPlan(page: Page, cushion: number) {
-  await insertMoney(state, twoMonths)
-  await changeSettings(state, { tracking_since: trackedSince, cushion })
+  const budgets: Partial<Record<string, number>> = {
+    ...{ House: 24_000_00, Food: 3_500_00, Groceries: 6_000_00, Travel: 3_000_00 },
+  }
+  const categories = twoMonths.categories.map((one) => ({
+    ...one,
+    budget: budgets[one.name] ?? null,
+  }))
+  await insertMoney(state, { ...twoMonths, categories })
+  await changeSettings(state, {
+    ...{ tracking_since: trackedSince, cushion, monthly_budget: 40_000_00 },
+  })
   await page.goto("/money/plan")
   await expect(part(page, "Coming up")).toBeVisible()
 }
@@ -22,6 +31,7 @@ test("the bar, what comes and what is paid again and again", async ({ page, isMo
   await openPlan(page, 5_000_00)
   await expect(page.getByRole("img", { name: /^What your money is for/ })).toBeVisible()
   await expect(part(page, "Subscriptions")).toContainText("Music")
+  await expect(part(page, "Budgets")).toContainText("of ₹40,000 this month")
   await look(page, "plan")
   await expectNothingSideways(page, isMobile)
 

@@ -2,6 +2,7 @@
 
 import { Meter as MeterPrimitive } from "@base-ui/react/meter"
 import { cva } from "class-variance-authority"
+import { cn } from "cn"
 import { usePreferences } from "@/components/preferences/preferences"
 
 const fill = cva(
@@ -9,12 +10,34 @@ const fill = cva(
   { variants: { tone: { plain: "bg-money", near: "bg-near", over: "bg-destructive" } } },
 )
 
-interface MeterProps {
+export interface Used {
   value: number
   max: number
   tone?: "plain" | "near" | "over"
+}
+
+interface MeterProps extends Used {
   label: string
 }
+
+const track = "mark block h-1.5 overflow-hidden rounded-full bg-track"
+
+/** Over the limit it is full. */
+function partOf({ value, max }: Used): number {
+  const used = Math.max(value, 0)
+  return used >= max && used > 0 ? 1 : max > 0 ? used / max : 0
+}
+
+/** The bar alone, for a row that says the same in words. */
+export const UsedBar = (used: Used) => (
+  <span className={track}>
+    <span
+      data-slot="meter-fill"
+      className={cn("block", fill({ tone: used.tone ?? "plain" }))}
+      style={{ transform: `scaleX(${partOf(used)})` }}
+    />
+  </span>
+)
 
 /**
  * 99.9% is not 100%, so the number is cut, not rounded. Multiplied first, because 2900 / 10000 * 100
@@ -28,15 +51,14 @@ function inWords(value: number, max: number) {
 /** How much of a limit is used. Over it, the bar is full and says so. Hidden, it only shows. */
 export function Meter({ value, max, tone = "plain", label }: MeterProps) {
   const { hidden } = usePreferences()
-  const used = Math.max(value, 0)
-  const part = used >= max && used > 0 ? 1 : max > 0 ? used / max : 0
+  const part = partOf({ value, max })
   return (
     <MeterPrimitive.Root
       aria-label={label}
       value={part * 100}
-      getAriaValueText={() => (hidden ? "hidden" : inWords(used, max))}
+      getAriaValueText={() => (hidden ? "hidden" : inWords(Math.max(value, 0), max))}
     >
-      <MeterPrimitive.Track className="mark h-1.5 overflow-hidden rounded-full bg-track">
+      <MeterPrimitive.Track className={track}>
         <MeterPrimitive.Indicator
           data-slot="meter-fill"
           className={fill({ tone })}

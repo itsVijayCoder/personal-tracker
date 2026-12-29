@@ -20,6 +20,14 @@ export const CategorySheet = dynamic(
   { ssr: false },
 )
 
+export const MonthBudgetSheet = dynamic(
+  () => import("./budget-sheets").then((file) => file.MonthBudgetSheet),
+  { ssr: false },
+)
+export const OfferSheet = dynamic(() => import("./budget-sheets").then((file) => file.OfferSheet), {
+  ssr: false,
+})
+
 /* What a page of its own shows. A page loads its frame first, so that no other page carries it. */
 
 export const AccountList = dynamic(

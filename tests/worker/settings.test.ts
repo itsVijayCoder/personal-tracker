@@ -103,7 +103,8 @@ it("has a definition for every column that can be chosen", () => {
   // The steps of the first run write these. Settings offers the cushion later.
   const setUp = ["cushion", "setUpNext", "trackingSince"]
   const row = ["id", "version", "updatedAt", "timeZone", "look", "layout"]
-  const notChosen = [...row, ...accounts, ...setUp]
+  // Plan is where a budget is set.
+  const notChosen = [...row, ...accounts, ...setUp, "monthlyBudget"]
   const columns = Object.keys(getTableColumns(settings))
   expect(columns).toEqual(expect.arrayContaining(notChosen))
   const chosen = columns.filter((name) => !notChosen.includes(name))

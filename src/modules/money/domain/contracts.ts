@@ -4,6 +4,7 @@ import { id } from "@/shared/id"
 import type { Paise } from "@/shared/money"
 import { accountInput } from "./account-input"
 import { billInput, payBillInput, statementInput } from "./bill-input"
+import { budgetInput } from "./budget"
 import { categoryInput } from "./category-input"
 import { checkInput } from "./check-input"
 import type { SeenEntry } from "./entry"
@@ -108,6 +109,13 @@ export const moneyContracts = {
     path: "/api/money/show-category",
     access: "unlocked",
     input: seen,
+  }),
+  /** The budget of the month and those of any categories, at once. */
+  saveBudget: contract<Saved>()({
+    method: "POST",
+    path: "/api/money/save-budget",
+    access: "unlocked",
+    input: budgetInput,
   }),
   saveType: contract<Saved>()({
     method: "POST",

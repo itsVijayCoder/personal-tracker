@@ -22,6 +22,8 @@ export interface StoredSettings extends Stored {
   incomeAccountId: string | null
   /** What safe to spend always leaves. */
   cushion: Paise
+  /** For everything that is spent in a month. Null for none. */
+  monthlyBudget: Paise | null
   /** The step of set-up that comes next, while `trackingSince` is null. */
   setUpNext: MoneyStep
   /** The day on which set-up was finished. Averages count from here. */

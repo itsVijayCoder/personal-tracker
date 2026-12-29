@@ -8,6 +8,7 @@ import {
   inNewOrder,
   withAccount,
   withAccountAgain,
+  withBudgets,
   withCategory,
   withCategoryAgain,
   withoutAccount,
@@ -59,6 +60,14 @@ export const useRemoveType = () =>
 export const useSaveCategory = () =>
   useListChange(moneyContracts.saveCategory, withCategory, (_, input) =>
     added(input, "Category saved"),
+  )
+export const useSaveBudget = () =>
+  useListChange(moneyContracts.saveBudget, withBudgets, (_, { month, categories }) =>
+    categories.length > 0
+      ? "Budgets saved"
+      : month?.now === null
+        ? "Budget removed"
+        : "Budget saved",
   )
 export const useRemoveCategory = () =>
   useListChange(moneyContracts.removeCategory, withoutCategory, ({ deleted }) =>

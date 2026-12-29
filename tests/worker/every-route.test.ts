@@ -61,7 +61,7 @@ const ownAccount = {
 }
 const ownType = { id: type, version: 0, name: "Meal card", icon: "food", behaviour: "spend" }
 const ownCategory = {
-  ...{ id: category, version: 0, kind: "out", name: "Pets", icon: "pet" },
+  ...{ id: category, version: 0, kind: "out", name: "Pets", icon: "pet", budget: 500_00 },
   smaller: Array.from({ length: 10 }, (_, index) => ({ id: newId(), name: `Pet ${index}` })),
 }
 const ownItem = {
@@ -108,6 +108,16 @@ const tries: [string, Try][] = [
   ["POST /api/money/save-type", { input: () => ownType, rows: 3_000 }],
   ["POST /api/money/remove-type", { input: () => seen(type), rows: 3_000 }],
   ["POST /api/money/save-category", { input: () => ownCategory, rows: 3_000 }],
+  [
+    "POST /api/money/save-budget",
+    {
+      input: () => ({
+        month: { was: null, now: 9_000_00 },
+        categories: [{ id: food, was: null, now: 900_00 }],
+      }),
+      rows: 3_000,
+    },
+  ],
   ["POST /api/money/remove-category", { input: () => seen(food), rows: 3_000 }],
   ["POST /api/money/show-category", { input: () => seen(food), rows: 3_000 }],
   ["POST /api/money/save-account", { input: () => ownAccount, rows: 3_000 }],

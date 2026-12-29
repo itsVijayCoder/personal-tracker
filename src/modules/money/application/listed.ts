@@ -160,7 +160,7 @@ export function toLists(rows: StoredLists, today: DateKey): MoneyLists {
     })
   }
 
-  const { payAccountId, incomeAccountId } = stored.settings
+  const { payAccountId, incomeAccountId, monthlyBudget } = stored.settings
   return {
     accounts,
     people,
@@ -173,7 +173,7 @@ export function toLists(rows: StoredLists, today: DateKey): MoneyLists {
       cash,
     })),
     categories: stored.categories.map(
-      ({ id, version, name, kind, parentId, icon, hidden, starter }) => ({
+      ({ id, version, name, kind, parentId, icon, hidden, budget, starter }) => ({
         id,
         version,
         name,
@@ -181,6 +181,7 @@ export function toLists(rows: StoredLists, today: DateKey): MoneyLists {
         parentId,
         icon,
         hidden,
+        budget,
         starter,
         uses:
           stored.items.filter((item) => item.categoryId === id).length + (entriesIn.get(id) ?? 0),
@@ -189,5 +190,6 @@ export function toLists(rows: StoredLists, today: DateKey): MoneyLists {
     words: stored.words.map(({ kind, words, categoryId }) => ({ kind, words, categoryId })),
     payAccountId,
     incomeAccountId,
+    monthlyBudget,
   }
 }

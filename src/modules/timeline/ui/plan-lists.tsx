@@ -7,6 +7,7 @@ import { Section } from "@/components/patterns/section"
 import { ShowMore } from "@/components/patterns/show-more"
 import { useSheet } from "@/components/patterns/use-sheet"
 import { Button } from "@/components/ui/button"
+import { Budgets } from "@/modules/money/ui"
 import {
   comingIn,
   type ComingRow,
@@ -51,8 +52,6 @@ export function PlanLists({ snapshot }: { snapshot: MoneySnapshot }) {
             />
           </Box>
         </div>
-      </div>
-      <div className="min-w-0">
         <Subscriptions
           all={all.filter(({ item }) => item.label === "subscription")}
           today={snapshot.today}
@@ -68,6 +67,7 @@ export function PlanLists({ snapshot }: { snapshot: MoneySnapshot }) {
             />
           }
         />
+        <Budgets />
       </div>
       <ItemSheet sheet={sheet} />
     </div>

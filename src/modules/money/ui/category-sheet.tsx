@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { AmountInput } from "@/components/patterns/amount-input"
 import { FormField } from "@/components/patterns/form-field"
 import { NameChips } from "@/components/patterns/name-chips"
 import { ResponsiveSheet } from "@/components/patterns/responsive-sheet"
@@ -20,6 +21,7 @@ import {
   namesakeIn,
   smallerOf,
 } from "../domain"
+import { readBudget } from "./budget-sheets"
 import { NameAndIcon } from "./name-and-icon"
 import { PutBack } from "./put-back"
 import { useRemoveCategory, useSaveCategory, useShowCategory } from "./use-list-changes"
@@ -76,6 +78,7 @@ function CategoryForm({ category, kind, categories, onDone, onSaved }: CategoryF
     kind,
     name: category?.name ?? "",
     icon: category?.icon ?? "star",
+    budget: category?.budget ?? null,
     smaller:
       category === null
         ? []
@@ -83,6 +86,7 @@ function CategoryForm({ category, kind, categories, onDone, onSaved }: CategoryF
   }))
   /** A smaller one that is still being typed. It is meant as well when the form is saved. */
   const [typed, setTyped] = useState("")
+  const [typedBudget, setTypedBudget] = useState<string>()
   const [tried, setTried] = useState(false)
   const save = useSaveCategory()
   const show = useShowCategory()
@@ -91,6 +95,7 @@ function CategoryForm({ category, kind, categories, onDone, onSaved }: CategoryF
   const change = (part: Partial<CategoryInput>) => {
     setDraft((now) => ({ ...now, ...part }))
   }
+  const { budget, problem: budgetProblem } = readBudget(typedBudget, draft.budget)
   const withTyped = (): CategoryInput =>
     typed.trim() === ""
       ? draft
@@ -120,8 +125,8 @@ function CategoryForm({ category, kind, categories, onDone, onSaved }: CategoryF
         setDraft(input)
         setTyped("")
         const { name, smaller } = problemsOf(input)
-        if (name !== undefined || smaller !== undefined) return
-        save(categoryInput.parse(input), asker)
+        if ((name ?? smaller ?? budgetProblem) !== undefined) return
+        save(categoryInput.parse({ ...input, budget }), asker)
         onSaved?.(input.id)
         onDone()
       }}
@@ -146,6 +151,19 @@ function CategoryForm({ category, kind, categories, onDone, onSaved }: CategoryF
               onDone()
             }}
           />
+        )}
+        {kind === "out" && (
+          <FormField
+            label="Monthly budget"
+            {...(tried && budgetProblem !== undefined && { error: budgetProblem })}
+          >
+            <AmountInput
+              typed={typedBudget}
+              stored={draft.budget}
+              onType={setTypedBudget}
+              placeholder="No budget"
+            />
+          </FormField>
         )}
         {kind === "out" && (
           <FormField

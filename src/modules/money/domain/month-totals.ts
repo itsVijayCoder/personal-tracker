@@ -28,8 +28,14 @@ export interface MonthTotals {
   notSpentYet: Paise
   /** The days with an expense or refund, in order. */
   byDay: readonly { date: DateKey; spending: Paise; everyday: Paise }[]
-  /** Main categories, largest first, each with what is on itself and on its smaller ones. */
-  byCategory: readonly (CategoryPart & { parts: readonly CategoryPart[] })[]
+  /**
+   * Main categories, largest first, each with what is on itself and on its smaller ones, and what
+   * went to the one bill in it that cost most.
+   */
+  byCategory: readonly (CategoryPart & {
+    largestBill: Paise
+    parts: readonly CategoryPart[]
+  })[]
   /** What each own account paid, largest first. With write-offs, less refunds, it is the spending. */
   byAccount: readonly Part[]
   refunds: Paise
@@ -60,6 +66,15 @@ const add = <Id>(sums: Map<Id, Paise>, id: Id, amount: Paise) =>
 const largestFirst = <Id>(sums: ReadonlyMap<Id, Paise>): Part<Id>[] =>
   [...sums].map(([id, amount]) => ({ id, amount })).sort((a, b) => b.amount - a.amount)
 
+type ForItem = Pick<Entry, "itemId"> & { amount: Paise }
+
+/** What went to the one bill or subscription that cost most. Zero when there was none. */
+export function largestBill(paid: readonly ForItem[]): Paise {
+  const bills = new Map<string, Paise>()
+  for (const { itemId, amount } of paid) if (itemId !== null) add(bills, itemId, amount)
+  return Math.max(0, ...bills.values())
+}
+
 /** Everything that is asked about a month. */
 export function addUpMonth(
   { start, end }: MoneyMonth,
@@ -73,6 +88,7 @@ export function addUpMonth(
   const byDay = new Map<DateKey, { spending: Paise; everyday: Paise }>()
   const byAccount = new Map<string, Paise>()
   const byCategory = new Map<string | null, Map<string | null, Paise>>()
+  const paidIn = new Map<string | null, ForItem[]>()
 
   for (const entry of entries) {
     const { kind, accountId, amount, categoryId, date } = entry
@@ -100,11 +116,17 @@ export function addUpMonth(
     const main = categoryId === null ? null : (parents.get(categoryId) ?? categoryId)
     const parts = byCategory.get(main) ?? new Map<string | null, Paise>()
     byCategory.set(main, add(parts, categoryId, spent))
+    paidIn.set(main, [...(paidIn.get(main) ?? []), { itemId: entry.itemId, amount: spent }])
   }
 
   const categories = [...byCategory].map(([id, sums]) => {
     const parts = largestFirst(sums)
-    return { id, amount: parts.reduce((sum, { amount }) => sum + amount, 0), parts }
+    return {
+      id,
+      amount: parts.reduce((sum, { amount }) => sum + amount, 0),
+      largestBill: largestBill(paidIn.get(id) ?? []),
+      parts,
+    }
   })
   return {
     ...sums,

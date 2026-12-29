@@ -352,7 +352,7 @@ Two separate things. **Signing in** proves who you are on a new device and is ra
 
 **Spending**
 
-- The header shows spending this month, what is left of the budget, and how much of that is for bills still to come. Arrows move between months.
+- The header shows spending this month, what is left of the budget, and how much of that is for bills still to come. A month that is over, and the one in which somebody began, show their days instead: nobody knows what the budget was, or all that was spent. Arrows move between months.
 - **The skyline:** one bar for each day's everyday spending, leaving out bills and subscriptions so that rent does not flatten the rest. A dashed line marks a usual day. Drag, tap or use the arrow keys to pick a day; the figure and the list below then show only that day. "Whole month" returns.
 - **Today:** what you spent today against today's share, and today's entries.
 - **Where it went:** categories, largest first. Every bar is the same blue, so no colour has to be learned; the icon and name carry the meaning. Amber means over 90% of a budget, red means over it. A category that is mostly one bill, such as rent, is not marked amber.
@@ -403,10 +403,11 @@ Two separate things. **Signing in** proves who you are on a new device and is ra
 **Categories**
 
 - Expense and income each have their own list. Ten for expense to start with: House, Food, Groceries, Bills, Subscriptions, Shopping, Travel, Fun, Health, Other. Seven for income: Salary, Freelance, Bonus, Interest, Gift, Sold, Other income.
-- Add, rename, reorder, change the icon, and for expense set a budget.
+- Add, rename, reorder, change the icon, and for expense set a budget. The list says what the budgets add up to, beside the one of the month.
 - **Smaller categories** sit inside an expense category: Lunch and Coffee inside Food. One level only. They are optional on every entry. Totals and budgets belong to the main category, and its page shows how it splits.
 - A category with entries is hidden, not deleted, so old entries keep theirs. One without entries or planned items is deleted. "Other" and "Other income" always stay. A smaller category that is removed leaves its entries in the main one, and the app says how many first.
-- **Budgets start empty.** After one full month, the app offers a budget for each category from what was really spent, rounded up to ₹500 **(my call)**. Nobody has to guess on day one. Budgets can be turned off.
+- **Budgets start empty.** After one full month, Plan offers a budget for each category from what was really spent, rounded up to ₹500 **(my call)**, and one for the month: all of these together, with what was spent outside of them rounded up in the same way. Nothing is stored until somebody has seen them and says so. Nobody has to guess on day one. Budgets can be turned off.
+- A hidden category keeps its budget and shows it again when it comes back. Until then it is in no list and no sum.
 
 **Bringing in your history (my call, optional)**
 

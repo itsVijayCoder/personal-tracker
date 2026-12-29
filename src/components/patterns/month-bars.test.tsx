@@ -55,3 +55,21 @@ it("is chosen by a press and by the arrow keys", async () => {
   await expect.element(month(/^November/)).toBeChecked()
   expect(document.querySelectorAll("[data-slot=bar][data-on]")).toHaveLength(1)
 })
+
+it("puts a line at an amount, also above every bar", async () => {
+  show(
+    <MonthBars
+      title="Six months"
+      months={[{ key: "a", label: "Dec", name: "December", value: 100 }]}
+      value="a"
+      onChange={() => undefined}
+      guide={{ amount: 400, label: "Budget ₹4" }}
+    />,
+  )
+  await expect.element(page.getByText("Budget ₹4")).toBeVisible()
+  const line = Number(document.querySelector("[data-slot=guide] line")?.getAttribute("y1"))
+  expect(line).toBeGreaterThan(0)
+  const [bar = 0] = heights()
+  const foot = document.querySelector("svg")?.getBoundingClientRect().height ?? 0
+  expect(Math.abs(bar * 4 - (foot - line))).toBeLessThanOrEqual(4)
+})

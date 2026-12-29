@@ -4,11 +4,14 @@ import type { ReactNode } from "react"
 import type { DateKey } from "@/shared/date"
 import { type Colour, colours } from "./colours"
 import { Icon, type IconName } from "./icon"
+import { type Used, UsedBar } from "./meter"
 
 interface ListRowProps {
   lead?: ReactNode
   title: ReactNode
   note?: ReactNode
+  /** How much of a limit is used, as a bar. The note says it in words. */
+  used?: Used
   value?: ReactNode
   onPress?: () => void
   href?: string
@@ -25,6 +28,7 @@ export function ListRow({
   lead,
   title,
   note,
+  used,
   value,
   onPress,
   href,
@@ -41,6 +45,11 @@ export function ListRow({
       {lead}
       <span className="min-w-[6rem] flex-1 wrap-anywhere">
         <span className={cn("block", tone !== "sum" && "font-medium", off)}>{title}</span>
+        {used !== undefined && (
+          <span aria-hidden className="my-1.5 block">
+            <UsedBar {...used} />
+          </span>
+        )}
         {note !== undefined && <span className="block text-xs text-muted-foreground"> {note}</span>}
       </span>
       {value !== undefined && (

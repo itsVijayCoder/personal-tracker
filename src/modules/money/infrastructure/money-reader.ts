@@ -429,8 +429,8 @@ const cameOutside = and(
 
 const monthReads = (database: Database) => {
   const { id, holder, behaviour } = accounts
-  const itemId = sql<string | null>`max(${transactions.itemId})`
-  const rest = { categoryId: transactions.categoryId, itemId, ...addedUp }
+  const { categoryId, itemId } = transactions
+  const rest = { categoryId, itemId, ...addedUp }
   // The month before is only compared as a whole.
   const day = sql<DateKey>`CASE ${spanPlace} WHEN 0 THEN coalesce(${dueDate}, ${transactions.date})
     ELSE ${spanStart} END`
@@ -441,7 +441,7 @@ const monthReads = (database: Database) => {
         .from(spans)
         .crossJoin(transactions)
         .where(inSpan(transactions.date))
-        .groupBy(sql`1, 2, 4, 5, 6, ${transactions.itemId} IS NULL`),
+        .groupBy(sql`1, 2, 3, 4, 5, 6`),
       database
         .select({ date: sql<DateKey>`${settlements.date}`.as("date"), ...rest })
         .from(items)
@@ -636,6 +636,7 @@ const categoryPastReads = (database: Database) => {
   const rest = {
     kind: transactions.kind,
     categoryId: sql<string>`${transactions.categoryId}`.as("part"),
+    itemId: transactions.itemId,
     amount: addedUp.amount,
     entries: sql<number>`count(*)`.as("entries"),
   }
@@ -658,7 +659,7 @@ const categoryPastReads = (database: Database) => {
             inSpan(transactions.date),
           ),
         )
-        .groupBy(sql`1, 2, 3, 4`),
+        .groupBy(sql`1, 2, 3, 4, 5`),
       database
         .select({
           place: sql<number | null>`NULL`.as("place"),

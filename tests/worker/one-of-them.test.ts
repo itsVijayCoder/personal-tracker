@@ -97,9 +97,10 @@ describe.each(moneyWorlds)("one account and one category in %s", (_, open) => {
       const { money } = await open(home.rows)
       for (const id of [categoryOf("Food").id, categoryOf("Travel").id]) {
         const { months } = await makeGetCategory({ money, monthStart })({ id }, context)
-        const found = months.map(({ start, end, entries, amount, parts }) => ({
+        const found = months.map(({ start, end, entries, amount, parts, largestBill }) => ({
           ...{ start, end, entries, amount },
           parts: parts.toSorted((a, b) => ((a.id ?? "") < (b.id ?? "") ? -1 : 1)),
+          largestBill,
         }))
         const right = plainCategory(home, id, 6)
         if (right.some(({ parts }) => parts.length > 1)) split++

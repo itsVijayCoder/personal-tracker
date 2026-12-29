@@ -14,6 +14,7 @@ import {
   manyEntries,
   monthsOfOne,
   stepsIn,
+  largestBill,
 } from "../domain"
 import { earlier, type MonthPorts, readCalendar } from "./calendar"
 import { withGuesses } from "./cards"
@@ -101,6 +102,9 @@ export const makeGetCategory =
           ...month,
           amount: isKnown ? parts.reduce((sum, { amount }) => sum + amount, 0) : null,
           parts,
+          largestBill: largestBill(
+            counted.map((sum) => ({ itemId: sum.itemId, amount: addsToCategory(sum) })),
+          ),
           entries: own.reduce((sum, { entries }) => sum + entries, 0),
         }
       }),

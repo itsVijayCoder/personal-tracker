@@ -109,7 +109,14 @@ function totalsOf(home: Household, { start, end }: PlainMonth) {
     })
     if (parts.length === 0) continue
     const amount = parts.reduce((sum, part) => sum + part.amount, 0)
-    byCategory.push({ id: main?.id ?? null, amount, parts: byId(parts) })
+    const ids = parts.map(({ id }) => id)
+    const largestBill = Math.max(
+      0,
+      ...(home.rows.items ?? []).map((item) =>
+        spentBy(spent.filter((one) => one.itemId === item.id && ids.includes(one.categoryId))),
+      ),
+    )
+    byCategory.push({ id: main?.id ?? null, amount, largestBill, parts: byId(parts) })
   }
 
   const paid = spent.filter(({ kind }) => kind === "out")
@@ -307,6 +314,7 @@ export function plainCategory(home: Household, categoryId: string, count: number
       ...{ start: toKey(month.start), end: toKey(month.end), entries: entries.length },
       amount: isKnown ? (own?.amount ?? 0) : null,
       parts: own?.parts ?? [],
+      largestBill: own?.largestBill ?? 0,
     }
   })
 }

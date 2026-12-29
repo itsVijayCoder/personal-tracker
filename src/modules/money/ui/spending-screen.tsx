@@ -1,6 +1,7 @@
 "use client"
 
 import { type ReactNode, Suspense, useState } from "react"
+import { useAnswerOfToday } from "@/client/use-answer"
 import { SkyFigure } from "@/components/patterns/sky-figure"
 import { EmptySkyline, Skyline } from "@/components/patterns/skyline"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
@@ -8,10 +9,13 @@ import { usePreferences } from "@/components/preferences/preferences"
 import { plainDayText, wholeDayText } from "@/components/text/day"
 import type { DateKey } from "@/shared/date"
 import { type Paise, rupees } from "@/shared/money"
-import { type MonthDay, monthDays, type MonthView } from "../domain"
+import { billsToCome, timelineContracts } from "@/modules/timeline/domain"
+import { budgetWarmth, type MonthDay, monthDays, type MonthView } from "../domain"
 import { type AskedMonth, MonthFigure, noMonthYet, NoMonth, useAskedMonth } from "./asked-month"
+import { useBudgetWords } from "./budget-words"
 import { SpendingLists } from "./later"
 import { MoneySky } from "./money-sky"
+import { useLists } from "./use-lists"
 
 interface SpendingScreenProps {
   /** Adds an expense, an income or a transfer. */
@@ -40,11 +44,13 @@ function Month({ month, buttons }: MonthProps) {
   const days = view === null ? [] : monthDays(view)
   const day = view !== null && picked?.of === view.month.start ? picked.day : null
   const chosen = day === null ? undefined : days[day]
+  const budget = useMonthlyBudget(view)
 
   return (
     <>
       <MoneySky
         current="/money"
+        warmth={chosen === undefined ? (budget?.warmth ?? 0) : 0}
         chart={
           view === null ? (
             <EmptySkyline />
@@ -63,7 +69,10 @@ function Month({ month, buttons }: MonthProps) {
           <MonthFigure
             month={month}
             what="Spent"
-            figure={(view) => ({ value: view.totals.spending, below: spanText(view) })}
+            figure={(view) => ({
+              value: view.totals.spending,
+              below: budget?.below ?? spanText(view),
+            })}
           />
         ) : (
           <OfDay day={chosen} />
@@ -82,6 +91,37 @@ function Month({ month, buttons }: MonthProps) {
       )}
     </>
   )
+}
+
+/**
+ * The budget of this month, with the bills that are still to come, which Home knows. None for a
+ * month that is over or was not seen from its first day: nobody knows what was left of that one.
+ */
+function useMonthlyBudget(view: MonthView | null): { below: string; warmth: number } | null {
+  const lists = useLists()
+  const home = useAnswerOfToday(timelineContracts.home, {})
+  const write = useWriteAmount()
+  const words = useBudgetWords()
+  const budget = lists.is === "there" ? lists.data.monthlyBudget : null
+  if (view === null || budget === null || view.after !== null) return null
+  const { today, month, trackingSince, totals } = view
+  if (trackingSince === null || trackingSince > month.start) return null
+
+  const spent = totals.spending
+  const said = words(budget, spent)
+  if (home.is !== "there") {
+    const rest = home.is === "failed" ? ", before bills to come" : ""
+    return { below: said + rest, warmth: budgetWarmth(budget, spent, 0) }
+  }
+  const toCome = billsToCome(home.data.snapshot.items, today, month.end)
+  const left = budget - spent
+  const rest =
+    toCome === 0
+      ? ""
+      : left >= toCome
+        ? `, ${write(toCome)} of it for bills`
+        : `, with ${write(toCome)} of bills to come`
+  return { below: said + rest, warmth: budgetWarmth(budget, spent, toCome) }
 }
 
 /** Which days the figure is about. */

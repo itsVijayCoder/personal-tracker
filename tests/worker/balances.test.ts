@@ -139,6 +139,7 @@ describe("after ten years of entries", () => {
       name,
       kind: "out",
       icon: "food",
+      budget: null,
       smaller: [],
     })
     const statements = batch.mock.calls.flatMap(([all]) => all)

@@ -96,6 +96,8 @@ export const categories = sqliteTable(
     parentId: text("parent_id").references((): AnySQLiteColumn => categories.id),
     icon: text().$type<NonNullable<Category["icon"]>>(),
     hidden: flag("hidden"),
+    /** Only a main one for expenses has one. A check would build the table anew, see `0002`. */
+    budget: integer(),
     starter: text().$type<NonNullable<Category["starter"]>>().unique(),
   },
   (table) => [

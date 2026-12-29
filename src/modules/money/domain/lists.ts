@@ -55,4 +55,6 @@ export interface MoneyLists {
   /** What an expense is paid with unless told otherwise. Null until there is an account for it. */
   payAccountId: string | null
   incomeAccountId: string | null
+  /** For everything that is spent in a month. Null for none. */
+  monthlyBudget: Paise | null
 }

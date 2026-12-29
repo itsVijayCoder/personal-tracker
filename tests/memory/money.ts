@@ -399,12 +399,12 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
       return Promise.resolve({
         categoryId: main,
         sums: store.rows("transactions").flatMap((row) => {
-          const { categoryId, date, kind, amount } = row
+          const { categoryId, date, kind, amount, itemId } = row
           if (categoryId === null || !parts.has(categoryId) || date > today) return []
           const place = months.findIndex((month) =>
             isWithin(date, { from: month.start, to: month.end }),
           )
-          const about = { categoryId, kind, amount, entries: 1 }
+          const about = { categoryId, itemId, kind, amount, entries: 1 }
           return [{ ...about, place: place < 0 ? null : place, due: due.get(row.id) ?? null }]
         }),
       })

@@ -102,6 +102,7 @@ export const categoryRow = (name: string, change: Partial<Category> = {}): Categ
   parentId: null,
   icon: change.parentId == null ? "food" : null,
   hidden: false,
+  budget: null,
   starter: null,
   ...change,
 })

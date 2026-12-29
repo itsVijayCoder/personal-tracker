@@ -102,7 +102,7 @@ describe.each(moneyWorlds)("words that corrections teach, in %s", (_, open) => {
     await app.saveEntry(spent("Tiffin", lunch.id))
     const { id, version, name } = categoryOf("Food")
     const saved = await app.saveCategory({
-      ...{ id, version, name, kind: "out", icon: "food", smaller: [] },
+      ...{ id, version, name, kind: "out", icon: "food", budget: null, smaller: [] },
     })
     expect(await known()).toEqual({ tiffin: food })
     await app.undo(saved)

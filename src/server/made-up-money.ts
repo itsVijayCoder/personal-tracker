@@ -88,7 +88,15 @@ const stored: StoredLists = {
     }),
   ],
   categories: [
-    { ...named("house"), kind: "out", parentId: null, icon: "home", hidden: false, starter: null },
+    {
+      ...named("house"),
+      kind: "out",
+      parentId: null,
+      icon: "home",
+      hidden: false,
+      budget: null,
+      starter: null,
+    },
   ],
   checks,
   statements: [
@@ -117,7 +125,7 @@ const stored: StoredLists = {
   settings: {
     ...{ ...row("settings"), timeZone: "UTC", payAccountId: "bank", incomeAccountId: "bank" },
     ...{ look: {}, layout: {}, cushion: 0, setUpNext: "bills", trackingSince: today },
-    lockAfter: 5,
+    ...{ lockAfter: 5, monthlyBudget: null },
   },
 }
 

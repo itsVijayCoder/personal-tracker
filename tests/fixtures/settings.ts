@@ -10,6 +10,7 @@ export const settingsRow = (different: Partial<StoredSettings> = {}): StoredSett
   payAccountId: null,
   incomeAccountId: null,
   cushion: 1_000_000,
+  monthlyBudget: null,
   setUpNext: "accounts",
   trackingSince: null,
   look: {},

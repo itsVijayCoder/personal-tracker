@@ -148,6 +148,7 @@ it("categories", async () => {
     kind: "out",
     name: "Garden",
     icon: "flag",
+    budget: 900_00,
     smaller: [{ id: idOf("Plants"), name: "Plants" }],
   }
   await app.saveCategory(garden)
@@ -159,6 +160,7 @@ it("categories", async () => {
     kind: "out",
     name: "Eating",
     icon: "coffee",
+    budget: null,
     smaller: [
       { id: idOf("Coffee"), name: "Coffee and tea" },
       { id: idOf("Snacks"), name: "Snacks" },

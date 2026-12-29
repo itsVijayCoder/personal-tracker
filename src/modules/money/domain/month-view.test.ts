@@ -8,7 +8,7 @@ const none: MonthTotals = {
   ...{ income: 0, spending: 0, everyday: 0, saved: 0, lent: 0, toLoans: 0, notSpentYet: 0 },
   ...{ byDay: [], byCategory: [], byAccount: [], refunds: 0, writtenOff: 0 },
 }
-const category = (id: string | null, amount: number) => ({ id, amount, parts: [] })
+const category = (id: string | null, amount: number) => ({ id, amount, largestBill: 0, parts: [] })
 /** From 1 to 10 December, seen on the 8th. */
 const view = (change: Partial<MonthView> = {}, totals: Partial<MonthTotals> = {}): MonthView => ({
   ...{ today: "2026-12-08", trackingSince: "2026-01-01" },

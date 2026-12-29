@@ -26,6 +26,7 @@ const newCategory = (name: string, change: Partial<CategoryInput> = {}): Categor
   kind: "out",
   name,
   icon: "pet",
+  budget: null,
   smaller: [],
   ...change,
 })
@@ -63,7 +64,7 @@ describe.each(moneyWorlds)("categories in %s", (_, open) => {
     const smaller = categories
       .filter(({ parentId }) => parentId === id)
       .map((one) => ({ id: one.id, name: one.name }))
-    return { id, version, kind, name, icon: icon ?? "food", smaller, ...change }
+    return { id, version, kind, name, icon: icon ?? "food", budget: null, smaller, ...change }
   }
   const main = async (kind = "out") =>
     (await app.lists()).categories

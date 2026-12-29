@@ -33,6 +33,20 @@ export const listRow: GalleryEntry = {
         <ListRow lead={<RowMark name="wallet" />} title="Wallet" note="Not used" />
       </Box>
     ),
+    "Against a limit": () => (
+      <Box>
+        {(["plain", "near", "over"] as const).map((tone, at) => (
+          <ListRow
+            key={tone}
+            lead={<RowMark name="food" />}
+            title="Food"
+            used={{ value: 5 + at * 4, max: 10, tone }}
+            note={["₹5 left of ₹10", "Only ₹1 left of ₹10", "₹3 over your ₹10 budget"][at]}
+            value={<Amount value={rupees(5 + at * 4)} />}
+          />
+        ))}
+      </Box>
+    ),
     Slim: () => (
       <Box>
         <ListRow

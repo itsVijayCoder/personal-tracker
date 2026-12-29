@@ -74,6 +74,7 @@ export interface CategoryMonth extends MoneyMonth {
   amount: Paise | null
   /** On itself and on its smaller ones, the largest first. */
   parts: MonthTotals["byCategory"][number]["parts"]
+  largestBill: Paise
   entries: number
 }
 
