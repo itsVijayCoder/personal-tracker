@@ -7,7 +7,7 @@ import { followDays } from "@/client/day-turn"
 import { useLock } from "@/client/stores/lock"
 import { useAnswer } from "@/client/use-answer"
 import { SkyCover, SkyScreen } from "@/components/patterns/sky-screen"
-import { takeStored } from "@/components/preferences/preferences"
+import { hideUntilKnown, takeStored } from "@/components/preferences/preferences"
 import { Button } from "@/components/ui/button"
 import { settingsContracts } from "@/modules/settings/domain"
 import { askState, followLock, useGate } from "./gate"
@@ -98,6 +98,7 @@ function StayOpen() {
     })
   }, [settings])
   const chosen = settings.is === "there" ? settings.data : undefined
+  useEffect(hideUntilKnown, [])
   useEffect(() => {
     if (chosen !== undefined) takeStored(chosen)
   }, [chosen])

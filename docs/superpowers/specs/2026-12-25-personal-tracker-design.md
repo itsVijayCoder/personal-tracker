@@ -434,7 +434,7 @@ The app must work well without ever opening Settings. Each row shows its current
 - **Sky colours change the clear sky only.** On a tight day every sky still turns warm, so the warning means the same in all four.
 - **Four of each, not a colour wheel.** Every pair was measured for contrast, by day and by night. A free choice could make text unreadable.
 - **Hide amounts** replaces every figure with dots. Charts keep their shape and lose their labels. It is also in the More menu, for when someone is next to you.
-- Look and Hide amounts are also kept on the device, so the lock screen has the right colours and hidden figures never flash. They reveal nothing about your money or health.
+- Look and Hide amounts are also kept on the device, so the lock screen has the right colours and hidden figures never flash. Until it is known what was chosen on another device, a device that is opened shows dots. They reveal nothing about your money or health.
 - The bottom bar always has Home and Add. A place that is not in the bar appears in the More menu, so nothing can be lost.
 - Money always stays on the Add screen. Health, Idea, Document and Reminder can be hidden.
 - **Lists share one design:** a row for each thing, New at the top, and Reorder, which shows up and down buttons that also work with a keyboard. Accounts, types, categories and measures all use it.

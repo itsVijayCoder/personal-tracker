@@ -43,6 +43,14 @@ export function setPreferences(change: Partial<Look>): void {
   }
 }
 
+/**
+ * Hides figures until the settings of the owner are here, who may have hidden them on another device.
+ * The device does not keep it, as nobody chose it.
+ */
+export const hideUntilKnown = (): void => {
+  usePreferences.setState({ hidden: true })
+}
+
 /** Follows what is stored for the owner. It may be a whole answer, of which only the look is kept. */
 export const takeStored = (settings: Look): void => {
   setPreferences(preferences.parse(settings))

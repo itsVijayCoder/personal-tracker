@@ -4,7 +4,8 @@ import { page, userEvent } from "vitest/browser"
 import { closeApp } from "@/client/changes"
 import { makeQueryClient } from "@/client/query-client"
 import { useLock } from "@/client/stores/lock"
-import { setPreferences, usePreferences } from "@/components/preferences/preferences"
+import { Amount } from "@/components/patterns/amount"
+import { readStored, setPreferences, usePreferences } from "@/components/preferences/preferences"
 import { readSettings, type Settings, settingsContracts } from "@/modules/settings/domain"
 import { useAnswer } from "@/client/use-answer"
 import { settingsRow } from "../../../../tests/fixtures/settings"
@@ -59,6 +60,7 @@ beforeEach(() => {
   router.replace.mockClear()
   useGate.setState(useGate.getInitialState(), true)
   useLock.setState({ state: "open" })
+  setPreferences(usePreferences.getInitialState())
   passkeys = fakePasskeys()
   // The browser wants a press first, as most of these tests press.
   passkeys.refuse("NotAllowedError")
@@ -331,6 +333,25 @@ describe("the look that was chosen", () => {
     lockNow(client)
     await expect.element(heading("Hello again")).toBeVisible()
     expect(dataset).toMatchObject({ theme: "night", sky: "sea" })
+  })
+
+  it("hides every figure until it is known whether they were hidden on another device", async () => {
+    settings = { ...settings, hidden: true }
+    const answer = Promise.withResolvers<Settings>()
+    server.on(settingsContracts.get, () => answer.promise)
+    start(<Amount value={57_000_00} />)
+    await expect.element(page.getByText("₹••••")).toBeVisible()
+    expect(text()).not.toContain("57,000")
+    // Nobody has chosen it, so the device does not keep it.
+    expect(readStored().hidden).toBe(false)
+    answer.resolve(settings)
+    await expect.poll(() => readStored().hidden).toBe(true)
+    expect(text()).not.toContain("57,000")
+  })
+
+  it("shows the figures once it is known that they are not hidden", async () => {
+    start(<Amount value={57_000_00} />)
+    await expect.element(page.getByText("₹57,000")).toBeVisible()
   })
 
   it("follows a change that was made elsewhere, when it is read again", async () => {
