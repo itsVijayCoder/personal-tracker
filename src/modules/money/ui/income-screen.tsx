@@ -7,7 +7,7 @@ import { useWriteAmount } from "@/components/patterns/use-write-amount"
 import { usePreferences } from "@/components/preferences/preferences"
 import { monthText, plainDayText, shortMonthText } from "@/components/text/day"
 import type { Paise } from "@/shared/money"
-import { type MoneyHistory, moneyContracts, type MonthView } from "../domain"
+import { isWholeMonth, type MoneyHistory, moneyContracts, type MonthView } from "../domain"
 import {
   type AskedMonth,
   MonthFigure,
@@ -69,10 +69,11 @@ function leftText(
   const amount = write(Math.abs(notSpentYet))
   if (hidden) return `${amount} left or short`
   // What came in before the first day is not known, so this is not all of the month.
-  const since =
-    trackingSince !== null && trackingSince > month.start && trackingSince <= month.end
+  const since = isWholeMonth(month, trackingSince)
+    ? ""
+    : trackingSince !== null && trackingSince <= month.end
       ? ` since ${plainDayText(trackingSince, today)}, when you began`
-      : ""
+      : ", of what you added here"
   if (notSpentYet < 0) return `${amount} more went out${since}`
   if (after === null) return `${amount} not spent yet${since}`
   const share = income > 0 ? `, ${Math.floor((notSpentYet * 100) / income)}%` : ""

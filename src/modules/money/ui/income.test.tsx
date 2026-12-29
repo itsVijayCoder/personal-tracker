@@ -239,6 +239,13 @@ describe("what is not known", () => {
     await says("Received this month₹0₹0₹18,900 more went out since 4 Dec, when you began")
     await partSays("Came in", "Nothing received yet.")
   })
+
+  it("says of an earlier month that only what was added is known", async () => {
+    await putBehind({ ...behindIt, ...since("2026-12-04") })
+    show()
+    await month("November")
+    await says("Received in November₹40,000₹40,000₹30,000 kept, 75%, of what you added here")
+  })
 })
 
 it("does not say which way it went while amounts are hidden, nor any share", async () => {
