@@ -69,8 +69,7 @@ function onCards(accounts: readonly ListedAccount[], write: (amount: Paise) => s
   const owing = cards.filter(({ balance }) => balance < 0)
   const [one] = owing
   if (one !== undefined) {
-    const owed = owing.reduce((sum, { balance }) => sum - balance, 0)
-    return `${write(owed)} owed on ${owing.length === 1 ? one.name : `${owing.length} cards`}`
+    return `${write(0 - wealthIn(open).cards)} owed on ${owing.length === 1 ? one.name : `${owing.length} cards`}`
   }
   if (cards.length > 0) return `nothing owed on your ${cards.length === 1 ? "card" : "cards"}`
   return `in ${open.length} ${open.length === 1 ? "account" : "accounts"}`
