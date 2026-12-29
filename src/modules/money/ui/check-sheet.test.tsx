@@ -343,7 +343,7 @@ it("gives no amount away while amounts are hidden, but shows what is typed", asy
   expect(document.body.textContent).not.toMatch(/₹ ?\d/)
   await expect.element(amount).toHaveValue("18800")
   await say("Electricity", "No")
-  await says("₹•••• less than the app thought.")
+  await says("₹•••• more or less than the app thought.")
   await press("Save amount")
   await closed()
   expect(message()).toBe("Main bank updated to ₹••••")

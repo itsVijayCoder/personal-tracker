@@ -43,11 +43,14 @@ const told = (page: Page) =>
 
 /** A number beside a sign, one as large as money is written, or a part of one in percent. */
 const figures = /[₹]\s?[-−+]?\d[\d,.]*|\d,\d{2,3}\b|\d+% of/g
+/** Which way an amount goes says something about it too. */
+const ways = /(?<!or )(more|less)( owed)? than|(over|left) today|more came back/g
 const figuresOn = async (page: Page) => [
   // The two ways to write a large number, which can be chosen under Look.
   ...(await told(page))
     .replaceAll(/1,00,000(?=100,000)|(?<=1,00,000)100,000/g, "")
     .matchAll(figures),
+  ...(await told(page)).matchAll(ways),
 ]
 const expectNoFigure = async (page: Page, where: string) => {
   expect((await figuresOn(page)).map(String), where).toEqual([])

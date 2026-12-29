@@ -12,6 +12,7 @@ import { SkyFigure } from "@/components/patterns/sky-figure"
 import { EmptySkyline, Skyline } from "@/components/patterns/skyline"
 import { TryAgain } from "@/components/patterns/try-again"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
+import { usePreferences } from "@/components/preferences/preferences"
 import { monthText, plainDayText, wholeDayText } from "@/components/text/day"
 import { buttonVariants } from "@/components/ui/button"
 import { type DateKey, dateKey, todayIn } from "@/shared/date"
@@ -151,6 +152,7 @@ function spanText({ today, month: { start, end }, trackingSince }: MonthView): s
 /** All that was spent on a day, bills too, which its bar leaves out. */
 function OfDay({ day: { date, spending, everyday } }: { day: MonthDay }) {
   const write = useWriteAmount()
+  const { hidden } = usePreferences()
   const bills = (spending ?? 0) - (everyday ?? 0)
   return (
     <SkyFigure
@@ -162,7 +164,7 @@ function OfDay({ day: { date, spending, everyday } }: { day: MonthDay }) {
           ? "Not known"
           : bills !== 0
             ? `with ${write(bills)} of bills`
-            : spending < 0
+            : spending < 0 && !hidden
               ? "more came back than you spent"
               : "everyday spending"
       }

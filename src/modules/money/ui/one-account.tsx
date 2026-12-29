@@ -111,6 +111,7 @@ interface SixMonthsProps {
 
 function SixMonths({ view: { today, months, balances }, name, owes }: SixMonthsProps) {
   const write = useWriteAmount()
+  const { hidden } = usePreferences()
   const start = balances[0]?.date ?? today
   const known = balances.flatMap(({ date, amount }) =>
     // What is owed is drawn above the line, as it is said without a minus.
@@ -149,7 +150,7 @@ function SixMonths({ view: { today, months, balances }, name, owes }: SixMonthsP
                 ? "six months ago"
                 : `on ${plainDayText(first.date, today)}`,
           },
-          write,
+          { write, hidden },
         )}
       </p>
     </div>

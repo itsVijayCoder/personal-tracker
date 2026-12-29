@@ -13,6 +13,7 @@ import { SectionLink } from "@/components/patterns/section-link"
 import { ShowMore } from "@/components/patterns/show-more"
 import { SplitBar } from "@/components/patterns/split-bar"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
+import { usePreferences } from "@/components/preferences/preferences"
 import { monthText, plainDayText, wholeDayText } from "@/components/text/day"
 import { Button } from "@/components/ui/button"
 import { isKnown, safeToSpend, timelineContracts } from "@/modules/timeline/domain"
@@ -29,6 +30,7 @@ import {
 } from "../domain"
 import { iconOf } from "./account-type"
 import { Balance } from "./balance"
+import { moreOrLess } from "./change-text"
 import { EntryRow } from "./entry-row"
 import { EntryRows } from "./entry-rows"
 import { RepeatingLink } from "./repeating-link"
@@ -137,6 +139,7 @@ function Today({ view: { today, totals }, lists }: PartProps) {
 function TodaysSum({ spent }: { spent: Paise }) {
   const home = useAnswerOfToday(timelineContracts.home, {})
   const write = useWriteAmount()
+  const { hidden } = usePreferences()
   const isThere = home.is === "there" && isKnown(home.data.snapshot)
   const { share, leftToday } = isThere
     ? safeToSpend(home.data.snapshot)
@@ -148,7 +151,8 @@ function TodaysSum({ spent }: { spent: Paise }) {
         <Amount value={spent} size="sum" />
         {share > 0 && (
           <span className="text-sm text-muted-foreground">
-            {write(Math.abs(leftToday))} {isOver ? "over today’s share" : "left today"}
+            {write(Math.abs(leftToday))}{" "}
+            {hidden ? "over or under today’s share" : isOver ? "over today’s share" : "left today"}
           </span>
         )}
       </p>
@@ -298,11 +302,10 @@ function PaidWith({ account, amount, lists }: PaidWithProps) {
   )
 }
 
-const moreOrLess = (change: Paise) => (change < 0 ? "less" : "more")
-
 /** The month against the same days of the one before, once that one was tracked from its start. */
 function AgainstLast({ view, lists }: PartProps) {
   const write = useWriteAmount()
+  const { hidden } = usePreferences()
   const found = againstLastMonth(view)
   if (found === null) return null
   const { change, most, quietDays } = found
@@ -318,7 +321,7 @@ function AgainstLast({ view, lists }: PartProps) {
           ) : (
             <p>
               <b>
-                {write(Math.abs(change))} {moreOrLess(change)}
+                {write(Math.abs(change))} {moreOrLess(change, hidden)}
               </b>{" "}
               than by the same day {before}.
             </p>
@@ -326,7 +329,7 @@ function AgainstLast({ view, lists }: PartProps) {
           {most !== null && (
             <p>
               The biggest change is <b>{nameOf(most.id)}</b>, {write(Math.abs(most.change))}{" "}
-              {moreOrLess(most.change)}.
+              {moreOrLess(most.change, hidden)}.
             </p>
           )}
           {quietDays === 0 ? (

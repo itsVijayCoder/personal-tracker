@@ -15,12 +15,14 @@ import { SheetForm } from "@/components/patterns/sheet-form"
 import { TryAgain } from "@/components/patterns/try-again"
 import type { Sheet } from "@/components/patterns/use-sheet"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
+import { usePreferences } from "@/components/preferences/preferences"
 import { plainDayText } from "@/components/text/day"
 import { type MoneySnapshot, timelineContracts } from "@/modules/timeline/domain"
 import { newId } from "@/shared/id"
 import type { Paise } from "@/shared/money"
 import { behaviourOf, type CheckInput, type ListedAccount, moneyContracts } from "../domain"
 import { BeforeCheckRow } from "./before-check-row"
+import { moreOrLess } from "./change-text"
 import { type CheckDraft, checkForm, startCheck } from "./check-form"
 import { useSettled } from "./use-settled"
 
@@ -78,6 +80,7 @@ interface CheckFormProps {
 function CheckForm({ account, owes, snapshot, open, onDone }: CheckFormProps) {
   const { id: accountId, name } = account
   const write = useWriteAmount()
+  const { hidden } = usePreferences()
   const [draft, setDraft] = useState(() => startCheck(newId()))
   const [tried, setTried] = useState(false)
   const { sent, refusal, send, forget } = useSendCheck({ name, owes, open, onDone })
@@ -175,17 +178,20 @@ function CheckForm({ account, owes, snapshot, open, onDone }: CheckFormProps) {
       <p role="status" className="min-h-5 text-sm text-muted-foreground">
         {isLost
           ? "The last try may have worked. Try again to be sure."
-          : gap !== null && differenceText(gap, owes, write)}
+          : gap !== null && differenceText(gap, owes, { write, hidden })}
       </p>
     </SheetForm>
   )
 }
 
 /** What nobody could explain. More that is owed is less money. */
-function differenceText(gap: Paise, owes: boolean, write: (amount: Paise) => string): string {
+function differenceText(
+  gap: Paise,
+  owes: boolean,
+  { write, hidden }: { write: (amount: Paise) => string; hidden: boolean },
+): string {
   if (gap === 0) return "They match."
-  const more = owes ? gap < 0 : gap > 0
-  const how = `${more ? "more" : "less"}${owes ? " owed" : ""}`
+  const how = `${moreOrLess(owes ? 0 - gap : gap, hidden)}${owes ? " owed" : ""}`
   return `${write(Math.abs(gap))} ${how} than the app thought. Saving uses your figure.`
 }
 

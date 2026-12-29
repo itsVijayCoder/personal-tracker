@@ -379,6 +379,14 @@ it("shows a closed account in the months it paid in", async () => {
     .toHaveAttribute("href", `/money/account?id=${idOf("Cash")}`)
 })
 
+it("does not say which way an amount goes while amounts are hidden", async () => {
+  setPreferences({ hidden: true })
+  await show()
+  await partSays("Today", "₹•••• over or under today’s share")
+  await partSays("Against last month", "₹•••• more or less than by the same day last month.")
+  await partSays("Against last month", "The biggest change is Food, ₹•••• more or less.")
+})
+
 it("gives no amount away while amounts are hidden", async () => {
   setPreferences({ hidden: true })
   await show()

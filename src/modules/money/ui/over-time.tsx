@@ -11,6 +11,7 @@ import { Section } from "@/components/patterns/section"
 import { TrendLine } from "@/components/patterns/trend-line"
 import { TryAgain } from "@/components/patterns/try-again"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
+import { usePreferences } from "@/components/preferences/preferences"
 import { monthText, shortMonthText } from "@/components/text/day"
 import type { Paise } from "@/shared/money"
 import {
@@ -71,6 +72,7 @@ interface TrendProps {
 
 function Trend({ history, lists, view }: TrendProps) {
   const write = useWriteAmount()
+  const { hidden } = usePreferences()
   const { today } = history
   const found = overTime(history, lists)
   // The lists and the history are read again after a change, one a moment before the other.
@@ -109,7 +111,7 @@ function Trend({ history, lists, view }: TrendProps) {
               from: from == null || first === points.length - 1 ? undefined : from,
               ...{ to: to ?? 0, when },
             },
-            write,
+            { write, hidden },
           )}
         </p>
         {added.length > 0 && <p>{addedText(added.map(({ name }) => name))}</p>}
