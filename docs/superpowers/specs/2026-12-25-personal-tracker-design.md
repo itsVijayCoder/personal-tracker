@@ -353,7 +353,7 @@ Two separate things. **Signing in** proves who you are on a new device and is ra
 **Spending**
 
 - The header shows spending this month, what is left of the budget, and how much of that is for bills still to come. A month that is over, and the one in which somebody began, show their days instead: nobody knows what the budget was, or all that was spent. Arrows move between months.
-- A month that was not seen from its first day can miss salaries, expenses and refunds. So a figure of it, here, on Income, on Plan and of a category, says that it is by what was added here, and neither "at most", "at least" nor "since" a day.
+- A month that was not seen from its first day can miss salaries, expenses and refunds. So the figure above it, here, on Income and of a category, and every budget held against it, says that it is by what was added here, and neither "at most", "at least" nor "since" a day. The bars of six months draw what was added.
 - **The skyline:** one bar for each day's everyday spending, leaving out bills and subscriptions so that rent does not flatten the rest. A dashed line marks a usual day. Drag, tap or use the arrow keys to pick a day; the figure and the list below then show only that day. "Whole month" returns.
 - **Today:** what you spent today against today's share, and today's entries.
 - **Where it went:** categories, largest first. Every bar is the same blue, so no colour has to be learned; the icon and name carry the meaning. Amber means over 90% of a budget, red means over it. A category that is mostly one bill, such as rent, is not marked amber.
