@@ -11,7 +11,8 @@ const mostRows = 200
 /** One planned thing as the screen showed it, and what somebody said about it. */
 const answeredRow = z.strictObject({
   key: rowKey,
-  amount: z.int().min(1),
+  /** What it does to the account: below zero for what leaves it. */
+  change: z.int().refine((change) => change !== 0),
   /** The account on its other side. Null for what was bought or came in. */
   otherId: id.nullable(),
   /** What the app believed: whether it had happened. */

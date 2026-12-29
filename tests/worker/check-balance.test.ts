@@ -627,6 +627,22 @@ describe.each(moneyWorlds)("the real figure of an account on %s", (_, open) => {
       expect([await holds(bank), await holds(savings)]).toEqual([20_000, 10_000])
     })
 
+    it("when a transfer goes the other way round than it did", async () => {
+      const transfer = once("Transfer", today, 1_000, {
+        ...{ entryKind: "move", label: "move", toAccountId: savings },
+      })
+      await start({ holds: { "Main bank": 20_000, Savings: 8_000 }, items: [transfer] })
+      const asked = await input(19_000, { answers: { Transfer: true } })
+      const { id, version, name, amount, categoryId, startsOn } = transfer
+      await app.saveItem({
+        ...{ id, version, name, amount, categoryId, startsOn, rule: { repeats: "once" } },
+        ...{ entryKind: "move", label: "move", accountId: savings, toAccountId: bank },
+        ...{ isMainIncome: false, trialEnds: null, tracksUse: false, cancelUrl: null },
+      })
+      expect(await refusal(app.checkBalance(asked))).toMatch(/has changed/)
+      expect([await holds(bank), await holds(savings)]).toEqual([20_000, 8_000])
+    })
+
     it("a closed account, and somebody else's", async () => {
       const asked = await input(20)
       expect(await refusal(app.checkBalance({ ...asked, accountId: ravi }))).toMatch(

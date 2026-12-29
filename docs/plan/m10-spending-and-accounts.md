@@ -15,7 +15,7 @@
 // GET /api/money/entries?on= -> the entries of the chosen day, by the route of All entries
 // GET /api/money/history?months=6 -> income, spending, paid to loans; balances by account at the end of each month and before the first
 // GET /api/money/account?id= , GET /api/money/category?id=
-// POST /api/money/check-balance { id, accountId, date, amount, rows: [{ key, amount, otherId, was, happened, beforeOther }],
+// POST /api/money/check-balance { id, accountId, date, amount, rows: [{ key, change, otherId, was, happened, beforeOther }],
 //   missedWithdrawal } -> every row that the screen showed, what it said there and what was answered
 <ChartFrame title table> <Skyline> <PairedBars> <TrendLine> <WalletStack>   // every chart has a text version from ChartFrame
 ```

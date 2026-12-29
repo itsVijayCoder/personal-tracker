@@ -195,7 +195,7 @@ export async function runMoney(
   )
   // The day after both were due, when neither has gone out.
   const soon = "2026-01-09"
-  const taken = { amount: 100, was: true, happened: false, beforeOther: null }
+  const taken = { change: -100, was: true, happened: false, beforeOther: null }
   await makeCheckBalance(ports)(
     {
       ...{ id: "new", accountId: "bank", date: soon, amount: 0, missedWithdrawal: null },

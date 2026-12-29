@@ -26,7 +26,7 @@ const form = (change: Partial<CheckDraft>, on = facts(), of = about) =>
   checkForm(on, of, { ...startCheck(id), ...change }, now)
 const planned = `power ${today}`
 /** An answer is about the row as it was shown. */
-const key = `${planned} 120000 none`
+const key = `${planned} -120000 none`
 
 describe("the sheet for the real figure of an account", () => {
   it("shows what is planned around today, with what the app believes, before anything is typed", () => {
@@ -79,7 +79,7 @@ describe("the sheet for the real figure of an account", () => {
     })
     const accounts = [holds(bank, 20_000_00, "2026-12-20"), holds(cash, 2_100_00)]
     const on = facts({ accounts, items: open(toCash) })
-    const row = `atm ${today} 200000 ${cash.id}`
+    const row = `atm ${today} -200000 ${cash.id}`
     expect(form({ figure: "18000" }, on).rows[0]?.other).toBeNull()
     const said = { figure: "18000", happened: { [row]: true } }
     expect(form(said, on).rows[0]?.other).toEqual({ name: "Cash", before: false })

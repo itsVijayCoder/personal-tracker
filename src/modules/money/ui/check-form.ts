@@ -57,7 +57,7 @@ interface About {
   owes: boolean
 }
 
-const keyOf = ({ key, amount, otherId }: CheckRow) => `${key} ${amount} ${otherId ?? "none"}`
+const keyOf = ({ key, change, otherId }: CheckRow) => `${key} ${change} ${otherId ?? "none"}`
 
 /** What the sheet shows for what was typed and answered so far, by the rule of the server. */
 export function checkForm(
@@ -92,8 +92,8 @@ export function checkForm(
   }
 
   const rows = planned.flatMap(({ row, answer, beforeOther }) => {
-    const { key, amount, otherId, happened: was } = row
-    return answer === null ? [] : [{ key, amount, otherId, was, happened: answer, beforeOther }]
+    const { key, change, otherId, happened: was } = row
+    return answer === null ? [] : [{ key, change, otherId, was, happened: answer, beforeOther }]
   })
   const read = checkInput.shape.amount.safeParse(amount)
   if (!read.success) return { ...form, problem: read.error.issues[0]?.message ?? null }

@@ -259,9 +259,9 @@ function actorFor(app: MoneyApp, from: DateKey) {
     const rows = rowsFor(snapshot, accountId, amount).map((row, index) => {
       const said = happened[index] === true
       const isAsked = said !== row.happened && row.asksAbout !== null
-      const { key, amount: planned, otherId, happened: was } = row
+      const { key, change, otherId, happened: was } = row
       const beforeOther = isAsked ? heldByOther : null
-      return { key, amount: planned, otherId, was, happened: said, beforeOther }
+      return { key, change, otherId, was, happened: said, beforeOther }
     })
     const date = snapshot.today
     const input = { id: newId(), accountId, date, amount, rows, missedWithdrawal: null }

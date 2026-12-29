@@ -196,12 +196,12 @@ describe("the real figure of an account, in any household", () => {
             }
             const input: CheckInput = {
               ...{ id: newId(), date: today, ...about, missedWithdrawal: null },
-              rows: rows.flatMap(({ key, amount, otherId, happened: was, asksAbout }, index) => {
+              rows: rows.flatMap(({ key, change, otherId, happened: was, asksAbout }, index) => {
                 const happened = said[index] ?? null
                 if (happened === null) return []
                 const isAsked = happened !== was && asksAbout !== null
                 const beforeOther = isAsked ? one.before[index] === true : null
-                return [{ key, amount, otherId, was, happened, beforeOther }]
+                return [{ key, change, otherId, was, happened, beforeOther }]
               }),
             }
             const known = { now: app.clock.now, idFor: (key: string) => `new ${key}` }

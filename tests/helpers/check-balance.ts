@@ -34,14 +34,14 @@ export function checkFor(
   { answers = {}, heldByOther = [], withdrawal = false }: Said = {},
 ): CheckInput {
   const rows = rowsFor(snapshot, accountId, amount).flatMap((row) => {
-    const { key, name, amount: planned, otherId, happened: was, mustAnswer, asksAbout } = row
+    const { key, name, change, otherId, happened: was, mustAnswer, asksAbout } = row
     const said = answers[name]
     // It cannot be saved then, so the server hears of what is missing.
     if (said === undefined && mustAnswer) return []
     const happened = said ?? was
     const isAsked = happened !== was && asksAbout !== null
     const beforeOther = isAsked ? heldByOther.includes(name) : null
-    return [{ key, amount: planned, otherId, was, happened, beforeOther }]
+    return [{ key, change, otherId, was, happened, beforeOther }]
   })
   const { today: date } = snapshot
   const input: CheckInput = { id: newId(), accountId, date, amount, rows, missedWithdrawal: null }
