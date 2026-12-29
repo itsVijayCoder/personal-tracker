@@ -138,6 +138,22 @@ describe("debt on Plan", () => {
     await debtSays("Show amounts to see what paying more each month would do.")
     expect(words(debt)).not.toMatch(/month\w* sooner|Debt-free|\d,\d/)
   })
+
+  it("says only what is missing of a loan while amounts are hidden", async () => {
+    setPreferences({ hidden: true })
+    // One without a rate, and one that never clears.
+    await putBehind(owing([pays("Bike loan", 4_000_00, null), pays("Laptop loan", 100_00, 2400)]))
+    show()
+    await debtSays(/Bike loan Its rate is not known\./)
+    expect(words(debt)).not.toMatch(/Gone in|20\d\d|never|Laptop loan/)
+  })
+
+  it("names a loan that nothing pays, also while amounts are hidden", async () => {
+    setPreferences({ hidden: true })
+    await putBehind(owing([pays("Laptop loan", 3_000_00, 2400)]))
+    show()
+    await debtSays(/Bike loan Nothing is planned to pay it\./)
+  })
 })
 
 describe("Make this my plan", () => {

@@ -43,6 +43,7 @@ function Known({ account, lists, snapshot }: KnownProps) {
   if (loan === undefined)
     return <p className="py-3 text-muted-foreground">Its payments are not known yet.</p>
   const { state, alone, payerId, rateKnown } = loan
+  const { text } = wordsOf(loan)
   const payer = lists.accounts.find(({ id }) => id === payerId)?.name ?? "your bank"
   return (
     <>
@@ -59,8 +60,7 @@ function Known({ account, lists, snapshot }: KnownProps) {
           <Amount value={alone.interest} />
         </Fact>
       )}
-      {/* How long it takes would say how much is owed. */}
-      {(!hidden || state === null) && <p className="py-3 text-sm">{wordsOf(loan).text}</p>}
+      {text !== "" && <p className="py-3 text-sm">{text}</p>}
     </>
   )
 }
