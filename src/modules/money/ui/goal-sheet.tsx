@@ -6,6 +6,7 @@ import { ChipRow } from "@/components/patterns/chip-row"
 import { Meter } from "@/components/patterns/meter"
 import { ResponsiveSheet } from "@/components/patterns/responsive-sheet"
 import { SettingRow } from "@/components/patterns/setting-row"
+import { TryAgain } from "@/components/patterns/try-again"
 import { type Sheet, useSheet } from "@/components/patterns/use-sheet"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
 import { usePreferences } from "@/components/preferences/preferences"
@@ -125,9 +126,12 @@ const usual = [500_00, 1_000_00, 2_000_00]
 function AddTo({ goal, lists, onDone }: Pick<GoalProps, "goal" | "lists" | "onDone">) {
   const { id: goalId, name, monthly } = goal
   const { hidden, sign, grouping } = usePreferences()
-  const snapshot = useKept(useAnswer(timelineContracts.moneySnapshot, {}))
+  const figures = useAnswer(timelineContracts.moneySnapshot, {})
+  const snapshot = useKept(figures)
   const save = useSaveTowards(name)
-  if (snapshot === undefined) return null
+  if (snapshot === undefined) {
+    return figures.is === "failed" ? <TryAgain why={figures.why} onRetry={figures.retry} /> : null
+  }
   const known = { lists, snapshot }
   const draft = (amount: number | null) => draftForGoal(goalId, amount, known, newId())
   const example = draft(null)

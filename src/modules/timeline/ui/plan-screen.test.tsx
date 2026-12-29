@@ -15,6 +15,7 @@ import { settingsRow } from "../../../../tests/fixtures/settings"
 import { WithAddress } from "../../../../tests/helpers/address"
 import {
   behind,
+  field,
   gone,
   open,
   press,
@@ -23,6 +24,7 @@ import {
   sheet,
 } from "../../../../tests/helpers/entry-screen"
 import { refuse } from "../../../../tests/helpers/fake-server"
+import { moneyContracts } from "@/modules/money/domain"
 import { timelineContracts } from "../domain"
 import { PlanScreen } from "."
 // Fetched before the first test, so that no test waits for it to be built.
@@ -284,4 +286,29 @@ it("says not which is more while amounts are hidden", async () => {
   show()
   await says("Bills ₹••••")
   expect(document.body.textContent).not.toMatch("more than")
+})
+
+describe("a sheet whose facts cannot be read", () => {
+  const readAgain = async (mend: () => void) => {
+    show()
+    await press("Add bill")
+    await expect.poll(() => words(sheet("New bill"))).toMatch(/Try later\. ?Try again/)
+    mend()
+    await userEvent.click(sheet("New bill").getByRole("button", { name: "Try again" }))
+    await expect.element(field("Name")).toBeVisible()
+  }
+
+  it("says so and tries again: the figures", async () => {
+    behind.server.on(timelineContracts.moneySnapshot, () => refuse("rule", "Try later."))
+    await readAgain(() => {
+      behind.server.on(timelineContracts.moneySnapshot, behind.app.snapshot)
+    })
+  })
+
+  it("says so and tries again: the lists", async () => {
+    behind.server.on(moneyContracts.lists, () => refuse("rule", "Try later."))
+    await readAgain(() => {
+      behind.server.on(moneyContracts.lists, behind.app.lists)
+    })
+  })
 })

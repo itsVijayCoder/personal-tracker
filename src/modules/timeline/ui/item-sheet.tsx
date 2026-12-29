@@ -1,11 +1,13 @@
 "use client"
 
 import { useState } from "react"
-import { useAnswer, useKept } from "@/client/use-answer"
+import { type Answer, useAnswer, useKept } from "@/client/use-answer"
 import { ButtonPair } from "@/components/patterns/button-pair"
 import { ListRow } from "@/components/patterns/list-row"
 import { ResponsiveSheet } from "@/components/patterns/responsive-sheet"
+import { RowShapes } from "@/components/patterns/rows-loading"
 import { SettingRow } from "@/components/patterns/setting-row"
+import { TryAgain } from "@/components/patterns/try-again"
 import type { Sheet } from "@/components/patterns/use-sheet"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
 import { dateText } from "@/components/text/day"
@@ -18,7 +20,7 @@ import {
   HeldWords,
   saveWords,
   useHeld,
-  useListsOfForm,
+  useLists,
 } from "@/modules/money/ui"
 import type { DateKey } from "@/shared/date"
 import { newId } from "@/shared/id"
@@ -48,9 +50,9 @@ const titles = { bill: "New bill", subscription: "New subscription", income: "Ne
 /** Adds a bill, a subscription or income, and changes one, ends it, or says what became of a date. */
 export function ItemSheet({ sheet }: { sheet: Sheet<ItemAbout> }) {
   const { about, times, open, onOpenChange } = sheet
-  const lists = useListsOfForm()
-  const snapshot = useKept(useAnswer(timelineContracts.moneySnapshot, {}))
-  if (lists === undefined || snapshot === undefined || about === undefined) {
+  const [listsNow, figures] = [useLists(), useAnswer(timelineContracts.moneySnapshot, {})] as const
+  const [lists, snapshot] = [useKept(listsNow), useKept(figures)]
+  if (about === undefined) {
     return (
       <ResponsiveSheet open={false} onOpenChange={onOpenChange} title="">
         {null}
@@ -63,15 +65,29 @@ export function ItemSheet({ sheet }: { sheet: Sheet<ItemAbout> }) {
       onOpenChange={onOpenChange}
       title={typeof about === "string" ? titles[about] : about.next.item.name}
     >
-      <Content
-        key={times}
-        {...{ about, lists, snapshot, open }}
-        onDone={() => {
-          onOpenChange(false)
-        }}
-      />
+      {lists === undefined || snapshot === undefined ? (
+        <NotRead answers={[listsNow, figures]} />
+      ) : (
+        <Content
+          key={times}
+          {...{ about, lists, snapshot, open }}
+          onDone={() => {
+            onOpenChange(false)
+          }}
+        />
+      )}
       <AskingGoals isOpen={open} />
     </ResponsiveSheet>
+  )
+}
+
+/** What a form needs is on its way, or could not be read. */
+function NotRead({ answers }: { answers: readonly Answer<object>[] }) {
+  const failed = answers.find(({ is }) => is === "failed")
+  return failed?.is === "failed" ? (
+    <TryAgain why={failed.why} onRetry={failed.retry} />
+  ) : (
+    <RowShapes />
   )
 }
 
