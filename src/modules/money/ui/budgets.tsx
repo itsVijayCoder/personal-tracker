@@ -23,7 +23,7 @@ import {
   type MoneyLists,
   type MonthView,
 } from "../domain"
-import { useBudgetWords } from "./budget-words"
+import { useBudgetWarning, useBudgetWords } from "./budget-words"
 import { MonthBudgetSheet, OfferSheet } from "./later"
 import { WithLists } from "./with-lists"
 
@@ -91,6 +91,8 @@ interface WholeProps {
 /** All that was spent this month against its budget. */
 function Whole({ view: { today, month, trackingSince, totals }, budget, change }: WholeProps) {
   const write = useWriteAmount()
+  const tone = budgetTone(budget, totals.spending, 0)
+  const warning = useBudgetWarning()(budget, totals.spending, tone)
   const isWhole = trackingSince !== null && trackingSince <= month.start
   const when = isWhole ? "this month" : `since ${plainDayText(trackingSince ?? month.start, today)}`
   return (
@@ -106,12 +108,8 @@ function Whole({ view: { today, month, trackingSince, totals }, budget, change }
           Change
         </Button>
       </div>
-      <Meter
-        label="Of the monthly budget"
-        value={totals.spending}
-        max={budget}
-        tone={budgetTone(budget, totals.spending, 0)}
-      />
+      <Meter label="Of the monthly budget" value={totals.spending} max={budget} tone={tone} />
+      {warning !== null && <p className="text-sm font-semibold">{warning}</p>}
     </div>
   )
 }

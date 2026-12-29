@@ -176,6 +176,25 @@ describe("Budgets on Plan", () => {
       expect(await stored()).toEqual({ month: null })
     })
 
+    it.each([
+      ["nearly all of it is spent", 10_000_00, /₹10,000 this month.*Nearly used up/],
+      ["more is spent", 9_000_00, /₹9,000 this month.*₹240 over/],
+    ])("says so in words when %s, and not while amounts are hidden", async (_, budget, text) => {
+      await withBudgets({}, budget)
+      draw(<Budgets />)
+      await partSays("Budgets", text)
+      setPreferences({ hidden: true })
+      await partSays("Budgets", "₹••••")
+      expect(words(part("Budgets"))).not.toMatch(/Nearly used up|over/)
+    })
+
+    it("says nothing more while there is enough left", async () => {
+      await withBudgets({}, 20_000_00)
+      draw(<Budgets />)
+      await partSays("Budgets", /of ₹20,000 this month/)
+      expect(words(part("Budgets"))).not.toMatch(/Nearly used up|over/)
+    })
+
     it("has to be an amount", async () => {
       draw(<Budgets />)
       await press(/^Monthly budget/)
