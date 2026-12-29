@@ -140,8 +140,8 @@ export const moneyContracts = {
     access: "unlocked",
     input: seen.extend(asksGoals),
   }),
-  /** What goals hold of the money that is set aside. */
-  correctGoals: contract<Saved>()({
+  /** What goals hold of the money that is set aside, and how much too much that still is. */
+  correctGoals: contract<Saved & { over: Paise }>()({
     method: "POST",
     path: "/api/money/correct-goals",
     access: "unlocked",

@@ -75,7 +75,7 @@ function FromGoals({ question, isSent = false, onAnswer }: FromGoalsProps) {
           <FormField
             key={id}
             label={`From ${name}`}
-            note={`It holds ${write(holds)}`}
+            note={`Up to ${write(holds)}`}
             {...(tried && problem !== undefined && { error: problem })}
           >
             <AmountInput

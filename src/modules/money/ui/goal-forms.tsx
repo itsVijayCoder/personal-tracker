@@ -160,7 +160,7 @@ export function HoldsSheet({ sheet }: { sheet: Sheet<ListedGoal> }) {
       <HoldsForm
         key={times}
         goal={goal}
-        free={lists.setAside.free}
+        {...lists.setAside}
         onDone={() => {
           onOpenChange(false)
         }}
@@ -173,10 +173,11 @@ interface HoldsFormProps {
   /** As it was when the form opened. The server says no when that has changed. */
   goal: ListedGoal
   free: Paise
+  over: Paise
   onDone: () => void
 }
 
-function HoldsForm({ goal: { id, name, holds: was }, free, onDone }: HoldsFormProps) {
+function HoldsForm({ goal: { id, name, holds: was }, free, over, onDone }: HoldsFormProps) {
   const [typed, setTyped] = useState<string>()
   const [tried, setTried] = useState(false)
   const write = useWriteAmount()
@@ -202,7 +203,9 @@ function HoldsForm({ goal: { id, name, holds: was }, free, onDone }: HoldsFormPr
         note={
           free > 0
             ? `${write(free)} of your savings is in no goal, so it can hold up to ${write(was + free)}.`
-            : "All of your savings is in goals. Take some out of this one, and another can have it."
+            : over > 0
+              ? `Your goals hold ${write(over)} more than you have set aside.`
+              : "All of your savings is in goals. Take some out of this one, and another can have it."
         }
         {...(tried && problem !== undefined && { error: problem })}
       >

@@ -11,6 +11,8 @@ export const nameOfGoal = ({ goalId }: Draft, { goals }: Pick<MoneyLists, "goals
 
 interface GoalChoiceProps {
   goals: MoneyLists["goals"]
+  /** They hold more than there is, so each says no more than it holds at most. */
+  isUnsure: boolean
   value: string | null
   /** They could not be read again, so what they hold is not said. */
   isOld: boolean
@@ -18,7 +20,7 @@ interface GoalChoiceProps {
 }
 
 /** Which goal the money is for that goes into the savings, or comes out of them. */
-export function GoalChoice({ goals, value, isOld, onPick }: GoalChoiceProps) {
+export function GoalChoice({ goals, isUnsure, value, isOld, onPick }: GoalChoiceProps) {
   const write = useWriteAmount()
   return (
     <ChoiceList
@@ -36,7 +38,11 @@ export function GoalChoice({ goals, value, isOld, onPick }: GoalChoiceProps) {
         ...goals.map(({ id, name, holds, target, ended }) => ({
           value: id,
           label: name,
-          note: ended ? "Ended" : isOld ? "" : `${write(holds)} of ${write(target)}`,
+          note: ended
+            ? "Ended"
+            : isOld
+              ? ""
+              : `${isUnsure ? "At most " : ""}${write(holds)} of ${write(target)}`,
         })),
       ]}
     />

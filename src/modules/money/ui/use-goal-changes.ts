@@ -30,8 +30,10 @@ export const useReopenGoal = (name: string) =>
 
 export function useHoldInGoal(name: string) {
   const write = useWriteAmount()
-  return useListChange(moneyContracts.correctGoals, withGoalsHeld, (_, { goals: [goal] }) =>
-    goal === undefined ? "Goals saved" : `${name} holds ${write(goal.now)} now`,
+  return useListChange(moneyContracts.correctGoals, withGoalsHeld, ({ over }, { goals: [goal] }) =>
+    goal === undefined
+      ? "Goals saved"
+      : `${name} holds ${over > 0 ? "at most " : ""}${write(goal.now)} now`,
   )
 }
 

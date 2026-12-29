@@ -110,10 +110,13 @@ export const makeReopenGoal =
 
 /**
  * Says what goals hold: more of what is free, less, or another part of the same. Nobody is asked, as
- * this is the answer. More than there is cannot be given.
+ * this is the answer. More than there is cannot be given. `over` is what is still missing then.
  */
 export const makeCorrectGoals =
-  ({ money, commit }: MoneyPorts): UseCase<CorrectGoalsInput, { changeId: string | null }> =>
+  ({
+    money,
+    commit,
+  }: MoneyPorts): UseCase<CorrectGoalsInput, { changeId: string | null; over: Paise }> =>
   async ({ over: missing, goals: asked }, context) => {
     const { today } = context
     const stored = await money.lists(today)
@@ -124,12 +127,12 @@ export const makeCorrectGoals =
       if (goal.status === "ended") throw new AppError("rule", `${goal.name} has ended.`)
       return { goal, was, now, holds: goalHolds(goal, facts) }
     })
+    const { free, over } = setAsideFor(facts)
     // The same request again, or it came to the same on another device.
-    if (all.every(({ holds, now }) => holds === now)) return { changeId: null }
+    if (all.every(({ holds, now }) => holds === now)) return { changeId: null, over }
     if (all.some(({ holds, was }) => holds !== was)) {
       throw new AppError("conflict", "What this goal holds has changed. Look at it again.")
     }
-    const { free, over } = setAsideFor(facts)
     if (missing !== undefined) {
       if (missing !== over) {
         throw new AppError("conflict", "What your goals hold has changed. Look at it again.")
@@ -140,7 +143,8 @@ export const makeCorrectGoals =
         throw new AppError("rule", "Say where all of it came from, and no more than that.")
       }
     }
-    if (all.reduce((sum, { holds, now }) => sum + now - holds, 0) > free) {
+    const more = all.reduce((sum, { holds, now }) => sum + now - holds, 0)
+    if (more > free) {
       throw new AppError("rule", moreThanFree, { free: String(free) })
     }
     const changes = all
@@ -152,5 +156,6 @@ export const makeCorrectGoals =
       })
     const [only, ...others] = all
     const label = only === undefined || others.length > 0 ? "Goals" : only.goal.name
-    return commit.commit(changes, { label, undo: true }, context)
+    const { changeId } = await commit.commit(changes, { label, undo: true }, context)
+    return { changeId, over: over === 0 ? 0 : Math.max(0, over + more) }
   }

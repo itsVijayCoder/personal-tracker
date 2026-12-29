@@ -124,6 +124,14 @@ describe("the goal of a transfer", () => {
     expect((await behind.app.lists()).goals).toMatchObject([{ holds: 1_000_00 }, { holds: 0 }])
   })
 
+  it("says no more than is known while the goals hold more than there is", async () => {
+    await putBehind({ goals: [goalRow("Bike", { opening: 1_000_00 })] })
+    await start("move")
+    await choose("To", "Savings")
+    await userEvent.click(pill)
+    await expect.element(one("Bike At most ₹1,000 of ₹50,000")).toBeVisible()
+  })
+
   it("is that of what it pays, and nobody has to say it again", async () => {
     await putBehind({
       goals,

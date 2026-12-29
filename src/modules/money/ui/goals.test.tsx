@@ -352,6 +352,22 @@ describe("goals that hold more than there is", () => {
     await expect.poll(message).toBe("Trip deleted. ₹2,000 is free again")
     await says(/In no goal yet ?₹2,000/)
   })
+  it("claim no more where one of them is lowered by only a part of what is missing", async () => {
+    await putBehind(less)
+    await showGoal("Bike")
+    await userEvent.click(inSheet("Bike", /^Change what it holds/))
+    await expect
+      .element(field("It holds"))
+      .toHaveAccessibleDescription("Your goals hold ₹1,000 more than you have set aside.")
+    await userEvent.fill(field("It holds"), "3600")
+    await userEvent.click(inSheet("What Bike holds", "Save"))
+    await expect.poll(message).toBe("Bike holds at most ₹3,600 now")
+    await userEvent.click(inSheet("Bike", /^Change what it holds/))
+    await userEvent.fill(field("It holds"), "3000")
+    await userEvent.click(inSheet("What Bike holds", "Save"))
+    await expect.poll(message).toBe("Bike holds ₹3,000 now")
+  })
+
 })
 
 describe("a change that takes what goals hold", () => {

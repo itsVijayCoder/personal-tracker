@@ -169,6 +169,7 @@ export function Panels({
                   content: (close: () => void) => (
                     <GoalChoice
                       {...{ goals, isOld }}
+                      isUnsure={lists.setAside.over > 0}
                       value={draft.goalId}
                       onPick={(goalId) => {
                         change({ do: "goal", goalId })
