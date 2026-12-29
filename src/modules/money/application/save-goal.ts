@@ -3,6 +3,7 @@ import { AppError } from "@/shared/errors"
 import type { Paise } from "@/shared/money"
 import type { UseCase } from "@/shared/use-case"
 import {
+  answers,
   type CorrectGoalsInput,
   type FromGoal,
   type GoalInput,
@@ -129,8 +130,15 @@ export const makeCorrectGoals =
       throw new AppError("conflict", "What this goal holds has changed. Look at it again.")
     }
     const { free, over } = setAsideFor(facts)
-    if (missing !== undefined && missing !== over) {
-      throw new AppError("conflict", "What your goals hold has changed. Look at it again.")
+    if (missing !== undefined) {
+      if (missing !== over) {
+        throw new AppError("conflict", "What your goals hold has changed. Look at it again.")
+      }
+      const from = all.map(({ goal: { id }, holds, now }) => ({ goalId: id, amount: holds - now }))
+      const goals = all.map(({ goal: { id, name }, holds }) => ({ id, name, holds }))
+      if (!answers({ over, goals }, from)) {
+        throw new AppError("rule", "Say where all of it came from, and no more than that.")
+      }
     }
     if (all.reduce((sum, { holds, now }) => sum + now - holds, 0) > free) {
       throw new AppError("rule", moreThanFree, { free: String(free) })

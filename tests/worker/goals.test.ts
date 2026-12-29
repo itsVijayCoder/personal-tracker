@@ -499,6 +499,32 @@ describe.each(moneyWorlds)("goals in %s", (_, open) => {
       expect(await said(app)).toMatchObject({ holds: { Bike: 5_000_00, Trip: 4_000_00 }, free: 0 })
     })
 
+    it("take out exactly what is missing, and move nothing between them with it", async () => {
+      await begin(openings(6_000_00, 4_000_00), {
+        balanceChecks: [
+          checkRow("Main bank", 60_000_00),
+          checkRow("Savings", 6_000_00),
+          checkRow("Deposit", 0),
+          checkRow("Cash", 300_00),
+        ],
+      })
+      const say = (...now: number[]) =>
+        app.correctGoals({
+          over: 1_000_00,
+          goals: [
+            { goalId: bike, was: 6_000_00, now: now[0] ?? 0 },
+            { goalId: trip, was: 4_000_00, now: now[1] ?? 0 },
+          ],
+        })
+      const exactly = "Say where all of it came from, and no more than that."
+      expect(await refusal(say(4_000_00, 4_000_00))).toBe(exactly)
+      expect(await refusal(say(5_500_00, 4_000_00))).toBe(exactly)
+      expect(await refusal(say(4_000_00, 5_000_00))).toBe(exactly)
+      expect((await said(app)).over).toBe(1_000_00)
+      await say(5_400_00, 3_600_00)
+      expect(await said(app)).toMatchObject({ holds: { Bike: 5_400_00, Trip: 3_600_00 }, over: 0 })
+    })
+
     it("ask the second one that puts the same entry into another goal", async () => {
       await begin(openings(5_000_00, 4_000_00))
       const inputs = [bike, trip].map((goalId) =>
