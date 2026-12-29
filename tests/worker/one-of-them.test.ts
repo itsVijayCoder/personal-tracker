@@ -152,9 +152,11 @@ describe.each(moneyWorlds)("one account and one category in %s", (_, open) => {
       // Income: its figure, its bars, the list below them and where it went.
       const { totals } = month
       const { income, spending, toLoans, refunds } = totals
-      expect(history.months.at(-1)?.flows, `seed ${String(seed)}`).toMatchObject({
-        ...{ income, spending, toLoans },
-      })
+      // The bars say that nothing is known only where nobody has entered anything at all.
+      const isUntouched = month.trackingSince === null && home.rows.transactions?.length === 0
+      expect(history.months.at(-1)?.flows, `seed ${String(seed)}`).toEqual(
+        isUntouched ? null : { income, spending, toLoans },
+      )
       const parts = whereItGoes(totals).reduce((sum, { amount }) => sum + amount, 0)
       expect(parts, `seed ${String(seed)}`).toBe(income)
       const { start: from, end: to } = month.month
