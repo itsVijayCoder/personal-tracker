@@ -161,6 +161,27 @@ describe("a new goal", () => {
     await says(/New phone.*12%/)
   })
 
+  it("keeps what is saved for it in sight when all of that went into another", async () => {
+    draw()
+    await press("New goal")
+    await userEvent.fill(field("Saving for"), "New phone")
+    await userEvent.fill(field("How much"), "24000")
+    await userEvent.fill(field("Saved for it already"), "1000")
+    await behind.app.correctGoals({
+      goals: [{ goalId: bike.id, was: 4_000_00, now: 7_000_00 }],
+    })
+    await behind.client.invalidateQueries()
+    await press("Save goal")
+    await expect.element(page.getByText("That is more than is free in your savings.")).toBeVisible()
+    await expect
+      .poll(() => words(sheet("New goal")))
+      .toMatch("Nothing is free in your savings now.")
+    await userEvent.fill(field("Saved for it already"), "")
+    await press("Save goal")
+    await gone("New goal")
+    expect(await held()).toMatchObject({ Bike: 7_000_00, "New phone": 0 })
+  })
+
   it("says why there is no form while the lists cannot be read", async () => {
     behind.server.on(moneyContracts.lists, () => refuse("rule", "Try later."))
     draw()

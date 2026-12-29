@@ -77,7 +77,7 @@ function GoalForm({ goal, lists, onDone }: GoalFormProps) {
   // An amount is undefined while it is as it was.
   const [target, setTarget] = useState<string>()
   const [monthly, setMonthly] = useState<string>()
-  const [opening, setOpening] = useState("")
+  const [opening, setOpening] = useState<string>()
   const [tried, setTried] = useState(false)
   const write = useWriteAmount()
   const { hidden } = usePreferences()
@@ -91,7 +91,7 @@ function GoalForm({ goal, lists, onDone }: GoalFormProps) {
   const { free, over } = lists.setAside
   const input = {
     ...{ id, version: goal?.version ?? 0, name, target: wanted ?? Number.NaN, monthly: each },
-    ...(goal === null && { opening: amountIn(opening, 0) ?? 0 }),
+    ...(goal === null && { opening: amountIn(opening ?? "", 0) ?? 0 }),
   } satisfies GoalInput
   const read = goalInput.safeParse(input)
   const problems: Partial<Record<string, string>> = { ...goalProblems(input, lists) }
@@ -123,10 +123,15 @@ function GoalForm({ goal, lists, onDone }: GoalFormProps) {
       <FormField label="How much" {...errorOf("target")}>
         <AmountInput typed={target} stored={goal?.target ?? null} onType={setTarget} />
       </FormField>
-      {goal === null && free > 0 && (
+      {/* What was typed stays in sight, also when all of it has gone into another goal since. */}
+      {goal === null && (free > 0 || opening !== undefined) && (
         <FormField
           label="Saved for it already"
-          note={`${write(free)} of your savings is in no goal.`}
+          note={
+            free > 0
+              ? `${write(free)} of your savings is in no goal.`
+              : "Nothing is free in your savings now."
+          }
           {...errorOf("opening")}
         >
           <AmountInput typed={opening} onType={setOpening} />
