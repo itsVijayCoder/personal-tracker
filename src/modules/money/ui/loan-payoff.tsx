@@ -8,7 +8,7 @@ import { Section } from "@/components/patterns/section"
 import { TryAgain } from "@/components/patterns/try-again"
 import { usePreferences } from "@/components/preferences/preferences"
 import { plainDayText } from "@/components/text/day"
-import { debtOf, type Home } from "@/modules/timeline/domain"
+import { debtOf, type Home, nextPayment } from "@/modules/timeline/domain"
 import type { ListedAccount, MoneyLists } from "../domain"
 import { Fact } from "./fact"
 import { usePayoffWords } from "./payoff-words"
@@ -42,16 +42,17 @@ function Known({ account, lists, snapshot }: KnownProps) {
   const loan = debtOf(snapshot).loans.find(({ id }) => id === account.id)
   if (loan === undefined)
     return <p className="py-3 text-muted-foreground">Its payments are not known yet.</p>
-  const { state, alone, payerId, rateKnown } = loan
+  const { alone, payerId, rateKnown } = loan
+  const next = nextPayment(snapshot, account.id)
   const { text } = wordsOf(loan)
   const payer = lists.accounts.find(({ id }) => id === payerId)?.name ?? "your bank"
   return (
     <>
-      {state !== null && (
+      {next !== null && (
         <>
-          <Fact name="Next payment">{plainDayText(state.nextPayment, snapshot.today)}</Fact>
+          <Fact name="Next payment">{plainDayText(next.date, snapshot.today)}</Fact>
           <Fact name={`Leaves ${payer}`}>
-            <Amount value={state.payment} />
+            <Amount value={next.amount} />
           </Fact>
         </>
       )}

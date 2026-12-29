@@ -92,7 +92,10 @@ const followLoans = (accounts: readonly AccountState[], today: DateKey) =>
 const inTime = (a: DateKey, b: DateKey) => (a < b ? -1 : a > b ? 1 : 0)
 
 /** What the items will move up to a day, in order, with everything that is overdue. */
-export function plannedUntil(snapshot: MoneySnapshot, until: DateKey): readonly PlannedMove[] {
+export function plannedUntil(
+  snapshot: Pick<MoneySnapshot, "accounts" | "items" | "today">,
+  until: DateKey,
+): readonly PlannedMove[] {
   const { today, accounts, items } = snapshot
   const sides = sidesIn(snapshot)
   const { counts } = sides

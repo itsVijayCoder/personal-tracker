@@ -1,9 +1,9 @@
 import * as fc from "fast-check"
 import { describe, expect, it } from "vitest"
 import { payoffTogether } from "@/modules/money/domain"
-import { bank, loan, savings, secondLoan } from "../../../../tests/fixtures/money"
+import { bank, entry, loan, savings, secondLoan } from "../../../../tests/fixtures/money"
 import { holds, item, snapshot } from "../../../../tests/fixtures/timeline"
-import { debtOf, planFor, raised } from "./debt"
+import { debtOf, nextPayment, planFor, raised } from "./debt"
 import { safeToSpend } from "./safe-to-spend"
 import type { DateKey } from "@/shared/date"
 import type { Item, ItemState } from "./item"
@@ -110,6 +110,60 @@ describe("a payment that is due today", () => {
   })
 })
 
+describe("a day on which nothing was owed", () => {
+  it("takes nothing of what was borrowed since", () => {
+    // Paid off, so that nobody settled the 5th. ₹2,000 were borrowed on the 10th.
+    const borrowed = entry({ kind: "move", accountId: "loan", toAccountId: "bank" })
+    const holding = holds(loan, -2_000_00, "2026-12-20")
+    const { loans } = debtOf(
+      snapshot({
+        today: "2027-01-10",
+        accounts: [
+          holds(bank, 38_400_00, "2027-01-10"),
+          {
+            ...holding,
+            check: { ...holding.check, amount: 0 },
+            entries: [{ ...borrowed, amount: 2_000_00, date: "2027-01-10" }],
+          },
+        ],
+        items: [settled(payment({ amount: 3_000_00 }), "2027-01-05")],
+      }),
+    )
+    expect(loans).toMatchObject([
+      { owed: 2_000_00, state: { owed: 2_000_00 }, alone: { ends: "on", date: "2027-02-05" } },
+    ])
+  })
+})
+
+describe("what leaves next for a loan", () => {
+  const free = { ...loan, loan: { rateBps: 0, paymentDay: 5, since: null, earlier: [] } }
+  const owing = (today: DateKey, amount: number) =>
+    snapshot({
+      today,
+      accounts: [holds(bank, 38_400_00, today), holds(free, -amount, today)],
+      items: [settled(payment({ amount: 3_000_00 }), today)],
+    })
+
+  it("is no more than what is owed", () => {
+    expect(nextPayment(owing("2026-12-25", 600_00), "loan")).toEqual({
+      ...{ date: "2027-01-05", amount: 600_00 },
+    })
+    expect(nextPayment(owing("2026-12-25", 6_000_00), "loan")).toEqual({
+      ...{ date: "2027-01-05", amount: 3_000_00 },
+    })
+  })
+
+  it("is today's while that is open", () => {
+    expect(nextPayment(owing("2027-01-05", 600_00), "loan")).toEqual({
+      ...{ date: "2027-01-05", amount: 600_00 },
+    })
+  })
+
+  it("is nothing once nothing is owed", () => {
+    expect(nextPayment(owing("2026-12-25", 0), "loan")).toBeNull()
+  })
+})
+
 describe("what is paid extra", () => {
   it("goes to the loan with the highest rate", () => {
     expect(planFor(debtOf(both()), 3_000_00)).toMatchObject({
@@ -159,19 +213,28 @@ describe("what is paid extra", () => {
 /** Both on a day of their own, and nothing settled that was due today. */
 function twoLoans(
   today: DateKey,
-  { owed, pays, later }: { owed: [number, number]; pays: [number, number]; later: number },
+  { owed, pays, days }: Record<"owed" | "pays" | "days", [number, number]>,
 ) {
-  const day = 5 + later
-  const terms = { rateBps: 2400, paymentDay: day, since: null, earlier: [] }
-  const other = { ...secondLoan, loan: terms }
-  const rule = { repeats: "month", every: 1, day } as const
+  const on = (one: typeof loan, day: number, rateBps: number) => ({
+    ...one,
+    loan: { rateBps, paymentDay: day, since: null, earlier: [] },
+  })
+  const paid = (one: Item, amount: number, day: number) =>
+    settled(
+      {
+        ...{ ...one, amount, rule: { repeats: "month", every: 1, day } },
+        startsOn: `2026-06-${String(day).padStart(2, "0")}` as DateKey,
+      },
+      today,
+    )
   return snapshot({
     today,
-    accounts: [holds(bank, 0, today), holds(loan, -owed[0], today), holds(other, -owed[1], today)],
-    items: [
-      settled(payment({ amount: pays[0] }), today),
-      settled({ ...second, amount: pays[1], rule }, today),
+    accounts: [
+      holds(bank, 0, today),
+      holds(on(loan, days[0], 1200), -owed[0], today),
+      holds(on(secondLoan, days[1], 2400), -owed[1], today),
     ],
+    items: [paid(payment(), pays[0], days[0]), paid(second, pays[1], days[1])],
   })
 }
 
@@ -182,7 +245,7 @@ it("the plan ends when the slider said, with the interest that it said", async (
       fc.record({
         owed: fc.tuple(rupees(1, 2_00_000), rupees(1, 2_00_000)),
         pays: fc.tuple(rupees(500, 9_000), rupees(500, 9_000)),
-        later: fc.integer({ min: 0, max: 5 }),
+        days: fc.tuple(fc.integer({ min: 1, max: 28 }), fc.integer({ min: 1, max: 28 })),
       }),
       rupees(1, 20_000),
       fc.constantFrom<DateKey>("2026-12-25", "2027-01-05", "2027-01-20"),

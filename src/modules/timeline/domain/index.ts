@@ -16,6 +16,7 @@ export {
   clearedLoans,
   type Debt,
   debtOf,
+  nextPayment,
   type LoanPlan,
   nextToPay,
   type OwedLoan,

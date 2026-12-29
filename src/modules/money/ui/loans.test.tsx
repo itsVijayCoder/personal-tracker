@@ -74,6 +74,19 @@ describe("the page of a loan", () => {
     await partSays("Paying it off", /Gone in \w+ \d{4}\./)
   })
 
+  it("names a payment of today while it is open, and never more than is owed", async () => {
+    await putBehind({
+      ...inside,
+      balanceChecks: [...balanceChecks.slice(0, 2), checkRow("Bike loan", -1_500_00)],
+      items: [
+        { ...payment, startsOn: "2026-12-25", rule: { repeats: "month", every: 1, day: 25 } },
+      ],
+    })
+    await show("Bike loan")
+    await partSays("Paying it off", /Next payment\s*25 Dec/)
+    await partSays("Paying it off", /Leaves Main bank\s*₹1,500/)
+  })
+
   it("says that it never clears, with the least that would", async () => {
     await putBehind({ ...inside, items: [{ ...payment, amount: 500_00 }] })
     await show("Bike loan")

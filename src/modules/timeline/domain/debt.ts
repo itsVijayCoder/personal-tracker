@@ -2,16 +2,16 @@ import {
   behaviourOf,
   inPayoffOrder,
   interestAddedUpTo,
-  loanPayment,
   type LoanState,
   type Payoff,
   payoff,
 } from "@/modules/money/domain"
-import type { DateKey } from "@/shared/date"
+import { addMonths, type DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 import { isLoanPayment, type ItemState } from "./item"
+import { plannedUntil } from "./movements"
 import { changeAhead } from "./occurrences"
-import { nextOpen, openOccurrences } from "./open"
+import { nextOpen } from "./open"
 import type { MoneySnapshot } from "./snapshot"
 
 /** What the rules of debt look at. The server has it without the rest of the snapshot. */
@@ -49,7 +49,9 @@ const paymentsOf = (items: Facts["items"], loanId: string): readonly ItemState[]
     .toSorted((one, other) => other.item.startsOn.localeCompare(one.item.startsOn))
 
 /** Everything that is owed on loans, with what is planned to pay it. */
-export function debtOf({ accounts, items, today }: Facts): Debt {
+export function debtOf(facts: Facts): Debt {
+  const { accounts, items, today } = facts
+  const byToday = plannedUntil(facts, today).filter(({ awaited }) => !awaited)
   const loans = accounts.flatMap(({ account, balance, check, closed }): OwedLoan[] => {
     if (account.holder !== "me" || closed || balance >= 0) return []
     if (!behaviourOf(account.behaviour).addsInterest) return []
@@ -66,11 +68,11 @@ export function debtOf({ accounts, items, today }: Facts): Debt {
     if (terms === null || last === undefined || nextPayment === null)
       return [{ ...about, ...{ state: null, alone: null, payerId: null } }]
     // What is due by today is paid at its own amount, whatever is changed now.
-    const due = payments
-      .flatMap((one) => openOccurrences(one, today, today).map(() => one.item.amount))
-      .reduce((left, amount) => left - loanPayment(0 - left, amount), about.owed)
+    const owed = byToday
+      .filter(({ item }) => item.toAccountId === id)
+      .reduce((left, { amount }) => left - amount, about.owed)
     const state: LoanState = {
-      ...{ terms, owed: due, nextPayment, payment: last.item.amount },
+      ...{ terms, owed, nextPayment, payment: last.item.amount },
       addedUpTo: interestAddedUpTo(terms, check.date, today),
     }
     return [{ ...about, state, alone: payoff(state), payerId: last.item.accountId }]
@@ -81,6 +83,17 @@ export function debtOf({ accounts, items, today }: Facts): Debt {
     unplanned: loans.filter(({ state }) => state === null),
     states: loans.flatMap(({ state }) => (state === null ? [] : [state])),
   }
+}
+
+/**
+ * What leaves next for a loan, by the days that Home shows: today's while it is open, and at the end
+ * only what is still owed. Null when nothing does.
+ */
+export function nextPayment(facts: Facts, loanId: string): { date: DateKey; amount: Paise } | null {
+  const next = plannedUntil(facts, addMonths(facts.today, 2)).find(
+    ({ item, awaited }) => !awaited && isLoanPayment(item) && item.toAccountId === loanId,
+  )
+  return next === undefined ? null : { date: next.on, amount: next.amount }
 }
 
 /** A loan on which nothing is owed any more, and that is still paid each month. */

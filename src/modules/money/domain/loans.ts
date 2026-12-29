@@ -61,7 +61,8 @@ const allRatesKnown = (loans: readonly LoanState[]) =>
 
 /**
  * When all loans are gone if the same sum is paid every month: their payments and something extra.
- * What is left over goes on in `inPayoffOrder`, so a cleared loan's payment moves on.
+ * What is left over goes on in `inPayoffOrder`, so a cleared loan's payment moves on. What is extra
+ * begins with the next payment of the first of them, as "Make this my plan" makes it a part of that.
  *
  * Only this sum moves it. A real payment stays where it is until somebody says otherwise.
  */
@@ -71,6 +72,7 @@ export function payoffTogether(all: readonly LoanState[], extra: Paise): Payoff 
   if (open.length === 0) return { ends: "cleared", rateKnown }
 
   const loans = inPayoffOrder(open).map(inMonths)
+  const extraFrom = loans[0]?.paidFrom ?? 0
   const firstPayment = Math.min(...loans.map(({ paidFrom }) => paidFrom))
   let month = Math.min(firstPayment, ...loans.map(({ interestFrom }) => interestFrom))
   let interest = 0
@@ -84,7 +86,8 @@ export function payoffTogether(all: readonly LoanState[], extra: Paise): Payoff 
     }
 
     const paying = loans.filter(({ paidFrom }) => paidFrom <= month)
-    let toPay = paying.reduce((sum, { payment }) => sum + payment, extra)
+    const first = month >= extraFrom ? extra : 0
+    let toPay = paying.reduce((sum, { payment }) => sum + payment, first)
     const pay = (loan: LoanInMonths, most: Paise) => {
       const paid = loanPayment(-loan.owed, most)
       loan.owed -= paid
