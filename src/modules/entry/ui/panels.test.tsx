@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest"
 import { page, userEvent } from "vitest/browser"
+import { openEntryToChange } from "@/client/stores/entry"
 import {
   accountRow,
   cardRow,
@@ -10,9 +11,11 @@ import {
 } from "../../../../tests/fixtures/lists"
 import {
   amount,
+  behind,
   button,
   category,
   field,
+  open as draw,
   press,
   screenForEach,
   start,
@@ -53,12 +56,14 @@ const one = (selector: string, inside: ParentNode = document) => {
   return found
 }
 const body = () => one('[data-slot="drawer-content"]')
-const foot = () => button(/^Save and next/).element().parentElement as HTMLElement
+const foot = () => button(/^(Save and next|Delete)$/).element().parentElement as HTMLElement
 const space = () => one(`[id="${one("[data-panel]", body()).getAttribute("aria-controls") ?? ""}"]`)
 /** What can be pressed in the panel. The keys are behind it, and nobody can get at them. */
 const inside = () =>
   Array.from(
-    space().querySelectorAll<HTMLElement>("button, input:not([aria-hidden]), [role=radio]"),
+    space().querySelectorAll<HTMLElement>(
+      "button, input:not([aria-hidden]), [role=radio], [role=switch]",
+    ),
   ).filter((control) => getComputedStyle(control).visibility === "visible")
 const chosen = () => {
   const all = inside()
@@ -274,6 +279,18 @@ describe.each(sizes)("$width by $height, $text%", ({ width, height, text }) => {
       await begin("move")
       await open(way, /^To/, button("Lend").element() as HTMLElement)
       expect(`Ravi ${hidden(button(/^Ravi/).element() as HTMLElement)}`).toBe("Ravi ")
+    })
+
+    it("Payback of an expense that is changed has nothing but a switch", async () => {
+      await page.viewport(width, height)
+      document.documentElement.style.fontSize = `${String(text)}%`
+      draw(null)
+      const all = { show: "all", search: "", amounts: "shown" } as const
+      const [shoes] = (await behind.app.entries(all)).entries
+      if (shoes === undefined) throw new Error("there is no entry")
+      openEntryToChange(shoes)
+      await expect.element(amount).toBeVisible()
+      await open(way, /^Payback/)
     })
 
     it("another kind closes it", async () => {

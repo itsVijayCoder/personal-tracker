@@ -49,7 +49,7 @@ const reveal = (element: Element) => {
 /** Where somebody goes on in a panel: at what is chosen, or at the first thing there. */
 const startOf = (panel: HTMLElement) =>
   panel.querySelector<HTMLElement>("[aria-pressed=true], [aria-checked=true]") ??
-  panel.querySelector<HTMLElement>("button, [role=radio]")
+  panel.querySelector<HTMLElement>("button, [role=radio], [role=switch]")
 
 /**
  * Whoever opens a panel keeps the focus, and whoever was in one goes back to its chip. Either way
