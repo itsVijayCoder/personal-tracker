@@ -138,6 +138,14 @@ describe("the budgets offered after a month", () => {
     expect(offer?.month).toBe(5_500_00)
   })
 
+  it("are one for the month alone when no category that may have one was used", () => {
+    const hidden = lists(listed(food), listed({ ...travel, hidden: true }))
+    expect(budgetsToOffer(hidden, month([travel.id, 4_210_00]))).toEqual({
+      month: 4_500_00,
+      categories: [],
+    })
+  })
+
   it("are none for a month that was not seen from its first day", () => {
     expect(budgetsToOffer(all, { ...spent, trackingSince: "2026-11-02" })).toBeNull()
     expect(budgetsToOffer(all, { ...spent, trackingSince: null })).toBeNull()

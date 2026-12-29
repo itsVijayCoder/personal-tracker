@@ -90,19 +90,19 @@ export function budgetsToOffer(
   { categories, monthlyBudget }: Pick<MoneyLists, "categories" | "monthlyBudget">,
   { month, trackingSince, totals }: Pick<MonthView, "month" | "trackingSince"> & { totals: Spent },
 ): BudgetOffer | null {
-  const all = categories.filter(mayHaveBudget)
-  if (monthlyBudget !== null || all.some(({ budget }) => budget !== null)) return null
+  const open = categories.filter(mayHaveBudget)
+  if (monthlyBudget !== null || open.some(({ budget }) => budget !== null)) return null
   if (trackingSince === null || trackingSince > month.start) return null
   const offered = totals.byCategory.flatMap(({ id, amount }) => {
-    const category = all.find((one) => one.id === id)
+    const category = open.find((one) => one.id === id)
     const budget = suggestedBudget(amount)
     return category === undefined || budget === null ? [] : [{ category, spent: amount, budget }]
   })
-  if (offered.length === 0) return null
   // The month has room for all of them, and for what is in none.
   const others = totals.spending - offered.reduce((sum, { spent }) => sum + spent, 0)
   const together = offered.reduce((sum, { budget }) => sum + budget, 0)
-  return { month: together + (suggestedBudget(others) ?? 0), categories: offered }
+  const all = together + (suggestedBudget(others) ?? 0)
+  return all === 0 ? null : { month: all, categories: offered }
 }
 
 /** How far the sky of a month turns, from 0 to 1, with the bills that are still to come. */
