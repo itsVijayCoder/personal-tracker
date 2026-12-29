@@ -48,22 +48,25 @@ export function CheckSheet({ sheet, isCash }: CheckSheetProps) {
       : `What does ${name} show?`
   // Before anything is typed, this is what the app thinks.
   const thinks =
-    snapshot && checkForm(snapshot, { accountId, owes }, startCheck(""), now()).expected
+    home.is === "there" &&
+    checkForm(home.data.snapshot, { accountId, owes }, startCheck(""), now()).expected
   return (
     <ResponsiveSheet
       open={open}
       onOpenChange={onOpenChange}
       title={title}
-      {...(thinks !== undefined && {
+      {...(thinks !== false && {
         description: `The app thinks ${write(owes ? 0 - thinks : thinks)}.`,
       })}
     >
+      {home.is === "failed" && <TryAgain why={home.why} onRetry={home.retry} />}
       {snapshot !== undefined ? (
-        <CheckForm key={times} {...{ account, owes, snapshot, open }} onDone={onOpenChange} />
-      ) : home.is === "failed" ? (
-        <TryAgain why={home.why} onRetry={home.retry} />
+        // Out of sight it keeps what is typed, and its figures are not shown as if they were right.
+        <div hidden={home.is === "failed"}>
+          <CheckForm key={times} {...{ account, owes, snapshot, open }} onDone={onOpenChange} />
+        </div>
       ) : (
-        <RowShapes />
+        home.is === "loading" && <RowShapes />
       )}
     </ResponsiveSheet>
   )

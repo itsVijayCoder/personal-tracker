@@ -333,6 +333,43 @@ describe("what is not known", () => {
     await userEvent.click(bank.getByRole("button", { name: "Try again" }))
     await says("The app thinks ₹20,000.")
   })
+
+  const unread = () => {
+    behind.server.on(timelineContracts.home, () => refuse("busy", "The app is busy."))
+  }
+  const readAgain = async () => {
+    behind.server.on(timelineContracts.home, answer(behind.app.home))
+    await userEvent.click(bank.getByRole("button", { name: "Try again" }))
+  }
+
+  it("shows no older figure once it could not be read again", async () => {
+    await adjust("Main bank")
+    await says("The app thinks ₹20,000.")
+    unread()
+    await figure("19900")
+    await press("Save amount")
+    await closed()
+    await press("Adjust")
+    await says("The app is busy.")
+    await expect.element(bank.getByRole("button", { name: "Try again" })).toBeVisible()
+    expect(text()).not.toContain("The app thinks")
+    await expect.element(button("Save amount")).not.toBeInTheDocument()
+    await readAgain()
+    await says("The app thinks ₹19,900.")
+  })
+
+  it("keeps what is typed while it cannot be read again", async () => {
+    await adjust("Main bank")
+    await figure("18800")
+    await say("Electricity", "Yes")
+    unread()
+    await behind.client.invalidateQueries()
+    await says("The app is busy.")
+    await expect.element(amount).not.toBeInTheDocument()
+    await readAgain()
+    await expect.element(amount).toHaveValue("18800")
+    await expect.element(row("Electricity").getByRole("radio", { name: "Yes" })).toBeChecked()
+  })
 })
 
 it("gives no amount away while amounts are hidden, but shows what is typed", async () => {
