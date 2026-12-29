@@ -326,9 +326,10 @@ describe("the look that was chosen", () => {
     })
     passkeys.refuse(undefined)
     await userEvent.click(page.getByRole("button", { name: /^Unlock with/ }))
-    await expect.poll(() => usePreferences.getState().hidden).toBe(true)
+    // Amounts are hidden before the settings are here, so that does not say that they are.
+    await expect.poll(() => usePreferences.getState().sign).toBe("Rs")
     expect(dataset).toMatchObject({ theme: "night", sky: "sea" })
-    expect(usePreferences.getState().sign).toBe("Rs")
+    expect(readStored().hidden).toBe(true)
 
     lockNow(client)
     await expect.element(heading("Hello again")).toBeVisible()
