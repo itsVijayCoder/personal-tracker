@@ -90,6 +90,10 @@ describe("the cost of a use", () => {
     expect(costPerUse({ amount: 1_00, rule: yearly }, 40)).toBe(1)
   })
 
+  it("is not there for what is paid once, as no month has a price then", () => {
+    expect(costPerUse({ amount: 999_00, rule: { repeats: "once" } }, 12)).toBeNull()
+  })
+
   it("is not there without a use", () => {
     expect(costPerUse({ amount: 1_500_00, rule: monthly }, 0)).toBeNull()
     expect(costPerUse({ amount: 1_500_00, rule: monthly }, null)).toBeNull()

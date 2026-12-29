@@ -39,10 +39,10 @@ export function usesLately(uses: readonly WeekOfUse[], today: DateKey): number |
 
 /**
  * What one use costs, by the price of a month: to the rupee, and to the paisa below one. Null
- * without a use.
+ * without a use, and for what is paid once, as that has no price of a month.
  */
 export function costPerUse(item: Pick<Item, "amount" | "rule">, uses: number | null): Paise | null {
-  if (uses === null || uses === 0) return null
+  if (uses === null || uses === 0 || item.rule.repeats === "once") return null
   const cost = monthlyPrice(item) / uses
   const step = cost < rupees(1) ? 1 : rupees(1)
   return Math.max(1, Math.round(cost / step)) * step
