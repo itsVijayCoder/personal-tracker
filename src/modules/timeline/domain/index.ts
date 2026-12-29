@@ -10,6 +10,7 @@ export {
   neverHappened,
   nextToChange,
 } from "./change-item"
+export { type Debt, debtOf, type LoanPlan, nextToPay, type OwedLoan, planFor, raised } from "./debt"
 export { entryFor } from "./item-entry"
 export { type CheckRow, momentIn, plannedRows, rowsShown, withTimePassed } from "./check-rows"
 export { type ComingRow, comingIn, type ComingTo, type Expected, expectedIn } from "./coming"

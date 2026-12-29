@@ -14,7 +14,7 @@ import {
   type SettlePersonInput,
   shownCategories,
 } from "@/modules/money/domain"
-import { HeldWords, NotRead, saveWords, useHeld, useLists } from "@/modules/money/ui"
+import { HeldWords, saveWords, useHeld, useLists, WhileRead } from "@/modules/money/ui"
 import { newId } from "@/shared/id"
 import { type MoneySnapshot, payingBack, timelineContracts } from "../domain"
 import { CategoryChoice } from "./category-choice"
@@ -26,10 +26,8 @@ export function EvenSheet({ sheet }: { sheet: Sheet<string> }) {
   const [lists, snapshot] = [useKept(listsNow, open), useKept(figures, open)]
   return (
     <ResponsiveSheet open={open} onOpenChange={onOpenChange} title="Call it even">
-      {lists === undefined || snapshot === undefined ? (
-        <NotRead answers={[listsNow, figures]} />
-      ) : (
-        personId !== undefined && (
+      <WhileRead answers={[listsNow, figures]}>
+        {lists !== undefined && snapshot !== undefined && personId !== undefined && (
           <EvenForm
             key={times}
             {...{ personId, lists, snapshot, open }}
@@ -37,8 +35,8 @@ export function EvenSheet({ sheet }: { sheet: Sheet<string> }) {
               onOpenChange(false)
             }}
           />
-        )
-      )}
+        )}
+      </WhileRead>
     </ResponsiveSheet>
   )
 }

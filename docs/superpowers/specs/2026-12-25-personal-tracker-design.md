@@ -293,10 +293,11 @@ Recognition is a fixed list of written rules that run on the device. There is no
 ### 4.5 Loans
 
 - A loan is an account whose type behaves as "Owed, paid over time". It has a balance, a yearly rate, a monthly payment, its day, and the account it is paid from. The payment is a monthly transfer on the horizon.
-- A credit card balance you are not clearing belongs here. "Move to a loan" on the card's page records a transfer **from the loan to the card**: the card owes less and the loan owes more. Safe to spend then counts only the monthly payment.
+- A credit card balance you are not clearing belongs here. "Move to a loan" on the card's page records a transfer **from the loan to the card**: the card owes less and the loan owes more. Safe to spend then counts only the monthly payment. It goes to a loan that is there, or to a new one that is made with it, and one Undo takes back both.
 - The slider in Plan shows the effect of paying extra. Extra goes to the highest rate first, and the slider assumes a cleared loan's payment rolls to the next.
-- "Make this my plan" adds the extra to the highest-rate loan's monthly payment, on its normal date. When that loan clears, a card asks before moving the payment. Nothing moves by itself.
-- If a payment does not cover the interest, say "At this payment the loan never clears" and give the smallest payment that would.
+- "Make this my plan" adds the extra to the highest-rate loan's monthly payment, on its normal date, from its next payment on. Of loans with the same rate it goes to the one with less left. It is kept there only, so the slider starts at nothing again. Before it is stored, the sheet says which account pays and what safe to spend is then. When that loan clears, a card asks before moving the payment. Nothing moves by itself.
+- If a payment does not cover the interest, say "At this payment the loan never clears" and give the smallest payment that would. A loan that nothing pays is named, and the slider then says when the others are gone. Without a rate, the interest is counted as nothing, and that is said wherever a date or an interest stands.
+- The page of a loan says what is paid next, when it is gone and the interest until then. While amounts are hidden, no month is shown, as it would say how much is owed.
 
 ### 4.6 Health
 
@@ -708,7 +709,7 @@ D1 is SQLite. Drizzle defines the tables and writes the migrations. Ids are UUID
 
 | Table | Fields | Index |
 |---|---|---|
-| `settings` (one row) | Used in rules: timeZone, cushion, monthlyBudget?, budgetsOn, monthStart (`payday` or 1 to 28), cardsPaidFrom (`now`, `next`), payAccountId, incomeAccountId, heightCm?, bmiScale, weighDay?, lockAfter, extraLoanPayment, trackingSince, nudgeAt?, billNoticeDays, quietHours, typeWords, lastNotice (date, card keys), lastNudge, lastReviewNotice. Used only to draw: `look` and `layout`, as JSON checked by Zod. | |
+| `settings` (one row) | Used in rules: timeZone, cushion, monthlyBudget?, budgetsOn, monthStart (`payday` or 1 to 28), cardsPaidFrom (`now`, `next`), payAccountId, incomeAccountId, heightCm?, bmiScale, weighDay?, lockAfter, trackingSince, nudgeAt?, billNoticeDays, quietHours, typeWords, lastNotice (date, card keys), lastNudge, lastReviewNotice. Used only to draw: `look` and `layout`, as JSON checked by Zod. | |
 | `data_state` (one row) | generation, revision | |
 | `account_types` | name, icon, behaviour (`spend`, `aside`, `card`, `loan`), cash (money moved there was withdrawn), position | name unique |
 | `accounts` | holder (`me`, `person`), typeId? and behaviour? (both none for a person, and the behaviour always that of the type), name, colour, position, counts, closedAt?, statementDay?, dueDay?, limit? and paidFromId? (cards only) | name unique among open ones of the same holder |
@@ -766,7 +767,7 @@ Calculated, never stored: balances, occurrences, projections, safe to spend, lef
 One wrapper, `defineRoute`, handles every `/api` route: session, unlocked, origin check on writes, Zod validation, use case, and one error shape. A route opts out of a check by name, and a test lists every route that does. Limits from 4.3, and the rules about closing accounts and changing types, are checked again here.
 
 - Read: home, lists, money month, six-month totals, one account, entries (search, filters, 40 at a time), health series, ideas, documents, current review, settings, export
-- Write: add entry; save or remove a transaction; save, cancel or settle an item; confirm a card statement; pay or reopen a card bill; save a reminder, measurement or setting; log use; save, reorder, close or hide an account, type, category or measure; save, end or open a goal again; say what goals hold; settle with a person; bring in or remove a file; move an idea; renew a document; answer a decision; check a balance; save a review step; undo; delete everything
+- Write: add entry; save or remove a transaction; save, cancel or settle an item; confirm a card statement; pay or reopen a card bill; save a reminder, measurement or setting; log use; save, reorder, close or hide an account, type, category or measure; save, end or open a goal again; say what goals hold; settle with a person; pay a loan faster; move what a card owes to a loan; bring in or remove a file; move an idea; renew a document; answer a decision; check a balance; save a review step; undo; delete everything
 - Access: sign in, unlock with MPIN, stay active, lock, sign out, set MPIN, passkeys, devices, recovery
 
 ### Sign-in and lock

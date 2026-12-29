@@ -60,6 +60,11 @@ const ownAccount = {
   ...{ id: account, version: 0, name: "Wallet", typeId: typeOf("Cash").id, behaviour: "spend" },
   ...{ colour: "teal", opening: 0, details: { counts: true } },
 }
+const ownLoan = {
+  ...{ id: newId(), version: 0, name: "Card balance", typeId: typeOf("Loan").id },
+  ...{ behaviour: "loan", colour: "ink", opening: 0 },
+  details: { rateBps: 1_400, payment: 1_00, paymentDay: 7, paidFromId: bank },
+}
 const ownType = { id: type, version: 0, name: "Meal card", icon: "food", behaviour: "spend" }
 const ownCategory = {
   ...{ id: category, version: 0, kind: "out", name: "Pets", icon: "pet", budget: 500_00 },
@@ -121,6 +126,19 @@ const tries: [string, Try][] = [
       }),
       rows: 6_000,
     },
+  ],
+  [
+    "POST /api/money/move-to-loan",
+    {
+      input: () => ({
+        ...{ id: newId(), cardId: card, loanId: ownLoan.id, amount: 1_00, newLoan: ownLoan },
+      }),
+      rows: 6_000,
+    },
+  ],
+  [
+    "POST /api/money/save-loan-plan",
+    { input: () => ({ loanId: ownLoan.id, was: 1_00, now: 2_00 }), rows: 3_000 },
   ],
   ["POST /api/money/save-type", { input: () => ownType, rows: 3_000 }],
   ["POST /api/money/remove-type", { input: () => seen(type), rows: 3_000 }],

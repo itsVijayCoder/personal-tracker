@@ -1,6 +1,6 @@
 import * as fc from "fast-check"
 import { expect, it } from "vitest"
-import { payingBack } from "../../src/modules/timeline/domain"
+import { debtOf, payingBack } from "../../src/modules/timeline/domain"
 import { addDays } from "../../src/shared/date"
 import { AppError } from "../../src/shared/errors"
 import { newId } from "../../src/shared/id"
@@ -39,7 +39,20 @@ const runs = Math.ceil(each / parts.length)
 const time = { timeout: 10_000 + runs * 150 }
 /** What has to come up, or the test says little. */
 const often = [
-  ...["add", "edit", "remove", "check", "type", "goal", "end", "give", "even", "undo"],
+  ...[
+    "add",
+    "edit",
+    "remove",
+    "check",
+    "type",
+    "goal",
+    "end",
+    "give",
+    "even",
+    "plan",
+    "loan",
+    "undo",
+  ],
   ...["asked", "asked about several", "a wrong answer", "not answered", "undone", "emptied"],
   ...["two at once", "too much by itself", "a goal keeps what it holds"],
   "ends what was planned",
@@ -111,6 +124,7 @@ async function figures(app: MoneyApp) {
     ...{ setAside, balances: held([...accounts, ...people]), safe: safe.amount },
     ...{ sums: sumsOf(await plainOf(app)), month: (await app.month({})).totals },
     ...{ owed: await planned(app, 1), owing: await planned(app, -1) },
+    debt: debtOf(await app.snapshot()),
   }
 }
 

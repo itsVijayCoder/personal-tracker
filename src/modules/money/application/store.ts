@@ -129,6 +129,8 @@ function reopenedBy(
 
 export interface ToStore {
   changes: Changes
+  /** What has to be there before them, such as a new account. `stored` has it already. */
+  first?: Changes
   /** The bills of which somebody says that they have not gone out yet. */
   reopens?: readonly BillInput[]
   /** What it is called, unless an entry says so. */
@@ -154,7 +156,7 @@ const takesEntry = ({ op, table }: Change<MoneyRows>) => op === "delete" && tabl
 export async function storeMoney(
   { commit }: Pick<MoneyPorts, "commit">,
   stored: StoredLists,
-  { changes: asked, reopens = [], label, from }: ToStore,
+  { changes: asked, first = [], reopens = [], label, from }: ToStore,
   context: Context,
 ): Promise<EntrySaved> {
   const { today } = context
@@ -167,6 +169,7 @@ export async function storeMoney(
   const entry = last?.after ?? last?.before
   const { changeId } = await commit.commit(
     [
+      ...first,
       ...own.filter((change) => !takesEntry(change)),
       // Nothing points to it any more by then.
       ...own.filter(takesEntry),

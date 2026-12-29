@@ -70,6 +70,8 @@ import {
   makeSaveType,
   makeSettle,
   makeSettlePerson,
+  makeSaveLoanPlan,
+  makeMoveToLoan,
   makeShowCategory,
   makeStatements,
 } from "@/modules/money/application"
@@ -211,6 +213,8 @@ export function makeContainer(env: Env, stores: Stores = makeStores(env)) {
       showCategory: makeShowCategory({ money, commit }),
       savePerson: makeSavePerson({ money, commit }),
       settlePerson: makeSettlePerson({ money, commit }),
+      saveLoanPlan: makeSaveLoanPlan({ money, commit }),
+      moveToLoan: makeMoveToLoan({ money, commit }),
       saveEntry: makeSaveEntry({ money, commit }),
       removeEntry: makeRemoveEntry({ money, commit }),
       checkBalance: makeCheckBalance({ money, commit }),

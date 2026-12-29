@@ -1,6 +1,6 @@
 import * as fc from "fast-check"
 import type { StoredGoal } from "../../src/modules/money/domain"
-import { payingBack, safeToSpend } from "../../src/modules/timeline/domain"
+import { debtOf, payingBack, planFor, safeToSpend } from "../../src/modules/timeline/domain"
 import { addDays, type DateKey } from "../../src/shared/date"
 import { AppError } from "../../src/shared/errors"
 import { newId } from "../../src/shared/id"
@@ -27,6 +27,7 @@ import { plainGoals } from "./plain-goals"
 export const today: DateKey = "2026-12-25"
 const accountIds = ["Main bank", "Cash", "Savings", "Deposit", "Everyday card", "Ravi"].map(idOf)
 const [bank = "", cash = "", savings = "", deposit = "", card = "", person = ""] = accountIds
+const loan = idOf("Bike loan")
 const food = categoryOf("Food").id
 const salary = categoryOf("Salary").id
 
@@ -46,6 +47,7 @@ const ways = fc.constantFrom<Way>(
   ...([[bank, null] as const, [card, null] as const, [savings, person] as const] as const),
   ...([[person, deposit] as const, [bank, cash] as const] as const),
   ...([[bank, person] as const, [person, bank] as const] as const),
+  ...([[bank, loan] as const, [savings, loan] as const] as const),
 )
 /** Small shares of the question go to one goal after the other. */
 const answer = fc.record({
@@ -88,6 +90,14 @@ const act = fc.oneof(
     arbitrary: fc.record({ do: fc.constant("give"), which: place, part: fc.nat(120), to: place }),
   },
   { weight: 2, arbitrary: fc.record({ do: fc.constant("even") }) },
+  { weight: 2, arbitrary: fc.record({ do: fc.constant("plan"), extra: some }) },
+  {
+    weight: 2,
+    arbitrary: fc.record({
+      ...{ do: fc.constant("loan"), part: fc.integer({ min: 1, max: 100 }), to: fc.nat(3) },
+      from: fc.constantFrom(bank, savings),
+    }),
+  },
   { weight: 2, arbitrary: fc.record({ do: fc.constant("undo"), which: fc.nat(3) }) },
 )
 export type Act = typeof act extends fc.Arbitrary<infer T> ? T : never
@@ -125,6 +135,7 @@ const drawn = fc.record({
     fc.record({ way: ways, amount: some, in: fc.integer({ min: 0, max: 12 }), goal: place }),
     { maxLength: 4 },
   ),
+  loan: fc.record({ owed: some, pays: some, from: fc.constantFrom(bank, bank, savings) }),
   typeOfDeposit: fc.nat(3),
   steps: fc.array(step, { minLength: 3, maxLength: 9 }),
 })
@@ -138,7 +149,7 @@ const sides = ([from, to]: Way) =>
     categoryId: from === null ? salary : to === null ? food : null,
   }) as const
 
-function startOf({ holds, goals, plans, typeOfDeposit }: Drawn): Start {
+function startOf({ holds, goals, plans, loan: owing, typeOfDeposit }: Drawn): Start {
   const kindOfDeposit = typeOf(typeOfDeposit === 0 ? "Wallet" : "Investment").id
   let free = holds.savings + (typeOfDeposit === 0 ? 0 : holds.deposit)
   const rows = goals.map(({ part, ended }, index): StoredGoal => {
@@ -158,6 +169,7 @@ function startOf({ holds, goals, plans, typeOfDeposit }: Drawn): Start {
       accountRow("Deposit", { position: 3, typeId: kindOfDeposit }),
       cardRow("Everyday card", { position: 4, paidFromId: holds.paidBy === 0 ? bank : savings }),
       personRow("Ravi"),
+      accountRow("Bike loan", { position: 5, typeId: typeOf("Loan").id }),
     ],
     balanceChecks: [
       checkRow("Main bank", holds.bank * 100, { date: "2026-12-10" }),
@@ -166,16 +178,24 @@ function startOf({ holds, goals, plans, typeOfDeposit }: Drawn): Start {
       checkRow("Deposit", holds.deposit * 100, { date: "2026-12-14" }),
       checkRow("Everyday card", 0 - holds.card * 100, { date: "2026-12-10" }),
       checkRow("Ravi", 0, { date: "2026-12-10" }),
+      checkRow("Bike loan", 0 - owing.owed * 1_000, { date: "2026-12-10" }),
     ],
     goals: rows,
-    items: plans.map(({ way, amount, in: days, goal }, index) => {
-      const { kind: entryKind, ...where } = sides(way)
-      return itemRow(`Plan ${String(index)}`, {
-        ...{ entryKind, ...where, amount: amount * 100, startsOn: addDays(today, days) },
-        ...{ rule: { repeats: "week", every: 1 }, goalId: rows[goal]?.id ?? null },
-        label: entryKind === "move" ? "move" : entryKind === "in" ? "income" : "bill",
-      })
-    }),
+    items: [
+      ...plans.map(({ way, amount, in: days, goal }, index) => {
+        const { kind: entryKind, ...where } = sides(way)
+        return itemRow(`Plan ${String(index)}`, {
+          ...{ entryKind, ...where, amount: amount * 100, startsOn: addDays(today, days) },
+          ...{ rule: { repeats: "week", every: 1 }, goalId: rows[goal]?.id ?? null },
+          label: entryKind === "move" ? "move" : entryKind === "in" ? "income" : "bill",
+        })
+      }),
+      itemRow("Bike payment", {
+        ...{ entryKind: "move", label: "loan", accountId: owing.from, toAccountId: loan },
+        ...{ seriesId: loan, amount: owing.pays * 100, rateBps: 1_200, startsOn: "2026-12-28" },
+        ...{ rule: { repeats: "month", every: 1, day: 28 }, categoryId: null },
+      }),
+    ],
   }
 }
 export const anyHousehold = drawn.map(({ steps, ...rest }) => ({
@@ -353,6 +373,27 @@ export async function sendFor(
       const categoryId = balance > 0 ? food : salary
       const input = { id: newId(), personId: person, balance, categoryId, ends }
       return as((fromGoals) => app.settlePerson({ ...input, ...(fromGoals && { fromGoals }) }))
+    }
+    case "plan": {
+      const plan = planFor(debtOf(await app.snapshot()), one.extra * 100)
+      if (plan === null) return null
+      const input = { loanId: plan.loan.id, was: plan.was, now: plan.now }
+      return as((fromGoals) => app.saveLoanPlan({ ...input, ...(fromGoals && { fromGoals }) }))
+    }
+    case "loan": {
+      const owed = 0 - (lists.accounts.find(({ id }) => id === card)?.balance ?? 0)
+      const amount = Math.floor((owed * one.part) / 100)
+      if (amount <= 0) return null
+      const type = typeOf("Loan")
+      const fresh = {
+        ...{ id: newId(), version: 0, name: `Loan ${newId().slice(0, 8)}`, typeId: type.id },
+        ...{ behaviour: type.behaviour, colour: "ink" as const, opening: 0 },
+        details: { rateBps: 2_400, payment: 500_00, paymentDay: 7, paidFromId: one.from },
+      }
+      const into =
+        one.to === 0 ? { loanId: loan, newLoan: null } : { loanId: fresh.id, newLoan: fresh }
+      const input = { id: newId(), cardId: card, amount, ...into }
+      return as((fromGoals) => app.moveToLoan({ ...input, ...(fromGoals && { fromGoals }) }))
     }
     case "undo": {
       const changeId = done.at(-1 - one.which)

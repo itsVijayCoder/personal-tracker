@@ -53,7 +53,8 @@ const inFull = {
 /** "November" for the month "2026-11", with its year where another November could be meant. */
 export function monthText(name: string, today: DateKey): string {
   const first = Date.parse(`${name}-01`)
-  const isPlain = first > Date.parse(addMonths(today, -11))
+  const isPlain =
+    first > Date.parse(addMonths(today, -11)) && first < Date.parse(addMonths(today, 11))
   return inFull[isPlain ? "plain" : "withYear"].format(first)
 }
 

@@ -241,6 +241,47 @@
   }
 }
 
+/* A knob on a line. Forced colours get the slider of the browser, which knows them. */
+@utility slider {
+  display: block;
+  width: 100%;
+  height: calc(var(--spacing) * 11);
+  border-radius: var(--radius-md);
+  @media not (forced-colors: active) {
+    appearance: none;
+    background: none;
+    &::-webkit-slider-runnable-track {
+      height: calc(var(--spacing) * 1.5);
+      border-radius: calc(infinity * 1px);
+      background: var(--track);
+    }
+    &::-moz-range-track {
+      height: calc(var(--spacing) * 1.5);
+      border-radius: calc(infinity * 1px);
+      background: var(--track);
+    }
+    &::-webkit-slider-thumb {
+      appearance: none;
+      width: calc(var(--spacing) * 7);
+      height: calc(var(--spacing) * 7);
+      margin-top: calc(var(--spacing) * -2.75);
+      border: 3px solid var(--card);
+      border-radius: calc(infinity * 1px);
+      background: var(--primary);
+      box-shadow: var(--raised-shadow);
+    }
+    &::-moz-range-thumb {
+      box-sizing: border-box;
+      width: calc(var(--spacing) * 7);
+      height: calc(var(--spacing) * 7);
+      border: 3px solid var(--card);
+      border-radius: calc(infinity * 1px);
+      background: var(--primary);
+      box-shadow: var(--raised-shadow);
+    }
+  }
+}
+
 /* A dot or a bar says something with its colour, so forced colours leave it alone. */
 @utility mark {
   forced-color-adjust: none;

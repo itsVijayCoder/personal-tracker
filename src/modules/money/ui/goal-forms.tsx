@@ -25,7 +25,7 @@ import {
 } from "../domain"
 import { monthsText } from "./goal-words"
 import { HeldWords, saveWords } from "./held-words"
-import { NotRead } from "./not-read"
+import { WhileRead } from "./not-read"
 import { useHoldInGoal, useSaveGoal } from "./use-goal-changes"
 import { useHeld } from "./use-held"
 import { useLists, useListsOfForm } from "./use-lists"
@@ -46,10 +46,8 @@ export function GoalFormSheet({ sheet }: GoalFormSheetProps) {
       onOpenChange={onOpenChange}
       title={goal == null ? "New goal" : "Change goal"}
     >
-      {answer.is !== "there" && <NotRead answers={[answer]} />}
-      {goal !== undefined && lists !== undefined && (
-        // Out of sight it keeps what is typed, and what is free is not shown as if it was right.
-        <div hidden={answer.is !== "there"}>
+      <WhileRead answers={[answer]}>
+        {goal !== undefined && lists !== undefined && (
           <GoalForm
             key={times}
             {...{ goal, lists, open }}
@@ -57,8 +55,8 @@ export function GoalFormSheet({ sheet }: GoalFormSheetProps) {
               onOpenChange(false)
             }}
           />
-        </div>
-      )}
+        )}
+      </WhileRead>
     </ResponsiveSheet>
   )
 }

@@ -48,12 +48,20 @@ function interestIn(month: number, { owed, terms, addedUpTo, interestFrom }: Loa
   return interestBetween(addedUpTo, nextOn(terms.paymentDay, addedUpTo), owed, terms)
 }
 
+/**
+ * The order in which loans get what is left over: the highest rate first, then the one with less on
+ * it, then as they stand in the lists. "Make this my plan" and a cleared loan's payment follow it.
+ */
+export const inPayoffOrder = <L extends Pick<LoanState, "terms" | "owed">>(
+  loans: readonly L[],
+): readonly L[] => loans.toSorted((a, b) => rateOf(b.terms) - rateOf(a.terms) || a.owed - b.owed)
+
 const allRatesKnown = (loans: readonly LoanState[]) =>
   loans.every(({ terms }) => terms.rateBps !== null)
 
 /**
  * When all loans are gone if the same sum is paid every month: their payments and something extra.
- * What is left over goes to the highest rate first, so a cleared loan's payment moves on.
+ * What is left over goes on in `inPayoffOrder`, so a cleared loan's payment moves on.
  *
  * Only this sum moves it. A real payment stays where it is until somebody says otherwise.
  */
@@ -62,7 +70,7 @@ export function payoffTogether(all: readonly LoanState[], extra: Paise): Payoff 
   const rateKnown = allRatesKnown(open)
   if (open.length === 0) return { ends: "cleared", rateKnown }
 
-  const loans = open.map(inMonths).sort((a, b) => rateOf(b.terms) - rateOf(a.terms))
+  const loans = inPayoffOrder(open).map(inMonths)
   const firstPayment = Math.min(...loans.map(({ paidFrom }) => paidFrom))
   let month = Math.min(firstPayment, ...loans.map(({ interestFrom }) => interestFrom))
   let interest = 0

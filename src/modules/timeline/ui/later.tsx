@@ -16,6 +16,11 @@ export const EvenSheet = dynamic(() => import("./even-sheet").then((file) => fil
   ssr: false,
 })
 
+export const LoanPlanSheet = dynamic(
+  () => import("./loan-plan-sheet").then((file) => file.LoanPlanSheet),
+  { ssr: false },
+)
+
 /** What is below the name of a person. */
 export const OnePerson = dynamic(() => import("./one-person").then((file) => file.OnePerson), {
   ssr: false,

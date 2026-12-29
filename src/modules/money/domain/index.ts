@@ -107,7 +107,20 @@ export { digitsOf, isFound, searchFor, type SearchWord } from "./entry-search"
 export { interestAddedUpTo } from "./interest"
 export { followLoan, leastOwed, type LoanMove } from "./loan-ahead"
 export { amountAdvice, amountInput, amountLimits, zeroOrMore } from "./limits"
-export { type LoanState, type Payoff, payoff, payoffTogether } from "./loans"
+export {
+  type MoveToLoanInput,
+  moveToLoanInput,
+  type SaveLoanPlanInput,
+  saveLoanPlanInput,
+} from "./loan-input"
+export {
+  inPayoffOrder,
+  loanPayment,
+  type LoanState,
+  type Payoff,
+  payoff,
+  payoffTogether,
+} from "./loans"
 export { type EntryFound, type EntrySaved, type LateCharge, moneyContracts } from "./contracts"
 export {
   type AccountDetails,

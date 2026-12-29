@@ -42,6 +42,8 @@ it.each([
   ["2026-02", "February"],
   ["2026-01", "January 2026"],
   ["2025-12", "December 2025"],
+  ["2027-10", "October"],
+  ["2027-12", "December 2027"],
 ])("names the month %s, with a year where another one could be meant", (name, text) => {
   expect(monthText(name, "2026-12-25")).toBe(text)
 })

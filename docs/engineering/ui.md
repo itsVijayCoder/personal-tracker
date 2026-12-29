@@ -34,6 +34,7 @@ If a screen needs a look that no pattern has, extend a pattern. If two modules d
 | `AmountDisplay`, `CategoryGrid`, `AccountPicker`, `DayPicker` | The money screen: the amount that is typed with what it will do, and what is chosen | M7 |
 | `PanelChips` | Chips that open in one space, which the keypad fills at rest. Whoever opens one keeps the focus, and the form moves only to show what has it. | M7 |
 | `AddButton` | The round plus beside the title of a part, for one more of what is in it | M11 |
+| `Slider` | An amount that is tried out, with what it comes to in words below it | M11 |
 | `ChipRow`, `AddName`, `AddInPlace` | Small things to pick in one line, a field that makes one more, and a button that turns into it | M7 |
 | `TransferSides` | Where money leaves and where it arrives, with a button that swaps them | M7 |
 | `LineInput`, `QuickActions` | A field that may stay empty, and what is done most often on a page | M7 |

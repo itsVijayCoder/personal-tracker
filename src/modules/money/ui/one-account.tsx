@@ -27,6 +27,7 @@ import { CardBill } from "./card-bill"
 import { changeText } from "./change-text"
 import { EntryRows } from "./entry-rows"
 import { AccountSheet } from "./later"
+import { LoanPayoff } from "./loan-payoff"
 
 interface OneAccountProps {
   account: ListedAccount
@@ -42,7 +43,7 @@ export function OneAccount({ account, lists }: OneAccountProps) {
   const past = useAnswerOfToday(moneyContracts.account, { id })
   const sheet = useSheet<ListedAccount | null>()
   const snapshot = home.is === "there" ? home.data.snapshot : null
-  const { owes } = behaviourOf(behaviour)
+  const { owes, addsInterest } = behaviourOf(behaviour)
   // While it is hidden, only what every account of this kind would say.
   const isOwed = owes && (hidden || balance < 0)
   const about = [
@@ -78,6 +79,7 @@ export function OneAccount({ account, lists }: OneAccountProps) {
             </Box>
           </Section>
           {card !== null && !closed && <CardBill {...{ account, home, lists }} />}
+          {addsInterest && !closed && balance < 0 && <LoanPayoff {...{ account, home, lists }} />}
         </div>
         <div className="min-w-0">
           <Section title="Entries" action={count === undefined ? undefined : countText(count)}>

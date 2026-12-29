@@ -62,6 +62,7 @@ import { skyFrame } from "@/components/patterns/sky-frame.gallery"
 import { skyHeader } from "@/components/patterns/sky-header.gallery"
 import { skyScreen } from "@/components/patterns/sky-screen.gallery"
 import { skyline } from "@/components/patterns/skyline.gallery"
+import { slider } from "@/components/patterns/slider.gallery"
 import { splitBar } from "@/components/patterns/split-bar.gallery"
 import { stepper } from "@/components/patterns/stepper.gallery"
 import { swipeCard } from "@/components/patterns/swipe-card.gallery"
@@ -137,6 +138,7 @@ export const entries: readonly GalleryEntry[] = [
   skyHeader,
   skyline,
   skyScreen,
+  slider,
   splitBar,
   stepper,
   swipeCard,

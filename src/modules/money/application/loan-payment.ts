@@ -13,6 +13,7 @@ import { type Loan, nextOn } from "../domain"
 import { stateOf } from "./items"
 import type { MoneyRows, StoredLists } from "./ports"
 import { newRow } from "./rows"
+import { reopenedWith } from "./settlements"
 
 /** What a loan costs. It is stored with its payment, so that the horizon knows it too. */
 export interface Terms {
@@ -31,7 +32,7 @@ const dayOf = ({ rule }: StoredItem): number => {
   invariant("day" in rule, "a loan that is not paid once a month")
   return rule.day
 }
-const termsIn = (item: StoredItem): Terms => {
+export const termsIn = (item: StoredItem): Terms => {
   const { name, amount, accountId: paidFromId, rateBps } = item
   return { name, amount, day: dayOf(item), paidFromId, rateBps }
 }
@@ -126,7 +127,7 @@ const firstAfter = (previous: StoredItem | undefined, day: number, after: DateKe
  * Changes what a loan costs from its next payment on. What was paid and charged before keeps its
  * figures, so the payment that held until then ends, and another one follows it.
  */
-export function changePayment(
+function changePayment(
   stored: Settled,
   payments: readonly [StoredItem, ...StoredItem[]],
   terms: Terms,
@@ -171,6 +172,24 @@ export function changePayment(
   const change = { ...newRow(), ...columnsOf(terms), startsOn }
   const { ended, started } = changeAhead(item, startsOn < next ? startsOn : next, newId(), change)
   return [update(item, ended), insert(started)]
+}
+
+/**
+ * The same with what somebody said of days that go to the payment that follows, or that are other
+ * days now.
+ */
+export function withTerms(
+  stored: Settled,
+  payments: readonly [StoredItem, ...StoredItem[]],
+  terms: Terms,
+  today: DateKey,
+): Change<MoneyRows>[] {
+  return changePayment(stored, payments, terms, today).flatMap((change): Change<MoneyRows>[] => {
+    if (change.op !== "insert" && change.op !== "update") return [change]
+    const next = change.op === "insert" ? change.row : change.after
+    const isMoved = change.op === "insert" || change.before.startsOn !== next.startsOn
+    return [change, ...(isMoved ? reopenedWith(stored, payments[0], next) : [])]
+  })
 }
 
 /**

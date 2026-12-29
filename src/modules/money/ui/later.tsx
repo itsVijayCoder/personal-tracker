@@ -43,6 +43,11 @@ export const OverSheet = dynamic(() => import("./from-goals").then((file) => fil
   ssr: false,
 })
 
+export const MoveToLoanSheet = dynamic(
+  () => import("./move-to-loan-sheet").then((file) => file.MoveToLoanSheet),
+  { ssr: false },
+)
+
 /* What a page of its own shows. A page loads its frame first, so that no other page carries it. */
 
 export const AccountList = dynamic(

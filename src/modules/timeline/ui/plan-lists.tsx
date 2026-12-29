@@ -17,6 +17,7 @@ import {
   repeatingIn,
 } from "../domain"
 import { ComingLine } from "./coming-line"
+import { DebtOwed } from "./debt"
 import type { ItemAbout } from "./item-sheet"
 import { ItemSheet } from "./later"
 import { People } from "./people"
@@ -73,6 +74,7 @@ export function PlanLists({ snapshot }: { snapshot: MoneySnapshot }) {
       <div className="min-w-0">
         <Goals />
         <People snapshot={snapshot} />
+        <DebtOwed snapshot={snapshot} />
       </div>
       <ItemSheet sheet={sheet} />
     </div>
