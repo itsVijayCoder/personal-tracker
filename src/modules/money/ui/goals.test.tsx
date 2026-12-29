@@ -179,6 +179,7 @@ describe("a goal", () => {
     await expect.element(sheet("Bike")).toHaveAccessibleDescription("₹4,000 of ₹50,000")
     await expect.poll(() => words(sheet("Bike"))).toMatch("Add from Main bank to Savings")
     await userEvent.click(inSheet("Bike", "₹1,000"))
+    expect(words(sheet("Bike"))).toMatch("leaves safe to spend straight away")
     await gone("Bike")
     await expect.poll(message).toBe("₹1,000 saved towards Bike")
     expect(await held()).toEqual({ Bike: 5_000_00, Trip: 3_000_00, free: 3_000_00 })

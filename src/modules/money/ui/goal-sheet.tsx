@@ -15,7 +15,7 @@ import { draftForGoal, readyEntry } from "@/modules/entry/domain"
 import { timelineContracts } from "@/modules/timeline/domain"
 import { newId } from "@/shared/id"
 import { formatAmount } from "@/shared/money"
-import type { ListedGoal, MoneyLists } from "../domain"
+import { isCounted, type ListedGoal, type MoneyLists } from "../domain"
 import { GoalFormSheet, HoldsSheet } from "./goal-forms"
 import { useGoalWords } from "./goal-words"
 import { useEndGoal, useReopenGoal, useSaveTowards } from "./use-goal-changes"
@@ -135,14 +135,14 @@ function AddTo({ goal, lists, onDone }: Pick<GoalProps, "goal" | "lists" | "onDo
   const known = { lists, snapshot }
   const draft = (amount: number | null) => draftForGoal(goalId, amount, known, newId())
   const example = draft(null)
-  const nameOf = (id: string | null | undefined) =>
-    lists.accounts.find((one) => one.id === id)?.name ?? ""
+  const accountOf = (id: string | null | undefined) => lists.accounts.find((one) => one.id === id)
   if (example === null)
     return (
       <p className="text-sm text-muted-foreground">
         Add the account that you save in, and one to save from. Then you can put money by here.
       </p>
     )
+  const from = accountOf(example.accountId)
   // While amounts are hidden there is none anywhere, not even one that everybody is offered.
   const amounts = new Set(hidden ? [] : [...usual, ...(monthly === null ? [] : [monthly])])
   const add = (amount: number | null) => {
@@ -156,7 +156,7 @@ function AddTo({ goal, lists, onDone }: Pick<GoalProps, "goal" | "lists" | "onDo
   return (
     <div>
       <p className="font-semibold">
-        Add from {nameOf(example.accountId)} to {nameOf(example.toAccountId)}
+        Add from {from?.name} to {accountOf(example.toAccountId)?.name}
       </p>
       <ChipRow
         label="Amounts to add"
@@ -172,7 +172,9 @@ function AddTo({ goal, lists, onDone }: Pick<GoalProps, "goal" | "lists" | "onDo
         }}
       />
       <p className="mt-1 text-sm text-muted-foreground">
-        Money you save leaves safe to spend straight away.
+        {from !== undefined && isCounted(from)
+          ? "Money you save leaves safe to spend straight away."
+          : "Safe to spend stays the same."}
       </p>
     </div>
   )
