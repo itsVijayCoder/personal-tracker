@@ -192,6 +192,38 @@ describe("a new goal", () => {
     await expect.element(field("Saving for")).toBeVisible()
   })
 
+  it("says no old amount as free when the lists could not be read again", async () => {
+    draw()
+    await says("In no goal yet")
+    await behind.app.saveEntry({
+      ...{ id: idOf("Sofa"), version: 0, kind: "out", date: "2026-12-25", note: "" },
+      ...{ accountId: idOf("Savings"), toAccountId: null, amount: 3_000_00, goalId: null },
+      ...{ categoryId: categoryOf("House").id, beforeCheck: false, toBeforeCheck: false },
+    })
+    behind.server.on(moneyContracts.lists, () => refuse("rule", "Try later."))
+    await behind.client.invalidateQueries()
+    await press("New goal")
+    await expect.poll(() => words(sheet("New goal"))).toMatch(/Try later\. ?Try again/)
+    await expect.element(field("Saved for it already")).not.toBeInTheDocument()
+    behind.server.on(moneyContracts.lists, behind.app.lists)
+    await userEvent.click(inSheet("New goal", "Try again"))
+    await expect.element(field("Saving for")).toBeVisible()
+    await expect.element(field("Saved for it already")).not.toBeInTheDocument()
+  })
+
+  it("keeps what was typed out of sight until the lists are there again", async () => {
+    draw()
+    await press("New goal")
+    await userEvent.fill(field("Saving for"), "New phone")
+    behind.server.on(moneyContracts.lists, () => refuse("rule", "Try later."))
+    await behind.client.invalidateQueries()
+    await expect.poll(() => words(sheet("New goal"))).toMatch(/Try later\. ?Try again/)
+    await expect.element(field("Saving for")).not.toBeInTheDocument()
+    behind.server.on(moneyContracts.lists, behind.app.lists)
+    await userEvent.click(inSheet("New goal", "Try again"))
+    await expect.element(field("Saving for")).toHaveValue("New phone")
+  })
+
   it("needs a name of its own and an amount", async () => {
     draw()
     await press("New goal")

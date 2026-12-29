@@ -43,19 +43,18 @@ export function GoalFormSheet({ sheet }: GoalFormSheetProps) {
       onOpenChange={onOpenChange}
       title={goal == null ? "New goal" : "Change goal"}
     >
-      {lists === undefined ? (
-        <NotRead answers={[answer]} />
-      ) : (
-        goal !== undefined && (
+      {answer.is !== "there" && <NotRead answers={[answer]} />}
+      {goal !== undefined && lists !== undefined && (
+        // Out of sight it keeps what is typed, and what is free is not shown as if it was right.
+        <div hidden={answer.is !== "there"}>
           <GoalForm
             key={times}
-            goal={goal}
-            lists={lists}
+            {...{ goal, lists }}
             onDone={() => {
               onOpenChange(false)
             }}
           />
-        )
+        </div>
       )}
     </ResponsiveSheet>
   )
