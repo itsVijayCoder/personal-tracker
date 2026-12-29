@@ -273,27 +273,31 @@ describe("a payment to a card that is asked about", () => {
     }
   })
 
-  it("ends with no less than was said, whatever is answered", time, async ({ annotate }) => {
-    // What somebody said has not happened yet is not over by the end.
-    const settled = anyHousehold.filter(({ world }) =>
-      world.plans.every(({ is }) => is !== "waits"),
-    )
-    const seen: Partial<Record<string, number>> = {}
-    const count = (what: string) => (seen[what] = (seen[what] ?? 0) + 1)
-    const manner: fc.Arbitrary<Manner> = fc.record({
-      ...{ answer: fc.constantFrom(...answers), isLate: fc.boolean(), onItsDay: fc.boolean() },
-    })
-    await fc.assert(
-      fc.property(settled, manner, async ({ world, start }, how) => {
-        const { said, held, given } = await live(start, momentOf(world), how)
-        for (const { answer } of given) count(answer)
-        if (held < said) count(`less after ${how.answer}`)
-        const known = total(given.map(({ credit, notBack }) => credit + notBack))
-        expect(held, JSON.stringify(given)).toBeGreaterThanOrEqual(said - known)
-        if (how.answer === "skipped") expect(held).toBeGreaterThanOrEqual(said)
-      }),
-      { numRuns: Math.ceil(cases / 20) },
-    )
-    await annotate(JSON.stringify(seen))
-  })
+  it.for(answers)(
+    "ends with no less than was said after the answer %s",
+    time,
+    async (answer, { annotate }) => {
+      // What somebody said has not happened yet is not over by the end.
+      const settled = anyHousehold.filter(({ world }) =>
+        world.plans.every(({ is }) => is !== "waits"),
+      )
+      const seen: Partial<Record<string, number>> = {}
+      const count = (what: string) => (seen[what] = (seen[what] ?? 0) + 1)
+      const manner: fc.Arbitrary<Manner> = fc.record({
+        ...{ answer: fc.constant(answer), isLate: fc.boolean(), onItsDay: fc.boolean() },
+      })
+      await fc.assert(
+        fc.property(settled, manner, async ({ world, start }, how) => {
+          const { said, held, given } = await live(start, momentOf(world), how)
+          for (const { answer } of given) count(answer)
+          if (held < said) count(`less after ${how.answer}`)
+          const known = total(given.map(({ credit, notBack }) => credit + notBack))
+          expect(held, JSON.stringify(given)).toBeGreaterThanOrEqual(said - known)
+          if (how.answer === "skipped") expect(held).toBeGreaterThanOrEqual(said)
+        }),
+        { numRuns: Math.ceil(cases / 20 / answers.length) },
+      )
+      await annotate(JSON.stringify(seen))
+    },
+  )
 })
