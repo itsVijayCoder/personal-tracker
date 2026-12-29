@@ -109,6 +109,19 @@ const tries: [string, Try][] = [
   ["POST /api/money/remove-entry", { input: () => ({ id: made, version: 1 }), rows: 6_000 }],
   ["POST /api/settings/undo", { input: () => ({ changeId }), rows: 6_000 }],
   ["POST /api/money/save-person", { input: () => ({ id: person, name: "Ravi" }), rows: 3_000 }],
+  [
+    "POST /api/money/save-entry",
+    { input: () => entry("move", { toAccountId: person, categoryId: null }), rows: 6_000 },
+  ],
+  [
+    "POST /api/money/settle-person",
+    {
+      input: () => ({
+        ...{ id: newId(), personId: person, balance: 250_00, categoryId: food, ends: [] },
+      }),
+      rows: 6_000,
+    },
+  ],
   ["POST /api/money/save-type", { input: () => ownType, rows: 3_000 }],
   ["POST /api/money/remove-type", { input: () => seen(type), rows: 3_000 }],
   ["POST /api/money/save-category", { input: () => ownCategory, rows: 3_000 }],

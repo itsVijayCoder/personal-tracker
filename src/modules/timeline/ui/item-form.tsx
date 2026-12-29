@@ -2,7 +2,6 @@
 
 import { type ReactNode, useState } from "react"
 import { AmountInput } from "@/components/patterns/amount-input"
-import { ChipRow } from "@/components/patterns/chip-row"
 import { ChoicePills } from "@/components/patterns/choice-pills"
 import { FormField } from "@/components/patterns/form-field"
 import { SettingRow } from "@/components/patterns/setting-row"
@@ -10,9 +9,10 @@ import { SheetForm } from "@/components/patterns/sheet-form"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { mayPay } from "@/modules/entry/domain"
-import { mayHaveGoal, type MoneyLists, shownCategories, smallerOf } from "@/modules/money/domain"
+import { mayHaveGoal, type MoneyLists } from "@/modules/money/domain"
 import type { DateKey } from "@/shared/date"
 import { lastDayAhead, type Repeating } from "../domain"
+import { CategoryChoice } from "./category-choice"
 import { CancelLink, HowOften } from "./how-often"
 import {
   categoryOfDraft,
@@ -132,7 +132,15 @@ export function ItemForm({ about, lists, today, hasMainIncome, onDone, children 
       {kind === "move" ? (
         <Accounts {...{ draft, lists, change }} side="toAccountId" {...errorOf("toAccountId")} />
       ) : (
-        <CategoryChoice {...{ draft, lists, change }} {...errorOf("categoryId")} />
+        <CategoryChoice
+          kind={kind}
+          categories={lists.categories}
+          value={categoryOfDraft(draft, lists)}
+          onChange={(categoryId) => {
+            change({ categoryId })
+          }}
+          {...errorOf("categoryId")}
+        />
       )}
       <GoalOfItem {...{ draft, lists, change }} />
       {label === "subscription" && (
@@ -204,43 +212,5 @@ function GoalOfItem({ draft, lists: { accounts, goals }, change }: PartProps) {
         ]}
       />
     </FormField>
-  )
-}
-
-function CategoryChoice({ draft, lists, change, error }: PartProps) {
-  const { categories } = lists
-  const kind = draft.entryKind === "in" ? "in" : "out"
-  const picked = categories.find(({ id }) => id === categoryOfDraft(draft, lists))
-  const main = categories.find(({ id }) => id === picked?.parentId) ?? picked
-  const all = shownCategories(categories).filter((one) => one.kind === kind)
-  const smaller =
-    main === undefined
-      ? []
-      : smallerOf(categories, main.id).filter(({ id, hidden }) => !hidden || id === picked?.id)
-  return (
-    <div>
-      <FormField label="Category" {...(error !== undefined && { error })}>
-        <ChoicePills
-          label="Category"
-          value={main?.id ?? null}
-          onChange={(categoryId) => {
-            change({ categoryId })
-          }}
-          options={[...all, ...(main && !all.includes(main) ? [main] : [])].map(
-            ({ id, name, icon }) => ({ value: id, label: name, icon: icon ?? "other" }),
-          )}
-        />
-      </FormField>
-      {main !== undefined && smaller.length > 0 && (
-        <ChipRow
-          label={`Smaller categories of ${main.name}`}
-          chips={smaller.map(({ id, name }) => ({ id, name }))}
-          value={picked?.id ?? null}
-          onPress={(id) => {
-            change({ categoryId: id === picked?.id ? main.id : id })
-          }}
-        />
-      )}
-    </div>
   )
 }

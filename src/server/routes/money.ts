@@ -17,6 +17,7 @@ export const moneyRoutes = [
   defineRoute(moneyContracts.reopenGoal, (use) => use.money.reopenGoal),
   defineRoute(moneyContracts.correctGoals, (use) => use.money.correctGoals),
   defineRoute(moneyContracts.savePerson, (use) => use.money.savePerson),
+  defineRoute(moneyContracts.settlePerson, (use) => use.money.settlePerson),
   defineRoute(moneyContracts.entries, (use) => use.money.entries),
   defineRoute(moneyContracts.month, (use) => use.money.month),
   defineRoute(moneyContracts.history, (use) => use.money.history),

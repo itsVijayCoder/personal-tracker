@@ -42,6 +42,7 @@ const draft = {
   toBeforeCheck: false,
   date: "2026-12-25",
   repeat: null,
+  backOn: null,
   pays: null,
   notFor: [],
   openedFor: null,

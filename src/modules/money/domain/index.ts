@@ -163,7 +163,13 @@ export {
   questionAsked,
   questionIn,
 } from "./goal-input"
-export { personCalled, type PersonInput, personInput } from "./person-input"
+export {
+  personCalled,
+  type PersonInput,
+  personInput,
+  type SettlePersonInput,
+  settlePersonInput,
+} from "./person-input"
 export { inOrder, type ReorderInput } from "./reorder-input"
 export { type TypeInput, typeInput, typeProblems, usesOfType } from "./type-input"
 export {

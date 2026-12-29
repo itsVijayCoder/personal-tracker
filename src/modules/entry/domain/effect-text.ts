@@ -157,9 +157,11 @@ export function effectText(
     billBefore === "" ? null : `${billBefore}.`,
     // Below zero it stays ₹0, which is not the same when more is missing.
     before.raw === now.raw ? same : `Safe to spend: ${write(now.amount)}.`,
-    item !== null && repeat !== null && !isAhead
-      ? `Repeats ${everyText(item.rule) ?? ""}, next on ${day(item.startsOn)}.`
-      : null,
+    item === null || isAhead
+      ? null
+      : repeat === null
+        ? `${item.name} on ${day(item.startsOn)}.`
+        : `Repeats ${everyText(item.rule) ?? ""}, next on ${day(item.startsOn)}.`,
   ]
   return parts.filter((part) => part !== null).join(" ")
 }

@@ -1,9 +1,11 @@
 import * as fc from "fast-check"
 import { expect, it } from "vitest"
+import { payingBack } from "../../src/modules/timeline/domain"
 import { addDays } from "../../src/shared/date"
 import { AppError } from "../../src/shared/errors"
 import { newId } from "../../src/shared/id"
 import { runJob } from "../card-bills/play"
+import { idOf } from "../fixtures/lists"
 import { type MoneyApp, openMoney } from "../memory/money-app"
 import { cases } from "../properties/check-rows"
 import {
@@ -37,9 +39,10 @@ const runs = Math.ceil(each / parts.length)
 const time = { timeout: 10_000 + runs * 150 }
 /** What has to come up, or the test says little. */
 const often = [
-  ...["add", "edit", "remove", "check", "type", "goal", "end", "give", "undo"],
+  ...["add", "edit", "remove", "check", "type", "goal", "end", "give", "even", "undo"],
   ...["asked", "asked about several", "a wrong answer", "not answered", "undone", "emptied"],
   ...["two at once", "too much by itself", "a goal keeps what it holds"],
+  "ends what was planned",
 ]
 
 interface Answers {
@@ -80,6 +83,23 @@ async function agree(app: MoneyApp): Promise<PlainGoals> {
   return plain
 }
 
+/** What is planned to pay back what is open that way, as ids and days. */
+const planned = async (app: MoneyApp, balance: number) =>
+  payingBack(await app.snapshot(), { id: idOf("Ravi"), balance }).map(({ item, due }) => [
+    ...[item.id, due],
+  ])
+type Figures = Awaited<ReturnType<typeof figures>>
+
+/** Nothing is open any more, nothing is left to pay it back, and what lends more stays. */
+async function isEven(app: MoneyApp, before: Figures) {
+  const { people } = await app.lists()
+  expect(people.map(({ balance }) => balance)).toEqual([0])
+  const [owed, owing] = [await planned(app, 1), await planned(app, -1)]
+  const was = before.balances[idOf("Ravi")] ?? 0
+  expect(was > 0 ? owed : owing, "still to be paid back").toEqual([])
+  expect(was > 0 ? owing : owed, "to lend more").toEqual(was > 0 ? before.owing : before.owed)
+}
+
 /** Every figure that Undo has to give back. */
 async function figures(app: MoneyApp) {
   const { goals, setAside, accounts, people } = await app.lists()
@@ -89,7 +109,8 @@ async function figures(app: MoneyApp) {
   return {
     goals: goals.map(({ id, holds, ended, target }) => ({ id, holds, ended, target })),
     ...{ setAside, balances: held([...accounts, ...people]), safe: safe.amount },
-    sums: sumsOf(await plainOf(app)),
+    ...{ sums: sumsOf(await plainOf(app)), month: (await app.month({})).totals },
+    ...{ owed: await planned(app, 1), owing: await planned(app, -1) },
   }
 }
 
@@ -219,6 +240,10 @@ export function tryHouseholds() {
             const revision = await app.revision()
             const result = await doOne(app, one.send, answer, one.about)
             count(one.about, (await app.revision()) !== revision)
+            if (one.about === "even" && result !== null && result.changeId !== null) {
+              await isEven(app, before)
+              count("ends what was planned", before.owed.length + before.owing.length > 0)
+            }
             if (result === null || result.changeId === null) continue
             const { changeId } = result
             done.push(changeId)

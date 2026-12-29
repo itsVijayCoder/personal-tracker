@@ -1,6 +1,6 @@
 import * as fc from "fast-check"
 import type { StoredGoal } from "../../src/modules/money/domain"
-import { safeToSpend } from "../../src/modules/timeline/domain"
+import { payingBack, safeToSpend } from "../../src/modules/timeline/domain"
 import { addDays, type DateKey } from "../../src/shared/date"
 import { AppError } from "../../src/shared/errors"
 import { newId } from "../../src/shared/id"
@@ -45,6 +45,7 @@ const ways = fc.constantFrom<Way>(
   ...([[savings, deposit] as const, [savings, card] as const, [bank, card] as const] as const),
   ...([[bank, null] as const, [card, null] as const, [savings, person] as const] as const),
   ...([[person, deposit] as const, [bank, cash] as const] as const),
+  ...([[bank, person] as const, [person, bank] as const] as const),
 )
 /** Small shares of the question go to one goal after the other. */
 const answer = fc.record({
@@ -86,6 +87,7 @@ const act = fc.oneof(
     weight: 3,
     arbitrary: fc.record({ do: fc.constant("give"), which: place, part: fc.nat(120), to: place }),
   },
+  { weight: 2, arbitrary: fc.record({ do: fc.constant("even") }) },
   { weight: 2, arbitrary: fc.record({ do: fc.constant("undo"), which: fc.nat(3) }) },
 )
 export type Act = typeof act extends fc.Arbitrary<infer T> ? T : never
@@ -340,6 +342,17 @@ export async function sendFor(
           ]
         : [{ goalId: goal.id, was: goal.holds, now: goal.holds + more }]
       return as(() => app.correctGoals({ goals }))
+    }
+    case "even": {
+      const snapshot = await app.snapshot()
+      const balance = lists.people.find(({ id }) => id === person)?.balance ?? 0
+      if (balance === 0) return null
+      const ends = payingBack(snapshot, { id: person, balance }).map(({ item, due }) => ({
+        ...{ itemId: item.id, due, amount: item.amount },
+      }))
+      const categoryId = balance > 0 ? food : salary
+      const input = { id: newId(), personId: person, balance, categoryId, ends }
+      return as((fromGoals) => app.settlePerson({ ...input, ...(fromGoals && { fromGoals }) }))
     }
     case "undo": {
       const changeId = done.at(-1 - one.which)

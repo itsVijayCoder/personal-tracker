@@ -10,6 +10,7 @@ import type { MoneyLists } from "@/modules/money/domain"
 import type { MoneySnapshot } from "@/modules/timeline/domain"
 import { repeatName } from "@/modules/timeline/ui"
 import { goalsFor, mayPlan, type Shortcut, shortcutsIn } from "../../domain"
+import { mayComeBack, nameOfBack } from "./back-on"
 import { nameOfGoal } from "./goal-choice"
 import { Held } from "./held"
 import type { PanelState } from "./panels"
@@ -47,7 +48,7 @@ export function Transfer({
   const { accountId, toAccountId, date, repeat } = draft
   const shortcuts = shortcutsIn(lists, snapshot)
   const pill = (
-    id: "when" | "more" | "goal",
+    id: "when" | "more" | "back" | "goal",
     label: string,
     about: { icon: IconName; value: string },
   ) => (
@@ -99,6 +100,8 @@ export function Transfer({
                 icon: "subscription",
                 value: repeat === null ? "No" : repeatName(repeat),
               })}
+            {mayComeBack(draft, lists, today) !== null &&
+              pill("back", "Paid back", { icon: "back", value: nameOfBack(draft, today) })}
             {goalsFor(draft, lists).length > 0 &&
               pill("goal", "Goal", { icon: "flag", value: nameOfGoal(draft, lists) })}
           </>

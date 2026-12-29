@@ -31,7 +31,10 @@ export function savedText(
   }
   const { name, rule, startsOn, entry } = toItem(draft, lists, today)
   const every = everyText(rule)
-  if (entry !== undefined) return `${ofEntry(draft, lists, amount)}. Repeats ${every ?? ""}`
+  if (entry !== undefined) {
+    const then = every === null ? `${name} on ${day(startsOn)}` : `Repeats ${every}`
+    return `${ofEntry(draft, lists, amount)}. ${then}`
+  }
   return `${name} added for ${day(startsOn)}${every === null ? "" : `, then ${every}`}`
 }
 

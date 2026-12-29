@@ -36,6 +36,7 @@ import {
 } from "./keypad"
 import { type BillOffer, billsOn, type SaidOfBills, toPay, withSaid } from "./bill-offers"
 import type { Match, Opened } from "./match-items"
+import { wayBack } from "./pay-back"
 import type { Shortcut } from "./shortcuts"
 
 /** All that a card owes, or what is left on one of its bills. */
@@ -79,6 +80,8 @@ export interface Draft {
   date: DateKey
   /** How often it comes again, counted from its day. */
   repeat: Repeat | null
+  /** The day on which what is lent or borrowed is to be paid back. */
+  backOn: DateKey | null
   /** The item that somebody said it pays, and those that it does not. */
   pays: string | null
   notFor: readonly string[]
@@ -109,6 +112,7 @@ export type DraftAction =
   | { do: "payer"; payer: Draft["payer"] }
   | { do: "date"; date: DateKey }
   | { do: "repeat"; repeat: Repeat | null }
+  | { do: "backOn"; backOn: DateKey | null }
   /** The answer to "This is your rent". */
   | { do: "pays"; match: Match; is: boolean }
   | { do: "paysBill"; offer: Pick<BillOffer, "cardId" | "bill" | "during">; is: boolean }
@@ -300,7 +304,7 @@ function withAnswer(draft: Draft, { id }: Match, is: boolean): Draft {
   const notFor = draft.notFor.filter((one) => one !== id)
   return {
     ...draft,
-    ...(is ? { pays: id, notFor, repeat: null } : { notFor: [...notFor, id] }),
+    ...(is ? { pays: id, notFor, repeat: null, backOn: null } : { notFor: [...notFor, id] }),
     ...(!is && draft.pays === id && { pays: null }),
   }
 }
@@ -329,7 +333,7 @@ function withBillAnswer(
 
 /** What every entry that is not stored yet starts with. */
 const unsaid = {
-  ...{ repeat: null, pays: null, notFor: [], openedFor: null, bills: {} },
+  ...{ repeat: null, backOn: null, pays: null, notFor: [], openedFor: null, bills: {} },
   ...{ isTrial: false, cancelUrl: "", editing: null },
 } satisfies Partial<Draft>
 
@@ -460,10 +464,17 @@ const withoutGoal = (draft: Draft, lists: MoneyLists): Draft =>
     ? draft
     : { ...draft, goalId: null, goalChosen: false }
 
+/** Nothing comes back of what is not lent any more. */
+const withoutBack = (draft: Draft, lists: MoneyLists): Draft =>
+  draft.backOn === null || wayBack(draft, lists) !== null ? draft : { ...draft, backOn: null }
+
 /** The entry after one thing was done on the screen. */
 export const reduceDraft = (draft: Draft, action: DraftAction, lists: MoneyLists): Draft =>
-  withoutGoal(
-    withoutDue(draft, withoutBill(withAnswers(draft, reduce(draft, action, lists)))),
+  withoutBack(
+    withoutGoal(
+      withoutDue(draft, withoutBill(withAnswers(draft, reduce(draft, action, lists)))),
+      lists,
+    ),
     lists,
   )
 
@@ -495,7 +506,17 @@ function reduce(draft: Draft, action: DraftAction, lists: MoneyLists): Draft {
       return { ...draft, date: action.date }
     case "repeat":
       // What it pays is asked again, as something new was meant once it repeats.
-      return { ...draft, repeat: action.repeat, ...(action.repeat !== null && { pays: null }) }
+      return {
+        ...draft,
+        repeat: action.repeat,
+        ...(action.repeat !== null && { pays: null, backOn: null }),
+      }
+    case "backOn":
+      return {
+        ...draft,
+        backOn: action.backOn,
+        ...(action.backOn !== null && { pays: null, repeat: null }),
+      }
     case "pays":
       return withAnswer(draft, action.match, action.is)
     case "paysBill":
@@ -555,6 +576,7 @@ export const mayPlan = ({ mode, editing }: Draft): boolean => mode !== "back" &&
 /** What still has to be done before it can be saved, the first thing first. Null when it can be. */
 export function missing(draft: Draft, lists: MoneyLists, today: DateKey): string | null {
   const { mode, keypad, categoryId, accountId, toAccountId, payer, date, editing } = draft
+  const { backOn } = draft
   const { amount, problem } = amountOf(keypad)
   if (amount === 0) return "Enter an amount"
   if (problem !== null) return aboutAmount[problem]
@@ -572,6 +594,7 @@ export function missing(draft: Draft, lists: MoneyLists, today: DateKey): string
   const isPaidBack = payer === null || lists.people.some(({ id }) => id === payer.personId)
   if (mode === "out" && !isPaidBack) return "Choose who pays"
   if (date > today && !mayPlan(draft)) return "Choose a day that has come"
+  if (backOn !== null && date <= today && backOn <= today) return "Choose a later day to pay back"
   if (!isForSubscription(draft, lists)) return null
   if (draft.isTrial && date <= today) return "Choose when the trial ends"
   return linkOf(draft) === undefined ? "Check the link" : null

@@ -102,9 +102,11 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
   const draft = (isOpen ? followed : last.shown) ?? newDraft({ id, mode, today }, lists)
   const [open, setOpen] = useState<PanelState["open"]>(null)
   const [typedDay, setTypedDay] = useState<string>()
+  const [typedBack, setTypedBack] = useState<string>()
   const panel: PanelState = {
     ...{ open, setOpen, space: useId() },
     day: { typed: typedDay, onType: setTypedDay },
+    back: { typed: typedBack, onType: setTypedBack },
   }
   const { hidden } = usePreferences()
   const write = useWriteAmount()
@@ -135,7 +137,9 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
   }, [])
 
   // A day that is half-typed would be saved as the one before it.
-  const isDayOpen = open?.id === "when" && typedDay !== undefined
+  const isDayOpen =
+    (open?.id === "when" && typedDay !== undefined) ||
+    (open?.id === "back" && typedBack !== undefined)
   const asked = askedOf(draft, snapshot)
   const need =
     missing(draft, lists, today) ??

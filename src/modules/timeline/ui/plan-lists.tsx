@@ -19,6 +19,7 @@ import {
 import { ComingLine } from "./coming-line"
 import type { ItemAbout } from "./item-sheet"
 import { ItemSheet } from "./later"
+import { People } from "./people"
 import { Subscriptions } from "./subscriptions"
 
 /** Below the bar: what will go out, and what is paid for again and again. */
@@ -71,6 +72,7 @@ export function PlanLists({ snapshot }: { snapshot: MoneySnapshot }) {
       </div>
       <div className="min-w-0">
         <Goals />
+        <People snapshot={snapshot} />
       </div>
       <ItemSheet sheet={sheet} />
     </div>

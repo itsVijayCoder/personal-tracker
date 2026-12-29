@@ -23,7 +23,7 @@ import type { DateKey } from "@/shared/date"
 import type { OftenBought } from "./often-bought"
 import { billAnswer, saveEntryInput } from "./entry-input"
 import { asksGoals, correctGoalsInput, goalInput } from "./goal-input"
-import { personInput } from "./person-input"
+import { personInput, settlePersonInput } from "./person-input"
 import { reorderInput } from "./reorder-input"
 import { typeInput } from "./type-input"
 
@@ -158,6 +158,13 @@ export const moneyContracts = {
     path: "/api/money/save-person",
     access: "unlocked",
     input: personInput,
+  }),
+  /** "Call it even": nothing is open with a person any more. */
+  settlePerson: contract<EntrySaved>()({
+    method: "POST",
+    path: "/api/money/settle-person",
+    access: "unlocked",
+    input: settlePersonInput,
   }),
   /** The entries a few at a time, the latest first. */
   entries: contract<EntriesPage>()({

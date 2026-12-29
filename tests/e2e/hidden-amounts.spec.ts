@@ -150,6 +150,7 @@ test("no page and no sheet has a figure, wherever the links lead", async ({
       "/money/category",
       "/money/entries",
       "/money/income",
+      "/money/person",
       "/money/plan",
       "/settings",
       "/settings/look",

@@ -68,6 +68,7 @@ export {
   type PlannedMove,
   plannedUntil,
 } from "./movements"
+export { type OpenPerson, openPeople, type PayingBack, payingBack } from "./paying-back"
 export { type PlanBar, planBar, type PlanPart } from "./plan-bar"
 export { type DayProjection, project } from "./project"
 export { monthlyTotal, type Repeating, repeatingIn } from "./repeating"
