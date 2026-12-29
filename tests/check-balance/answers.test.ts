@@ -147,6 +147,7 @@ async function live(start: Start, now: number, manner: Manner) {
   const answerOn = new Map<string, DateKey>()
   for (const date of morningsOf(start)) {
     await wakeUp(date)
+    const before = given.length
     for (;;) {
       const snapshot = await app.snapshot()
       const next = asked(snapshot).find(({ item, due, key }) => {
@@ -160,7 +161,7 @@ async function live(start: Start, now: number, manner: Manner) {
       if (next === undefined) break
       given.push(await give(app, next, manner))
     }
-    await runJob(app)
+    if (given.length > before) await runJob(app)
   }
 
   const last = await app.snapshot()
