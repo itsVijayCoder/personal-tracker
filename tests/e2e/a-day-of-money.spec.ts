@@ -213,6 +213,8 @@ for (const [how, handsOn] of [
 
     const change = page.getByRole("dialog", { name: "Change entry" })
     const undo = async () => {
+      // `change` loses its name as it closes. Until the panel is gone, Tab goes round inside it.
+      await expect(page.locator("[data-slot=drawer-popup]")).toHaveCount(0)
       await hands.press(button(page, "Undo"))
       await expect.poll(() => held(page)).toEqual(books)
     }
