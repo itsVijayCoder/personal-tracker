@@ -10,7 +10,7 @@ import { plainDayText, wholeDayText } from "@/components/text/day"
 import type { DateKey } from "@/shared/date"
 import { type Paise, rupees } from "@/shared/money"
 import { billsToCome, timelineContracts } from "@/modules/timeline/domain"
-import { budgetWarmth, type MonthDay, monthDays, type MonthView } from "../domain"
+import { budgetWarmth, leftOfBudget, type MonthDay, monthDays, type MonthView } from "../domain"
 import { type AskedMonth, MonthFigure, noMonthYet, NoMonth, useAskedMonth } from "./asked-month"
 import { useBudgetWords } from "./budget-words"
 import { SpendingLists } from "./later"
@@ -115,12 +115,11 @@ function useMonthlyBudget(view: MonthView | null): { below: string; warmth: numb
     return { below: said + rest, warmth: budgetWarmth(budget, spent, 0) }
   }
   const toCome = billsToCome(home.data.snapshot.items, today, month.end)
-  const left = budget - spent
   // Whether it covers the bills would tell of an amount.
   const rest =
     toCome === 0
       ? ""
-      : left >= toCome && !hidden
+      : leftOfBudget(budget, spent) >= toCome && !hidden
         ? `, ${write(toCome)} of it for bills`
         : `, with ${write(toCome)} of bills to come`
   return { below: said + rest, warmth: budgetWarmth(budget, spent, toCome) }
