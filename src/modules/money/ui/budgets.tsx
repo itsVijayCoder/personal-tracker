@@ -96,7 +96,7 @@ function Whole({ view: { today, month, trackingSince, totals }, budget, change }
   return (
     <div className="grid gap-1.5 pt-2.5 pb-3">
       <div className="flex flex-wrap items-center justify-between gap-x-3">
-        <p className="flex min-w-[9rem] flex-1 flex-wrap items-baseline gap-x-2">
+        <p className="flex min-w-[min(9rem,100%)] flex-1 flex-wrap items-baseline gap-x-2">
           <Amount value={totals.spending} size="sum" />
           <span className="text-sm text-muted-foreground">
             of {write(budget)} {when}

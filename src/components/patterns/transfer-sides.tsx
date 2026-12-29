@@ -33,7 +33,11 @@ export function TransferSides({ from, to, open, onOpen, onSwap, space }: Transfe
     { id: "to", label: "To", side: to },
   ] as const
   return (
-    <div role="group" aria-label="From and to" className="relative grid shrink-0 gap-1.75 pt-0.5">
+    <div
+      role="group"
+      aria-label="From and to"
+      className="relative grid shrink-0 grid-cols-1 gap-1.75 pt-0.5"
+    >
       {sides.map(({ id, label, side }) => (
         <button
           key={id}
