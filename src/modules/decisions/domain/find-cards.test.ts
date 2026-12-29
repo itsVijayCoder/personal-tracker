@@ -13,14 +13,14 @@ import {
   salary,
   snapshot,
 } from "../../../../tests/fixtures/timeline"
-import { decisionContracts } from "./contracts"
+import { decisionContracts, type PutOffInput } from "./contracts"
 import { findCards } from "./find-cards"
 
 const write = (amount: number) => formatAmount(amount, { sign: "₹", grouping: "indian" })
 const cardsOn = (
   today: DateKey,
   facts: Parameters<typeof snapshot>[0],
-  putOff: { key: string; until: DateKey }[] = [],
+  putOff: PutOffInput["cards"] = [],
 ) => findCards({ snapshot: snapshot({ ...facts, today }), putOff }, write)
 const titles = (cards: ReturnType<typeof findCards>) => cards.map(({ title }) => title)
 
@@ -48,8 +48,9 @@ describe("income that should have come", () => {
           label: "Not yet",
           does: {
             contract: decisionContracts.putOff,
-            input: { key, until: "2027-01-01" },
+            input: { cards: [{ key, until: "2027-01-01", amount: null }] },
             said: "Asks again tomorrow",
+            quiets: [key],
           },
         },
       },
@@ -82,7 +83,7 @@ describe("income that should have come", () => {
   })
 
   it("asks again on the day that was said, and not before", () => {
-    const putOff = [{ key, until: "2027-01-02" as const }]
+    const putOff = [{ key, until: "2027-01-02" as const, amount: null }]
     expect(cardsOn("2027-01-01", facts, putOff)).toEqual([])
     expect(cardsOn("2027-01-02", facts, putOff)).toHaveLength(1)
   })
@@ -222,8 +223,9 @@ describe("a bill that has not gone out", () => {
           label: "Not yet",
           does: {
             contract: decisionContracts.putOff,
-            input: { key: "waits:rent:2026-12-20", until: "2026-12-28" },
+            input: { cards: [{ key: "waits:rent:2026-12-20", until: "2026-12-28", amount: null }] },
             said: "Asks again in 3 days",
+            quiets: ["waits:rent:2026-12-20"],
           },
         },
       },
@@ -272,7 +274,7 @@ describe("a bill that has not gone out", () => {
       const [asked] = cardsOn("2026-12-29", facts(null))
       const no = asked?.no
       if (no === undefined || !("does" in no)) throw new Error("nothing to put off")
-      const quiet = [no.does.input as { key: string; until: DateKey }]
+      const quiet = (no.does.input as PutOffInput).cards
       expect(cardsOn("2026-12-29", facts(null), quiet)).toEqual([])
       expect(cardsOn("2026-12-31", facts(null), quiet)).toEqual([])
       expect(cardsOn("2027-01-01", facts(null), quiet)).toHaveLength(1)
@@ -287,7 +289,8 @@ describe("a bill that has not gone out", () => {
 
   it("is left to time as long as nobody said anything, and income has a card of its own", () => {
     const usual = open(item({ startsOn: "2026-12-05" }))
-    expect(cardsOn("2026-12-20", { items: usual })).toEqual([])
+    const accounts = [holds(bank, 60_000_00)]
+    expect(cardsOn("2026-12-20", { accounts, items: usual })).toEqual([])
     const [back] = rent("2026-12-22").items ?? []
     const pay = back && { ...back, item: { ...back.item, entryKind: "in" as const } }
     const { waitsSince } = rent("2026-12-22")

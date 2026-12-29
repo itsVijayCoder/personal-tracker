@@ -1,13 +1,13 @@
-import { eq, sql } from "drizzle-orm"
+import { inArray, sql } from "drizzle-orm"
 import type { Database } from "@/platform/database/open"
 import { decisions } from "@/platform/database/schema/decisions"
 import type { DecisionReader } from "../application"
 
 export function makeDecisionReader(database: Database): DecisionReader {
-  const byKey = database
+  const byKeys = database
     .select()
     .from(decisions)
-    .where(eq(decisions.id, sql.placeholder("key")))
+    .where(inArray(decisions.id, sql`(select value from json_each(${sql.placeholder("keys")}))`))
     .prepare()
-  return { find: async (key) => (await byKey.get({ key })) ?? null }
+  return { find: (keys) => byKeys.all({ keys: JSON.stringify(keys) }) }
 }

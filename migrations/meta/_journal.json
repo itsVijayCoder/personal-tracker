@@ -78,6 +78,13 @@
       "when": 1798552563516,
       "tag": "0010_goals",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1798581861057,
+      "tag": "0011_quiet_amount",
+      "breakpoints": true
     }
   ]
 }

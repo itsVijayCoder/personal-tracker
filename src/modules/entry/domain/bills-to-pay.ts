@@ -56,6 +56,15 @@ export const draftToPayLoan = (
   ...(payment && { keypad: keypadOf(payment.amount), filled: true }),
 })
 
+/** The same with a transfer between two accounts, filled in. */
+export const draftToMove = (
+  { fromId, toId, amount }: { fromId: string; toId: string; amount: Paise },
+  { id, today }: { id: string; today: DateKey },
+): Draft => ({
+  ...blankDraft({ id, mode: "move", today, accountId: fromId }),
+  ...{ accountChosen: true, toAccountId: toId, keypad: keypadOf(amount), filled: true },
+})
+
 /** The same to move money out of an account, wherever it goes. */
 export const draftFrom = (
   accountId: string,

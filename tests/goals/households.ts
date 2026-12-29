@@ -1,6 +1,15 @@
 import * as fc from "fast-check"
-import type { StoredGoal } from "../../src/modules/money/domain"
-import { debtOf, payingBack, planFor, safeToSpend } from "../../src/modules/timeline/domain"
+import { moneyContracts, type StoredGoal } from "../../src/modules/money/domain"
+import { decisionContracts, findCards } from "../../src/modules/decisions/domain"
+import {
+  clearedLoans,
+  debtOf,
+  nextToPay,
+  payingBack,
+  planFor,
+  safeToSpend,
+  timelineContracts,
+} from "../../src/modules/timeline/domain"
 import { addDays, type DateKey } from "../../src/shared/date"
 import { AppError } from "../../src/shared/errors"
 import { newId } from "../../src/shared/id"
@@ -28,6 +37,7 @@ export const today: DateKey = "2026-12-25"
 const accountIds = ["Main bank", "Cash", "Savings", "Deposit", "Everyday card", "Ravi"].map(idOf)
 const [bank = "", cash = "", savings = "", deposit = "", card = "", person = ""] = accountIds
 const loan = idOf("Bike loan")
+const oldLoan = idOf("Old loan")
 const food = categoryOf("Food").id
 const salary = categoryOf("Salary").id
 
@@ -89,8 +99,13 @@ const act = fc.oneof(
     weight: 3,
     arbitrary: fc.record({ do: fc.constant("give"), which: place, part: fc.nat(120), to: place }),
   },
-  { weight: 2, arbitrary: fc.record({ do: fc.constant("even") }) },
+  { weight: 3, arbitrary: fc.record({ do: fc.constant("even") }) },
   { weight: 2, arbitrary: fc.record({ do: fc.constant("plan"), extra: some }) },
+  {
+    weight: 3,
+    arbitrary: fc.record({ do: fc.constant("answer"), which: fc.nat(3), yes: fc.boolean() }),
+  },
+  { weight: 4, arbitrary: fc.record({ do: fc.constant("clear"), moves: fc.nat(2) }) },
   {
     weight: 2,
     arbitrary: fc.record({
@@ -98,7 +113,7 @@ const act = fc.oneof(
       from: fc.constantFrom(bank, savings),
     }),
   },
-  { weight: 2, arbitrary: fc.record({ do: fc.constant("undo"), which: fc.nat(3) }) },
+  { weight: 3, arbitrary: fc.record({ do: fc.constant("undo"), which: fc.nat(3) }) },
 )
 export type Act = typeof act extends fc.Arbitrary<infer T> ? T : never
 
@@ -135,7 +150,16 @@ const drawn = fc.record({
     fc.record({ way: ways, amount: some, in: fc.integer({ min: 0, max: 12 }), goal: place }),
     { maxLength: 4 },
   ),
-  loan: fc.record({ owed: some, pays: some, from: fc.constantFrom(bank, bank, savings) }),
+  loan: fc.record({
+    // One that is paid off already asks what to do with its payment.
+    owed: fc.oneof({ weight: 2, arbitrary: some }, fc.constant(0)),
+    ...{ pays: some, from: fc.constantFrom(bank, bank, savings) },
+  }),
+  ravi: fc.oneof(
+    fc.constant(0),
+    some,
+    some.map((one) => 0 - one),
+  ),
   typeOfDeposit: fc.nat(3),
   steps: fc.array(step, { minLength: 3, maxLength: 9 }),
 })
@@ -149,7 +173,7 @@ const sides = ([from, to]: Way) =>
     categoryId: from === null ? salary : to === null ? food : null,
   }) as const
 
-function startOf({ holds, goals, plans, loan: owing, typeOfDeposit }: Drawn): Start {
+function startOf({ holds, goals, plans, loan: owing, ravi, typeOfDeposit }: Drawn): Start {
   const kindOfDeposit = typeOf(typeOfDeposit === 0 ? "Wallet" : "Investment").id
   let free = holds.savings + (typeOfDeposit === 0 ? 0 : holds.deposit)
   const rows = goals.map(({ part, ended }, index): StoredGoal => {
@@ -170,6 +194,7 @@ function startOf({ holds, goals, plans, loan: owing, typeOfDeposit }: Drawn): St
       cardRow("Everyday card", { position: 4, paidFromId: holds.paidBy === 0 ? bank : savings }),
       personRow("Ravi"),
       accountRow("Bike loan", { position: 5, typeId: typeOf("Loan").id }),
+      accountRow("Old loan", { position: 6, typeId: typeOf("Loan").id }),
     ],
     balanceChecks: [
       checkRow("Main bank", holds.bank * 100, { date: "2026-12-10" }),
@@ -177,8 +202,9 @@ function startOf({ holds, goals, plans, loan: owing, typeOfDeposit }: Drawn): St
       checkRow("Savings", holds.savings * 100, { date: "2026-12-14" }),
       checkRow("Deposit", holds.deposit * 100, { date: "2026-12-14" }),
       checkRow("Everyday card", 0 - holds.card * 100, { date: "2026-12-10" }),
-      checkRow("Ravi", 0, { date: "2026-12-10" }),
+      checkRow("Ravi", ravi * 100, { date: "2026-12-10" }),
       checkRow("Bike loan", 0 - owing.owed * 1_000, { date: "2026-12-10" }),
+      checkRow("Old loan", -40_000_00, { date: "2026-12-10" }),
     ],
     goals: rows,
     items: [
@@ -194,6 +220,11 @@ function startOf({ holds, goals, plans, loan: owing, typeOfDeposit }: Drawn): St
         ...{ entryKind: "move", label: "loan", accountId: owing.from, toAccountId: loan },
         ...{ seriesId: loan, amount: owing.pays * 100, rateBps: 1_200, startsOn: "2026-12-28" },
         ...{ rule: { repeats: "month", every: 1, day: 28 }, categoryId: null },
+      }),
+      itemRow("Old payment", {
+        ...{ entryKind: "move", label: "loan", accountId: bank, toAccountId: oldLoan },
+        ...{ seriesId: oldLoan, amount: 700_00, rateBps: 900, startsOn: "2027-01-07" },
+        ...{ rule: { repeats: "month", every: 1, day: 7 }, categoryId: null },
       }),
     ],
   }
@@ -244,12 +275,32 @@ export function share({ over, goals }: Asks, shares: readonly number[]): FromGoa
   return parts.flatMap(({ goalId, amount }) => (amount > 0 ? [{ goalId, amount }] : []))
 }
 
+/** Codes of what a screen says no to. Anything else is a mistake. */
+export const isRefusal = (error: unknown) =>
+  error instanceof AppError && ["rule", "conflict", "not_found"].includes(error.code)
+
+/** Sends it again as the browser does, until it is stored, refused or asked about for good. */
+export async function untilStored(send: Send, shares: readonly number[]): Promise<Sent | null> {
+  let answer: FromGoals | undefined
+  for (let turn = 0; turn < 8; turn++) {
+    try {
+      return await send(answer)
+    } catch (error) {
+      const asks = questionIn(error)
+      if (asks !== null) answer = share(asks, shares)
+      else if (isRefusal(error)) return null
+      else if (!(error instanceof AppError && error.code === "busy")) throw error
+    }
+  }
+  throw new Error("it never came to an end")
+}
+
 /** What a screen would send for something, or null when there is nothing to do it with. */
 export async function sendFor(
   app: MoneyApp,
   one: Act,
   done: readonly string[],
-): Promise<{ send: Send; about: string } | null> {
+): Promise<{ send: Send; about: string; answered?: string } | null> {
   const as = (send: Send) => ({ send, about: one.do })
   const lists = await app.lists()
   const open = lists.goals.filter(({ ended }) => !ended)
@@ -394,6 +445,52 @@ export async function sendFor(
         one.to === 0 ? { loanId: loan, newLoan: null } : { loanId: fresh.id, newLoan: fresh }
       const input = { id: newId(), cardId: card, amount, ...into }
       return as((fromGoals) => app.moveToLoan({ ...input, ...(fromGoals && { fromGoals }) }))
+    }
+    case "answer": {
+      const card = pick(findCards(await app.home(), String), one.which)
+      const choice = one.yes ? card?.yes : card?.no
+      if (card === undefined || choice === undefined || !("does" in choice)) return null
+      const { contract, input } = choice.does
+      const send: Send = (fromGoals) => {
+        // Each contract has an input of its own, and the card was made with it.
+        const given = { ...(input as object), ...(fromGoals && { fromGoals }) } as never
+        switch (contract) {
+          case decisionContracts.putOff:
+            return app.putOff(given)
+          case moneyContracts.confirmStatement:
+            return app.confirmStatement(given)
+          case moneyContracts.endLoanPayment:
+            return app.endLoanPayment(given)
+          case timelineContracts.endItem:
+            return app.endItem(given)
+          case timelineContracts.settle:
+            return app.settle(given)
+          default:
+            throw new Error(`no use case for ${contract.path}`)
+        }
+      }
+      return { send, about: "answer", answered: card.key }
+    }
+    case "clear": {
+      const snapshot = await app.snapshot()
+      const [cleared] = clearedLoans(snapshot)
+      if (cleared === undefined) {
+        // All that is left of it is paid, so that its payment has nothing more to do.
+        const owed = 0 - (lists.accounts.find(({ id }) => id === loan)?.balance ?? 0)
+        if (owed <= 0) return null
+        const all = { ...sides([bank, loan]), amount: owed, date: app.clock.today, note: "" }
+        const input = { id: newId(), version: 0, ...all, beforeCheck: false, toBeforeCheck: false }
+        const send: Send = (fromGoals) =>
+          app.saveEntry({ ...input, ...(fromGoals && { fromGoals }) })
+        return { send, about: "pay off" }
+      }
+      const next = one.moves === 0 ? null : nextToPay(debtOf(snapshot))
+      const to = next?.state == null ? null : { loanId: next.id, was: next.state.payment }
+      const input = { loanId: cleared.id, amount: cleared.amount, to }
+      return {
+        send: (fromGoals) => app.endLoanPayment({ ...input, ...(fromGoals && { fromGoals }) }),
+        about: to === null ? "stop" : "move the payment",
+      }
     }
     case "undo": {
       const changeId = done.at(-1 - one.which)

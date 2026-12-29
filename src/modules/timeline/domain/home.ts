@@ -24,6 +24,8 @@ export interface PutOff {
   key: string
   /** The day on which it asks again. */
   until: DateKey
+  /** What it said was missing. Null for a card that says no such thing. */
+  amount: Paise | null
 }
 
 /** Everything that Home shows, from one moment. Its figure is worked out from the snapshot. */

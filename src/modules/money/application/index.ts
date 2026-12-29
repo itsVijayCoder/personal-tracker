@@ -18,6 +18,7 @@ export { makeCorrectGoals, makeEndGoal, makeReopenGoal, makeSaveGoal } from "./s
 export { makeSavePerson } from "./save-person"
 export { makeSettle } from "./settle"
 export { makeSaveLoanPlan } from "./save-loan-plan"
+export { makeEndLoanPayment } from "./end-loan-payment"
 export { makeMoveToLoan } from "./move-to-loan"
 export { makeSettlePerson } from "./settle-person"
 export { makePayBill, makeReopenBill } from "./pay-bill"

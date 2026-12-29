@@ -200,7 +200,9 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
       }),
       putOff: store
         .rows("decisions")
-        .flatMap(({ id: key, quietUntil: until }) => (until > putOffSince ? [{ key, until }] : [])),
+        .flatMap(({ id: key, quietUntil: until, amount }) =>
+          until > putOffSince ? [{ key, until, amount }] : [],
+        ),
     }),
     listsAndEntry: async (today, entryId, transfer) => ({
       stored: await lists(today),

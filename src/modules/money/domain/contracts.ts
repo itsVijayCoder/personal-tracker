@@ -23,7 +23,7 @@ import type { DateKey } from "@/shared/date"
 import type { OftenBought } from "./often-bought"
 import { billAnswer, saveEntryInput } from "./entry-input"
 import { asksGoals, correctGoalsInput, goalInput } from "./goal-input"
-import { moveToLoanInput, saveLoanPlanInput } from "./loan-input"
+import { endLoanPaymentInput, moveToLoanInput, saveLoanPlanInput } from "./loan-input"
 import { personInput, settlePersonInput } from "./person-input"
 import { reorderInput } from "./reorder-input"
 import { typeInput } from "./type-input"
@@ -180,6 +180,13 @@ export const moneyContracts = {
     path: "/api/money/move-to-loan",
     access: "unlocked",
     input: moveToLoanInput,
+  }),
+  /** The payment of a loan that is paid off, to the next one or nowhere. */
+  endLoanPayment: contract<EntrySaved>()({
+    method: "POST",
+    path: "/api/money/end-loan-payment",
+    access: "unlocked",
+    input: endLoanPaymentInput,
   }),
   /** The entries a few at a time, the latest first. */
   entries: contract<EntriesPage>()({

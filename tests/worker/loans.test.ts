@@ -279,3 +279,118 @@ it("a loan that was used since is not undone in the database", async () => {
   expect(await refusal(app.undo(saved))).toMatch(/^(?!stored|[Ii]mpossible)/)
   expect(await app.account("Card balance")).toMatchObject({ balance: -15_000_00 })
 })
+
+describe.each(moneyWorlds)("the payment of a loan that is paid off, in %s", (_, open) => {
+  /** Nothing is owed on the laptop any more, and its ₹3,000 a month goes on. */
+  const cleared = (change: Start = {}) => {
+    const { balanceChecks = [], ...rest } = household(change)
+    const own = checkRow("Laptop loan", 0)
+    return { ...rest, balanceChecks: balanceChecks.map((one) => (one.id === own.id ? own : one)) }
+  }
+  const toBike = { loanId: laptop, amount: 3_000_00, to: { loanId: bike, was: 4_000_00 } }
+  const planned = async (app: MoneyApp) =>
+    (await app.snapshot()).items.map(({ item }) => [item.toAccountId, item.amount])
+
+  it("moves nowhere by itself", async () => {
+    const app = await open(cleared())
+    app.clock.today = "2027-02-10"
+    app.clock.now = Date.parse("2027-02-10T06:00:00Z")
+    await app.assumeBills()
+    const amounts = new Map((await planned(app)).map(([id, amount]) => [id, amount]))
+    expect(amounts).toEqual(
+      new Map([
+        [bike, 4_000_00],
+        [laptop, 3_000_00],
+      ]),
+    )
+  })
+
+  it("moves to the next loan in one step, and back with one Undo", async () => {
+    const app = await open(cleared())
+    const before = await figures(app)
+    const saved = await app.endLoanPayment(toBike)
+    expect(await planned(app)).toEqual([[bike, 7_000_00]])
+    expect(await app.account("Bike loan")).toMatchObject({
+      payment: { amount: 7_000_00, stopped: false },
+    })
+    expect(await app.account("Laptop loan")).toMatchObject({ payment: { stopped: true } })
+    expect(await safe(app)).toBe(before.safe.amount - 3_000_00)
+    await app.undo(saved)
+    expect(await figures(app)).toEqual(before)
+  })
+
+  it("can only stop", async () => {
+    const app = await open(cleared())
+    const was = await safe(app)
+    const saved = await app.endLoanPayment({ ...toBike, to: null })
+    expect(await planned(app)).toEqual([[bike, 4_000_00]])
+    expect(await safe(app)).toBe(was)
+    expect(await app.endLoanPayment({ ...toBike, to: null })).toMatchObject({ changeId: null })
+    await app.undo(saved)
+    expect(await planned(app)).toHaveLength(2)
+  })
+
+  it("is stored once when it is sent twice", async () => {
+    const app = await open(cleared())
+    await app.endLoanPayment(toBike)
+    expect(await app.endLoanPayment(toBike)).toMatchObject({ changeId: null })
+    expect(await planned(app)).toEqual([[bike, 7_000_00]])
+  })
+
+  it.each([
+    ["the loan owes something again", household(), toBike],
+    ["its payment is another one", cleared(), { ...toBike, amount: 2_000_00 }],
+    [
+      "the next loan is paid something else",
+      cleared(),
+      { ...toBike, to: { loanId: bike, was: 1_00 } },
+    ],
+    [
+      "another loan is the next one",
+      cleared(),
+      { ...toBike, to: { loanId: laptop, was: 3_000_00 } },
+    ],
+  ])("is refused when %s", async (_name, start, input) => {
+    const app = await open(start)
+    const before = await app.rows("items")
+    expect(await refusal(app.endLoanPayment(input))).toBe(moved)
+    expect(await app.rows("items")).toEqual(before)
+  })
+
+  it("starts again when the loan is saved once something is owed on it", async () => {
+    const app = await open(cleared())
+    await app.endLoanPayment({ ...toBike, to: null })
+    const save = async (change: object = {}, details: object = {}) => {
+      const { id, version, typeId, behaviour, colour, name } = await app.account("Laptop loan")
+      return app.saveAccount({
+        ...{ id, version, typeId, behaviour, colour, name, opening: null, ...change },
+        details: {
+          ...{ rateBps: 2400, payment: 3_000_00, paymentDay: 5, paidFromId: bank },
+          ...details,
+        },
+      })
+    }
+    // While nothing is owed, another colour starts nothing.
+    await save({ colour: "plum" })
+    expect(await planned(app)).toEqual([[bike, 4_000_00]])
+
+    await app.moveToLoan({
+      ...{ id: newId(), cardId: card, loanId: laptop, amount: 5_000_00, newLoan: null },
+    })
+    expect(debtOf(await app.snapshot()).unplanned).toMatchObject([{ id: laptop }])
+    app.clock.now += 1_000
+    const before = await figures(app)
+    const saved = await save({}, { payment: 1_000_00 })
+    expect(await planned(app)).toEqual(
+      expect.arrayContaining([
+        [bike, 4_000_00],
+        [laptop, 1_000_00],
+      ]),
+    )
+    expect(await app.account("Laptop loan")).toMatchObject({
+      payment: { amount: 1_000_00, stopped: false },
+    })
+    await app.undo(saved)
+    expect(await figures(app)).toEqual(before)
+  })
+})

@@ -135,7 +135,9 @@ describe("an answer", () => {
 
   it("that was given on another device takes the card away here", async () => {
     await show()
-    await behind.app.putOff({ key: `income:${salary.id}:2026-12-24`, until: "2026-12-26" })
+    await behind.app.putOff({
+      cards: [{ key: `income:${salary.id}:2026-12-24`, until: "2026-12-26", amount: null }],
+    })
     document.dispatchEvent(new Event("visibilitychange", { bubbles: true }))
     await topIs(billCard)
   })

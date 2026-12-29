@@ -775,7 +775,7 @@ const homeReads = (database: Database) => {
       )
       .groupBy(date, kind),
     database
-      .select({ key: decisions.id, until: decisions.quietUntil })
+      .select({ key: decisions.id, until: decisions.quietUntil, amount: decisions.amount })
       .from(decisions)
       .where(gt(decisions.quietUntil, sql.placeholder("putOffSince"))),
   ] as const

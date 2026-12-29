@@ -19,6 +19,8 @@ export interface ListedCategory extends Listed<Category> {
 export interface LoanPayment {
   amount: Paise
   paidFromId: string
+  /** It ended, as nothing was owed any more or the loan was closed. */
+  stopped: boolean
 }
 
 export interface ListedAccount extends OwnAccount {
@@ -29,7 +31,7 @@ export interface ListedAccount extends OwnAccount {
   closed: boolean
   /** Of a card. Null when there is none, or nobody said. */
   limit: Paise | null
-  /** Null for all but a loan that is still paid. */
+  /** Null for all but a loan. */
   payment: LoanPayment | null
   /** Signed: what is owed is below zero. */
   balance: Paise

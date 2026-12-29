@@ -83,6 +83,27 @@ export function debtOf({ accounts, items, today }: Facts): Debt {
   }
 }
 
+/** A loan on which nothing is owed any more, and that is still paid each month. */
+export interface ClearedLoan {
+  id: string
+  name: string
+  amount: Paise
+  payerId: string
+  /** The next day on which it would be paid. */
+  next: DateKey
+}
+
+/** Loans that are paid off with a payment that goes on. What it is for now, only a person can say. */
+export const clearedLoans = ({ accounts, items, today }: Facts): readonly ClearedLoan[] =>
+  accounts.flatMap(({ account, balance, closed }) => {
+    if (account.holder !== "me" || closed || balance < 0) return []
+    const [last] = paymentsOf(items, account.id)
+    const next = last === undefined ? null : nextOpen(last, today)
+    if (last === undefined || next === null) return []
+    const { amount, accountId: payerId } = last.item
+    return [{ id: account.id, name: account.name, amount, payerId, next }]
+  })
+
 /** What "Make this my plan" does. */
 export interface LoanPlan {
   loan: OwedLoan

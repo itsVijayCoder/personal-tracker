@@ -15,5 +15,7 @@ export function accountNote(
   if (mayCount) return `${counts ? "Counted" : "Not counted"} in safe to spend`
   if (!owes) return "Never counted as safe to spend"
   const rate = loan?.rateBps == null ? "" : ` at ${loan.rateBps / 100}%`
-  return payment === null ? "No monthly payment" : `${telling.write(payment.amount)} a month${rate}`
+  return payment === null || payment.stopped
+    ? "No monthly payment"
+    : `${telling.write(payment.amount)} a month${rate}`
 }

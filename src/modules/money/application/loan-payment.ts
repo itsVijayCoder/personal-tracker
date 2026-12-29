@@ -207,15 +207,19 @@ export function endPayment({ settlements }: Settled, item: StoredItem, today: Da
 /**
  * The payment of a loan that comes back, from its next day on. The days that passed while it was
  * closed are left out. One that is not over yet waits for a person, as does one that somebody opened
- * again. `opened` are the payments of which a date is no longer settled by what happens now.
+ * again. `opened` are the payments of which a date is no longer settled by what happens now, and
+ * `terms` what it costs from now on, where that is something else.
  */
 export function resumePayment(
   stored: Settled,
   payments: readonly [StoredItem, ...StoredItem[]],
-  { today, opened }: { today: DateKey; opened: ReadonlySet<string> },
+  {
+    today,
+    opened = new Set(),
+    terms = termsIn(payments[0]),
+  }: { today: DateKey; opened?: ReadonlySet<string>; terms?: Terms },
 ): ItemChange[] {
   const [item] = payments
-  const terms = termsIn(item)
   const done = lastDone(stored, payments, today)
   const isWaiting = (one: StoredItem) =>
     opened.has(one.id) ||
@@ -228,7 +232,8 @@ export function resumePayment(
     return [...waiting, startPayment(item.seriesId, terms, later(done, item.endsOn ?? done))]
   }
   const startsOn = item.startsOn > done ? item.startsOn : nextOn(terms.day, done)
-  return [...waiting, update(item, { startsOn, endsOn: null, status: "active" })]
+  const again = { ...columnsOf(terms), startsOn, endsOn: null, status: "active" } as const
+  return [...waiting, update(item, again)]
 }
 
 /** A payment that has ended waits for a person again, on the days that it had. */

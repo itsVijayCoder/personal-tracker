@@ -40,6 +40,7 @@ export function moneyServer(app: MoneyApp) {
   server.on(moneyContracts.settlePerson, answer(app.settlePerson))
   server.on(moneyContracts.saveLoanPlan, answer(app.saveLoanPlan))
   server.on(moneyContracts.moveToLoan, answer(app.moveToLoan))
+  server.on(moneyContracts.endLoanPayment, answer(app.endLoanPayment))
   server.on(moneyContracts.entries, answer(app.entries))
   server.on(moneyContracts.entry, answer(app.entry))
   server.on(moneyContracts.month, answer(app.month))

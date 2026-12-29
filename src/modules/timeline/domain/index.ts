@@ -3,6 +3,7 @@ export { type Ahead, ahead, type DayAhead, isKnown } from "./ahead"
 export { afterCheck, type CheckAct, type CheckOutcome, type CheckProblem } from "./after-check"
 export { type AssumedPayment, assumedPayments } from "./assumed"
 export { isAskedOf, knownFrom } from "./before-check"
+export { cancelledText, cancelPage } from "./cancelled"
 export {
   changeItem,
   hasSameFigures,
@@ -10,7 +11,17 @@ export {
   neverHappened,
   nextToChange,
 } from "./change-item"
-export { type Debt, debtOf, type LoanPlan, nextToPay, type OwedLoan, planFor, raised } from "./debt"
+export {
+  type ClearedLoan,
+  clearedLoans,
+  type Debt,
+  debtOf,
+  type LoanPlan,
+  nextToPay,
+  type OwedLoan,
+  planFor,
+  raised,
+} from "./debt"
 export { entryFor } from "./item-entry"
 export { type CheckRow, momentIn, plannedRows, rowsShown, withTimePassed } from "./check-rows"
 export { type ComingRow, comingIn, type ComingTo, type Expected, expectedIn } from "./coming"

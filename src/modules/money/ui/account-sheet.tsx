@@ -222,6 +222,11 @@ function AccountForm({ account, lists, sheet, startType, onSaved }: AccountFormP
           onChange={change}
         />
       )}
+      {account?.payment?.stopped === true && !account.closed && account.balance < 0 && (
+        <p role="status" className="text-sm">
+          Its payment was stopped. Saving this starts it again.
+        </p>
+      )}
       <FormField label="Colour">
         <ColourRow
           label="Colour"

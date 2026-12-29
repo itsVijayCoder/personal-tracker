@@ -151,7 +151,7 @@ function MoveForm({ card, lists, open, onDone }: MoveFormProps) {
           counts: whatCounts(
             lists.accounts.find((one) => one.id === payerId),
             name,
-            loan === undefined || loan.payment !== null,
+            loan === undefined || loan.payment?.stopped === false,
           ),
         }
       : null

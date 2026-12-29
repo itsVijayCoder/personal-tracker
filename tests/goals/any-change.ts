@@ -1,8 +1,8 @@
 import * as fc from "fast-check"
 import { expect, it } from "vitest"
+import { findCards } from "../../src/modules/decisions/domain"
 import { debtOf, payingBack } from "../../src/modules/timeline/domain"
 import { addDays } from "../../src/shared/date"
-import { AppError } from "../../src/shared/errors"
 import { newId } from "../../src/shared/id"
 import { runJob } from "../card-bills/play"
 import { idOf } from "../fixtures/lists"
@@ -11,8 +11,8 @@ import { cases } from "../properties/check-rows"
 import {
   type Act,
   anyHousehold,
-  type Asks,
   type FromGoals,
+  isRefusal,
   plainOf,
   questionIn,
   safeBothWays,
@@ -20,6 +20,7 @@ import {
   sendFor,
   share,
   today,
+  untilStored,
 } from "./households"
 import type { PlainGoals } from "./plain-goals"
 
@@ -55,6 +56,7 @@ const often = [
   ],
   ...["asked", "asked about several", "a wrong answer", "not answered", "undone", "emptied"],
   ...["two at once", "too much by itself", "a goal keeps what it holds"],
+  ...["pay off", "stop", "move the payment", "answer", "a card came back"],
   "ends what was planned",
 ]
 
@@ -62,10 +64,6 @@ interface Answers {
   says: string
   shares: readonly number[]
 }
-
-/** Codes of what a screen says no to. Anything else is a mistake. */
-const isRefusal = (error: unknown) =>
-  error instanceof AppError && ["rule", "conflict", "not_found"].includes(error.code)
 
 const sumsOf = ({ goals }: PlainGoals) =>
   Object.fromEntries(Object.entries(goals).map(([id, { sum }]) => [id, sum]))
@@ -112,6 +110,8 @@ async function isEven(app: MoneyApp, before: Figures) {
   expect(was > 0 ? owed : owing, "still to be paid back").toEqual([])
   expect(was > 0 ? owing : owed, "to lend more").toEqual(was > 0 ? before.owing : before.owed)
 }
+
+const cardsOf = async (app: MoneyApp) => findCards(await app.home(), String).map(({ key }) => key)
 
 /** Every figure that Undo has to give back. */
 async function figures(app: MoneyApp) {
@@ -205,23 +205,6 @@ export function tryHouseholds() {
       return { changeId: result.changeId }
     }
 
-    /** Sends it again as the browser does, until it is stored, refused or asked about for good. */
-    async function untilStored(send: Send, shares: readonly number[]): Promise<void> {
-      let answer: FromGoals | undefined
-      for (let turn = 0; turn < 8; turn++) {
-        try {
-          await send(answer)
-          return
-        } catch (error) {
-          const asks: Asks | null = questionIn(error)
-          if (asks !== null) answer = share(asks, shares)
-          else if (isRefusal(error)) return
-          else if (!(error instanceof AppError && error.code === "busy")) throw error
-        }
-      }
-      throw new Error("it never came to an end")
-    }
-
     await fc.assert(
       fc.property(anyHousehold, async ({ start, steps }) => {
         const app = await openMoney(start)
@@ -259,6 +242,9 @@ export function tryHouseholds() {
               count("ends what was planned", before.owed.length + before.owing.length > 0)
             }
             if (result === null || result.changeId === null) continue
+            if (one.answered !== undefined) {
+              expect(await cardsOf(app), "asked again at once").not.toContain(one.answered)
+            }
             const { changeId } = result
             done.push(changeId)
             const [was, now] = [before, await figures(app)]
@@ -281,6 +267,10 @@ export function tryHouseholds() {
             expect(again, "Undo asked").not.toBeNull()
             expect(await figures(app), "taken back").toEqual(before)
             count("undone")
+            if (one.answered !== undefined) {
+              count("a card came back")
+              expect(await cardsOf(app), "asked again after Undo").toContain(one.answered)
+            }
           }
           const { safe, without } = await safeBothWays(app)
           expect(safe, "safe to spend").toEqual(without)

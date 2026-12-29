@@ -19,6 +19,20 @@ export const saveLoanPlanInput = z
   .refine(({ was, now }) => now > was, { path: ["now"], error: "This is nothing extra." })
 export type SaveLoanPlanInput = z.infer<typeof saveLoanPlanInput>
 
+/**
+ * What becomes of the payment of a loan that is paid off: it ends, and goes to the next loan where
+ * somebody says so. Sent with what the card on Home showed.
+ */
+export const endLoanPaymentInput = z.strictObject({
+  loanId: id,
+  /** What is paid each month on it. */
+  amount: payment,
+  /** The loan that gets it, with its payment as it was shown. Null when it only ends. */
+  to: z.strictObject({ loanId: id, was: payment }).nullable(),
+  ...asksGoals,
+})
+export type EndLoanPaymentInput = z.infer<typeof endLoanPaymentInput>
+
 /** "Move to a loan": what a card owes, or a part of it, is owed on a loan from now on. */
 export const moveToLoanInput = z
   .strictObject({

@@ -1,5 +1,12 @@
 export { askedAbout } from "./before-check"
-export { billsToPay, type BillToPay, draftFrom, draftToPay, draftToPayLoan } from "./bills-to-pay"
+export {
+  billsToPay,
+  type BillToPay,
+  draftFrom,
+  draftToMove,
+  draftToPay,
+  draftToPayLoan,
+} from "./bills-to-pay"
 export { type CashToExplain, cashToExplain, draftOfCashOut } from "./cash-out"
 export { usualBank } from "./usual-bank"
 export { draftToPayBack } from "./draft-to-pay-back"

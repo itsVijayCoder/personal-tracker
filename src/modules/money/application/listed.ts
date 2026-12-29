@@ -168,7 +168,10 @@ export function toLists(rows: StoredLists, today: DateKey): MoneyLists {
       colour: row.colour,
       closed,
       limit: row.limit,
-      payment: payment && { amount: payment.amount, paidFromId: payment.accountId },
+      payment: payment && {
+        ...{ amount: payment.amount, paidFromId: payment.accountId },
+        stopped: payment.status === "ended",
+      },
       balance: amount,
       used: uses.used,
       stops: closed ? [] : whatStopsClosing(account, uses),

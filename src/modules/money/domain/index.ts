@@ -109,6 +109,8 @@ export { followLoan, leastOwed, type LoanMove } from "./loan-ahead"
 export { amountAdvice, amountInput, amountLimits, zeroOrMore } from "./limits"
 export {
   type MoveToLoanInput,
+  type EndLoanPaymentInput,
+  endLoanPaymentInput,
   moveToLoanInput,
   type SaveLoanPlanInput,
   saveLoanPlanInput,

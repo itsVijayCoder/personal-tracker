@@ -5,6 +5,8 @@ import { useChange } from "@/client/use-change"
 import { dateText } from "@/components/text/day"
 import type { DateKey } from "@/shared/date"
 import {
+  cancelledText,
+  cancelPage,
   type ItemDetails,
   type MoneySnapshot,
   type Repeating,
@@ -38,27 +40,26 @@ export const useSaveItem = () =>
     message: (_, { version, name }) => `${name.trim()} ${version === 0 ? "added" : "saved"}`,
   }).mutate
 
-/** Ends what goes on. A subscription ends in this app only, so it says where else to go. */
+/** Ends what goes on. */
 export function useEndItem({ item, details, next }: Repeating, today: DateKey) {
   const { id, name, label } = item
-  const { version, cancelUrl } = details
+  const { version } = details
   const isDue = next.due <= today
   const { mutate } = useChange(timelineContracts.endItem, {
     update,
     message: ({ deleted }) =>
       label === "subscription"
-        ? `${name} ended here. Cancel it with the provider too`
+        ? cancelledText(name)
         : deleted
           ? `${name} deleted`
           : `${name} ended${isDue ? ". What is due already stays" : ""}`,
   })
   return () => {
-    const link = cancelUrl === null ? undefined : { label: "Open cancel page", href: cancelUrl }
     mutate(
       { id, version },
       {
         stored: (notice) => {
-          useNotice.setState({ notice: { ...notice, ...(link && { link }) } })
+          useNotice.setState({ notice: { ...notice, ...cancelPage(details) } })
         },
       },
     )

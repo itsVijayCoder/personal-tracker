@@ -1,3 +1,4 @@
+import type { StoredItem } from "@/modules/timeline/domain"
 import type { Change } from "@/shared/commit"
 import type { DateKey } from "@/shared/date"
 import { invariant } from "@/shared/invariant"
@@ -18,8 +19,8 @@ import {
 } from "../domain"
 import { cardsIn, rowOfBill } from "./cards"
 import { askGoalsOf } from "./goals"
-import { toLists } from "./listed"
-import { withTerms, paymentsOf, startPayment, type Terms } from "./loan-payment"
+import { accountStates, toLists } from "./listed"
+import { paymentsOf, resumePayment, startPayment, type Terms, withTerms } from "./loan-payment"
 import type { MoneyPorts, MoneyRows, StoredLists } from "./ports"
 import { lastOf, named, newRow, refuseProblems, rowToSave } from "./rows"
 
@@ -152,6 +153,17 @@ export function newAccount(
   }
 }
 
+/** Whether a loan that is open owes something and has no payment that goes on. */
+const isStopped = (
+  stored: StoredLists,
+  { id, closedAt }: StoredAccount,
+  { status }: Pick<StoredItem, "status">,
+  today: DateKey,
+): boolean =>
+  closedAt === null &&
+  status === "ended" &&
+  accountStates(stored, today).some(({ account, balance }) => account.id === id && balance < 0)
+
 /** What becomes of an account that is there. */
 function changedAccount(
   stored: StoredLists,
@@ -161,18 +173,21 @@ function changedAccount(
 ): { row: StoredAccount; changes: Change<MoneyRows>[] } {
   const { row, terms } = rowOf(stored, input, before)
   const [payment, ...earlier] = paymentsOf(stored, row.id)
-  const paid =
-    terms === null
-      ? []
-      : payment === undefined
-        ? [startPayment(row.id, terms, today)]
-        : withTerms(stored, [payment, ...earlier], terms, today)
+  const paid = (): readonly Change<MoneyRows>[] => {
+    if (terms === null) return []
+    if (payment === undefined) return [startPayment(row.id, terms, today)]
+    const payments = [payment, ...earlier] as const
+    // It was stopped once nothing was owed. If something is by now, it is paid again as it says here.
+    return isStopped(stored, before, payment, today)
+      ? resumePayment(stored, payments, { today, terms })
+      : withTerms(stored, payments, terms, today)
+  }
   return {
     row,
     changes: [
       { op: "update", table: "accounts", before, after: row },
       ...billsKept(stored, before, row, today),
-      ...paid,
+      ...paid(),
     ],
   }
 }

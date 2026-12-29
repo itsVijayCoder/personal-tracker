@@ -140,6 +140,18 @@ const tries: [string, Try][] = [
     "POST /api/money/save-loan-plan",
     { input: () => ({ loanId: ownLoan.id, was: 1_00, now: 2_00 }), rows: 3_000 },
   ],
+  [
+    // It has been paid off in the meantime.
+    "POST /api/money/save-entry",
+    {
+      input: () => entry("move", { toAccountId: ownLoan.id, categoryId: null, amount: 1_00 }),
+      rows: 6_000,
+    },
+  ],
+  [
+    "POST /api/money/end-loan-payment",
+    { input: () => ({ loanId: ownLoan.id, amount: 2_00, to: null }), rows: 3_000 },
+  ],
   ["POST /api/money/save-type", { input: () => ownType, rows: 3_000 }],
   ["POST /api/money/remove-type", { input: () => seen(type), rows: 3_000 }],
   ["POST /api/money/save-category", { input: () => ownCategory, rows: 3_000 }],
@@ -196,7 +208,11 @@ const tries: [string, Try][] = [
   ["POST /api/timeline/end-item", { input: () => ({ id: item, version: 1 }), rows: 6_000 }],
   [
     "POST /api/decisions/put-off",
-    { input: () => ({ key: `card-bill:${card}:2026-12-20`, until: "2026-12-26" }) },
+    {
+      input: () => ({
+        cards: [{ key: `card-bill:${card}:2026-12-20`, until: "2026-12-26", amount: 1_00 }],
+      }),
+    },
   ],
   [
     "POST /api/money/confirm-statement",

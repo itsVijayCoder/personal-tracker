@@ -81,7 +81,13 @@ export function withAccount(lists: MoneyLists, input: AccountInput): MoneyLists 
         ? null
         : { ...(before?.loan ?? unknown), rateBps: rateBps ?? null, paymentDay },
     payment:
-      payment === undefined || paidFromId === undefined ? null : { amount: payment, paidFromId },
+      payment === undefined || paidFromId === undefined
+        ? null
+        : {
+            ...{ amount: payment, paidFromId },
+            // It starts again only for something that is owed.
+            stopped: before?.payment?.stopped === true && before.balance >= 0,
+          },
   }
   const accounts = withRow(lists.accounts, account)
   return withFree({ ...lists, accounts, ...usualIn(accounts, lists) })
