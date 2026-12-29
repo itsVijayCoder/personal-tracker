@@ -1,11 +1,11 @@
 import * as fc from "fast-check"
-import { describe, expect, it } from "vitest"
+import { expect, it } from "vitest"
 import { addDays } from "../../src/shared/date"
 import { AppError } from "../../src/shared/errors"
 import { newId } from "../../src/shared/id"
 import { runJob } from "../card-bills/play"
 import { type MoneyApp, openMoney } from "../memory/money-app"
-import { cases, time } from "../properties/check-rows"
+import { cases } from "../properties/check-rows"
 import {
   type Act,
   anyHousehold,
@@ -26,8 +26,15 @@ import type { PlainGoals } from "./plain-goals"
  * not there, unless the job had to store the truth, and then the lists say by how much.
  */
 
-/** Each is several changes of a whole household, and every one is looked at as a whole. */
-const runs = Math.ceil(cases / 5)
+/** The files that run this, side by side. Together they have all the cases. */
+const files = 5
+/** Each case is several changes of a whole household, and every one is looked at as a whole. */
+const most = 2000
+const each = Math.ceil(cases / files)
+const parts = Array.from({ length: Math.ceil(each / most) }, (_, index) => index + 1)
+const runs = Math.ceil(each / parts.length)
+/** One takes 20 ms, and three times that on a busy computer. */
+const time = { timeout: 10_000 + runs * 150 }
 /** What has to come up, or the test says little. */
 const often = [
   ...["add", "edit", "remove", "check", "type", "goal", "end", "give", "undo"],
@@ -86,8 +93,9 @@ async function figures(app: MoneyApp) {
   }
 }
 
-describe("goals, whatever somebody does", () => {
-  it("never hold what is not there", time, async ({ annotate }) => {
+/** Tries its share of the cases, in parts that stay far from the limit of time. */
+export function tryHouseholds() {
+  it.for(parts)("goals never hold what is not there (%i)", time, async (_, { annotate }) => {
     const seen = new Map<string, number>()
     const count = (what: string, is = true) => is && seen.set(what, (seen.get(what) ?? 0) + 1)
 
@@ -244,4 +252,4 @@ describe("goals, whatever somebody does", () => {
     await annotate(JSON.stringify(Object.fromEntries(seen)))
     expect(often.filter((what) => !seen.has(what))).toEqual([])
   })
-})
+}
