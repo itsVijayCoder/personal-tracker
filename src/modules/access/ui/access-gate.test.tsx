@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
 import { closeApp } from "@/client/changes"
 import { makeQueryClient } from "@/client/query-client"
@@ -352,6 +352,28 @@ describe("the look that was chosen", () => {
   it("shows the figures once it is known that they are not hidden", async () => {
     start(<Amount value={57_000_00} />)
     await expect.element(page.getByText("₹57,000")).toBeVisible()
+  })
+
+  it("hides nothing again on the way to another page, and all again after a lock", async () => {
+    const figures = <Amount value={57_000_00} />
+    start(figures)
+    await expect.element(page.getByText("₹57,000")).toBeVisible()
+    let hid = 0
+    const stop = usePreferences.subscribe(({ hidden }) => (hid += hidden ? 1 : 0))
+    onTestFinished(stop)
+    server.on(settingsContracts.get, () => Promise.withResolvers<Settings>().promise)
+    // The pages of the door hold their own answers, so the settings are read again.
+    show(null)
+    start(figures)
+    await expect.element(page.getByText("₹57,000")).toBeVisible()
+    // What was just said would go away with them, as it can name an amount.
+    expect(hid).toBe(0)
+
+    lockNow(client)
+    await expect.element(heading("Hello again")).toBeVisible()
+    passkeys.refuse(undefined)
+    await userEvent.click(page.getByRole("button", { name: /^Unlock with/ }))
+    await expect.element(page.getByText("₹••••")).toBeVisible()
   })
 
   it("follows a change that was made elsewhere, when it is read again", async () => {

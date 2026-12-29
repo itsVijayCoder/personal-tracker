@@ -15,6 +15,8 @@ interface Gate {
   asksAtOnce: boolean
   /** Codes that were just made. Kept nowhere else, and gone with a lock. */
   codes: NewCodes | null
+  /** The settings were read since the app was opened, so this device knows whether to hide amounts. */
+  knowsLook: boolean
   /** The server has not heard yet that this device was locked here. */
   untold: boolean
   /** Counts the questions, as only the answer to the last one is true. */
@@ -26,6 +28,7 @@ export const useGate = create<Gate>()(() => ({
   covered: false,
   asksAtOnce: false,
   codes: null,
+  knowsLook: false,
   untold: false,
   asked: 0,
 }))
@@ -82,7 +85,7 @@ export function followLock(client: QueryClient): () => void {
   const stop = useLock.subscribe(({ state }) => {
     if (state === "open") return
     // Not `signed_out` yet: unlocking in another tab changes the token, and this tab was only late.
-    useGate.setState({ access: { is: "asking" }, codes: null })
+    useGate.setState({ access: { is: "asking" }, codes: null, knowsLook: false })
     void askState(client)
   })
   const askAgain = () => {

@@ -98,9 +98,13 @@ function StayOpen() {
     })
   }, [settings])
   const chosen = settings.is === "there" ? settings.data : undefined
-  useEffect(hideUntilKnown, [])
   useEffect(() => {
-    if (chosen !== undefined) takeStored(chosen)
+    if (!useGate.getState().knowsLook) hideUntilKnown()
+  }, [])
+  useEffect(() => {
+    if (chosen === undefined) return
+    takeStored(chosen)
+    useGate.setState({ knowsLook: true })
   }, [chosen])
   useEffect(() => stayOpen(client, () => rules.current()), [client])
   useEffect(() => followDays(client), [client])
