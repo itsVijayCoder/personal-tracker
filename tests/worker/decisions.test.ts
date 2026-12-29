@@ -223,6 +223,18 @@ describe.each(moneyWorlds)("the cards of Home, in %s", (_, open) => {
     }
   })
 
+  it("fill in today for a payment of more than a year ago, as what was said by then is not kept", async () => {
+    app = await open({ ...start, items: [planned("2027-01-10")] })
+    await wakeUp("2027-01-11")
+    const card = (await cards()).find(({ key }) => key.startsWith("waits:"))
+    if (card === undefined || !("does" in card.no)) throw new Error("nothing to put off")
+    await app.putOff(card.no.does.input as Parameters<typeof app.putOff>[0])
+    for (const day of ["2028-01-10", "2028-01-11", "2028-01-14", "2028-01-15"] as const) {
+      await wakeUp(day)
+      expect(await opens()).toMatchObject({ due: "2027-01-10", date: day })
+    }
+  })
+
   it("go on asking about such a payment when the next statement is out", async () => {
     const accounts = [
       accountRow("Main bank"),

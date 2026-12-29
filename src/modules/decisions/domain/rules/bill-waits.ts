@@ -1,6 +1,7 @@
 import { cardBills } from "@/modules/money/domain"
 import {
   amountDue,
+  answersKept,
   countedIn,
   type Item,
   mustBeConfirmed,
@@ -35,9 +36,11 @@ export const billWaits: DecisionRule = {
       cards.some(({ accountId }) => accountId === toAccountId)
     /**
      * Whether somebody saw since its day that it had not gone out: they said "Not yet", or looked at
-     * one of its accounts. One that they had found there would be entered already.
+     * one of its accounts. One that they had found there would be entered already. What was said
+     * about an older one may be forgotten by now.
      */
     const wasSeen = ({ id, accountId, toAccountId }: Item, due: DateKey) =>
+      due < addDays(today, -answersKept) ||
       putOff.some(({ key }) => key === keyOf(id, due)) ||
       accounts.some(({ account, check }) => {
         return (account.id === accountId || account.id === toAccountId) && check.date >= due

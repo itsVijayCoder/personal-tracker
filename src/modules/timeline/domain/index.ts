@@ -15,6 +15,7 @@ export { type CheckRow, momentIn, plannedRows, rowsShown, withTimePassed } from 
 export { type ComingRow, comingIn } from "./coming"
 export { timelineContracts } from "./contracts"
 export {
+  answersKept,
   type AddedRow,
   type Glance,
   glanceDays,

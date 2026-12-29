@@ -2,7 +2,14 @@ import { entryOf, factsOf, type MoneyReader, type StoredHome } from "@/modules/m
 import { lineOf, type NamedLists } from "@/modules/money/domain"
 import { addDays, startOf } from "@/shared/date"
 import type { UseCase } from "@/shared/use-case"
-import { type AddedRow, glanceDays, type Home, type MoneySnapshot, spentByDay } from "../domain"
+import {
+  type AddedRow,
+  answersKept,
+  glanceDays,
+  type Home,
+  type MoneySnapshot,
+  spentByDay,
+} from "../domain"
 
 /** The names of everything, closed and hidden ones too, as an entry of today can be about them. */
 function namesIn({ stored }: StoredHome, { accounts }: MoneySnapshot): NamedLists {
@@ -24,8 +31,7 @@ export const makeGetHome =
     const from = addDays(today, 1 - glanceDays)
     const rows = await money.home({
       ...{ today, from, began: startOf(today, timeZone) },
-      // An answer that has run out still says that somebody was asked.
-      putOffSince: addDays(today, -365),
+      putOffSince: addDays(today, -answersKept),
     })
     const snapshot = factsOf(rows.stored, today)
     const names = namesIn(rows, snapshot)

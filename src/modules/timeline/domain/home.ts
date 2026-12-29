@@ -32,9 +32,12 @@ export interface Home {
   /** The latest first. */
   addedToday: readonly AddedRow[]
   glance: Glance
-  /** Also those that ask again by now, for a year. */
+  /** Also those that ask again by now, for `answersKept` days. */
   putOff: readonly PutOff[]
 }
+
+/** For how many days Home still knows that somebody was asked, once the question is back. */
+export const answersKept = 365
 
 /** How many days the chart in a tile has. */
 export const glanceDays = 7
