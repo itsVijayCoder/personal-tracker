@@ -374,6 +374,21 @@ describe.each(moneyWorlds)("what repeats, in %s", (_, open) => {
       expect(await ahead("2027-06-05")).toEqual([])
     })
 
+    it.each([
+      ["on its last day takes no charge", "2026-12-25", []],
+      ["after a trial leaves the charge of today", "2026-12-24", [["2026-12-25", 499_00]]],
+    ] as const)("of a trial %s", async (_, trialEnds, left) => {
+      const films = itemRow("Films", {
+        ...{ label: "subscription", amount: 499_00, startsOn: "2026-12-25", trialEnds },
+        rule: { repeats: "month", every: 1, day: 25 },
+      })
+      app = await open({ ...start, items: [films], transactions: [], settlements: [] })
+      const saved = await app.endItem({ id: films.id, version: 1 })
+      expect(await ahead("2027-06-05")).toEqual(left)
+      await app.undo(saved)
+      expect(await ahead("2026-12-25")).toEqual([["2026-12-25", 499_00]])
+    })
+
     it("of the half that is to come removes only that half", async () => {
       await app.saveItem({ ...formOf(rent, "2027-01-05"), amount: 23_000_00 })
       const [, after] = await rowsOf("Rent")

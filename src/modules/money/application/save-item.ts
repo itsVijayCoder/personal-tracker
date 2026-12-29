@@ -2,12 +2,14 @@ import {
   changeItem,
   firstDate,
   hasSameFigures,
+  isInTrial,
   isLoanPayment,
   type ItemChange,
   itemProblems,
   neverHappened,
   nextOpen,
   nextToChange,
+  openOccurrences,
   type SaveItemInput,
   type StoredItem,
 } from "@/modules/timeline/domain"
@@ -25,6 +27,7 @@ import { itemOf, stateOf } from "./items"
 import { toLists } from "./listed"
 import { teach } from "./learned-words"
 import type { MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
+import { endWholly } from "./paying-back"
 import { newRow, refuseProblems, rowToSave, seen } from "./rows"
 import { entryToStore } from "./save-entry"
 import { reopenedWith } from "./settlements"
@@ -201,7 +204,7 @@ export const makeSaveItem =
 
 /**
  * Ends what repeats: nothing of it is due after today. What was due stays, and so does an open date
- * that has come. One that has no past at all is deleted.
+ * that has come, but not in a trial, where nothing is charged. One that has no past at all is deleted.
  */
 export const makeEndItem =
   ({
@@ -224,6 +227,11 @@ export const makeEndItem =
       return { ...(await commit.commit([change], about, context)), deleted: true }
     }
     const next = nextOpen(state, today)
+    const waiting = openOccurrences(state, today, today).map(({ due }) => due)
+    if (waiting.length > 0 && isInTrial(row, today)) {
+      const ended = endWholly(stored, { item: row, waiting, next }, context)
+      return { ...(await commit.commit(ended, about, context)), deleted: false }
+    }
     if (next === null) return { changeId: null, deleted: false }
     const change = update(row, { ...row, endsOn: addDays(next, -1) })
     return { ...(await commit.commit([change], about, context)), deleted: false }

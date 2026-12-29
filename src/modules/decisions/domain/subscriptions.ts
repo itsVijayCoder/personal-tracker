@@ -44,7 +44,7 @@ export function littleUsed({ details, next }: Repeating, today: DateKey): number
 
 /** Both cards of a subscription are answered in the same way. */
 export const keepOrCancel = (
-  { item, details }: Repeating,
+  { item, details, next }: Repeating,
   keys: readonly string[],
   today: DateKey,
 ): Pick<DecisionCard, "yes" | "no"> => ({
@@ -61,7 +61,7 @@ export const keepOrCancel = (
       ...act(
         timelineContracts.endItem,
         { id: item.id, version: details.version },
-        cancelledText(item.name),
+        cancelledText({ item, next }, today),
       ),
       ...cancelPage(details),
     },

@@ -3,7 +3,7 @@ export { type Ahead, ahead, type DayAhead, isKnown } from "./ahead"
 export { afterCheck, type CheckAct, type CheckOutcome, type CheckProblem } from "./after-check"
 export { type AssumedPayment, assumedPayments } from "./assumed"
 export { isAskedOf, knownFrom } from "./before-check"
-export { cancelledText, cancelPage } from "./cancelled"
+export { cancelledText, cancelPage, isInTrial } from "./cancelled"
 export {
   changeItem,
   hasSameFigures,

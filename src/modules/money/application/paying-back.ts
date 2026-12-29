@@ -19,7 +19,7 @@ const rowIn = ({ items }: StoredLists, id: string) => {
 /** Nothing of it is due any more, also not on the days that are over. */
 export function endWholly(
   stored: StoredLists,
-  { item: { id }, waiting, next }: PayingBack,
+  { item: { id }, waiting, next }: Pick<PayingBack, "waiting" | "next"> & { item: { id: string } },
   context: Context,
 ): Changes {
   const row = rowIn(stored, id)

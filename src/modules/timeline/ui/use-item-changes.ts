@@ -49,7 +49,7 @@ export function useEndItem({ item, details, next }: Repeating, today: DateKey) {
     update,
     message: ({ deleted }) =>
       label === "subscription"
-        ? cancelledText(name)
+        ? cancelledText({ item, next }, today)
         : deleted
           ? `${name} deleted`
           : `${name} ended${isDue ? ". What is due already stays" : ""}`,

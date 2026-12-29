@@ -165,7 +165,7 @@ Each comes from a known UX law. That these make the app easier for the owner is 
 | Income not confirmed | Any income item is due and not settled | It arrived: enter the amount and the day, prefilled with what was expected | Not yet: asks again tomorrow. After 7 days it becomes "Skip this one". |
 | Card bill ready, one for each card | The day after that card's statement day | It matches | Enter the amount: replaces the app's figure with the statement's |
 | Short of cushion | Lowest − set aside for cards, both from section 5, is under the cushion, and no account is asked about above | See the bills: opens that day, or the list of bills when it is today or beyond the horizon | Got it: quiet unless the shortfall grows by ₹500 or a tenth of the cushion, whichever is more |
-| Trial ending | From 3 days before the last day of a trial to that day | Keep it: quiet for 90 days | Cancel it |
+| Trial ending | From 3 days before the last day of a trial to that day | Keep it: quiet for 90 days | Cancel it: nothing is charged then, also not on that day |
 | Little-used subscription | Charge due within 7 days, use known for at least 3 of the last 4 finished weeks, and fewer than 4 uses lately (4.4) | Keep it: quiet for 90 days | Cancel it |
 | Reminder due | A reminder's date has arrived | Done | Tomorrow |
 | Loan cleared | A loan of yours owes nothing and still has a payment | Move its payment to the next loan | Stop the payment. With no other loan to pay, Stop is the white choice and the dark one is Got it: quiet for 90 days |
