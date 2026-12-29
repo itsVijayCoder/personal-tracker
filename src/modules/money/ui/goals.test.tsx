@@ -161,6 +161,16 @@ describe("a new goal", () => {
     await says(/New phone.*12%/)
   })
 
+  it("says why there is no form while the lists cannot be read", async () => {
+    behind.server.on(moneyContracts.lists, () => refuse("rule", "Try later."))
+    draw()
+    await press("New goal")
+    await expect.poll(() => words(sheet("New goal"))).toMatch(/Try later\. ?Try again/)
+    behind.server.on(moneyContracts.lists, behind.app.lists)
+    await userEvent.click(inSheet("New goal", "Try again"))
+    await expect.element(field("Saving for")).toBeVisible()
+  })
+
   it("needs a name of its own and an amount", async () => {
     draw()
     await press("New goal")

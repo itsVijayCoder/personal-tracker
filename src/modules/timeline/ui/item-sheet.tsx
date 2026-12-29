@@ -1,13 +1,11 @@
 "use client"
 
 import { useState } from "react"
-import { type Answer, useAnswer, useKept } from "@/client/use-answer"
+import { useAnswer, useKept } from "@/client/use-answer"
 import { ButtonPair } from "@/components/patterns/button-pair"
 import { ListRow } from "@/components/patterns/list-row"
 import { ResponsiveSheet } from "@/components/patterns/responsive-sheet"
-import { RowShapes } from "@/components/patterns/rows-loading"
 import { SettingRow } from "@/components/patterns/setting-row"
-import { TryAgain } from "@/components/patterns/try-again"
 import type { Sheet } from "@/components/patterns/use-sheet"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
 import { dateText } from "@/components/text/day"
@@ -18,6 +16,7 @@ import {
   AskingGoals,
   BeforeCheckRow,
   HeldWords,
+  NotRead,
   saveWords,
   useHeld,
   useLists,
@@ -78,16 +77,6 @@ export function ItemSheet({ sheet }: { sheet: Sheet<ItemAbout> }) {
       )}
       <AskingGoals isOpen={open} />
     </ResponsiveSheet>
-  )
-}
-
-/** What a form needs is on its way, or could not be read. */
-function NotRead({ answers }: { answers: readonly Answer<object>[] }) {
-  const failed = answers.find(({ is }) => is === "failed")
-  return failed?.is === "failed" ? (
-    <TryAgain why={failed.why} onRetry={failed.retry} />
-  ) : (
-    <RowShapes />
   )
 }
 

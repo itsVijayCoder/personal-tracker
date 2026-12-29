@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { useKept } from "@/client/use-answer"
 import { AmountInput } from "@/components/patterns/amount-input"
 import { FormField } from "@/components/patterns/form-field"
 import { ResponsiveSheet } from "@/components/patterns/responsive-sheet"
@@ -22,8 +23,9 @@ import {
   moreThanFree,
 } from "../domain"
 import { monthsText } from "./goal-words"
+import { NotRead } from "./not-read"
 import { useHoldInGoal, useSaveGoal } from "./use-goal-changes"
-import { useListsOfForm } from "./use-lists"
+import { useLists, useListsOfForm } from "./use-lists"
 
 interface GoalFormSheetProps {
   /** About a goal that is there, or about nothing yet. */
@@ -33,22 +35,27 @@ interface GoalFormSheetProps {
 /** Adds something to save for, or changes what it is. */
 export function GoalFormSheet({ sheet }: GoalFormSheetProps) {
   const { about: goal, times, open, onOpenChange } = sheet
-  const lists = useListsOfForm()
+  const answer = useLists()
+  const lists = useKept(answer)
   return (
     <ResponsiveSheet
-      open={open && lists !== undefined}
+      open={open}
       onOpenChange={onOpenChange}
       title={goal == null ? "New goal" : "Change goal"}
     >
-      {goal !== undefined && lists !== undefined && (
-        <GoalForm
-          key={times}
-          goal={goal}
-          lists={lists}
-          onDone={() => {
-            onOpenChange(false)
-          }}
-        />
+      {lists === undefined ? (
+        <NotRead answers={[answer]} />
+      ) : (
+        goal !== undefined && (
+          <GoalForm
+            key={times}
+            goal={goal}
+            lists={lists}
+            onDone={() => {
+              onOpenChange(false)
+            }}
+          />
+        )
       )}
     </ResponsiveSheet>
   )

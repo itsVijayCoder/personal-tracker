@@ -315,6 +315,15 @@ describe("a sheet whose facts cannot be read", () => {
     })
   })
 
+  it("tries both again with one press", async () => {
+    behind.server.on(timelineContracts.moneySnapshot, () => refuse("rule", "Try later."))
+    behind.server.on(moneyContracts.lists, () => refuse("rule", "Try later."))
+    await readAgain(() => {
+      behind.server.on(timelineContracts.moneySnapshot, behind.app.snapshot)
+      behind.server.on(moneyContracts.lists, behind.app.lists)
+    })
+  })
+
   it("says so and tries again: the lists", async () => {
     behind.server.on(moneyContracts.lists, () => refuse("rule", "Try later."))
     await readAgain(() => {
