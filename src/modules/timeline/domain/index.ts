@@ -12,7 +12,7 @@ export {
 } from "./change-item"
 export { entryFor } from "./item-entry"
 export { type CheckRow, momentIn, plannedRows, rowsShown, withTimePassed } from "./check-rows"
-export { type ComingRow, comingIn } from "./coming"
+export { type ComingRow, comingIn, type Expected, expectedIn } from "./coming"
 export { timelineContracts } from "./contracts"
 export {
   answersKept,

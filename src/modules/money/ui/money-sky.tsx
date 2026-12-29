@@ -6,11 +6,12 @@ import { SkyHeader } from "@/components/patterns/sky-header"
 /** The pages of Money that are built. */
 const views = [
   { name: "Spending", href: "/money" },
+  { name: "Income", href: "/money/income" },
   { name: "Accounts", href: "/money/accounts" },
 ]
 
 interface MoneySkyProps {
-  current: "/money" | "/money/accounts"
+  current: "/money" | "/money/income" | "/money/accounts"
   children: ReactNode
   chart?: ReactNode
 }

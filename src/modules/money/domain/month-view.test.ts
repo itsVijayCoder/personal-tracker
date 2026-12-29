@@ -1,7 +1,7 @@
 import * as fc from "fast-check"
-import { expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
 import type { MonthTotals } from "./month-totals"
-import { againstLastMonth, howPaid, monthDays } from "./month-view"
+import { againstLastMonth, howPaid, monthDays, whereItGoes } from "./month-view"
 import type { MonthView } from "./months"
 
 const none: MonthTotals = {
@@ -79,4 +79,36 @@ it("counts the days without everyday spending, and not one on which it all came 
   const lastMonth = { spending: 0, byCategory: [] }
   // The 1st, the 3rd with a bill alone, the 6th, 7th and 8th.
   expect(againstLastMonth(view({ lastMonth }, { byDay }))?.quietDays).toBe(5)
+})
+
+describe("where the income goes", () => {
+  it("adds up to the income with what is not spent yet, and leaves no part out", async () => {
+    const some = fc.integer({ min: -9_99_999, max: 9_99_99_999 })
+    await fc.assert(
+      fc.property(
+        fc.tuple(some, some, some, some, some, some),
+        ([income, everyday, bills, toLoans, saved, lent]) => {
+          const spending = everyday + bills
+          const notSpentYet = income - spending - toLoans - saved - lent
+          const parts = whereItGoes({
+            ...{ ...none, income, spending, everyday, toLoans, saved, lent, notSpentYet },
+          })
+          expect(parts.reduce((sum, { amount }) => sum + amount, 0)).toBe(income)
+          expect(parts).toHaveLength(6)
+        },
+      ),
+    )
+  })
+
+  it("tells bills from everyday spending", () => {
+    const totals = { ...none, income: 1_000_00, spending: 700_00, everyday: 200_00 }
+    expect(whereItGoes({ ...totals, notSpentYet: 300_00 })).toEqual([
+      { to: "bills", amount: 500_00 },
+      { to: "everyday", amount: 200_00 },
+      { to: "loans", amount: 0 },
+      { to: "saved", amount: 0 },
+      { to: "lent", amount: 0 },
+      { to: "left", amount: 300_00 },
+    ])
+  })
 })

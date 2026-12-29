@@ -1,6 +1,9 @@
 import type { GalleryEntry } from "@/components/gallery/entry"
-import { SplitBar } from "./split-bar"
+import { Box } from "./box"
+import { ListRow } from "./list-row"
+import { PartKey, SplitBar } from "./split-bar"
 
+const six = ["part-1", "part-2", "part-3", "part-5", "part-6", "part-4"] as const
 const accounts = ["ink", "blue", "steel", "indigo", "teal", "violet", "plum", "clay"] as const
 
 export const splitBar: GalleryEntry = {
@@ -27,6 +30,19 @@ export const splitBar: GalleryEntry = {
           colour: `account-${name}`,
         }))}
       />
+    ),
+    "Six parts, with their colours in a list": () => (
+      <Box>
+        <div className="py-3">
+          <SplitBar
+            label="Where it goes"
+            parts={six.map((colour) => ({ key: colour, label: colour, value: 1, colour }))}
+          />
+        </div>
+        {six.map((colour) => (
+          <ListRow key={colour} isSlim lead={<PartKey colour={colour} />} title={colour} />
+        ))}
+      </Box>
     ),
     "A very small part, and one of zero": () => (
       <SplitBar

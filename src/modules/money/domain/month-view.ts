@@ -43,6 +43,23 @@ export function howPaid({ byAccount, refunds, writtenOff }: MonthTotals): readon
   return lines.filter(({ amount }) => amount !== 0)
 }
 
+/** What became of a part of the income. */
+export interface IncomePart {
+  to: "bills" | "everyday" | "loans" | "saved" | "lent" | "left"
+  /** Below zero where more came out of it than went in. */
+  amount: Paise
+}
+
+/** Where a month's income went, with what is left of it. The parts always add up to the income. */
+export const whereItGoes = (totals: MonthTotals): readonly IncomePart[] => [
+  { to: "bills", amount: totals.spending - totals.everyday },
+  { to: "everyday", amount: totals.everyday },
+  { to: "loans", amount: totals.toLoans },
+  { to: "saved", amount: totals.saved },
+  { to: "lent", amount: totals.lent },
+  { to: "left", amount: totals.notSpentYet },
+]
+
 /** A smaller change is about the same. */
 const least = rupees(50)
 const worthSaying = (change: Paise) => Math.abs(change) >= least

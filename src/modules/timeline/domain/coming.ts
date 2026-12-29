@@ -51,3 +51,22 @@ export function comingIn(
     .flatMap(({ movements }) => movements.map((move) => rowOf(move, about)))
     .toSorted((one, other) => one.date.localeCompare(other.date))
 }
+
+/** Money that should come in, on the day it is due. */
+export interface Expected extends Pick<ComingRow, "id" | "date" | "name" | "amount"> {
+  /** It was due and nobody has said that it came. */
+  isLate: boolean
+}
+
+/** The income that some days hold, for any account. No figure counts on it. */
+export const expectedIn = (
+  days: readonly Pick<DayProjection, "movements">[],
+): readonly Expected[] =>
+  days
+    .flatMap(({ movements }) => movements)
+    .flatMap((move) => {
+      if (move.of !== "item" || move.item.entryKind !== "in") return []
+      const { item, due, awaited, amount } = move
+      return [{ id: `${item.id} ${due}`, date: due, name: item.name, amount, isLate: awaited }]
+    })
+    .toSorted((one, other) => one.date.localeCompare(other.date))

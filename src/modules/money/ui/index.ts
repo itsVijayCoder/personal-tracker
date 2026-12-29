@@ -11,6 +11,7 @@ export {
   CategorySheet,
   TypeList,
 } from "./later"
+export { IncomeScreen } from "./income-screen"
 export { MoneyRows } from "./money-rows"
 export { SpendingScreen } from "./spending-screen"
 export { FirstAccount, OwnAccounts } from "./own-accounts"

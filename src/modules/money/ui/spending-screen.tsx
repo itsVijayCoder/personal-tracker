@@ -1,23 +1,15 @@
 "use client"
 
-import Link from "next/link"
-import { useSearchParams } from "next/navigation"
 import { type ReactNode, Suspense, useState } from "react"
-import { now, zoneHere } from "@/client/clock"
-import { type Answer, useAnswerOfToday } from "@/client/use-answer"
-import { BetweenArrows } from "@/components/patterns/between-arrows"
-import { Box } from "@/components/patterns/box"
-import { RowsLoading } from "@/components/patterns/rows-loading"
 import { SkyFigure } from "@/components/patterns/sky-figure"
 import { EmptySkyline, Skyline } from "@/components/patterns/skyline"
-import { TryAgain } from "@/components/patterns/try-again"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
 import { usePreferences } from "@/components/preferences/preferences"
-import { monthText, plainDayText, wholeDayText } from "@/components/text/day"
-import { buttonVariants } from "@/components/ui/button"
-import { type DateKey, dateKey, todayIn } from "@/shared/date"
+import { plainDayText, wholeDayText } from "@/components/text/day"
+import type { DateKey } from "@/shared/date"
 import { type Paise, rupees } from "@/shared/money"
-import { type MonthDay, monthDays, monthNamed, type MonthView, moneyContracts } from "../domain"
+import { type MonthDay, monthDays, type MonthView } from "../domain"
+import { type AskedMonth, MonthFigure, noMonthYet, NoMonth, useAskedMonth } from "./asked-month"
 import { SpendingLists } from "./later"
 import { MoneySky } from "./money-sky"
 
@@ -28,31 +20,23 @@ interface SpendingScreenProps {
 
 /** Where a month went. The month is in the address, which a fixed page does not know at first. */
 export const SpendingScreen = ({ buttons }: SpendingScreenProps) => (
-  <Suspense fallback={<Month month={{ is: "loading" }} {...{ buttons }} />}>
-    <AskedMonth buttons={buttons} />
+  <Suspense fallback={<Month month={noMonthYet} {...{ buttons }} />}>
+    <Asked buttons={buttons} />
   </Suspense>
 )
 
-function AskedMonth({ buttons }: SpendingScreenProps) {
-  const start = dateKey.safeParse(useSearchParams().get("month")).data
-  const month = useAnswerOfToday(moneyContracts.month, start === undefined ? {} : { start })
-  return <Month {...{ month, start, buttons }} />
-}
-
-function showMonth(start: DateKey) {
-  window.history.replaceState(null, "", `${window.location.pathname}?month=${start}`)
-}
+const Asked = ({ buttons }: SpendingScreenProps) => (
+  <Month month={useAskedMonth()} buttons={buttons} />
+)
 
 interface MonthProps extends SpendingScreenProps {
-  month: Answer<MonthView>
-  /** The first day of the month that is asked for, or none for this one. */
-  start?: DateKey | undefined
+  month: AskedMonth
 }
 
-function Month({ month, start, buttons }: MonthProps) {
+function Month({ month, buttons }: MonthProps) {
   /** A day belongs to its month, and is forgotten with it. */
   const [picked, setPicked] = useState<{ of: DateKey; day: number } | null>(null)
-  const view = month.is === "there" && month.data.trackingSince !== null ? month.data : null
+  const { view } = month
   const days = view === null ? [] : monthDays(view)
   const day = view !== null && picked?.of === view.month.start ? picked.day : null
   const chosen = day === null ? undefined : days[day]
@@ -75,70 +59,28 @@ function Month({ month, start, buttons }: MonthProps) {
           )
         }
       >
-        {chosen === undefined ? <Whole {...{ month, view, start }} /> : <OfDay day={chosen} />}
+        {chosen === undefined ? (
+          <MonthFigure
+            month={month}
+            what="Spent"
+            figure={(view) => ({ value: view.totals.spending, below: spanText(view) })}
+          />
+        ) : (
+          <OfDay day={chosen} />
+        )}
       </MoneySky>
       <div className="mt-3.5">{buttons}</div>
-      {view !== null ? (
+      {view === null ? (
+        <NoMonth answer={month.answer} use="where your money went" />
+      ) : (
         <SpendingLists
           {...{ view, chosen }}
           onWhole={() => {
             setPicked(null)
           }}
         />
-      ) : (
-        <div className="mt-6">
-          {month.is === "loading" ? (
-            <RowsLoading />
-          ) : (
-            <Box>
-              {month.is === "failed" ? (
-                <TryAgain why={month.why} onRetry={month.retry} />
-              ) : (
-                <div className="py-4">
-                  <p>Add the account you spend from, and this says where your money went.</p>
-                  <Link href="/settings/accounts" className={buttonVariants({ className: "mt-3" })}>
-                    Add an account
-                  </Link>
-                </div>
-              )}
-            </Box>
-          )}
-        </div>
       )}
     </>
-  )
-}
-
-interface WholeProps extends Pick<MonthProps, "month" | "start"> {
-  view: MonthView | null
-}
-
-/** The figure of the whole month. Its arrows stay where they are while another one is read. */
-function Whole({ month, start, view }: WholeProps) {
-  const isNow = view === null ? start === undefined : view.after === null
-  const name = view?.month.name ?? (start && monthNamed(start))
-  const to = (beside: DateKey | null | undefined) =>
-    beside == null
-      ? null
-      : () => {
-          showMonth(beside)
-        }
-  return (
-    <SkyFigure
-      above={
-        <BetweenArrows
-          before={{ label: "Month before", onPress: to(view?.before) }}
-          after={{ label: "Month after", onPress: to(view?.after) }}
-        >
-          {isNow || name === undefined
-            ? "Spent this month"
-            : `Spent in ${monthText(name, view?.today ?? todayIn(now(), zoneHere()))}`}
-        </BetweenArrows>
-      }
-      {...(view !== null && { value: view.totals.spending })}
-      {...(month.is === "loading" && { value: null })}
-      below={view === null ? month.is !== "loading" && "Not known yet" : spanText(view)}
-    />
   )
 }
 

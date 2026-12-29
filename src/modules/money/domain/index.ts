@@ -167,7 +167,14 @@ export {
   mostBiggest,
 } from "./months"
 export { differenceOf, haveIn, oweIn, overTime, type Wealth, wealthIn } from "./wealth"
-export { againstLastMonth, howPaid, type MonthDay, monthDays } from "./month-view"
+export {
+  againstLastMonth,
+  howPaid,
+  type IncomePart,
+  type MonthDay,
+  monthDays,
+  whereItGoes,
+} from "./month-view"
 export { startLists } from "./start-lists"
 export type {
   AccountType,

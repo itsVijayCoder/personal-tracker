@@ -22,7 +22,7 @@ If a screen needs a look that no pattern has, extend a pattern. If two modules d
 | `PageHeader`, `AppShell`, `TabBar`, `SideNav`, `MoreMenu` | Navigation | M2 |
 | `ResponsiveSheet` | A sheet from below on phones, a dialog on desktop. One drawer does both, so that turning a tablet keeps what was typed. | M2 |
 | `Stepper`, `ChoiceRow`, `SettingRow`, `FormField` | Choices and values | M2 |
-| `Meter`, `SplitBar`, `RangeBar` | Parts and limits | M2 |
+| `Meter`, `SplitBar` with `PartKey`, `RangeBar` | Parts and limits, and the colour of a part beside its name | M2 |
 | `KeyGrid`, `Keypad`, `PinPad` | Keys. The last two are made of the first. | M2 |
 | `UndoToast` | What changed, with Undo and sometimes a link to go on elsewhere, or why it was not saved, with Try again | M2 |
 | `SkyScreen`, `SkyCover`, `FirstRun` | A whole screen under the clear sky: the lock, sign-in and each step of set-up. `SkyCover` hides the page while the app is put away. | M4 |
