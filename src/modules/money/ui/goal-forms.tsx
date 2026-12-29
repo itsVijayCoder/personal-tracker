@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input"
 import { newId } from "@/shared/id"
 import { type Paise, readAmount } from "@/shared/money"
 import {
+  type CorrectGoalsInput,
   type GoalInput,
   goalInput,
   goalProblems,
@@ -23,8 +24,10 @@ import {
   moreThanFree,
 } from "../domain"
 import { monthsText } from "./goal-words"
+import { HeldWords, saveWords } from "./held-words"
 import { NotRead } from "./not-read"
 import { useHoldInGoal, useSaveGoal } from "./use-goal-changes"
+import { useHeld } from "./use-held"
 import { useLists, useListsOfForm } from "./use-lists"
 
 interface GoalFormSheetProps {
@@ -49,7 +52,7 @@ export function GoalFormSheet({ sheet }: GoalFormSheetProps) {
         <div hidden={answer.is !== "there"}>
           <GoalForm
             key={times}
-            {...{ goal, lists }}
+            {...{ goal, lists, open }}
             onDone={() => {
               onOpenChange(false)
             }}
@@ -67,10 +70,11 @@ const amountIn = (typed: string, empty: Paise | null) =>
 interface GoalFormProps {
   goal: ListedGoal | null
   lists: MoneyLists
+  open: boolean
   onDone: () => void
 }
 
-function GoalForm({ goal, lists, onDone }: GoalFormProps) {
+function GoalForm({ goal, lists, open, onDone }: GoalFormProps) {
   const [id] = useState(() => goal?.id ?? newId())
   const [name, setName] = useState(goal?.name ?? "")
   // An amount is undefined while it is as it was.
@@ -81,6 +85,8 @@ function GoalForm({ goal, lists, onDone }: GoalFormProps) {
   const write = useWriteAmount()
   const { hidden } = usePreferences()
   const save = useSaveGoal()
+  // What a new one begins with can be gone by then, and nobody wants to type all of it again.
+  const held = useHeld<GoalInput>({ mutate: save, open, onStored: onDone })
 
   const wanted = target === undefined ? (goal?.target ?? Number.NaN) : amountIn(target, Number.NaN)
   const isTarget = goalInput.shape.target.safeParse(wanted).success
@@ -95,8 +101,11 @@ function GoalForm({ goal, lists, onDone }: GoalFormProps) {
   const read = goalInput.safeParse(input)
   const problems: Partial<Record<string, string>> = { ...goalProblems(input, lists) }
   for (const { path, message } of read.error?.issues ?? []) problems[String(path[0])] ??= message
+  // Its field says it then.
+  const hasProblem = Object.keys(problems).length > 0
+  // While it waits, the lists show it as if it was stored.
   const errorOf = (field: keyof GoalInput) =>
-    tried && problems[field] !== undefined ? { error: problems[field] } : {}
+    tried && !held.isHeld && problems[field] !== undefined ? { error: problems[field] } : {}
 
   const holds = goal?.holds ?? input.opening ?? 0
   const isEach = each !== null && goalInput.shape.monthly.safeParse(each).success
@@ -108,10 +117,20 @@ function GoalForm({ goal, lists, onDone }: GoalFormProps) {
       : null
   return (
     <SheetForm
-      save="Save goal"
+      save={saveWords(held, "Save goal")}
+      isHeld={held.isHeld}
       onSave={() => {
+        if (held.isHeld) {
+          held.sendAgain()
+          return
+        }
         setTried(true)
-        if (!read.success || Object.keys(problems).length > 0) return
+        held.forget()
+        if (!read.success || hasProblem) return
+        if (goal === null) {
+          held.send(read.data)
+          return
+        }
         save(read.data)
         onDone()
       }}
@@ -127,9 +146,11 @@ function GoalForm({ goal, lists, onDone }: GoalFormProps) {
         <FormField
           label="Saved for it already"
           note={
-            free > 0
-              ? `${write(free)} of your savings is in no goal.`
-              : "Nothing is free in your savings now."
+            held.isHeld
+              ? undefined
+              : free > 0
+                ? `${write(free)} of your savings is in no goal.`
+                : "Nothing is free in your savings now."
           }
           {...errorOf("opening")}
         >
@@ -152,15 +173,18 @@ function GoalForm({ goal, lists, onDone }: GoalFormProps) {
           placeholder="When I can"
         />
       </FormField>
+      <HeldWords held={{ ...held, refusal: hasProblem ? null : held.refusal }} />
     </SheetForm>
   )
 }
 
 /** Puts savings that are in no goal into one, or takes some out again. No account changes. */
 export function HoldsSheet({ sheet }: { sheet: Sheet<ListedGoal> }) {
-  const { about: goal, times, open, onOpenChange } = sheet
+  const { about, times, open, onOpenChange } = sheet
   const lists = useListsOfForm()
-  if (goal === undefined || lists === undefined) return null
+  if (about === undefined || lists === undefined) return null
+  // As it is by now, so that it can be said again when it was changed on another device.
+  const goal = lists.goals.find(({ id }) => id === about.id) ?? about
   return (
     <ResponsiveSheet
       open={open}
@@ -170,7 +194,7 @@ export function HoldsSheet({ sheet }: { sheet: Sheet<ListedGoal> }) {
     >
       <HoldsForm
         key={times}
-        goal={goal}
+        {...{ goal, open }}
         {...lists.setAside}
         onDone={() => {
           onOpenChange(false)
@@ -181,18 +205,18 @@ export function HoldsSheet({ sheet }: { sheet: Sheet<ListedGoal> }) {
 }
 
 interface HoldsFormProps {
-  /** As it was when the form opened. The server says no when that has changed. */
   goal: ListedGoal
   free: Paise
   over: Paise
+  open: boolean
   onDone: () => void
 }
 
-function HoldsForm({ goal: { id, name, holds: was }, free, over, onDone }: HoldsFormProps) {
+function HoldsForm({ goal: { id, name, holds: was }, free, over, open, onDone }: HoldsFormProps) {
   const [typed, setTyped] = useState<string>()
   const [tried, setTried] = useState(false)
   const write = useWriteAmount()
-  const hold = useHoldInGoal(name)
+  const held = useHeld<CorrectGoalsInput>({ mutate: useHoldInGoal(name), open, onStored: onDone })
   const now = typed === undefined ? was : (amountIn(typed, 0) ?? 0)
   const problem = Number.isNaN(now)
     ? "Enter an amount."
@@ -201,27 +225,36 @@ function HoldsForm({ goal: { id, name, holds: was }, free, over, onDone }: Holds
       : undefined
   return (
     <SheetForm
-      save="Save"
+      save={saveWords(held, "Save")}
+      isHeld={held.isHeld}
       onSave={() => {
+        if (held.isHeld) {
+          held.sendAgain()
+          return
+        }
         setTried(true)
+        held.forget()
         if (problem !== undefined) return
-        if (now !== was) hold({ goals: [{ goalId: id, was, now }] })
-        onDone()
+        if (now === was) onDone()
+        else held.send({ goals: [{ goalId: id, was, now }] })
       }}
     >
       <FormField
         label="It holds"
         note={
-          free > 0
-            ? `${write(free)} of your savings is in no goal, so it can hold up to ${write(was + free)}.`
-            : over > 0
-              ? `Your goals hold ${write(over)} more than you have set aside.`
-              : "All of your savings is in goals. Take some out of this one, and another can have it."
+          held.isHeld
+            ? undefined
+            : free > 0
+              ? `${write(free)} of your savings is in no goal, so it can hold up to ${write(was + free)}.`
+              : over > 0
+                ? `Your goals hold ${write(over)} more than you have set aside.`
+                : "All of your savings is in goals. Take some out of this one, and another can have it."
         }
-        {...(tried && problem !== undefined && { error: problem })}
+        {...(tried && !held.isHeld && problem !== undefined && { error: problem })}
       >
         <AmountInput typed={typed} stored={was} onType={setTyped} />
       </FormField>
+      <HeldWords held={{ ...held, refusal: problem === undefined ? held.refusal : null }} />
     </SheetForm>
   )
 }

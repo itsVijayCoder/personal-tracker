@@ -49,6 +49,7 @@ import "./from-goals"
  * of ₹50,000 and the trip all of its ₹3,000. ₹3,000 is in no goal.
  */
 const bike = goalRow("Bike", { opening: 4_000_00, monthly: 5_000_00 })
+const bikeInput = { id: bike.id, version: 1, name: "Bike", target: 50_000_00, monthly: 5_000_00 }
 const trip = goalRow("Trip", { opening: 3_000_00, target: 3_000_00 })
 const saving = (savings: number) => ({
   accounts: [
@@ -224,6 +225,27 @@ describe("a new goal", () => {
     await expect.element(field("Saving for")).toHaveValue("New phone")
   })
 
+  it("stays open with what is free by then when that is not enough any more", async () => {
+    draw()
+    await press("New goal")
+    await userEvent.fill(field("Saving for"), "New phone")
+    await userEvent.fill(field("How much"), "24000")
+    await userEvent.fill(field("Saved for it already"), "3000")
+    await behind.app.correctGoals({
+      goals: [{ goalId: bike.id, was: 4_000_00, now: 6_000_00 }],
+    })
+    await press("Save goal")
+    await expect
+      .poll(() => words(sheet("New goal")))
+      .toMatch(/₹1,000 of your savings is in no goal.*That is more than is free in your savings/)
+    await expect.element(page.getByText("That is more than is free in your savings.")).toBeVisible()
+    await userEvent.fill(field("Saved for it already"), "1000")
+    await press("Save goal")
+    await gone("New goal")
+    await expect.poll(message).toBe("Goal added")
+    expect(await held()).toMatchObject({ Bike: 6_000_00, "New phone": 1_000_00, free: 0 })
+  })
+
   it("needs a name of its own and an amount", async () => {
     draw()
     await press("New goal")
@@ -277,6 +299,20 @@ describe("a goal", () => {
     await expect.poll(() => words(sheet("Bike"))).toMatch("₹4,000 left to save")
   })
 
+  it("closes when it was changed elsewhere, as it would only show what is old", async () => {
+    await showGoal("Bike")
+    await userEvent.click(inSheet("Bike", /^Change it/))
+    await userEvent.fill(field("How much"), "8000")
+    await behind.app.saveGoal({ ...bikeInput, name: "Red bike" })
+    await press("Save goal")
+    await gone("Change goal")
+    await expect.poll(() => useNotice.getState().notice?.kind).toBe("refused")
+    await expect.element(sheet("Red bike")).toBeVisible()
+    expect((await behind.app.lists()).goals[0]).toMatchObject({
+      ...{ name: "Red bike", target: 50_000_00 },
+    })
+  })
+
   it("takes savings that are in no goal, and no more than there are", async () => {
     await showGoal("Bike")
     await userEvent.click(inSheet("Bike", /^Change what it holds/))
@@ -288,6 +324,39 @@ describe("a goal", () => {
     await expect.poll(message).toBe("Bike holds ₹6,500 now")
     expect(await held()).toEqual({ Bike: 6_500_00, Trip: 3_000_00, free: 500_00 })
     expect(await balance("Savings")).toBe(10_000_00)
+  })
+
+  it("says what it can hold by then when that is less than was seen", async () => {
+    await showGoal("Bike")
+    await userEvent.click(inSheet("Bike", /^Change what it holds/))
+    await userEvent.fill(field("It holds"), "7000")
+    await behind.app.correctGoals({
+      goals: [{ goalId: trip.id, was: 3_000_00, now: 5_000_00 }],
+    })
+    await userEvent.click(inSheet("What Bike holds", "Save"))
+    await expect
+      .poll(() => words(sheet("What Bike holds")))
+      .toMatch(/so it can hold up to ₹5,000.*That is more than is free in your savings/)
+    await userEvent.fill(field("It holds"), "5000")
+    await userEvent.click(inSheet("What Bike holds", "Save"))
+    await gone("What Bike holds")
+    await expect.poll(message).toBe("Bike holds ₹5,000 now")
+    expect(await held()).toEqual({ Bike: 5_000_00, Trip: 5_000_00, free: 0 })
+  })
+
+  it("can say it again when the goal itself holds something else by then", async () => {
+    await showGoal("Bike")
+    await userEvent.click(inSheet("Bike", /^Change what it holds/))
+    await userEvent.fill(field("It holds"), "6000")
+    await behind.app.correctGoals({
+      goals: [{ goalId: bike.id, was: 4_000_00, now: 5_000_00 }],
+    })
+    await userEvent.click(inSheet("What Bike holds", "Save"))
+    await expect
+      .poll(() => words(sheet("What Bike holds")))
+      .toMatch("What this goal holds has changed. Look at it again.")
+    await userEvent.click(inSheet("What Bike holds", "Save"))
+    await expect.poll(message).toBe("Bike holds ₹6,000 now")
   })
 
   it("says that safe to spend stays when the usual account is not part of it", async () => {
