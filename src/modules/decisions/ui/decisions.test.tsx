@@ -363,13 +363,7 @@ describe("a payment that nobody was asked about", () => {
     await page.viewport(390, 844)
   })
 
-  it.each([
-    { width: 390, height: 844, text: 100 },
-    { width: 1100, height: 600, text: 100 },
-    { width: 360, height: 640, text: 150 },
-    { width: 390, height: 844, text: 200 },
-    { width: 1100, height: 760, text: 200 },
-  ])("shows its own day, which can be changed: $width by $height, $text%", async (size) => {
+  const open = async (size: { width: number; height: number; text: number }) => {
     await page.viewport(size.width, size.height)
     document.documentElement.style.fontSize = `${size.text}%`
     const part = itemRow("Part of the bill", {
@@ -389,6 +383,16 @@ describe("a payment that nobody was asked about", () => {
     await show("Part of the bill is still waiting")
     await press("It has gone out")
     await amountIs("₹1,000")
+  }
+
+  it.each([
+    { width: 390, height: 844, text: 100 },
+    { width: 1100, height: 600, text: 100 },
+    { width: 360, height: 640, text: 150 },
+    { width: 390, height: 844, text: 200 },
+    { width: 1100, height: 760, text: 200 },
+  ])("shows its own day, which can be changed: $width by $height, $text%", async (size) => {
+    await open(size)
     // The day decides which bill it can pay, so it is in sight before anything is said. With large
     // text somebody may have to scroll there, and then nothing lies over it.
     const isSeen = (name: string) =>
@@ -423,6 +427,50 @@ describe("a payment that nobody was asked about", () => {
           .map(({ date }) => date)
       })
       .toEqual(["2026-12-24"])
+  })
+
+  it.each([
+    { width: 390, height: 844, text: 100 },
+    { width: 1100, height: 600, text: 100 },
+    { width: 360, height: 640, text: 150 },
+    { width: 390, height: 768, text: 200 },
+    { width: 1100, height: 760, text: 200 },
+    { width: 1280, height: 768, text: 200 },
+  ])("shows a keyboard where it is: $width by $height, $text%", async (size) => {
+    await open(size)
+    /** Nothing lies over what the keyboard is on, as far as a row that scrolls sideways shows it. */
+    const isSeen = () => {
+      const on = document.activeElement
+      const { left, right, top, bottom } = on?.getBoundingClientRect() ?? new DOMRect()
+      const middle = (Math.max(left, 0) + Math.min(right, size.width)) / 2
+      return [top + 2, bottom - 2].every((y) => on?.contains(document.elementFromPoint(middle, y)))
+    }
+    const goTo = async (name: string | RegExp) => {
+      for (let step = 0; step < 32; step++) {
+        if (document.activeElement === button(name).query()) return
+        await userEvent.tab()
+        await expect.poll(isSeen).toBe(true)
+      }
+      throw new Error(`no way to ${String(name)}`)
+    }
+    await goTo("When Yesterday")
+    await userEvent.keyboard("{Enter}")
+    await goTo(/^Today/)
+    await userEvent.keyboard("{Enter}")
+    await expect.poll(() => document.activeElement === button("When Today").query()).toBe(true)
+    await expect.poll(isSeen).toBe(true)
+  })
+
+  it("shows the days once they are asked for, also in a low window", async () => {
+    await open({ width: 1100, height: 600, text: 100 })
+    await press("When Yesterday")
+    await expect
+      .poll(() => {
+        const day = button(/^Today/).query()
+        const { left, right, bottom } = day?.getBoundingClientRect() ?? new DOMRect()
+        return day?.contains(document.elementFromPoint((left + right) / 2, bottom - 2))
+      })
+      .toBe(true)
   })
 })
 

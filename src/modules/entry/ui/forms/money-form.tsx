@@ -1,6 +1,6 @@
 "use client"
 
-import { type ReactNode, useEffect, useId, useRef, useState } from "react"
+import { type ComponentProps, useEffect, useId, useRef, useState } from "react"
 import { useEntryScreen } from "@/client/stores/entry"
 import { useAnswer, useKept, useMayChange } from "@/client/use-answer"
 import { AmountDisplay } from "@/components/patterns/amount-display"
@@ -246,7 +246,10 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
           {draft.mode === "move" && questions}
         </Panels>
       </Right>
-      <Right className="sticky bottom-0 mt-auto flex flex-wrap gap-2 bg-popover pt-1.5 pb-[calc(6px+var(--safe-bottom))] pair:pb-6">
+      <Right
+        ref={keepClear}
+        className="sticky bottom-0 mt-auto flex flex-wrap gap-2 bg-popover pt-1.5 pb-[calc(6px+var(--safe-bottom))] *:scroll-mb-[calc(-1*var(--foot,0px))] pair:pb-6"
+      >
         <Button
           variant={draft.editing === null ? "secondary" : "destructive"}
           className="min-h-12.5 flex-[1_1_7rem] px-2 short:min-h-11.5"
@@ -274,9 +277,25 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
 }
 
 /** A part that stands beside the categories where there is room for two columns. */
-const Right = ({ className = "", children }: { className?: string; children: ReactNode }) => (
-  <div className={`shrink-0 pair:col-start-2 ${className}`}>{children}</div>
+const Right = ({ className = "", ...props }: ComponentProps<"div">) => (
+  <div className={`shrink-0 pair:col-start-2 ${className}`} {...props} />
 )
+
+/** Lets the sheet scroll nothing under the row that stays at its end, however high that is. */
+function keepClear(foot: HTMLElement | null) {
+  const sheet = foot?.closest<HTMLElement>('[data-slot="drawer-content"]')
+  if (foot === null || sheet === null || sheet === undefined) return
+  const observer = new ResizeObserver(() => {
+    sheet.style.setProperty("--foot", `${foot.offsetHeight}px`)
+    sheet.style.scrollPaddingBlockEnd = "var(--foot)"
+  })
+  observer.observe(foot)
+  return () => {
+    observer.disconnect()
+    sheet.style.removeProperty("--foot")
+    sheet.style.removeProperty("scroll-padding-block-end")
+  }
+}
 
 interface SaveButtonProps {
   need: string | null

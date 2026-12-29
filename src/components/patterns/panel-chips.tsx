@@ -90,12 +90,16 @@ export function PanelChips<Id extends string>({
         {chosen && (
           <div
             key={chosen.id}
-            // However it closes, whoever was in it goes on at its chip.
-            ref={(panel) => () => {
-              if (panel?.contains(document.activeElement) !== true) return
-              openersOf(chosen.id, space)
-                .find((opener) => opener.checkVisibility())
-                ?.focus({ preventScroll: true })
+            ref={(panel) => {
+              // In a low window, or with large text, it can open out of sight.
+              panel?.scrollIntoView({ block: "nearest" })
+              // However it closes, whoever was in it goes on at its chip.
+              return () => {
+                const opener = openersOf(chosen.id, space).find((one) => one.checkVisibility())
+                opener?.scrollIntoView({ block: "nearest", inline: "nearest" })
+                if (panel?.contains(document.activeElement) !== true) return
+                opener?.focus({ preventScroll: true })
+              }
             }}
             className="min-h-0 overflow-y-auto [scrollbar-width:none] [grid-area:1/1]"
           >
