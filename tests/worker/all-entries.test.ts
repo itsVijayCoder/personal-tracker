@@ -1,5 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest"
 import type * as z from "zod"
+import type { DateKey } from "../../src/shared/date"
 import { makeGetEntries } from "../../src/modules/money/application"
 import { moneyContracts, type StoredEntry } from "../../src/modules/money/domain"
 import { makeMoneyReader } from "../../src/modules/money/infrastructure"
@@ -10,6 +11,8 @@ import {
   categoryRow,
   checkRow,
   entryRow,
+  itemRow,
+  settlementRow,
   idOf,
   personRow,
   startCategories,
@@ -49,6 +52,40 @@ describe.each(moneyWorlds)("the list of entries in %s", (_, open) => {
 
   const row = (note: string, change: Partial<StoredEntry> = {}) =>
     entryRow(note, { note, ...change })
+
+  it("has those that count in a month: a salary in the one it was due in", async () => {
+    const salary = itemRow("Salary", {
+      ...{ entryKind: "in", label: "income", isMainIncome: true, startsOn: "2026-10-31" },
+      ...{ categoryId: categoryOf("Salary").id, amount: 90_000_00 },
+      rule: { repeats: "month", every: 1, day: 31 },
+    })
+    const came = (due: DateKey, date: DateKey) =>
+      row(`Salary paid ${due}`, {
+        ...{ kind: "in", date, itemId: salary.id, categoryId: categoryOf("Salary").id },
+        amount: 90_000_00,
+      })
+    const dues = ["2026-10-31", "2026-11-30"] as const
+    app = await open({
+      ...own,
+      items: [salary],
+      // The one of October came late, in the month after. The one of November came a day early.
+      transactions: [
+        came(dues[0], "2026-12-02"),
+        came(dues[1], "2026-11-29"),
+        row("sold", { kind: "in", date: "2026-11-20" }),
+        row("shirt", { kind: "back", date: "2026-12-20" }),
+        row("tea", { date: "2026-12-21" }),
+      ],
+      settlements: dues.map((due) => settlementRow("Salary", due)),
+    })
+    const december = { show: "in", from: "2026-11-30", to: "2026-12-30" } as const
+    expect(await names(december)).toEqual(["shirt", "Salary paid 2026-11-30"])
+    expect(await names({ ...december, search: "salary" })).toEqual(["Salary paid 2026-11-30"])
+    expect(await names({ show: "in", from: "2026-10-31", to: "2026-11-29" })).toEqual([
+      "Salary paid 2026-10-31",
+      "sold",
+    ])
+  })
 
   describe("with one of each", () => {
     beforeEach(async () => {

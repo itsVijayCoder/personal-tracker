@@ -714,13 +714,17 @@ const categoryPastReads = (database: Database) => {
   ] as const
 }
 
-/** The entries of a category that count on some days: a salary that came, on the day it was due. */
-function ofCategory(
-  database: Database,
-  main: string,
-  days: { from: DateKey; to: DateKey; today: DateKey } | null,
-  isWanted?: SQL,
-) {
+/** The day that an entry counts on: that of a salary is the one it was due on. */
+const countedOn = sql`coalesce(${dueDate}, ${transactions.date})`
+type Days = { from: DateKey; to: DateKey; today: DateKey } | null
+/** What is there by today, and counts on one of these days. */
+const isWithin = (date: SQL, days: Days) =>
+  days === null
+    ? undefined
+    : and(between(date, days.from, days.to), lte(transactions.date, days.today))
+
+/** The entries of a category that count on some days. */
+function ofCategory(database: Database, main: string, days: Days, isWanted?: SQL) {
   // The name keeps the order from meaning the id of the category.
   const entry = {
     ...getTableColumns(transactions),
@@ -736,16 +740,11 @@ function ofCategory(
           inCategory(main),
           eq(categories.kind, kind),
           eq(transactions.categoryId, categories.id),
-          days === null
-            ? undefined
-            : and(between(date, days.from, days.to), lte(transactions.date, days.today)),
+          isWithin(date, days),
           isWanted,
         ),
       )
-  return unionAll(
-    part("out", sql`${transactions.date}`),
-    part("in", sql`coalesce(${dueDate}, ${transactions.date})`),
-  )
+  return unionAll(part("out", sql`${transactions.date}`), part("in", countedOn))
 }
 
 /** The same with what Home shows beside its figure. */
@@ -1042,16 +1041,17 @@ export function makeMoneyReader(database: Database): MoneyReader {
       )
     },
     entriesFrom: async ({ show, words, byAmount, on, category, days, after, most }) => {
-      const parts = partsOf(show)
-      const isWanted = and(
+      const isNext = and(
         after === null ? undefined : isAfter(after),
         on === null ? undefined : eq(transactions.date, on),
       )
       // A page of one category, which has neither a filter nor a search.
       if (category !== null) {
-        const all = ofCategory(database, category, days, isWanted)
+        const all = ofCategory(database, category, days, isNext)
         return { entries: await all.orderBy(...latestFirst).limit(most), found: null }
       }
+      const parts = partsOf(show)
+      const isWanted = and(isNext, isWithin(countedOn, days))
       if (words.length === 0) {
         const [first, second] = parts.map((part) =>
           database.select().from(transactions).where(and(part, isWanted)),
