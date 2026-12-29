@@ -22,7 +22,11 @@ export const makeGetHome =
   ({ money }: { money: Pick<MoneyReader, "home"> }): UseCase<unknown, Home> =>
   async (_input, { today, timeZone }) => {
     const from = addDays(today, 1 - glanceDays)
-    const rows = await money.home({ today, from, began: startOf(today, timeZone) })
+    const rows = await money.home({
+      ...{ today, from, began: startOf(today, timeZone) },
+      // An answer that has run out still says that somebody was asked.
+      putOffSince: addDays(today, -365),
+    })
     const snapshot = factsOf(rows.stored, today)
     const names = namesIn(rows, snapshot)
     return {

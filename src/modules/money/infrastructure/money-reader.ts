@@ -739,7 +739,7 @@ const homeReads = (database: Database) => {
     database
       .select({ key: decisions.id, until: decisions.quietUntil })
       .from(decisions)
-      .where(gt(decisions.quietUntil, today)),
+      .where(gt(decisions.quietUntil, sql.placeholder("putOffSince"))),
   ] as const
 }
 

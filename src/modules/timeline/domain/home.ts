@@ -32,6 +32,7 @@ export interface Home {
   /** The latest first. */
   addedToday: readonly AddedRow[]
   glance: Glance
+  /** Also those that ask again by now, for a year. */
   putOff: readonly PutOff[]
 }
 

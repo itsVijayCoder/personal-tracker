@@ -110,6 +110,8 @@ interface HomeDays {
   today: DateKey
   from: DateKey
   began: number
+  /** What was put off until this day or before is left out. */
+  putOffSince: DateKey
 }
 
 /** The lists with what Home shows beside its figure, from one moment. */
@@ -119,7 +121,10 @@ export interface StoredHome {
   added: StoredEntry[]
   /** Everyday spending of these days, by day and kind. */
   spent: SpentSum[]
-  /** The cards that are quiet still. They are read here, as Home comes in one batch. */
+  /**
+   * The cards that somebody made quiet, also those that ask again. They are read here, as Home comes
+   * in one batch.
+   */
   putOff: PutOff[]
 }
 

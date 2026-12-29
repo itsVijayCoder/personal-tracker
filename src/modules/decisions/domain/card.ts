@@ -6,7 +6,7 @@ import type { DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 
 /** What the cards are found in. An area whose cards need more adds it to Home. */
-type Facts = Pick<Home, "snapshot">
+type Facts = Pick<Home, "snapshot" | "putOff">
 
 /** Something that is stored at once, by the contract of any module, with the words that say so. */
 export interface Act {

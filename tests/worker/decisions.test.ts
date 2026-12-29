@@ -16,6 +16,7 @@ import {
   startCategories,
   startTypes,
 } from "../fixtures/lists"
+import { checkFor } from "../helpers/check-balance"
 import type { MoneyApp } from "../memory/money-app"
 import type { Start } from "../memory/world"
 import { moneyWorlds, refusal } from "./money-worlds"
@@ -64,6 +65,10 @@ describe.each(moneyWorlds)("the cards of Home, in %s", (_, open) => {
   }
   const cards = async () => findCards(await app.home(), String)
   const kinds = async () => (await cards()).map(({ key }) => key.split(":", 1)[0])
+  const opens = async () => {
+    const yes = (await cards()).find(({ key }) => key.startsWith("waits:"))?.yes
+    return yes !== undefined && "opens" in yes ? yes.opens : undefined
+  }
   const keyOf = async (kind: string) =>
     (await cards()).find(({ key }) => key.startsWith(kind))?.key ?? ""
 
@@ -169,10 +174,6 @@ describe.each(moneyWorlds)("the cards of Home, in %s", (_, open) => {
     await wakeUp("2027-01-09")
     await wakeUp("2027-01-11")
     expect((await app.snapshot()).waitsSince).toEqual({ [waitKey(part.id, "2027-01-10")]: null })
-    const opens = async () => {
-      const yes = (await cards()).find(({ key }) => key.startsWith("waits:"))?.yes
-      return yes !== undefined && "opens" in yes ? yes.opens : undefined
-    }
     // It went out on its day, as far as anybody knows. One of today would come after the bill.
     expect(await opens()).toMatchObject({ due: "2027-01-10", date: "2027-01-10" })
 
@@ -197,6 +198,29 @@ describe.each(moneyWorlds)("the cards of Home, in %s", (_, open) => {
     await wakeUp("2027-01-14")
     // Somebody looked on the 11th, and it was still there.
     expect(await opens()).toMatchObject({ due: "2027-01-10", date: "2027-01-14" })
+  })
+
+  it("fill in today once somebody saw that such a payment had not gone out", async () => {
+    const bankCheck = { accountId: idOf("Main bank"), amount: 17_000_00 }
+    const seen = {
+      "Not yet": async () => {
+        const card = (await cards()).find(({ key }) => key.startsWith("waits:"))
+        if (card === undefined || !("does" in card.no)) throw new Error("nothing to put off")
+        await app.putOff(card.no.does.input as Parameters<typeof app.putOff>[0])
+      },
+      "a look at the bank": async () => {
+        await app.checkBalance(checkFor(await app.snapshot(), bankCheck))
+      },
+    }
+    for (const [what, see] of Object.entries(seen)) {
+      app = await open({ ...start, items: [planned("2027-01-10")] })
+      await wakeUp("2027-01-09")
+      await wakeUp("2027-01-11")
+      expect([what, await opens()]).toMatchObject([what, { date: "2027-01-10" }])
+      await see()
+      await wakeUp("2027-01-14")
+      expect([what, await opens()]).toMatchObject([what, { date: "2027-01-14" }])
+    }
   })
 
   it("go on asking about such a payment when the next statement is out", async () => {

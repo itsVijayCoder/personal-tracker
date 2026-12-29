@@ -15,11 +15,13 @@ import { accountName, when } from "../words"
 /** How long a bill is left alone after somebody said that it has not gone out yet. */
 const quietDays = 3
 
+const keyOf = (id: string, date: DateKey) => `waits:${id}:${date}`
+
 /** A bill that is over its day and that time does not settle, as somebody said it is not paid. */
 export const billWaits: DecisionRule = {
   area: "money",
-  find: ({ snapshot }, { today, write }) => {
-    const { items, cards, waitsSince } = snapshot
+  find: ({ snapshot, putOff }, { today, write }) => {
+    const { accounts, items, cards, waitsSince } = snapshot
     const counts = countedIn(snapshot)
     /** It counts from the answer. One that was only just given is not here yet. */
     const isTime = (id: string, date: DateKey, due: DateKey) => {
@@ -31,6 +33,15 @@ export const billWaits: DecisionRule = {
     const isNew = ({ id, toAccountId }: Item, due: DateKey) =>
       waitsSince[waitKey(id, due)] === null &&
       cards.some(({ accountId }) => accountId === toAccountId)
+    /**
+     * Whether somebody saw since its day that it had not gone out: they said "Not yet", or looked at
+     * one of its accounts. One that they had found there would be entered already.
+     */
+    const wasSeen = ({ id, accountId, toAccountId }: Item, due: DateKey) =>
+      putOff.some(({ key }) => key === keyOf(id, due)) ||
+      accounts.some(({ account, check }) => {
+        return (account.id === accountId || account.id === toAccountId) && check.date >= due
+      })
     const ofItems = items
       .filter(({ item }) => !mustBeConfirmed(item, counts))
       .flatMap((state) => {
@@ -45,7 +56,7 @@ export const billWaits: DecisionRule = {
             if (amount === null) return []
             // If it was still there when somebody looked, it went out after that. If nobody has
             // looked, it is taken to have gone out on its day, before the app took the whole bill.
-            const date = isNew(state.item, due) ? due : today
+            const date = isNew(state.item, due) && !wasSeen(state.item, due) ? due : today
             const opens = { sheet: "settle", item: state.item, due, date, amount } as const
             return [{ id: itemId, date: due, due, name, amount, fromId, opens }]
           })
@@ -67,7 +78,7 @@ export const billWaits: DecisionRule = {
         }))
     })
     return [...ofItems, ...ofCards].map(({ id, date, due, name, amount, fromId, opens }) => {
-      const key = `waits:${id}:${date}`
+      const key = keyOf(id, date)
       return {
         ...{ key, due },
         title: `${name} is still waiting`,
