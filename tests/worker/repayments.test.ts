@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest"
 import { findCards } from "../../src/modules/decisions/domain"
 import { doubtsAbout, draftForPlan, draftOf, letsGo } from "../../src/modules/entry/domain"
-import { entryFrom, type EntryInput } from "../../src/modules/money/domain"
+import {
+  entryFrom,
+  type EntryInput,
+  settlePersonInput,
+  type SettlePersonInput,
+} from "../../src/modules/money/domain"
 import {
   type ItemInput,
   type MoneySnapshot,
@@ -287,6 +292,19 @@ describe.each(moneyWorlds)("what is planned once to pay somebody back, in %s", (
     await pay(app, 2_000_00, { fills: fills(form.id) })
     await expectLeft(app, 0)
     expect(await inBank(app)).toBe(30_000_00)
+  })
+
+  it("A28: is ended by Call it even when less than a rupee is left", async () => {
+    const { app, form } = await startPlanned(today)
+    await pay(app, 2_999_50)
+    const input = {
+      ...{ id: newId(), personId: ravi, balance: -50 },
+      categoryId: categoryOf("Other income").id,
+      ends: [{ itemId: form.id, due: today, amount: 50 }],
+    } satisfies SettlePersonInput
+    expect(settlePersonInput.safeParse(input).success).toBe(true)
+    await app.settlePerson(input)
+    expect(await planned(app)).toEqual([])
   })
 
   it("A20: stores such an amount once when the request comes twice, and any that was typed", async () => {

@@ -2,7 +2,7 @@ import * as z from "zod"
 import { dateKey } from "@/shared/date"
 import { id } from "@/shared/id"
 import { asksGoals } from "./goal-input"
-import { amountInput } from "./limits"
+import { amountLimits } from "./limits"
 import type { MoneyLists } from "./lists"
 import { nameInput, nameKey } from "./name"
 
@@ -25,9 +25,11 @@ export const settlePersonInput = z.strictObject({
   /** What was open: above zero they owe you, below zero you owe them. */
   balance: z.int().refine((open) => open !== 0, "Nothing is open."),
   categoryId: id,
-  /** What was planned to pay it back, each by its next day. It ends. */
+  /** What was planned to pay it back, each by its next day. It ends. A few paise can be left of it. */
   ends: z
-    .array(z.strictObject({ itemId: id, due: dateKey, amount: amountInput("Enter an amount.") }))
+    .array(
+      z.strictObject({ itemId: id, due: dateKey, amount: z.int().min(1).max(amountLimits.most) }),
+    )
     .max(mostPlanned),
   ...asksGoals,
 })
