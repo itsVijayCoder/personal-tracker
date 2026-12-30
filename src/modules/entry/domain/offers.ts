@@ -57,7 +57,7 @@ function itemOffersFor(
 ): readonly Offer[] {
   const offers: Offer[] = []
   // What pays off a plan is nothing else.
-  const isPlan = snapshot.items.some(({ item }) => item.id === openPaid(draft)?.openId)
+  const isPlan = snapshot.plans.some(({ id }) => id === openPaid(draft)?.openId)
   const others = isPlan ? [] : matchesOf(entry, draft.editing, snapshot)
   for (const match of opened === null ? others : [opened, ...others]) {
     // Of the dates of one item, only the likeliest is offered.

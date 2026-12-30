@@ -16,9 +16,10 @@ export const draftToSettle = (
   keypad: keypadOf(amount),
   filled: true,
   note,
-  // A payment of a loan that is not the one of this date is still one that nobody typed.
-  ...(isLoanPayment(item) &&
-    item.toAccountId !== null && { paysOff: { openId: item.toAccountId, note } }),
+  // One that turns out not to be that of this date is still one that nobody typed.
+  ...(item.toAccountId !== null && {
+    paysOff: { openId: isLoanPayment(item) ? item.toAccountId : itemId, note },
+  }),
   categoryId: item.categoryId,
   openedFor: {
     ...{ itemId, due, note, kind: mode, fills: true },

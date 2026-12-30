@@ -142,7 +142,8 @@ export const makeSettle =
 
     const isItsOwn = known !== null && known.row.id === paidBy?.id
     if (paidBy !== null && !isItsOwn && !paidBy.assumed) throw paidAlready()
-    const typed = entryToStore(stored, known, input, context, { item, due: date, instead: paidBy })
+    const due = input.fills === itemId ? date : undefined
+    const typed = entryToStore(stored, known, input, context, { item, due, instead: paidBy })
     if (typed.isStored && isItsOwn) return nothing()
     refuseOther(stored, item, input)
     const opened = isItsOwn ? [] : turned(stored, known, input, context)

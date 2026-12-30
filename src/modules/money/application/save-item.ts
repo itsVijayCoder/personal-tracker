@@ -200,9 +200,8 @@ export const makeSaveItem =
     )
 
     if (before === null) {
-      const { id } = input
-      const about = { id, amount, date: columns.startsOn, now: context.now }
-      const item = { ...columns, id, seriesId: id, endsOn: null, since: null }
+      const about = { id: input.id, amount, date: columns.startsOn, now: context.now }
+      const item = { ...columns, id: input.id, seriesId: input.id, endsOn: null, since: null }
       refuseOld(stored, entryFor(item, about), { fills }, context)
     }
 

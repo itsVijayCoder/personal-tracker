@@ -40,7 +40,7 @@ export interface CardDebt {
 
 /** All that is open with a person, what is left of a plan with them, or a month's payment of a loan. */
 interface OpenDebt {
-  /** The person, the plan or the loan. */
+  /** The person, the loan, or what is planned. */
   openId: string
   /** It is what another account of yours is short of, and only the card that said so knows that. */
   stays?: true
@@ -408,8 +408,8 @@ function withAgain(draft: Draft, again: OftenBought, lists: MoneyLists): Draft {
 
 /** Whoever pays an account of yours. With a person it counts who pays whom, and not from where. */
 function wayTo(debt: CardDebt | OpenDebt, draft: Draft, { accounts, people }: MoneyLists): string {
-  const { mode, accountId, toAccountId } = draft
-  const paid = "cardId" in debt ? debt.cardId : debt.openId
+  const { mode, accountId, toAccountId, openedFor } = draft
+  const paid = "cardId" in debt ? debt.cardId : (openedFor?.toAccountId ?? debt.openId)
   if (accounts.some(({ id }) => id === paid)) return goalOf(draft) ?? ""
   const sides = [accountId, toAccountId].map((id) =>
     people.some((one) => one.id === id) ? id : "one of yours",

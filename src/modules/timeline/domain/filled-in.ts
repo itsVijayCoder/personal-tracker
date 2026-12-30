@@ -39,12 +39,12 @@ function allOf(facts: MoneySnapshot, entry: Entry, { fills, due, instead }: Fill
   const item = items.find((one) => one.item.id === fills)?.item
   if (item === undefined) return null
   if (item.since !== null) return isSameWay(facts, item, entry) ? item.amount : null
-  if (due === undefined) return null
-  // What is owed now is what was left after a payment that the figure had already.
+  // For no date of it, it is still what was planned. What is owed now is what was left after a payment
+  // that the figure had already.
   const isIn = accounts.some(
     ({ account, check }) => account.id === entry.toAccountId && !countsAfter(check, entry),
   )
-  return isIn ? item.amount : amountDue(facts, { itemId: fills, due })
+  return due === undefined || isIn ? item.amount : amountDue(facts, { itemId: fills, due })
 }
 
 /**

@@ -95,10 +95,10 @@ async function owing(owed: number, today: DateKey, more: StoredItem[] = []) {
     // As it comes in at the route.
     return app.saveEntry(moneyContracts.saveEntry.input.parse(sent.input))
   }
-  /** The screen that a card opens for a date of the payment. */
-  const settle = async (due: DateKey, amount: number) => {
+  /** The screen that a card opens for a date of the payment, or of something else planned. */
+  const settle = async (due: DateKey, amount: number, id = monthly) => {
     const { snapshot } = await figures()
-    const item = snapshot.items.find((one) => one.item.id === monthly)?.item
+    const item = snapshot.items.find((one) => one.item.id === id)?.item
     if (item === undefined) throw new Error("no payment")
     return draftToSettle(item, { id: idOf("pays"), due, date: today, amount })
   }
@@ -263,6 +263,106 @@ describe("an amount that the app filled in for a loan", () => {
     const now = await shown(no)
     expect(amountOf(now)).toBe(1_000_00)
     await save(now)
+    expect(await holds()).toMatchObject({ bike: 0 })
+  })
+
+  it.each(["said to be another one", "paid by somebody else"])(
+    "A54: is still not typed where it was planned besides the payment, once it is %s",
+    async (what) => {
+      const extra = itemRow("Something extra", {
+        ...{ entryKind: "move", label: "move", accountId: bank, toAccountId: bike },
+        ...{ seriesId: idOf("extra"), amount: 6_000_00, startsOn: "2027-01-04" },
+        rule: { repeats: "once" },
+      })
+      const { app, ...on } = await owing(9_000_00, "2027-01-04", [extra])
+      const opened = await on.settle("2027-01-04", 6_000_00, extra.id)
+      const draft = await on.shown(
+        opened,
+        ...(what === "paid by somebody else" ? [from(ravi)] : []),
+      )
+      const no = async (one: Draft): Promise<Draft> => {
+        const { snapshot } = await on.figures()
+        const asked = askedOf(one, snapshot).offers.find(({ answer }) => answer !== "no")
+        if (asked === undefined) return one
+        return no(await on.shown(one, { do: "pays", match: asked.match, is: false }))
+      }
+      const said = await no(draft)
+      expect(amountOf(said)).toBe(6_000_00)
+      await app.saveEntry({
+        ...{ id: idOf("elsewhere"), version: 0, kind: "move", accountId: bank, toAccountId: bike },
+        ...{ amount: 8_000_00, date: "2027-01-04", note: "", categoryId: null },
+        ...{ beforeCheck: false, toBeforeCheck: false, notFor: [monthly, extra.id] },
+      })
+      await expect(on.save(said)).rejects.toThrow(old)
+      const now = await on.shown(said)
+      expect(amountOf(now)).toBe(1_000_00)
+      await on.save(now)
+      expect(await on.holds()).toMatchObject({ bike: 0 })
+    },
+  )
+
+  it("A54: can be the payment after all, where it was planned besides that", async () => {
+    const extra = itemRow("Something extra", {
+      ...{ entryKind: "move", label: "move", accountId: bank, toAccountId: bike },
+      ...{ seriesId: idOf("extra"), amount: 6_000_00, startsOn: "2027-01-04" },
+      rule: { repeats: "once" },
+    })
+    const { app, figures, holds, save, settle, shown } = await owing(9_000_00, "2027-01-04", [
+      extra,
+    ])
+    const opened = await shown(await settle("2027-01-04", 6_000_00, extra.id))
+    const next = async (one: Draft) => {
+      const [offer] = askedOf(one, (await figures()).snapshot).offers.slice(-1)
+      if (offer === undefined) throw new Error("nothing asked")
+      return offer.match
+    }
+    const no = await shown(opened, { do: "pays", match: await next(opened), is: false })
+    const match = await next(no)
+    expect(match.id).toBe(monthly)
+    const yes = await shown(no, { do: "pays", match, is: true })
+    expect(amountOf(yes)).toBe(6_000_00)
+    await save(yes)
+    expect(await holds()).toMatchObject({ bike: -3_000_00 })
+    expect(await app.rows("transactions")).toMatchObject([{ itemId: monthly, amount: 6_000_00 }])
+  })
+
+  it("A54: is worked out by one rule for somebody else, also once the date was settled", async () => {
+    const { app, elsewhere, holds, save, settle, shown } = await owing(9_000_00, "2027-01-05")
+    const draft = await shown(await settle("2027-01-05", 5_000_00), from(ravi))
+    expect(amountOf(draft)).toBe(5_000_00)
+    await elsewhere(6_000_00, "2027-01-05")
+    await app.settle({ itemId: monthly, date: "2027-01-05", result: "skipped" })
+    await expect(save(draft)).rejects.toThrow(old)
+    const now = await shown(draft)
+    expect(amountOf(now)).toBe(3_000_00)
+    await save(now)
+    expect(await holds()).toMatchObject({ bike: 0 })
+  })
+
+  it("N38: is nothing once a date is moved ahead and the loan was cleared", async () => {
+    const { app, elsewhere, figures, settle, shown } = await owing(5_000_00, "2027-01-05")
+    const ahead = await shown(await settle("2027-01-05", 5_000_00), {
+      ...{ do: "date", date: "2027-01-07" },
+    })
+    expect(amountOf(ahead)).toBe(5_000_00)
+    await elsewhere(5_000_00, "2027-01-05")
+    const before = await figures()
+    const sent = sendingOf(ahead, before.lists, before.snapshot)
+    if (sent.as !== "plan") throw new Error(sent.as)
+    await expect(app.saveItem(sent.input)).rejects.toThrow(old)
+    expect(missing(await shown(ahead), before.lists, "2027-01-05")).toBe("Enter an amount")
+  })
+
+  it("N38: can be less than ₹1 where somebody else pays what was planned besides", async () => {
+    const extra = itemRow("Something extra", {
+      ...{ entryKind: "move", label: "move", accountId: bank, toAccountId: bike },
+      ...{ seriesId: idOf("extra"), amount: 6_000_00, startsOn: "2027-01-04" },
+      rule: { repeats: "once" },
+    })
+    const { holds, save, settle, shown } = await owing(50, "2027-01-04", [extra])
+    const draft = await shown(await settle("2027-01-04", 6_000_00, extra.id), from(ravi))
+    expect(amountOf(draft)).toBe(50)
+    await save(draft)
     expect(await holds()).toMatchObject({ bike: 0 })
   })
 

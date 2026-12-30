@@ -26,7 +26,8 @@ export function sendingOf(draft: Draft, lists: MoneyLists, snapshot: MoneySnapsh
   const entry = { ...toEntry(draft), ...said }
   if (match !== null) {
     const about = { itemId: match.id, date: match.due, result: "paid" } as const
-    const expected = isAsExpected(draft) && { fills: match.id }
+    const isOpened = match.id === draft.openedFor?.itemId
+    const expected = isOpened && isAsExpected(draft) && { fills: match.id }
     return { as: "settle", input: { ...about, entry: { ...entry, ...expected } } }
   }
   // An amount that was filled in is all that is left. One that was typed is what was paid.

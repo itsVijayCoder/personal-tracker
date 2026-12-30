@@ -32,17 +32,16 @@ import { cases, time } from "./check-rows"
  * An amount that the app fills in for a loan, worked out once more from the rule: the least of the
  * payment and of what was owed at the end of the day of the entry, and of each day since. Where the
  * entry takes the place of a payment that the app took as made, that one is the payment, and is not
- * there. The loan costs nothing here, so what is owed is a plain sum.
+ * there. The loan costs nothing here, so what is owed is a plain sum. What is planned besides, and is
+ * said to be another payment than that of its day, stands for that much in place of the payment.
  *
  * Something else is stored between the drawing of the screen and the tap on Save. What is saved then is
  * the amount of that moment, or nothing.
  */
 
-const [bank, loan, payment] = ["Main bank", "Bike loan", "Bike loan payment"].map(idOf) as [
-  string,
-  string,
-  string,
-]
+const [bank, loan, payment, extra] = [
+  ...["Main bank", "Bike loan", "Bike loan payment", "Something extra"],
+].map(idOf) as [string, string, string, string]
 const checked: DateKey = "2026-12-20"
 const due: DateKey = "2027-01-05"
 const old = /^Something else is open by now/
@@ -80,13 +79,14 @@ const household = fc.record({
   ahead: fc.integer({ min: 1, max: 20 }),
   before: fc.array(fc.tuple(step, fc.nat(20)), { maxLength: 4 }),
   since: fc.array(fc.tuple(step, fc.nat(20)), { maxLength: 2 }),
-  opens: fc.constantFrom("pay" as const, "date" as const),
+  opens: fc.constantFrom("pay" as const, "date" as const, "extra" as const),
+  more: rupees(500, 6_000),
   back: fc.nat(12),
   answers: fc.array(fc.boolean(), { minLength: 3, maxLength: 3 }),
-  way: fc.constantFrom("straight" as const, "payer" as const, "swap" as const, "kind" as const),
+  way: fc.constantFrom(...(["straight", "payer", "somebody else", "swap", "kind"] as const)),
 })
 
-async function world(owed: Paise, monthly: Paise, today: DateKey) {
+async function world(owed: Paise, monthly: Paise, more: Paise | null, today: DateKey) {
   const app = await openMoney({
     accountTypes: startTypes,
     accounts: [
@@ -105,6 +105,14 @@ async function world(owed: Paise, monthly: Paise, today: DateKey) {
         ...{ rateBps: 0, amount: monthly, startsOn: due },
         rule: { repeats: "month", every: 1, day: 5 },
       }),
+      ...(more === null
+        ? []
+        : [
+            itemRow("Something extra", {
+              ...{ entryKind: "move", label: "move", accountId: bank, toAccountId: loan },
+              ...{ seriesId: extra, amount: more, startsOn: due, rule: { repeats: "once" } },
+            }),
+          ]),
     ],
     settings: [settingsRow({ payAccountId: bank, incomeAccountId: bank })],
   })
@@ -119,6 +127,7 @@ const ways = {
     { do: "account", accountId: idOf("Ravi") },
     { do: "account", accountId: bank },
   ],
+  "somebody else": [{ do: "account", accountId: idOf("Ravi") }],
   swap: [{ do: "swap" }, { do: "swap" }],
   kind: [
     { do: "mode", mode: "in" },
@@ -147,7 +156,7 @@ async function act(app: MoneyApp, does: { does: string; amount?: Paise }, ago: n
       const [accountId, toAccountId] = does.does === "pays" ? [bank, loan] : [loan, bank]
       await app.saveEntry({
         ...{ id: idOf(`made ${++made}`), version: 0, kind: "move", accountId, toAccountId, date },
-        ...{ amount: does.amount ?? 0, note: "", categoryId: null, notFor: [payment] },
+        ...{ amount: does.amount ?? 0, note: "", categoryId: null, notFor: [payment, extra] },
         ...{ beforeCheck: false, toBeforeCheck: false },
       })
     }
@@ -157,23 +166,28 @@ async function act(app: MoneyApp, does: { does: string; amount?: Paise }, ago: n
 }
 
 it("fills in for a loan what the plain rule says, and saves nothing else", time, async () => {
-  const seen = { saved: 0, refused: 0, instead: 0, capped: 0, cleared: 0 }
+  const seen = { saved: 0, refused: 0, instead: 0, capped: 0, cleared: 0, extra: 0 }
   await fc.assert(
     fc.property(household, async (drawn) => {
-      const { owed, monthly, ahead, before, since, opens, back, answers, way } = drawn
+      const { owed, monthly, ahead, before, since, opens, back, answers, way, more } = drawn
       const today = addDays("2026-12-26", ahead)
-      const app = await world(owed, monthly, today)
+      const isExtra = opens === "extra" && due <= today
+      const app = await world(owed, monthly, isExtra ? more : null, today)
       for (const [one, ago] of before) await act(app, one, ago)
 
       const figures = async () => ({ lists: await app.lists(), snapshot: await app.snapshot() })
       const start = await figures()
-      const item = start.snapshot.items.find((one) => one.item.id === payment)?.item
+      const opensFor = isExtra ? extra : payment
+      const item = start.snapshot.items.find((one) => one.item.id === opensFor)?.item
       if (item === undefined) throw new Error("no payment")
       const about = { id: idOf("own"), today }
       const isDated = opens === "date" && due <= today
-      const opened = isDated
-        ? draftToSettle(item, { id: about.id, due, date: today, amount: monthly })
-        : draftToPayLoan(await app.account("Bike loan"), bank, about)
+      const settled = draftToSettle(item, { id: about.id, due, date: today, amount: item.amount })
+      const opened = isExtra
+        ? { ...settled, notFor: [extra] }
+        : isDated
+          ? settled
+          : draftToPayLoan(await app.account("Bike loan"), bank, about)
       const day = addDays(today, -back)
 
       /** The screen once somebody has said what they were asked. Null when there is nothing to save. */
@@ -199,11 +213,13 @@ it("fills in for a loan what the plain rule says, and saves nothing else", time,
         else throw new Error(sent.as)
       }
       // A date that nobody answered takes no more than was missing since its day. Said to be another
-      // one, it is a payment like that of Pay.
-      const whole = (rows: readonly Row[], { notFor }: Draft) =>
-        isDated && due < today && !notFor.includes(payment)
+      // one or paid by somebody else, it is a payment like that of Pay.
+      const whole = (rows: readonly Row[], { notFor }: Draft) => {
+        if (isExtra) return more
+        return isDated && due < today && way !== "somebody else" && !notFor.includes(payment)
           ? Math.min(monthly, takes(owed, rows, due))
           : monthly
+      }
       const is = (
         {
           rows,
@@ -230,6 +246,7 @@ it("fills in for a loan what the plain rule says, and saves nothing else", time,
       }
       expect(toEntry(first.draft).amount).toBe(is(first, date))
       if (toEntry(first.draft).amount < monthly) seen.capped++
+      if (isExtra) seen.extra++
       if (first.instead) seen.instead++
 
       for (const [one, ago] of since) await act(app, one, ago)
