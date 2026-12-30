@@ -1,0 +1,1 @@
+ALTER TABLE `goal_corrections` ADD `transaction_id` text;

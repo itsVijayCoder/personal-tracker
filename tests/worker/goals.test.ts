@@ -602,6 +602,65 @@ describe.each(moneyWorlds)("goals in %s", (_, open) => {
       expect(entry).toMatchObject({ goalId: bike, assumed: true })
     })
 
+    describe("a payment that took more than its goal held", () => {
+      const settledRent = async () => {
+        await begin(openings(1_000_00, 4_000_00), { items: [due("Rent", { goalId: bike })] })
+        await runJob(app)
+        const [entry] = (await app.rows("transactions")).filter(({ itemId }) => itemId !== null)
+        if (entry === undefined) throw new Error("the job took nothing")
+        return entry
+      }
+      const removed = ({ id, version }: { id: string; version: number }) =>
+        app.removeEntry({ id, version, bill: "skipped" })
+
+      it("gives back only what the goal had, once it is deleted", async () => {
+        const { changeId } = await removed(await settledRent())
+        expect(await said(app)).toMatchObject({ holds: { Bike: 1_000_00, Trip: 4_000_00 } })
+        await app.undo({ changeId })
+        expect(await said(app)).toMatchObject({ holds: { Bike: 0, Trip: 4_000_00 } })
+      })
+
+      it("takes less from what the goal had, once it is smaller", async () => {
+        const row = await settledRent()
+        const { id, version, kind, accountId, toAccountId, categoryId, date, note, goalId } = row
+        const input = { id, version, kind, accountId, toAccountId, categoryId, date, note, goalId }
+        const held = { beforeCheck: false, toBeforeCheck: false, bill: "skipped" as const }
+        await app.saveEntry({ ...input, ...held, amount: 3_500_00 })
+        expect((await said(app)).holds).toMatchObject({ Bike: 0 })
+        const [again] = (await app.rows("transactions")).filter((one) => one.id === id)
+        await app.saveEntry({ ...input, ...held, version: again?.version ?? 0, amount: 600_00 })
+        expect((await said(app)).holds).toMatchObject({ Bike: 400_00 })
+        // On another day it is the same payment, also once it is gone.
+        const [then] = (await app.rows("transactions")).filter((one) => one.id === id)
+        const later = { ...input, ...held, version: then?.version ?? 0, amount: 4_000_00 }
+        await app.saveEntry({ ...later, date: today })
+        const [last] = (await app.rows("transactions")).filter((one) => one.id === id)
+        if (last === undefined) throw new Error("the entry is gone")
+        await removed(last)
+        expect((await said(app)).holds).toMatchObject({ Bike: 1_000_00 })
+      })
+
+      it("leaves the goal what was put into it since", async () => {
+        const row = await settledRent()
+        app.clock.now += 60_000
+        await app.saveEntry(newEntry({ amount: 500_00, goalId: bike }))
+        expect((await said(app)).holds).toMatchObject({ Bike: 500_00 })
+        await removed(row)
+        expect((await said(app)).holds).toMatchObject({ Bike: 1_500_00 })
+      })
+
+      it("is paid by one that is deleted, when it came after that one", async () => {
+        await begin(openings(1_000_00, 4_000_00), {})
+        const first = newEntry({ ...back, amount: 800_00, goalId: bike })
+        await app.saveEntry(first)
+        app.clock.now += 60_000
+        await app.saveEntry(newEntry({ ...back, amount: 500_00, goalId: bike }))
+        expect((await said(app)).holds).toMatchObject({ Bike: 0 })
+        await removed({ id: first.id, version: 1 })
+        expect((await said(app)).holds).toMatchObject({ Bike: 500_00 })
+      })
+    })
+
     it("holds up nothing that makes it no worse, and asks about all of it where it does", async () => {
       await begin(openings(6_000_00, 4_000_00), { items: [due("Rent", {})] })
       await runJob(app)

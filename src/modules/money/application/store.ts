@@ -286,7 +286,7 @@ export const makeFollow =
     const replaced = await replacedBy(money, stored, own, today)
     const { after, whole, following, balances } = followersOf(stored, [...own, ...replaced], today)
     const leftOver = reopenLeftOver(after, { changes: own, balances }, today)
-    const kept = askGoals(now, { changes: own, after: whole }, { today, from })
+    const kept = askGoals(now, { changes: own, after: whole }, { today, from, isUndo: true })
     const all = new Map<string, Change<AnyRows>>()
     const then = [
       ...replaced,

@@ -16,6 +16,7 @@ import type {
   EntryPlace,
   EntrySum,
   GoalSum,
+  ShortOfGoal,
   MonthEntry,
   OftenBought,
   Span,
@@ -72,6 +73,8 @@ export interface StoredLists {
   goalSums: GoalSum[]
   /** What the corrections of each come to. */
   goalsCorrected: { goalId: string; amount: Paise }[]
+  /** Those of them that an entry took more out of than they held. */
+  goalsShort: ShortOfGoal[]
   /** The goals that an entry, an item or a correction points to. */
   usedGoalIds: string[]
   /** What corrections have taught, the oldest first. */

@@ -168,6 +168,8 @@ export {
   type SetAside,
   setAside,
   setAsideFor,
+  type ShortOfGoal,
+  shortWith,
   touchesAside,
 } from "./goals"
 export {

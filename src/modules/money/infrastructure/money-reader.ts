@@ -51,6 +51,7 @@ import {
   daysLate,
   endOfRow,
   type GoalSum,
+  type ShortOfGoal,
   lastBills,
   manyEntries,
   manyUses,
@@ -198,6 +199,20 @@ const ofGoals = {
     )
   )`.mapWith((json: string) =>
     listOf<[string, number]>(json).map(([goalId, amount]) => ({ goalId, amount })),
+  ),
+  goalsShort: sql`(
+    SELECT json_group_array(json_array(goal_id, transaction_id, total, day, moment)) FROM (
+      SELECT one.goal_id, one.transaction_id, sum(one.amount) AS total,
+        max(one.date) AS day, max(one.updated_at) AS moment
+      FROM ${goalCorrections} AS one WHERE one.transaction_id IS NOT NULL
+      GROUP BY one.goal_id, one.transaction_id HAVING total <> 0
+    )
+  )`.mapWith((json: string) =>
+    listOf<[string, string, number, DateKey, number]>(json).map(
+      ([goalId, transactionId, amount, date, at]): ShortOfGoal => ({
+        ...{ goalId, transactionId, amount, date, at },
+      }),
+    ),
   ),
   /** Those that something points to. */
   usedGoalIds: sql`(
@@ -843,6 +858,7 @@ function toStored([
     goals: row.goals.sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : 1)),
     goalSums: row.goalSums,
     goalsCorrected: row.goalsCorrected,
+    goalsShort: row.goalsShort,
     usedGoalIds: row.usedGoalIds,
     words: all
       .flatMap(({ words }) => words)
@@ -858,7 +874,7 @@ function toBalances(
 ): StoredLists {
   invariant(settings !== undefined, "a database without its first rows")
   const loanPayments = planned.map((item) => ({ item, settlements: [], assumed: [], uses: [] }))
-  const noGoals = { goals: [], goalSums: [], goalsCorrected: [], usedGoalIds: [] }
+  const noGoals = { goals: [], goalSums: [], goalsCorrected: [], goalsShort: [], usedGoalIds: [] }
   const known = { settings, ...nothingFound, ...noGoals, payments: [] }
   return toStored([types, own, [], looks, sums, loanEntries, loanPayments, [], [known]])
 }

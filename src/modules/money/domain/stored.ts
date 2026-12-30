@@ -107,6 +107,8 @@ export interface StoredCorrection extends Stored {
   balanceCheckId: string | null
   /** Made because an account became something else, see `keepGoals`. */
   keeps: boolean
+  /** The entry that took this much more out of the goal than it held, see `ShortOfGoal`. */
+  transactionId: string | null
 }
 
 /** An entry as it is stored. */

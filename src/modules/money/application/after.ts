@@ -7,6 +7,7 @@ import {
   type EntrySum,
   type GoalSum,
   latestCheck,
+  shortWith,
   type StoredAccount,
   type StoredEntry,
 } from "../domain"
@@ -242,6 +243,7 @@ export function storedAfter(
     goals: rowsAfter(stored.goals, goalSteps(changes)),
     goalSums: goalSumsAfter(stored.goalSums, moved),
     goalsCorrected: [...stored.goalsCorrected, ...goalAmounts(changes)],
+    goalsShort: shortWith(stored.goalsShort, goalAmounts(changes)),
     cardChecks: allChecks.filter(({ accountId }) => cards.has(accountId)),
     loanEntries: touching(loans, stored.loanEntries),
   }

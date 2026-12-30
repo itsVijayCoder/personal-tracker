@@ -5,6 +5,7 @@ import {
   answers,
   type Goal,
   type GoalFacts,
+  type GoalsChange,
   goalHolds,
   inOneYear,
   keepGoals,
@@ -19,7 +20,7 @@ const bike: Goal = {
 const trip: Goal = { ...bike, id: "trip", name: "Trip", opening: 3_000_00 }
 /** ₹10,000 in one account that is set aside. */
 const facts = (change: Partial<GoalFacts> = {}): GoalFacts => ({
-  ...{ goals: [bike, trip], sums: [], corrected: [] },
+  ...{ goals: [bike, trip], sums: [], corrected: [], short: [] },
   ...{ aside: [{ id: "savings", balance: 10_000_00 }], ...change },
 })
 const sum = (change: object) => ({
@@ -27,7 +28,10 @@ const sum = (change: object) => ({
   ...{ amount: 1_000_00, ...change },
 })
 const taken = sum({ accountId: "savings", toAccountId: "bank" })
-const nothing = { kept: [], from: undefined }
+const today = "2026-12-25"
+const nothing: GoalsChange = { corrections: [], entries: [], today, isUndo: false, from: undefined }
+/** What every correction of the day says that is about no entry. */
+const step = { keeps: false, transactionId: null, date: today }
 
 describe("what a goal holds", () => {
   it("is its opening, its entries and its corrections", () => {
@@ -114,12 +118,12 @@ describe("a change", () => {
     expect(asks).toMatchObject({ over: 1_000_00, goals: [{ id: "bike" }, { id: "trip" }] })
     expect(steps).toEqual([])
     const from = [{ goalId: "trip", amount: 1_000_00 }]
-    expect(keepGoals(facts(), less, { kept: [], from })).toEqual({
-      steps: [{ goalId: "trip", amount: -1_000_00, keeps: false }],
+    expect(keepGoals(facts(), less, { ...nothing, from })).toEqual({
+      steps: [{ goalId: "trip", amount: -1_000_00, ...step }],
       ...{ emptied: [], asks: null },
     })
     const wrong = [{ goalId: "trip", amount: 9_00 }]
-    expect(keepGoals(facts(), less, { kept: [], from: wrong })).toMatchObject({ asks, steps: [] })
+    expect(keepGoals(facts(), less, { ...nothing, from: wrong })).toMatchObject({ asks, steps: [] })
   })
 
   it("does not ask about goals that hold nothing", () => {
@@ -143,7 +147,7 @@ describe("a change", () => {
       aside: [{ id: "savings", balance: 4_000_00 }],
     })
     expect(keepGoals(facts(), after, nothing)).toEqual({
-      steps: [{ goalId: "bike", amount: 1_000_00, keeps: false }],
+      steps: [{ goalId: "bike", amount: 1_000_00, ...step }],
       ...{ emptied: ["Bike"], asks: null },
     })
   })
@@ -157,12 +161,12 @@ describe("a change", () => {
     const before = facts({ sums, aside: both })
     const after = facts({ sums, aside: both.slice(1) })
     const { steps, asks } = keepGoals(before, after, nothing)
-    expect(steps).toEqual([{ goalId: "bike", amount: 2_000_00, keeps: true }])
+    expect(steps).toEqual([{ goalId: "bike", amount: 2_000_00, ...step, keeps: true }])
     expect(asks).toBeNull()
     // Undo takes the correction back, and the entries mean again what they did.
     const corrected = [{ goalId: "bike", amount: 2_000_00 }]
-    const kept = [{ goalId: "bike", amount: -2_000_00 }]
-    const back = keepGoals({ ...after, corrected }, before, { kept, from: undefined })
+    const corrections = [{ goalId: "bike", amount: -2_000_00, ...step, keeps: true }]
+    const back = keepGoals({ ...after, corrected }, before, { ...nothing, corrections })
     expect(back.steps).toEqual([])
   })
 
@@ -172,7 +176,7 @@ describe("a change", () => {
     const before = facts({ goals, sums })
     const after = facts({ goals, sums, aside: [{ id: "deposit", balance: 4_000_00 }] })
     expect(keepGoals(before, after, nothing)).toEqual({
-      steps: [{ goalId: "trip", amount: 1_000_00, keeps: true }],
+      steps: [{ goalId: "trip", amount: 1_000_00, ...step, keeps: true }],
       emptied: [],
       asks: { over: 1_000_00, goals: [{ id: "bike", name: "Bike", holds: 5_000_00 }] },
     })
