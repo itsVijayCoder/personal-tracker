@@ -113,13 +113,16 @@ export function checkItem(
   const link = draft.cancelUrl.trim()
   const { today } = snapshot
   const { data: startsOn } = dateKey.safeParse(draft.startsOn)
+  const old = before?.item ?? null
   const over = before !== null && !inTrial(before) ? before.item.trialEnds : null
   const input: ItemInput = {
     ...{ id, version, entryKind, label, name, toAccountId, tracksUse },
     accountId: draft.accountId ?? "",
     goalId: mayHaveGoal(draft, lists.accounts) ? draft.goalId : null,
     // Nobody changed it, so it is what is stored by now.
-    ...(draft.amount !== undefined && { amount: readAmount(draft.amount) ?? Number.NaN }),
+    ...(draft.amount !== undefined
+      ? { amount: readAmount(draft.amount) ?? Number.NaN }
+      : old !== null && old.since !== null && { shown: old.amount }),
     categoryId: categoryOfDraft(draft, lists),
     startsOn: startsOn ?? today,
     rule: ruleFor(repeat, startsOn ?? today, before?.item.rule),
@@ -128,7 +131,7 @@ export function checkItem(
     cancelUrl: link === "" ? null : link,
   }
   const problems: ItemProblems = {
-    ...itemProblems(input, lists, { before: before?.item ?? null, today }),
+    ...itemProblems(input, lists, { before: old, today }),
     ...(startsOn === undefined && { startsOn: "Choose a day." }),
     ...(draft.accountId === null && { accountId: "Add an account first." }),
   }
@@ -137,7 +140,7 @@ export function checkItem(
     const field = path[0] as keyof ItemInput
     problems[field] ??= message
   }
-  const amount = input.amount ?? before?.item.amount
+  const amount = input.amount ?? old?.amount
   if (problems.amount === undefined && amount !== undefined) {
     const tooMuch = tooMuchText(snapshot, { ...input, amount }, write)
     if (tooMuch !== null) problems.amount = `${tooMuch}.`

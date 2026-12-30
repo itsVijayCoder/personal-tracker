@@ -448,6 +448,21 @@ describe.each(moneyWorlds)("what is planned once to pay somebody back, in %s", (
     await expectLeft(app, 2_000_00, 18_000_00)
   })
 
+  it.each([
+    ["another person", { toAccountId: meena }],
+    ["a payment each week", { rule: { repeats: "week", every: 1 } }],
+  ] as const)("N18: is not made %s with an amount that is another one by now", async (_, part) => {
+    const app = await start([], [-3_000_00, -5_000_00])
+    const { form } = await plan(app, "Back to Ravi", 3_000_00)
+    const paid = await pay(app, 1_000_00)
+    const shown = await formNow(app, form.id, { ...part, shown: 2_000_00 })
+    await correct(app, paid, { amount: 500_00 })
+    expect(await refusal(app.saveItem(shown))).toBe(changed)
+    await expectLeft(app, 2_500_00)
+    await change(app, form.id, { ...part, shown: 2_500_00 })
+    expect(await planned(app)).toEqual([["Back to Ravi", 2_500_00]])
+  })
+
   it("can be changed and ended after it was moved to an earlier day", async () => {
     const { app, form } = await startPlanned()
     await change(app, form.id, { startsOn: "2026-12-26" })

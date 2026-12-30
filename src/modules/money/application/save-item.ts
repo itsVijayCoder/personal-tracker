@@ -30,7 +30,7 @@ import { itemOf, stateOf } from "./items"
 import { toLists } from "./listed"
 import { teach } from "./learned-words"
 import type { MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
-import { endPlan, leftOf, planChanges, promisedAt, refuseOld } from "./plans"
+import { endPlan, leftOf, oldAmount, planChanges, promisedAt, refuseOld } from "./plans"
 import { newRow, refuseProblems, rowToSave, seen } from "./rows"
 import { entryToStore } from "./save-entry"
 import { endWholly, reopenedWith } from "./settlements"
@@ -53,7 +53,8 @@ function refuseLoan(row: StoredItem): void {
 }
 
 type Columns = Omit<ItemChange, "status" | "clientId" | "rateBps" | "since">
-type Form = Omit<SaveItemInput, "entry" | "fills" | "fromGoals"> & Pick<StoredItem, "amount">
+type Form = Omit<SaveItemInput, "entry" | "fills" | "shown" | "fromGoals"> &
+  Pick<StoredItem, "amount">
 
 /** The columns that a form fills. Only a subscription has a trial, its use and a link to cancel. */
 function columnsOf(stored: StoredLists, input: Form, before: StoredItem | null): Columns {
@@ -125,7 +126,7 @@ type Ports = Pick<MoneyPorts, "commit"> & {
  */
 export const makeSaveItem =
   ({ money, commit }: Ports): UseCase<SaveItemInput, EntrySaved> =>
-  async ({ entry, fills, fromGoals: from, ...input }, context) => {
+  async ({ entry, fills, shown, fromGoals: from, ...input }, context) => {
     const { today } = context
     const {
       stored,
@@ -180,6 +181,9 @@ export const makeSaveItem =
         throw movedVersion()
       }
     }
+    // What is said anew is the amount that somebody saw.
+    if (isPlan && !isKept && input.amount === undefined && (shown ?? left) !== left)
+      throw oldAmount()
     const since =
       before === null
         ? null

@@ -517,7 +517,10 @@ it("what is planned to pay somebody back is what the books say", time, async ({ 
               rule: isOnce ? { repeats: "once" } : { repeats: "week", every: 1 },
               ...(one.amount !== null && { amount: one.amount }),
             }
-            if (one.amount === null) delete form.amount
+            if (one.amount === null) {
+              delete form.amount
+              form.shown = about.amount
+            }
             const left = isPlan ? (leftIn(before).get(row.id) ?? 0) : row.amount
             const wanted = one.amount ?? left
             const most = mostFor(story, before, form)
@@ -547,7 +550,9 @@ it("what is planned to pay somebody back is what the books say", time, async ({ 
             if (!isStale) {
               const isRight = isKept || most === null || wanted <= most
               const isLate = startsOn < before.today && most === null
-              if (isPlan) expect(isStored).toBe(left > 0 && isRight && !isLate)
+              const isOther = !isKept && one.amount === null && about.amount !== left
+              if (isPlan) expect(isStored).toBe(left > 0 && isRight && !isLate && !isOther)
+              count("said anew from an old screen", isPlan && isOther)
             }
             count(isStored ? (isKept ? "move" : "say anew") : "not changed")
             if (isStored && isPlan && one.isByFriend) {
@@ -629,6 +634,7 @@ it("what is planned to pay somebody back is what the books say", time, async ({ 
     ...["move", "say anew", "not changed", "it repeats", "it does not repeat", "skip", "undo"],
     ...["even", "check", "days", "a long time", "same in the morning"],
     ...["a friend pays it", "all of it ahead", "not all of it any more"],
+    ...["said anew from an old screen"],
   ]
   expect(often.filter((what) => !seen.has(what))).toEqual([])
 })

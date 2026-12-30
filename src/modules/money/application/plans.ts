@@ -108,6 +108,10 @@ export function endPlansOf(stored: StoredLists, accountId: string, when: When): 
   return own.filter((row) => left(row) === 0).map(endPlan)
 }
 
+/** An amount that nobody typed is not what it stood for any more. */
+export const oldAmount = () =>
+  new AppError("conflict", "Something else is open by now. Look at the amount and save it again.")
+
 /** Refuses an amount that the app filled in for all of something, when that is another one by now. */
 export function refuseOld(
   stored: StoredLists,
@@ -116,8 +120,5 @@ export function refuseOld(
   { today }: Pick<Context, "today">,
 ): void {
   if (fills === undefined || isAllOf(factsOf(stored, today), fills, entry)) return
-  throw new AppError(
-    "conflict",
-    "Something else is open by now. Look at the amount and save it again.",
-  )
+  throw oldAmount()
 }

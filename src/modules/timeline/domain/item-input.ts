@@ -1,6 +1,7 @@
 import * as z from "zod"
 import {
   amountInput,
+  amountLimits,
   asksGoals,
   entryInput,
   entryProblems,
@@ -48,6 +49,8 @@ export const itemInput = z
     name: nameInput,
     /** Left out, it stays what was said before, also when a part of it is paid by now. */
     amount: amountInput("Enter an amount.").optional(),
+    /** What was left of a plan on the screen that leaves out the amount. A few paise can be. */
+    shown: z.int().min(1).max(amountLimits.most).optional(),
     categoryId: id.nullable(),
     /** The goal that each of its entries is for. Left out, it stays what it was. */
     goalId: id.nullable().optional(),
