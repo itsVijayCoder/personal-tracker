@@ -1,8 +1,7 @@
 import { addMonths, type DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
-import type { LoanTerms } from "./account"
-import { interestBetween, monthInterest, rateOf } from "./interest"
-import { nextOn } from "./month-day"
+import type { Loan } from "./account"
+import { interestBetween, monthInterest, nextInterest, rateOf } from "./interest"
 
 /** What a payment really takes: never more than is owed. `balance` is signed. */
 export const loanPayment = (balance: Paise, payment: Paise): Paise =>
@@ -10,7 +9,8 @@ export const loanPayment = (balance: Paise, payment: Paise): Paise =>
 
 /** A loan as it stands, with the payment that repeats. */
 export interface LoanState {
-  terms: LoanTerms
+  /** With those that still hold until a day to come. */
+  terms: Loan
   /** Above zero, with the interest that was added up to `addedUpTo`. */
   owed: Paise
   addedUpTo: DateKey
@@ -35,17 +35,33 @@ const mostMonths = 1200
 /** Months counted from year 0, to compare them. */
 const monthOf = (date: DateKey) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7))
 
-const inMonths = (loan: LoanState) => ({
-  ...loan,
-  interestFrom: monthOf(nextOn(loan.terms.paymentDay, loan.addedUpTo)),
-  paidFrom: monthOf(loan.nextPayment),
-})
+/** The days on which interest is added, up to the first by the last terms. A whole month each after it. */
+function firstCharges({ terms: loan, addedUpTo }: LoanState) {
+  const charges = []
+  let from = addedUpTo
+  for (;;) {
+    const { day, terms } = nextInterest(loan, from)
+    charges.push({ month: monthOf(day), from, day, terms })
+    if (terms === loan) return charges
+    from = day
+  }
+}
+
+function inMonths(loan: LoanState) {
+  const charges = firstCharges(loan)
+  const months = charges.map(({ month }) => month)
+  return {
+    ...{ ...loan, charges, paidFrom: monthOf(loan.nextPayment) },
+    ...{ interestFrom: Math.min(...months), wholeAfter: Math.max(...months) },
+  }
+}
 type LoanInMonths = ReturnType<typeof inMonths>
 
-function interestIn(month: number, { owed, terms, addedUpTo, interestFrom }: LoanInMonths): Paise {
-  if (month < interestFrom) return 0
-  if (month > interestFrom) return monthInterest(owed, terms)
-  return interestBetween(addedUpTo, nextOn(terms.paymentDay, addedUpTo), owed, terms)
+function interestIn(month: number, { owed, terms, charges, wholeAfter }: LoanInMonths): Paise {
+  if (month > wholeAfter) return monthInterest(owed, terms)
+  return charges
+    .filter((charge) => charge.month === month)
+    .reduce((sum, one) => sum + interestBetween(one.from, one.day, owed + sum, one.terms), 0)
 }
 
 /**
