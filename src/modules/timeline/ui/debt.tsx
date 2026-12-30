@@ -34,7 +34,7 @@ export function DebtOwed({ snapshot }: { snapshot: MoneySnapshot }) {
       }
     >
       <Box>
-        {debt.states.length > 0 && <PayExtra {...{ debt, snapshot }} />}
+        {debt.unplanned.length < debt.loans.length && <PayExtra {...{ debt, snapshot }} />}
         {debt.loans.flatMap((loan) => {
           const { text, needsYou } = wordsOf(loan)
           if (!needsYou) return []

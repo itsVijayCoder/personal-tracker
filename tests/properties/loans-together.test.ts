@@ -20,7 +20,8 @@ import { cases, time } from "./check-rows"
  *
  * Each loan is paid on its own day. From the month after a loan was cleared, its payment is added to
  * that of the next one: the highest rate first, and those of one rate as they are listed. What is left
- * over of a payment stays with the person and pays nothing.
+ * over of a payment stays with the person and pays nothing. A loan that was cleared before gives its
+ * payment from the month of its next one on.
  */
 
 const today: DateKey = "2026-12-25"
@@ -44,11 +45,13 @@ const isBorrowedFrom = ({ others }: Loan, from: DateKey, when: "this month" | "e
       change < 0 && on >= from && (when === "ever" || monthOf(on) === monthOf(from)),
   )
 
-/** The loans at the end of each day after `today`, for ever. */
-function* eachDay(all: readonly LoanState[]) {
+/**
+ * The loans at the end of each day after `today`, for ever. Payments of cleared loans go to the next
+ * one in the sum. What `really` happens is that they stay until somebody moves them.
+ */
+function* eachDay(all: readonly LoanState[], really = false) {
   const rate = ({ state }: Pick<Loan, "state">) => rateOf(state.terms)
   const loans = all
-    .filter(isOwed)
     .map((state): Loan => {
       const { owed, addedUpTo: from, others = [] } = state
       return { state, others, owed, from, interest: 0, goneOn: from }
@@ -66,7 +69,7 @@ function* eachDay(all: readonly LoanState[]) {
   let handedOn = 0
   let next: Loan | undefined
   for (let day = addDays(today, 1); ; day = addDays(day, 1)) {
-    if (day.endsWith("-01")) {
+    if (!really && (day.endsWith("-01") || day === addDays(today, 1))) {
       handedOn = loans
         .filter((loan) => loan.owed <= 0 && !isBorrowedFrom(loan, day, "ever"))
         .filter((loan) => isPaidIn(loan, day))
@@ -214,14 +217,16 @@ it(
     let paid = 0
     /** The loans as they stand at the end of a day of January, once all of its payments were made. */
     const standOn = (states: readonly LoanState[], day: DateKey): LoanState[] => {
-      for (const { day: now, loans } of eachDay(states)) {
+      for (const { day: now, loans } of eachDay(states, true)) {
         if (now !== day) continue
-        return loans.map(({ state, owed, from, others }) => ({
-          ...{ ...state, owed, addedUpTo: from },
-          others: others.filter(({ on }) => on > day),
-          nextPayment:
-            state.nextPayment > day ? state.nextPayment : nextOn(state.terms.paymentDay, day),
-        }))
+        return loans.map(({ state, owed, from, others }) => {
+          const rest = others.filter(({ on }) => on > day)
+          // A payment of the month in which it was cleared goes nowhere.
+          const last = isOwed({ owed, others: rest }) ? day : "2027-01-31"
+          const nextPayment =
+            state.nextPayment > last ? state.nextPayment : nextOn(state.terms.paymentDay, last)
+          return { ...state, owed, addedUpTo: from, others: rest, nextPayment }
+        })
       }
       throw new Error("the days ended")
     }
@@ -230,8 +235,7 @@ it(
         const [early, late] = [Math.min(one, other), Math.max(one, other)].map((days) =>
           standOn(states, addDays("2027-01-01", days)),
         ) as [LoanState[], LoanState[]]
-        // Where a loan is really paid off, a person says what becomes of its payment.
-        fc.pre(late.every((state) => isOwed(state)) && late.some(({ owed }) => owed > 0))
+        fc.pre(late.some(({ owed }) => owed > 0))
         if (late.some(({ nextPayment }, index) => nextPayment !== early[index]?.nextPayment)) paid++
         expect(goneOn(late)).toBe(goneOn(early))
       }),

@@ -582,6 +582,46 @@ describe("what leaves next for a loan", () => {
   })
 })
 
+describe("when all loans are gone", () => {
+  /* ₹4,000 are left on the one that is paid on the 5th, ₹100 on the one of the 20th. No interest. */
+  const free = { rateBps: 0, since: null, earlier: [] }
+  const on = (today: DateKey, { left = 100_00, endsOn = null as DateKey | null } = {}) =>
+    snapshot({
+      today,
+      accounts: [
+        holds({ ...loan, loan: { ...free, paymentDay: 5 } }, -4_000_00, "2027-01-10"),
+        holds({ ...secondLoan, loan: { ...free, paymentDay: 20 } }, -left, "2027-01-10"),
+      ],
+      items: [
+        settled(payment({ amount: 1_000_00 }), "2027-01-06"),
+        settled(
+          { ...second, amount: 1_000_00, startsOn: "2026-06-20", endsOn },
+          left === 0 ? "2027-01-21" : "2027-01-11",
+        ),
+      ],
+    })
+
+  it("N34: is the same day before, on and after the day of a last payment", () => {
+    // From February on, 2,000 a month pay the 4,000.
+    const end = { ends: "on", date: "2027-03-05" }
+    expect(payoffWith(on("2027-01-19"), 0)).toMatchObject(end)
+    expect(payoffWith(on("2027-01-20"), 0)).toMatchObject(end)
+    expect(payoffWith(on("2027-01-21", { left: 0 }), 0)).toMatchObject(end)
+  })
+
+  it("counts the payment of a cleared loan from the next month on, and never one that ended", () => {
+    // Cleared by hand before its day: the payment of January goes nowhere.
+    const early = on("2027-01-11", { left: 0 })
+    const items = [early.items[0], settled({ ...second, amount: 1_000_00 }, "2027-01-11")]
+    const cleared = { ...early, items: items.filter((one) => one !== undefined) }
+    expect(payoffWith(cleared, 0)).toMatchObject({ date: "2027-03-05" })
+    // Nobody has said in January where it goes, so that of February is gone as well.
+    expect(payoffWith(on("2027-02-01", { left: 0 }), 0)).toMatchObject({ date: "2027-04-05" })
+    const stopped = on("2027-01-21", { left: 0, endsOn: "2027-01-20" })
+    expect(payoffWith(stopped, 0)).toMatchObject({ date: "2027-05-05" })
+  })
+})
+
 describe("what is paid extra", () => {
   it("goes to the loan with the highest rate", () => {
     expect(planFor(debtOf(both()), 3_000_00)).toMatchObject({

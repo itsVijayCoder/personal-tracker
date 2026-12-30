@@ -559,10 +559,9 @@ describe("what paying extra changes", () => {
     expect(payoffTogether(raised([small({ owed: 0 })], 100_00))).toMatchObject({ ends: "cleared" })
     expect(payoffTogether([])).toEqual({ ends: "cleared", rateKnown: true })
     expect(payoffTogether([small(), unknown])).toMatchObject({ rateKnown: false })
-    // 1,010 − 100 − 900 = 10, then 10.10. The cleared one's payment is not part of it.
-    expect(
-      payoffTogether(raised([small(), small({ owed: 0, payment: 900_00 })], 900_00)),
-    ).toMatchObject({
+    // 1,010 − 100 − 900 = 10, then 10.10. The cleared one gives its payment only from its next on.
+    const later = small({ owed: 0, payment: 900_00, nextPayment: "2027-02-05" })
+    expect(payoffTogether([small({ payment: 1_000_00 }), later])).toMatchObject({
       months: 2,
       interest: 10_10,
     })

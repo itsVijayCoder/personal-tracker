@@ -161,12 +161,14 @@ const allRatesKnown = (loans: readonly LoanState[]) =>
  * Next is the highest rate, then as they stand in the lists. What is owed does not count there: it
  * changes with each payment, and then the day would too, though nothing but that was paid.
  *
- * Only this sum moves it. A real payment stays where it is until somebody says otherwise.
+ * Only this sum moves it. A real payment stays where it is until somebody says otherwise. One on
+ * which nothing is owed gives its payment from the month of its `nextPayment` on.
  */
 export function payoffTogether(all: readonly LoanState[]): Exclude<Payoff, { ends: "never" }> {
-  const open = all.filter(isOwed).toSorted(byRate).map(inMonths)
-  const rateKnown = allRatesKnown(open)
-  if (open.length === 0) return { ends: "cleared", rateKnown }
+  const open = all.toSorted(byRate).map(inMonths)
+  const toClear = open.filter(isOwed)
+  const rateKnown = allRatesKnown(toClear)
+  if (toClear.length === 0) return { ends: "cleared", rateKnown }
   // Between two of these nothing is borrowed that was not owed before.
   const isNew = ({ change, between }: LoanMove) =>
     change < 0 && !open.some(({ id }) => id === between)
@@ -175,8 +177,8 @@ export function payoffTogether(all: readonly LoanState[]): Exclude<Payoff, { end
     return { ends: "too-late", goesDown: true, rateKnown }
   const lastNew = new Map(open.map((loan) => [loan, loan.others.findLastIndex(isNew)]))
 
-  const owing = open.filter(({ owed }) => owed > 0)
-  const firstPayment = Math.min(...(owing[0] ? owing : open).map(({ paidFrom }) => paidFrom))
+  const owing = toClear.filter(({ owed }) => owed > 0)
+  const firstPayment = Math.min(...(owing[0] ? owing : toClear).map(({ paidFrom }) => paidFrom))
   const firstOthers = open.flatMap(({ others }) => others.slice(0, 1).map(({ on }) => monthOf(on)))
   const end = firstPayment + mostMonths
   const owedOnAll = () => open.reduce((sum, { owed }) => sum + owed, 0)

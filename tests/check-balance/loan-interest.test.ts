@@ -240,7 +240,7 @@ it("time pays no more to a loan than is owed", { timeout: 10_000 + runs * 100 },
         all.toSorted((a, b) => (`${a.id} ${a.due}` < `${b.id} ${b.due}` ? -1 : 1))
       expect(byItem(leaves), "what leaves today").toEqual(byItem(plain.paid))
       // Plan shows a loan while something is owed on it now, whatever is still to come of today.
-      const [owing, before] = [now, early].map((one) => debtOf(one).states[0])
+      const [owing, before] = [now, early].map((one) => debtOf(one).loans[0]?.state)
       if (owing) expect(owing.owed, "owed after today").toBe(plain.left)
       if (owing && before && !goesBack) expect(before, "Plan, before the job").toEqual(owing)
       if (plain.paid.length > 1) seen.add("two leave today")

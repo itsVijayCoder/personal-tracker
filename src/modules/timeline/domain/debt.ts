@@ -45,7 +45,10 @@ export interface Debt {
   loans: readonly OwedLoan[]
   /** Those that nothing pays. No sum ahead can say when they are gone. */
   unplanned: readonly OwedLoan[]
-  /** The others as `payoffTogether` takes them. */
+  /**
+   * The others as `payoffTogether` takes them, and those that are cleared while their payment goes
+   * on. These give it to the next one from the month after this one.
+   */
   states: readonly LoanState[]
 }
 
@@ -102,6 +105,7 @@ export function debtOf(facts: Facts): Debt {
   const { accounts, items, today } = facts
   const afterToday = owedAfterToday(facts)
   const othersFor = othersIn(facts, addMonths(today, mostMonths))
+  const states: LoanState[] = []
   const loans = accounts.flatMap(({ account, balance, check, closed }): OwedLoan[] => {
     if (!isLoan(account) || closed) return []
     const { id, name, loan: terms } = account
@@ -110,17 +114,21 @@ export function debtOf(facts: Facts): Debt {
     // What is due by today is paid at its own amount, whatever is changed now.
     const owed = afterToday.get(id) ?? 0 - balance
     const others = othersFor(id, last?.item)
-    if (balance >= 0 && !isOwed({ owed, others })) return []
+    const isLeft = isOwed({ owed, others })
+    const isListed = isLeft || balance < 0
     const about = {
       ...{ id, name, owed: Math.max(0, 0 - balance) },
       rateKnown: terms !== null && terms.rateBps !== null,
     }
     if (terms === null || last === undefined || nextPayment === null)
-      return [{ ...about, ...{ state: null, alone: null, payerId: null } }]
+      return isListed ? [{ ...about, ...{ state: null, alone: null, payerId: null } }] : []
     const state: LoanState = {
       ...{ id, terms, owed, others, nextPayment, payment: last.item.amount },
       addedUpTo: interestAddedUpTo(terms, check.date, today),
     }
+    const from = isLeft ? nextPayment : nextOpen(last, addMonths(today, 0, 31))
+    if (from !== null) states.push({ ...state, nextPayment: from })
+    if (!isListed) return []
     const { accountId: payerId } = last.item
     return [
       {
@@ -136,7 +144,7 @@ export function debtOf(facts: Facts): Debt {
     left: loans.reduce((sum, { owed }) => sum + owed, 0),
     loans,
     unplanned: loans.filter(({ state }) => state === null),
-    states: loans.flatMap(({ state }) => (state === null ? [] : [state])),
+    states,
   }
 }
 
