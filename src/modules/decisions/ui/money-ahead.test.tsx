@@ -222,7 +222,10 @@ describe("a loan that is paid off", () => {
   it("asks again with what is so by now when another device changed the next loan", async () => {
     await putBehind(loans)
     await show("Nothing is owed on Laptop loan any more")
-    await behind.app.saveLoanPlan({ loanId: idOf("Bike loan"), was: 4_000_00, now: 5_000_00 })
+    await behind.app.saveLoanPlan({
+      ...{ loanId: idOf("Bike loan"), was: 4_000_00, now: 5_000_00 },
+      ...{ payerId: idOf("Main bank"), from: "2027-01-03" },
+    })
     await press("Move the payment")
     await expect.poll(message).toBe("This was changed somewhere else in the meantime.")
     await says("Main bank then pays ₹8,000 a month for that one, and not ₹5,000.")

@@ -83,7 +83,7 @@ function PlanForm({ extra, snapshot, open, onDone }: PlanFormProps) {
         No loan is paid each month any more.
       </p>
     )
-  const { loan, was, from } = plan
+  const { loan, was, from, payerId } = plan
   return (
     <SheetForm
       save={saveWords(held, "Make this my plan")}
@@ -94,7 +94,7 @@ function PlanForm({ extra, snapshot, open, onDone }: PlanFormProps) {
           return
         }
         setSent(plan)
-        held.send({ loanId: loan.id, was, now: plan.now })
+        held.send({ loanId: loan.id, was, now: plan.now, payerId, from })
       }}
     >
       <div className="grid gap-2">

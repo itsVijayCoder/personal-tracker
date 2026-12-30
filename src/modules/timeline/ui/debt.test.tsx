@@ -184,13 +184,33 @@ describe("Make this my plan", () => {
   it("shows the new facts when the payment was changed elsewhere, and stores those", async () => {
     show()
     await makePlan()
-    await behind.app.saveLoanPlan({ loanId: idOf("Laptop loan"), was: 3_000_00, now: 3_500_00 })
+    await behind.app.saveLoanPlan({
+      ...{ loanId: idOf("Laptop loan"), was: 3_000_00, now: 3_500_00 },
+      ...{ payerId: idOf("Main bank"), from: "2027-01-05" },
+    })
     await store()
     await planSays("This was changed somewhere else in the meantime.")
     await planSays(/gets ₹8,500 each month instead of ₹3,500/)
     await store()
     await gone("Make this my plan")
     expect(await laptop()).toBe(8_500_00)
+  })
+
+  it("shows the account that pays it by now, before it takes more from that", async () => {
+    show()
+    await makePlan()
+    await planSays("Main bank pays it.")
+    const { id, version, typeId, behaviour, colour } = await behind.app.account("Laptop loan")
+    await behind.app.saveAccount({
+      ...{ id, version, typeId, behaviour, colour, name: "Laptop loan", opening: null },
+      details: {
+        ...{ rateBps: 2400, payment: 3_000_00, paymentDay: 5, paidFromId: idOf("Savings") },
+      },
+    })
+    await store()
+    await planSays("This was changed somewhere else in the meantime.")
+    await planSays("Savings pays it.")
+    expect(await laptop()).toBe(3_000_00)
   })
 
   it("is stored once when the answer is lost", async () => {

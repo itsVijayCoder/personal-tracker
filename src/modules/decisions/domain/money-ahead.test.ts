@@ -406,7 +406,7 @@ describe("a loan that is paid off", () => {
           contract: moneyContracts.endLoanPayment,
           input: {
             ...{ loanId: "second-loan", amount: 3_000_00 },
-            to: { loanId: "loan", was: 4_000_00 },
+            to: { loanId: "loan", was: 4_000_00, payerId: "bank" },
           },
           said: "Personal loan gets ₹7,000 a month from its next payment on",
         },

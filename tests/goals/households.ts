@@ -428,7 +428,8 @@ export async function sendFor(
     case "plan": {
       const plan = planFor(debtOf(await app.snapshot()), one.extra * 100)
       if (plan === null) return null
-      const input = { loanId: plan.loan.id, was: plan.was, now: plan.now }
+      const { loan: next, was, now, payerId, from } = plan
+      const input = { loanId: next.id, was, now, payerId, from }
       return as((fromGoals) => app.saveLoanPlan({ ...input, ...(fromGoals && { fromGoals }) }))
     }
     case "loan": {
@@ -485,7 +486,10 @@ export async function sendFor(
         return { send, about: "pay off" }
       }
       const next = one.moves === 0 ? null : nextToPay(debtOf(snapshot))
-      const to = next?.state == null ? null : { loanId: next.id, was: next.state.payment }
+      const to =
+        next?.state == null || next.payerId === null
+          ? null
+          : { loanId: next.id, was: next.state.payment, payerId: next.payerId }
       const input = { loanId: cleared.id, amount: cleared.amount, to }
       return {
         send: (fromGoals) => app.endLoanPayment({ ...input, ...(fromGoals && { fromGoals }) }),

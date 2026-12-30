@@ -1,4 +1,5 @@
 import * as z from "zod"
+import { dateKey } from "@/shared/date"
 import { id } from "@/shared/id"
 import { accountInput } from "./account-input"
 import { asksGoals } from "./goal-input"
@@ -14,6 +15,9 @@ export const saveLoanPlanInput = z
     /** Its payment each month as it was shown, and as it is to be. */
     was: payment,
     now: payment,
+    /** The account that pays it, and the first day of the new amount. */
+    payerId: id,
+    from: dateKey,
     ...asksGoals,
   })
   .refine(({ was, now }) => now > was, { path: ["now"], error: "This is nothing extra." })
@@ -27,8 +31,8 @@ export const endLoanPaymentInput = z.strictObject({
   loanId: id,
   /** What is paid each month on it. */
   amount: payment,
-  /** The loan that gets it, with its payment as it was shown. Null when it only ends. */
-  to: z.strictObject({ loanId: id, was: payment }).nullable(),
+  /** The loan that gets it, with its payment and who pays it as shown. Null when it only ends. */
+  to: z.strictObject({ loanId: id, was: payment, payerId: id }).nullable(),
   ...asksGoals,
 })
 export type EndLoanPaymentInput = z.infer<typeof endLoanPaymentInput>

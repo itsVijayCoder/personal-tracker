@@ -35,16 +35,17 @@ export const loanCleared: DecisionRule = {
             ),
           },
         }
-      const was = other.state.payment
+      const { payerId, state } = other
+      const was = state.payment
       const then = `${write(was + amount)} a month`
       return {
         ...about,
-        text: `Its ${write(amount)} a month can go to ${other.name}. ${accountName(snapshot, other.payerId)} then pays ${then} for that one, and not ${write(was)}.`,
+        text: `Its ${write(amount)} a month can go to ${other.name}. ${accountName(snapshot, payerId)} then pays ${then} for that one, and not ${write(was)}.`,
         yes: {
           label: "Move the payment",
           does: act(
             moneyContracts.endLoanPayment,
-            { loanId, amount, to: { loanId: other.id, was } },
+            { loanId, amount, to: { loanId: other.id, was, payerId } },
             `${other.name} gets ${then} from its next payment on`,
           ),
         },

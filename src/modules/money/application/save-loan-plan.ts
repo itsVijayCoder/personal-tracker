@@ -13,7 +13,7 @@ import { nothingStored, storeMoney } from "./store"
  */
 export const makeSaveLoanPlan =
   ({ money, commit }: MoneyPorts): UseCase<SaveLoanPlanInput, EntrySaved> =>
-  async ({ loanId, was, now, fromGoals: from }, context) => {
+  async ({ loanId, was, now, payerId, from: startsOn, fromGoals: from }, context) => {
     const { today } = context
     const stored = await money.lists(today)
     const debt = debtOf(factsOf(stored, today))
@@ -22,9 +22,12 @@ export const makeSaveLoanPlan =
     if (known?.state?.payment === now) return nothingStored(stored, [], today)
     const first = nextToPay(debt)
     const [payment, ...earlier] = paymentsOf(stored, loanId)
-    if (first?.id !== loanId || first.state?.payment !== was || payment === undefined) {
-      throw movedVersion()
-    }
+    const isAsShown =
+      first?.id === loanId &&
+      first.payerId === payerId &&
+      first.state?.payment === was &&
+      first.state.nextPayment === startsOn
+    if (!isAsShown || payment === undefined) throw movedVersion()
     const terms = { ...termsIn(payment), amount: now }
     const changes = [
       ...ofLoan(stored, loanId),

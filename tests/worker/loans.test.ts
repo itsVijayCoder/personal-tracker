@@ -25,6 +25,11 @@ const bank = idOf("Main bank")
 const card = idOf("Everyday card")
 const bike = idOf("Bike loan")
 const laptop = idOf("Laptop loan")
+/** What the sheet shows with ₹5,000 extra. */
+const faster = {
+  ...{ loanId: laptop, was: 3_000_00, now: 8_000_00, payerId: bank },
+  from: "2027-01-05",
+} as const
 const moved = "This was changed somewhere else in the meantime."
 
 const pays = (name: string, amount: number, rateBps: number | null, change: object = {}) =>
@@ -77,7 +82,7 @@ describe.each(moneyWorlds)("Make this my plan in %s", (_, open) => {
     const before = await app.snapshot()
     const plan = planFor(debtOf(before), 5_000_00)
     const was = await safe(app)
-    await app.saveLoanPlan({ loanId: laptop, was: 3_000_00, now: 8_000_00 })
+    await app.saveLoanPlan(faster)
     expect(await app.account("Laptop loan")).toMatchObject({
       payment: { amount: 8_000_00, paidFromId: bank },
     })
@@ -98,7 +103,7 @@ describe.each(moneyWorlds)("Make this my plan in %s", (_, open) => {
     app.clock.today = "2027-01-05"
     app.clock.now = Date.parse("2027-01-05T06:00:00Z")
     const before = await app.snapshot()
-    await app.saveLoanPlan({ loanId: laptop, was: 3_000_00, now: 8_000_00 })
+    await app.saveLoanPlan({ ...faster, from: "2027-02-05" })
     const after = await app.snapshot()
     const of = after.items.filter(({ item }) => item.toAccountId === laptop)
     expect(of.map(({ item }) => [item.startsOn, item.endsOn, item.amount])).toEqual(
@@ -115,7 +120,7 @@ describe.each(moneyWorlds)("Make this my plan in %s", (_, open) => {
   it("goes with one Undo", async () => {
     const app = await open(household())
     const before = await figures(app)
-    const saved = await app.saveLoanPlan({ loanId: laptop, was: 3_000_00, now: 8_000_00 })
+    const saved = await app.saveLoanPlan(faster)
     await app.undo(saved)
     expect(await figures(app)).toEqual(before)
   })
@@ -127,7 +132,7 @@ describe.each(moneyWorlds)("Make this my plan in %s", (_, open) => {
       ...{ id, version, typeId, behaviour, colour, name: "Old laptop", opening: null },
       details: { rateBps: 2400, payment: 3_000_00, paymentDay: 5, paidFromId: bank },
     }
-    await app.saveLoanPlan({ loanId: laptop, was: 3_000_00, now: 8_000_00 })
+    await app.saveLoanPlan(faster)
     const was = await safe(app)
     expect(await refusal(app.saveAccount(form))).toBe(moved)
     expect(await app.account("Laptop loan")).toMatchObject({ payment: { amount: 8_000_00 } })
@@ -136,24 +141,21 @@ describe.each(moneyWorlds)("Make this my plan in %s", (_, open) => {
 
   it("is stored once when it is sent twice", async () => {
     const app = await open(household())
-    const plan = { loanId: laptop, was: 3_000_00, now: 8_000_00 }
-    await app.saveLoanPlan(plan)
+    await app.saveLoanPlan(faster)
     const revision = await app.revision()
-    expect(await app.saveLoanPlan(plan)).toMatchObject({ changeId: null })
+    expect(await app.saveLoanPlan(faster)).toMatchObject({ changeId: null })
     expect(await app.revision()).toBe(revision)
   })
 
-  it("is refused when the payment is another one by now, or another loan comes first", async () => {
+  it.each([
+    ["the payment is another one by now", { was: 2_000_00, now: 7_000_00 }],
+    ["another loan comes first", { loanId: bike, was: 4_000_00, now: 9_000_00 }],
+    ["the loan is not there", { loanId: newId(), was: 4_000_00, now: 9_000_00 }],
+    ["another account pays it by now", { payerId: idOf("Savings") }],
+    ["it begins on another day by now", { from: "2027-02-05" as const }],
+  ])("is refused when %s", async (_name, change) => {
     const app = await open(household())
-    expect(await refusal(app.saveLoanPlan({ loanId: laptop, was: 2_000_00, now: 7_000_00 }))).toBe(
-      moved,
-    )
-    expect(await refusal(app.saveLoanPlan({ loanId: bike, was: 4_000_00, now: 9_000_00 }))).toBe(
-      moved,
-    )
-    expect(await refusal(app.saveLoanPlan({ loanId: newId(), was: 4_000_00, now: 9_000_00 }))).toBe(
-      moved,
-    )
+    expect(await refusal(app.saveLoanPlan({ ...faster, ...change }))).toBe(moved)
     expect(await app.rows("items")).toHaveLength(2)
   })
 
@@ -165,7 +167,7 @@ describe.each(moneyWorlds)("Make this my plan in %s", (_, open) => {
       }),
     )
     const was = await safe(app)
-    await app.saveLoanPlan({ loanId: laptop, was: 3_000_00, now: 8_000_00 })
+    await app.saveLoanPlan({ ...faster, payerId: idOf("Savings") })
     expect(await safe(app)).toBe(was)
   })
 })
@@ -301,7 +303,11 @@ describe.each(moneyWorlds)("the payment of a loan that is paid off, in %s", (_, 
     const own = checkRow("Laptop loan", 0)
     return { ...rest, balanceChecks: balanceChecks.map((one) => (one.id === own.id ? own : one)) }
   }
-  const toBike = { loanId: laptop, amount: 3_000_00, to: { loanId: bike, was: 4_000_00 } }
+  const toBike = {
+    loanId: laptop,
+    amount: 3_000_00,
+    to: { loanId: bike, was: 4_000_00, payerId: bank },
+  }
   const planned = async (app: MoneyApp) =>
     (await app.snapshot()).items.map(({ item }) => [item.toAccountId, item.amount])
 
@@ -391,12 +397,17 @@ describe.each(moneyWorlds)("the payment of a loan that is paid off, in %s", (_, 
     [
       "the next loan is paid something else",
       cleared(),
-      { ...toBike, to: { loanId: bike, was: 1_00 } },
+      { ...toBike, to: { ...toBike.to, was: 1_00 } },
     ],
     [
       "another loan is the next one",
       cleared(),
-      { ...toBike, to: { loanId: laptop, was: 3_000_00 } },
+      { ...toBike, to: { loanId: laptop, was: 3_000_00, payerId: bank } },
+    ],
+    [
+      "another account pays the next loan",
+      cleared(),
+      { ...toBike, to: { ...toBike.to, payerId: idOf("Savings") } },
     ],
   ])("is refused when %s", async (_name, start, input) => {
     const app = await open(start)

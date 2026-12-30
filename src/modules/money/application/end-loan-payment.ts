@@ -37,9 +37,9 @@ export const makeEndLoanPayment =
     if (to === null) return storeMoney({ commit }, stored, { changes: ends, ...about }, context)
 
     const first = nextToPay(debtOf(facts))
-    if (first?.id !== to.loanId || first.state?.payment !== to.was || next === undefined) {
-      throw movedVersion()
-    }
+    const isAsShown =
+      first?.id === to.loanId && first.payerId === to.payerId && first.state?.payment === to.was
+    if (!isAsShown || next === undefined) throw movedVersion()
     const terms = { ...termsIn(next), amount: to.was + amount }
     const more = [
       ...ofLoan(stored, to.loanId),
