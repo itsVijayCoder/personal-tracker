@@ -320,11 +320,16 @@ function answered(
   const before_ = timePassed(world)
   // `believed` has what the app takes as paid once every payment to the card is known.
   let [now, asIf, believed] = [world, before_, before_]
-  // What is over is settled on this account before its new figure counts.
+  // What is over is settled on this account before its new figure counts, and on the other account of
+  // each answer before that counts. Else the answer would decide about it.
+  const others = rows
+    .filter((row) => (happened[nameOf(row)] ?? row.happened) !== row.happened)
+    .map(({ from, to }) => (from === name ? to : from))
+  const isTouched = (one: string | null) => one !== null && (one === name || others.includes(one))
   for (const plan of before_.plans) {
     const { from, to, is } = plan
     const isOpen = world.plans.some((one) => one.name === plan.name && one.is === "open")
-    if (isOpen && is === "assumed" && (from === name || to === name)) {
+    if (isOpen && is !== "open" && (isTouched(from) || isTouched(to))) {
       now = withPlan(now, plan, is, before_.paid[plan.name])
     }
   }

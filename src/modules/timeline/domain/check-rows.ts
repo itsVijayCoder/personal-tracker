@@ -80,6 +80,8 @@ interface PassedDate {
   itemId: string
   due: DateKey
   entry: Entry
+  /** The job stores no entry and opens the date, as only a person can say which bill it pays. */
+  waits: boolean
 }
 
 /**
@@ -96,12 +98,11 @@ export function timePassed(
   for (const { item, due, amount } of assumedPayments(snapshot).slice(0, most)) {
     const id = waitKey(item.id, due)
     const entry = entryFor(item, { id, amount, date: due, now, assumed: true })
-    if (facts.cards.some((card) => isDoubtful(card, entry, facts.today))) {
-      facts = withReopened(facts, { itemId: item.id, date: due })
-    } else {
-      facts = withEntry(facts, { after: entry, due })
-      passed.push({ itemId: item.id, due, entry })
-    }
+    const waits = facts.cards.some((card) => isDoubtful(card, entry, facts.today))
+    facts = waits
+      ? withReopened(facts, { itemId: item.id, date: due })
+      : withEntry(facts, { after: entry, due })
+    passed.push({ itemId: item.id, due, entry, waits })
   }
   return { facts, passed }
 }

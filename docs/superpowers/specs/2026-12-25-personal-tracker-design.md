@@ -509,7 +509,7 @@ Everything else is a use of these four:
   | A card bill taken as paid, due in the last 5 days | paid | the same |
 
   Each row starts with what the app believes, so whoever only types the figure and saves stores one check and nothing else. A row **has to be answered** when the figure differs from what the app showed in the direction that a mistake there would give, by at least half of its amount. Then nothing is chosen, and Save waits. Dates of the next 5 days, and card bills taken as paid longer ago, are only listed when they have to be answered. An open card bill is left out while a planned transfer to that card is listed, as they are the same money. So is a transfer to a card that needs another answer first.
-- **What an answer to a row does.** All of it is stored in one change with the check, and one Undo takes it back.
+- **What an answer to a row does.** All of it is stored in one change with the check, and one Undo takes it back. What time has settled by then is settled first, as if the half-hourly job had just run, so an answer changes nothing about another payment.
   - *It has happened, and the app did not know:* it is paid, and counts as before the check. What goes out has the day of today. What comes in has its due day, but today if either account was checked after that day or if the day is still to come. A card bill is paid with what is left of it.
   - *It has not happened, though the app took it as paid:* it is open again, and is never taken as paid again without a word.
   - *The app was right:* nothing is stored for it. An open date of today is taken as paid tomorrow, as always.

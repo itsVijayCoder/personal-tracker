@@ -309,8 +309,7 @@ describe("the real figure of an account, in any household", () => {
               expect(later, "the rest").toEqual(then)
               count("untouched")
             }
-            // Also with answers: an account that none of them was about holds what it held. Before the
-            // job ran, a transfer to a card whose bill was opened again waits for a person instead.
+            // Also with answers: an account that none of them was about holds what it held.
             const [held, holdsNow] = [snapshot, after].map(
               (some) => appShown(withTimePassed(some, known.now), () => undefined).holds,
             )
@@ -322,9 +321,24 @@ describe("the real figure of an account, in any household", () => {
                 !(isTaken && other === withdrawal.name) &&
                 !spokenOf.some(({ otherId }) => otherId === idOf(other)),
             )
-            if (isAllStored)
-              for (const other of quiet) expect(holdsNow?.[other], other).toBe(held?.[other])
-            count("answers leave the others alone", isAllStored && spokenOf.length > 0)
+            // But a payment that somebody made gives back the one that the app took for made.
+            const paidByNow = [
+              ...(assumedNow ?? []),
+              ...promised.acts.flatMap((act) => (act.do === "keep" ? [act.entry] : [])),
+            ]
+            const readOn = world.accounts[names.bank]?.read.day ?? today
+            const givenBack = (assumedThen ?? [])
+              .filter((entry) => snapshot.cards.some((facts) => isGuess(entry, facts)))
+              .filter(({ date }) => date >= readOn)
+              .reduce((sum, { id, amount }) => {
+                return sum + amount - (paidByNow.find((entry) => entry.id === id)?.amount ?? 0)
+              }, 0)
+            for (const other of quiet) {
+              const isPayer = other === names.bank && madeOn.length > 0
+              const more = isPayer ? givenBack / 100 : 0
+              expect(holdsNow?.[other], other).toBe((held?.[other] ?? Number.NaN) + more)
+            }
+            count("answers leave the others alone", spokenOf.length > 0)
             const revision = await app.revision()
             await app.checkBalance(whole)
             expect(await app.revision(), "the same request again").toBe(revision)

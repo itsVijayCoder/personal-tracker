@@ -194,16 +194,21 @@ export function afterCheck(
     if (isToCard) believed = withAct(believed, payment(false))
   }
 
-  // What time has settled on this account is stored now. The job would work it out from the new
-  // figure, and take nothing for the last payment of a loan that is known to be cleared.
+  // What time has settled on this account, and on those that an answer changes, is stored now. The
+  // job would work it out from the new figure and the answers: take nothing for the last payment of
+  // a loan that is known to be cleared, or have another payment of a card bill wait for a person.
   const said = new Set(answered.map(({ row }) => row.key))
-  for (const { itemId, due: date, entry } of passed) {
-    if (entry.accountId !== accountId && entry.toAccountId !== accountId) continue
+  const touched = new Set([accountId, ...answered.flatMap(({ row }) => row.otherId ?? [])])
+  for (const { itemId, due: date, entry, waits } of passed) {
+    const sides = [entry.accountId, entry.toAccountId]
+    if (!sides.some((id) => id !== null && touched.has(id))) continue
     if (said.has(waitKey(itemId, date))) continue
-    const act: CheckAct = {
-      ...{ do: "pay", settles: { itemId, date } },
-      entry: { ...entry, id: known.idFor(entry.id) },
-    }
+    const act: CheckAct = waits
+      ? { do: "reopen-date", itemId, date }
+      : {
+          ...{ do: "pay", settles: { itemId, date } },
+          entry: { ...entry, id: known.idFor(entry.id) },
+        }
     acts.push(act)
     stored = withAct(stored, act)
   }

@@ -531,6 +531,58 @@ describe.each(moneyWorlds)("the real figure of an account on %s", (_, open) => {
       await nextDay()
       expect([await holds(bank), await holds(card)]).toEqual([20_000, -3_000])
     })
+
+    describe.each([true, false])("the same, had the job run before the check or not: %s", (ran) => {
+      const move = (name: string, from: string, to: string, startsOn: DateKey, amount: number) =>
+        once(name, startsOn, amount, {
+          ...{ entryKind: "move", label: "move", accountId: from, toAccountId: to },
+        })
+      const checkedOn = { "Main bank": ago(9), "Everyday card": ago(9), Savings: ago(9) }
+      const startAt = async (given: Given) => {
+        await start({ ...given, checkedOn: { ...checkedOn, "Bike loan": ago(9) } })
+        if (ran) await app.assumeBills()
+      }
+      const allHold = async () => {
+        await app.assumeBills()
+        return Promise.all([bank, card, savings, loan].map(holds))
+      }
+
+      it("a transfer that paid the bill still does, as another one was not made", async () => {
+        await startAt({
+          ...{ holds: { "Main bank": 20_000, Savings: 9_000 }, billDue: ago(5) },
+          items: [
+            move("From the bank", bank, card, ago(5), 3_000),
+            move("From savings", savings, card, ago(1), 3_000),
+          ],
+        })
+        await check(bank, 23_000, { answers: { "From the bank": false } })
+        expect(await allHold()).toEqual([23_000, 0, 6_000, 0])
+        expect(await entries()).toMatchObject([{ note: "From savings", assumed: true }])
+      })
+
+      it("a transfer that waits is not taken as made, as the bill was not paid", async () => {
+        await startAt({
+          ...{ holds: { "Main bank": 20_000, Savings: 9_000 }, billDue: ago(5) },
+          items: [move("From savings", savings, card, ago(2), 3_000)],
+        })
+        await check(bank, 23_000, { answers: { "Everyday card": false } })
+        expect(await allHold()).toEqual([23_000, -3_000, 9_000, 0])
+        expect(await leftOnBill()).toBe(3_000)
+      })
+
+      it("a payment of a loan takes what it took, as another one was not made", async () => {
+        await startAt({
+          holds: { "Main bank": 20_000, Savings: 9_000, "Bike loan": -1_500 },
+          items: [
+            terms,
+            move("From the bank", bank, loan, ago(3), 1_000),
+            move("From savings", savings, loan, ago(1), 1_000),
+          ],
+        })
+        await check(bank, 20_000, { answers: { "From the bank": false } })
+        expect(await allHold()).toEqual([20_000, 0, 8_500, -1_000])
+      })
+    })
   })
 
   it.each([
