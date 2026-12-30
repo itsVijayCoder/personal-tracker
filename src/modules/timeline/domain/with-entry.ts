@@ -124,7 +124,9 @@ function itemsAfter(snapshot: MoneySnapshot, change: EntryChange): readonly Item
   )
   if (before === both.before && after === both.after) return settledItems(snapshot, change)
   const items = plansAfter(snapshot, change)
-  return settledItems({ ...snapshot, items }, { before, after, ...(due && { due }) })
+  // The day of a plan that it pays now says nothing of what it paid before.
+  const isOfBill = due !== undefined && after === both.after
+  return settledItems({ ...snapshot, items }, { before, after, ...(isOfBill && { due }) })
 }
 
 /** What it does to those of which one entry pays a whole date. */

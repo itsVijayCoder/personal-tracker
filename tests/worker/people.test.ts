@@ -598,6 +598,22 @@ describe.each(moneyWorlds)("what is planned once with a person, in %s", (_, open
     expect(await planned(app)).toEqual([])
   })
 
+  it("does not come back after Call it even on a day that waited", async () => {
+    const { app, part } = await inParts([1_000_00])
+    goTo(app, "2026-12-30")
+    await app.assumeBills()
+    await app.settlePerson({
+      ...{ id: newId(), personId: ravi, balance: -2_000_00 },
+      categoryId: startCategories.find(({ name }) => name === "Other income")?.id ?? "",
+      ends: [{ itemId: back.id, due: soon, amount: 2_000_00 }],
+    })
+    const [before, known] = [await app.snapshot(), await stateIn(app, part.id)]
+    await app.saveEntry({ ...part, version: known.version, amount: 800_00 })
+    expect(await planned(app)).toEqual([])
+    expect((await app.lists()).people).toMatchObject([{ balance: -200_00 }])
+    await saidIn(app, before, { before: known, after: { ...known, amount: 800_00 } })
+  })
+
   it("that was moved is paid on its new day only, and what paid it can be deleted", async () => {
     const { app, part } = await inParts([3_000_00])
     await app.saveEntry({ ...part, version: 1, amount: 1_000_00 })
