@@ -226,6 +226,16 @@ describe("when one loan ends", () => {
     expect("months" in slowly && slowly.months).toBeLessThan(1170)
   })
 
+  it("A63: says the least that would clear it, also when that takes more than a hundred years", () => {
+    // 0.5% of ₹10,00,000 is ₹5,000. One paisa more than that is a little less owed each month.
+    const slow = small({ owed: 10_00_000_00, payment: 5_000_00, terms: { ...at12, rateBps: 600 } })
+    expect(payoff(slow)).toMatchObject({ ends: "never", smallest: 5_000_01 })
+    expect(payoff({ ...slow, payment: 5_000_01 })).toMatchObject({
+      ends: "too-late",
+      goesDown: true,
+    })
+  })
+
   it("says the least that would clear it with what else is planned", () => {
     // ₹1,000 at 12%. ₹5 a month never clears it, and ₹10 would not with ₹500 more borrowed.
     const slow = small({ payment: 5_00 })

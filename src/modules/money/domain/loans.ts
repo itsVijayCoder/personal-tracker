@@ -29,7 +29,7 @@ export type Payoff = {
 } & (
   | { ends: "on"; date: DateKey; months: number; interest: Paise }
   | { ends: "cleared" }
-  /** What is owed does not go down. `smallest` is the least that would clear it. */
+  /** What is owed does not go down. `smallest` is the least with which it does. */
   | { ends: "never"; smallest: Paise }
   /** Not within a hundred years. `goesDown` says whether less is owed by then, so it will end once. */
   | { ends: "too-late"; goesDown: boolean }
@@ -235,15 +235,16 @@ function payInMonth(month: number, open: readonly LoanInMonths[]): void {
 export function payoff(loan: LoanState): Payoff {
   const { owed, payment, others = [] } = loan
   const at = (tried: Paise) => payoffTogether([{ ...loan, payment: tried }])
+  const endsOnce = (said: ReturnType<typeof at>) => said.ends !== "too-late" || said.goesDown
   const own = at(payment)
-  if (own.ends !== "too-late" || own.goesDown) return own
+  if (endsOnce(own)) return own
   const all = others.reduce((sum, { change }) => sum + Math.abs(change), 2 * Math.max(0, owed))
-  if (at(all).ends !== "on") return own
+  if (!endsOnce(at(all))) return own
 
   let [tooLittle, enough] = [payment, all]
   while (enough - tooLittle > 1) {
     const half = Math.floor((tooLittle + enough) / 2)
-    if (at(half).ends === "on") enough = half
+    if (endsOnce(at(half))) enough = half
     else tooLittle = half
   }
   return { ends: "never", smallest: enough, rateKnown: own.rateKnown }
