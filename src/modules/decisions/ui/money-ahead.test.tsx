@@ -121,7 +121,7 @@ describe("short of the cushion", () => {
 
   it.each<[string, DateKey, string]>([
     ["today", "2026-12-25", "today"],
-    ["a day after the horizon", "2027-01-30", "on 30 January"],
+    ["a day after the horizon", "2027-01-30", "on 30 Jan"],
   ])("opens the list of bills for %s, as Home has no such day", async (_, startsOn, when) => {
     const late = { ...salary, startsOn: "2027-02-05" } as const
     const once = itemRow("Rent", {

@@ -19,36 +19,42 @@ import { isCounted, type ListedGoal, type MoneyLists } from "../domain"
 import { GoalFormSheet, HoldsSheet } from "./goal-forms"
 import { useGoalWords } from "./goal-words"
 import { useEndGoal, useReopenGoal, useSaveTowards } from "./use-goal-changes"
-import { useListsOfForm } from "./use-lists"
+import { WhileRead } from "./not-read"
+import { useLists } from "./use-lists"
 
 /** One goal by its id: how far it is, what to put by, and everything that can change about it. */
 export function GoalSheet({ sheet }: { sheet: Sheet<string> }) {
   const { about: id, open, onOpenChange } = sheet
-  const lists = useListsOfForm()
+  const answer = useLists()
+  const lists = useKept(answer, open)
   const goal = lists?.goals.find((one) => one.id === id)
   const write = useWriteAmount()
   if (lists === undefined) return null
   const isUnsure = lists.setAside.over > 0
+  const isRead = answer.is === "there"
   return (
     <ResponsiveSheet
       // One that was deleted elsewhere has nothing to show.
       open={open && goal !== undefined}
       onOpenChange={onOpenChange}
       title={goal?.name ?? "Goal"}
-      description={
-        goal === undefined || goal.ended
-          ? "It has ended. Its entries are kept."
-          : `${isUnsure ? "At most " : ""}${write(goal.holds)} of ${write(goal.target)}`
-      }
+      {...(isRead && {
+        description:
+          goal === undefined || goal.ended
+            ? "It has ended. Its entries are kept."
+            : `${isUnsure ? "At most " : ""}${write(goal.holds)} of ${write(goal.target)}`,
+      })}
     >
-      {goal !== undefined && (
-        <Goal
-          {...{ goal, lists, isUnsure }}
-          onDone={() => {
-            onOpenChange(false)
-          }}
-        />
-      )}
+      <WhileRead answers={[answer]}>
+        {goal !== undefined && (
+          <Goal
+            {...{ goal, lists, isUnsure }}
+            onDone={() => {
+              onOpenChange(false)
+            }}
+          />
+        )}
+      </WhileRead>
     </ResponsiveSheet>
   )
 }

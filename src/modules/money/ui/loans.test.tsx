@@ -84,7 +84,8 @@ describe("the page of a loan", () => {
     })
     await show("Bike loan")
     await partSays("Paying it off", /Next payment\s*25 Dec/)
-    await partSays("Paying it off", /Leaves Main bank\s*₹1,500/)
+    // With five days of interest, and not the ₹4,000 that are planned.
+    await partSays("Paying it off", /Leaves Main bank\s*₹1,502\.47/)
   })
 
   it("says that it never clears, with the least that would", async () => {

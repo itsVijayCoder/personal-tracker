@@ -20,6 +20,7 @@ import { WithLists } from "./with-lists"
 /** What is saved for, out of what is set aside. */
 export function Goals() {
   const adding = useSheet<ListedGoal | null>()
+  const one = useSheet<string>()
   return (
     <Section
       title="Saving for"
@@ -32,14 +33,15 @@ export function Goals() {
         />
       }
     >
-      <WithLists>{(lists) => <All lists={lists} />}</WithLists>
+      <WithLists>{(lists) => <All lists={lists} onOpen={one.show} />}</WithLists>
       <GoalFormSheet sheet={adding} />
+      {/* Beside the list, so that nothing typed is lost while the list cannot be read. */}
+      <GoalSheet sheet={one} />
     </Section>
   )
 }
 
-function All({ lists }: { lists: MoneyLists }) {
-  const one = useSheet<string>()
+function All({ lists, onOpen }: { lists: MoneyLists; onOpen: (id: string) => void }) {
   const { hidden } = usePreferences()
   const { goals, setAside, accounts } = lists
   const { free, over } = setAside
@@ -48,39 +50,36 @@ function All({ lists }: { lists: MoneyLists }) {
   const sorted = [...goals.filter(({ ended }) => !ended), ...goals.filter(({ ended }) => ended)]
   const hasSavings = accounts.some((own) => !own.closed && isSetAside(own.behaviour))
   return (
-    <>
-      <Box>
-        {isUnsure && <TooMuch lists={lists} />}
-        {goals.length === 0 && (
-          <p className="py-3 text-sm text-muted-foreground">Pick something to save for.</p>
-        )}
-        <ShowMore items={sorted}>
-          {(goal) => {
-            const { id, name, holds, target, ended } = goal
-            const isKnown = !ended && !isUnsure
-            return (
-              <ListRow
-                lead={<RowMark name="flag" />}
-                title={name}
-                {...(ended && { tone: "off" as const })}
-                {...(isKnown && { used: { value: holds, max: target } })}
-                note={words(goal)}
-                {...(isKnown &&
-                  !hidden && { value: `${String(Math.floor((holds * 100) / target))}%` })}
-                onPress={() => {
-                  one.show(id)
-                }}
-              />
-            )
-          }}
-        </ShowMore>
-        {goals.length > 0 && free > 0 && (
-          <ListRow isSlim tone="sum" title="In no goal yet" value={<Amount value={free} />} />
-        )}
-        {!hasSavings && <NoSavings />}
-      </Box>
-      <GoalSheet sheet={one} />
-    </>
+    <Box>
+      {isUnsure && <TooMuch lists={lists} />}
+      {goals.length === 0 && (
+        <p className="py-3 text-sm text-muted-foreground">Pick something to save for.</p>
+      )}
+      <ShowMore items={sorted}>
+        {(goal) => {
+          const { id, name, holds, target, ended } = goal
+          const isKnown = !ended && !isUnsure
+          return (
+            <ListRow
+              lead={<RowMark name="flag" />}
+              title={name}
+              {...(ended && { tone: "off" as const })}
+              {...(isKnown && { used: { value: holds, max: target } })}
+              note={words(goal)}
+              {...(isKnown &&
+                !hidden && { value: `${String(Math.floor((holds * 100) / target))}%` })}
+              onPress={() => {
+                onOpen(id)
+              }}
+            />
+          )
+        }}
+      </ShowMore>
+      {goals.length > 0 && free > 0 && (
+        <ListRow isSlim tone="sum" title="In no goal yet" value={<Amount value={free} />} />
+      )}
+      {!hasSavings && <NoSavings />}
+    </Box>
   )
 }
 
