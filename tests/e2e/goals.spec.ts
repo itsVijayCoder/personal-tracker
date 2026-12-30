@@ -6,6 +6,7 @@ import { changeSettings } from "../helpers/database"
 import { insertMoney } from "../helpers/lists"
 import { expectNothingSideways, look } from "../helpers/look"
 import { expect, expectRefusals, test } from "../helpers/story"
+import type { Start } from "../memory/world"
 
 /* What is saved for, on Christmas Day 2026. All of the ₹44,500 of savings is in two goals. */
 
@@ -15,7 +16,7 @@ const goal = (page: Page, name: string) =>
   savingFor(page).getByRole("button", { name: new RegExp(`^${name}`) })
 const sheet = (page: Page, name: string) => page.getByRole("dialog", { name, exact: true })
 
-async function openGoals(page: Page, change: Partial<typeof twoMonths> = {}) {
+async function openGoals(page: Page, change: Partial<Start> = {}) {
   await insertMoney(state, { ...twoMonths, goals: savedFor, ...change })
   await changeSettings(state, { tracking_since: trackedSince })
   await page.goto("/money/plan")
@@ -142,6 +143,47 @@ test("goals that hold too much say so, and promise nothing until somebody says",
   await question.getByRole("button", { name: "Goa trip", exact: true }).click()
   await question.getByRole("button", { name: "Save", exact: true }).click()
   await expect(goal(page, "Goa trip")).toContainText("17%")
+})
+
+test("a goal that more was spent on than was put by says what comes first", async ({
+  page,
+  isMobile,
+}) => {
+  const tickets = entryRow("Tickets", {
+    ...{ accountId: idOf("Savings"), amount: 7_000_00, date: "2026-12-20" },
+    goalId: idOf("Goa trip"),
+  })
+  const goals = savedFor.map((one) =>
+    one.name === "Emergency fund" ? { ...one, opening: 30_000_00 } : one,
+  )
+  await openGoals(page, { goals, transactions: [...twoMonths.transactions, tickets] })
+  const trip = sheet(page, "Goa trip")
+  const isShort = "₹500 more was spent on this than you had put by."
+  await expect(goal(page, "Goa trip")).toContainText("0%")
+  await goal(page, "Goa trip").click()
+  await expect(trip).toContainText("₹0 of ₹20,000")
+  await expect(trip).toContainText(`${isShort} What you put by next covers that first.`)
+  await look(page, "goal-short")
+  await expectNothingSideways(page, isMobile)
+
+  await trip.getByRole("button", { name: "₹1,000", exact: true }).click()
+  await expect(page.getByText("₹1,000 saved towards Goa trip")).toBeVisible()
+  await expect(goal(page, "Goa trip")).toContainText("2%")
+  await button(page, "Undo").click()
+  await expect(goal(page, "Goa trip")).toContainText("0%")
+
+  // It starts again from nothing, and what is put by from then on is all there.
+  await goal(page, "Goa trip").click()
+  await trip.getByRole("button", { name: /^Change what it holds/ }).click()
+  const holds = page.getByRole("dialog", { name: "What Goa trip holds" })
+  await expect(holds).toContainText(`${isShort} Save ₹0 to start again from nothing`)
+  await look(page, "goal-short-holds")
+  await expectNothingSideways(page, isMobile)
+  await holds.getByRole("button", { name: "Save", exact: true }).click()
+  await expect(holds).toHaveCount(0)
+  await expect(trip).not.toContainText(isShort)
+  await trip.getByRole("button", { name: "₹1,000", exact: true }).click()
+  await expect(goal(page, "Goa trip")).toContainText("5%")
 })
 
 test("nothing is planned and nothing is saved for yet", async ({ page, isMobile }) => {
