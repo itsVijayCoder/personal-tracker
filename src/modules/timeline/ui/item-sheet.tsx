@@ -25,6 +25,7 @@ import type { DateKey } from "@/shared/date"
 import { newId } from "@/shared/id"
 import {
   type AccountState,
+  amountDue,
   everyText,
   isAskedOf,
   knownFrom,
@@ -177,7 +178,11 @@ function HasCome({ one, snapshot, held, onSkip, onPay }: HasComeProps) {
   const { item, due, waits } = one.next
   const about = { itemId: item.id, date: due }
   const day = due === today ? "today" : dateText(due, today)
-  const { entryKind: kind, accountId, toAccountId, amount, categoryId } = item
+  const { entryKind: kind, accountId, toAccountId, categoryId } = item
+  // A loan takes no more than is owed on it.
+  const taken = amountDue(snapshot, { itemId: item.id, due })
+  const amount = taken ?? item.amount
+  const isCleared = taken === null && !held.isHeld
   // Of today, not of the day it was due: a check since then would not know of it.
   const entry = {
     ...{ id, version: 0, kind, accountId, toAccountId, amount, categoryId },
@@ -197,8 +202,13 @@ function HasCome({ one, snapshot, held, onSkip, onPay }: HasComeProps) {
     <section aria-label="What is due">
       <p className="font-semibold">{waits ? `${waitsText(one)}, due ${day}` : `Due ${day}`}</p>
       <p className="mt-0.5 mb-2.5 text-sm text-muted-foreground">
-        {!waits && !isDoubtful && "Without an answer it counts as paid from the day after. "}
-        {dueWords[kind].yes} means {write(amount)} today. For another amount or day, add an entry.
+        {!waits &&
+          !isDoubtful &&
+          !isCleared &&
+          "Without an answer it counts as paid from the day after. "}
+        {isCleared
+          ? "Nothing is owed on this any more."
+          : `${dueWords[kind].yes} means ${write(amount)} today. For another amount or day, add an entry.`}
       </p>
       <div inert={held.isHeld}>
         {accounts.filter(isAsked).map(({ account }) => {
@@ -236,12 +246,12 @@ function HasCome({ one, snapshot, held, onSkip, onPay }: HasComeProps) {
           Skip this one
         </Button>
         <Button
-          disabled={isWaiting}
+          disabled={isWaiting || isCleared}
           onClick={() => {
             if (held.isHeld) held.sendAgain()
             else {
               const paid = { ...entry, ...(paysBill !== undefined && { paysBill }) }
-              onPay({ ...about, result: "paid", entry: paid })
+              onPay({ ...about, result: "paid", entry: paid, asExpected: true })
             }
           }}
         >

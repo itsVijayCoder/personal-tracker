@@ -361,6 +361,49 @@ describe("a move that repeats for a goal", () => {
   })
 })
 
+describe("a planned transfer to a loan", () => {
+  const extra = itemRow("Extra", {
+    ...({ entryKind: "move", label: "move", toAccountId: idOf("Bike loan") } as const),
+    ...{ amount: 5_000_00, rule: monthly(25), startsOn: "2026-12-25" },
+  })
+  const monthlyPayment = itemRow("Bike loan payment", {
+    ...({ entryKind: "move", label: "loan", toAccountId: idOf("Bike loan") } as const),
+    ...{ seriesId: idOf("Bike loan"), amount: 2_000_00, rateBps: 0, rule: monthly(5) },
+    ...{ startsOn: "2027-01-05", categoryId: null },
+  })
+  const owing = (owed: number) =>
+    putBehind({
+      accounts: [
+        accountRow("Main bank"),
+        accountRow("Bike loan", { position: 1, typeId: typeOf("Loan").id }),
+      ],
+      balanceChecks: [checkRow("Main bank", 40_000_00), checkRow("Bike loan", -owed)],
+      items: [extra, monthlyPayment],
+    })
+
+  it("takes no more than is owed on it", async () => {
+    await owing(1_000_00)
+    await show()
+    await userEvent.click(row(/Extra/))
+    await says(sheet("Extra"), "It is done means ₹1,000 today.")
+    await press("It is done")
+    await gone("Extra")
+    expect(await balance("Bike loan")).toBe(0)
+    expect(await balance("Main bank")).toBe(39_000_00)
+  })
+
+  it("can only be skipped once nothing is owed any more", async () => {
+    await owing(0)
+    await show()
+    await userEvent.click(row(/Extra/))
+    await says(sheet("Extra"), "Nothing is owed on this any more.")
+    await expect.element(button("It is done")).toBeDisabled()
+    await press("Skip this one")
+    await gone("Extra")
+    expect(await balance("Main bank")).toBe(40_000_00)
+  })
+})
+
 describe("the bill of a card", () => {
   const owing = {
     accounts: [accountRow("Main bank"), cardRow("Everyday card", { position: 1 })],
