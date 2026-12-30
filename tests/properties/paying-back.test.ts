@@ -214,6 +214,14 @@ class Story {
     return true
   }
 
+  /** Whether it paid a day of something else that is not among the facts any more. */
+  async isOfOldBill({ id, itemId, date }: StoredEntry) {
+    if (itemId === null) return false
+    const rows = await this.app.rows("settlements")
+    const due = rows.find(({ transactionId }) => transactionId === id)?.date ?? date
+    return due <= addDays(this.app.clock.today, -settledDays)
+  }
+
   /** A night, or many. The job runs until it has nothing left to do. */
   async sleep(nights: number) {
     this.app.clock.today = addDays(this.app.clock.today, nights)
@@ -371,9 +379,7 @@ it("what is planned to pay somebody back is what the books say", time, async ({ 
           } else if (one.do === "pay" || one.do === "fill" || one.do === "edit") {
             const known = one.do === "edit" ? (last ?? null) : null
             if (one.do === "edit" && known === null) continue
-            // The bill that an old entry paid is not among the facts any more.
-            const isLongAgo = (known?.date ?? before.today) <= addDays(before.today, -settledDays)
-            if (known !== null && known.itemId !== null && isLongAgo) continue
+            if (known !== null && (await story.isOfOldBill(known))) continue
             const filled = one.do === "fill" ? fillFrom(shown, one) : null
             if (one.do === "fill" && filled === null) continue
             const turnsTo = one.do === "edit" && known?.kind === "move" ? one.to : null
@@ -439,7 +445,7 @@ it("what is planned to pay somebody back is what the books say", time, async ({ 
             if (last === undefined) continue
             const { id, version } = last
             const isBill = last.itemId !== null
-            if (isBill && last.date <= addDays(before.today, -settledDays)) continue
+            if (await story.isOfOldBill(last)) continue
             const change = { before: last, after: null, match: null, paysBill: undefined }
             const said = homeAfter(home, change, await app.lists()).snapshot
             const isStored = await story.act(() =>

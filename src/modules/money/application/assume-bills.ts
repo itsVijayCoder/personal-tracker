@@ -5,7 +5,7 @@ import { AppError } from "@/shared/errors"
 import { invariant } from "@/shared/invariant"
 import type { UseCase } from "@/shared/use-case"
 import { type CardFacts, isDoubtful, type StoredEntry, withChange } from "../domain"
-import { entryChange } from "./after"
+import { entryChange, storedAfter } from "./after"
 import { cardsIn } from "./cards"
 import { reopenLeftOver } from "./close-account"
 import { factsOf } from "./facts"
@@ -61,7 +61,6 @@ export const makeAssumeBills =
         ...{ item, date },
         payment: entryOfItem(item, { amount, date, assumed: true, now }),
       }))
-    const over = plansOver(stored, context).slice(0, atOnce - due.length)
     const all = due.map(({ payment }) => payment)
     const payments = withoutDoubtful(all, cardsIn(stored, today), today)
     const rowOf = (id: string): StoredItem => {
@@ -70,7 +69,7 @@ export const makeAssumeBills =
       return row
     }
     // One table after the other, as each change of table is a statement of its own.
-    const given = [
+    const paid = [
       ...payments.map((after) => entryChange({ before: null, after })),
       ...due.map(({ item, date, payment }) => {
         const settled = payments.includes(payment)
@@ -78,9 +77,10 @@ export const makeAssumeBills =
           : ({ date, result: "reopened", transactionId: null } as const)
         return settlementChange(stored, rowOf(item.id), null, settled, context)
       }),
-      ...over.map(endPlan),
     ]
-    const changes = asItIsStored(stored, given, context)
+    // What is paid now can open something again that is to be paid back.
+    const over = plansOver(storedAfter(stored, paid, today), context).slice(0, atOnce - due.length)
+    const changes = asItIsStored(stored, [...paid, ...over.map(endPlan)], context)
     const { after, whole, following, guesses, balances } = followersOf(stored, changes, today)
     const opened = openAgain(after, { changes, balances }, today)
     // Nobody is there to say which goal it came from. Plan asks for as long as it is not said.

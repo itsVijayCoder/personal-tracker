@@ -452,6 +452,22 @@ describe.each(moneyWorlds)("what is planned once to pay somebody back, in %s", (
     expect(await app.rows("items")).toMatchObject([{ status: "ended" }])
   })
 
+  it("is not put away in the night in which something is open again", async () => {
+    const lend = itemRow("Lend", {
+      ...({ entryKind: "move", label: "move", accountId: bank, toAccountId: meena } as const),
+      ...{ amount: 2_000_00, rule: { repeats: "once" }, startsOn: "2027-01-10" },
+    })
+    const app = await start([lend], [0, 0])
+    const { entry } = await pay(app, 3_000_00, { toAccountId: meena })
+    await plan(app, "Meena pays back", 3_000_00, { accountId: meena, toAccountId: bank })
+    // It was never lent.
+    await app.removeEntry({ id: entry.id, version: 1 })
+    expect(await planned(app)).toEqual([["Lend", 2_000_00]])
+    // The app was not open for so long that both happen in one run.
+    await nights(app, 400)
+    expect(await planned(app)).toEqual([["Meena pays back", 2_000_00]])
+  })
+
   it("does not keep its account from being closed once nothing is left of it", async () => {
     const app = await start([], [-3_000_00, 0])
     await plan(app, "Back to Ravi", 3_000_00, { accountId: other })
