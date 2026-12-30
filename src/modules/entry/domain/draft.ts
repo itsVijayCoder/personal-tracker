@@ -265,7 +265,7 @@ interface Figures {
 }
 
 /** Whether the amount stands for what the date takes that the screen was opened for. */
-export const isAsExpected = ({
+const isAsExpected = ({
   openedFor,
   filled,
   mode,
