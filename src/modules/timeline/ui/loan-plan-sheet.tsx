@@ -126,8 +126,6 @@ function WhatIsLeft({ plan, snapshot }: { plan: LoanPlan; snapshot: MoneySnapsho
   const { hidden } = usePreferences()
   const payer = snapshot.accounts.find(({ account }) => account.id === plan.payerId)?.account
   if (payer === undefined) return null
-  if (!countedIn(snapshot)(payer.id))
-    return <p>{payer.name} pays it. It is not counted in safe to spend, so that stays the same.</p>
   if (!isKnown(snapshot)) return <p>{payer.name} pays it.</p>
   const [now, then] = [
     safeToSpend(snapshot),
@@ -135,7 +133,9 @@ function WhatIsLeft({ plan, snapshot }: { plan: LoanPlan; snapshot: MoneySnapsho
   ]
   const text =
     now.raw === then.raw
-      ? "Until your next payday that changes nothing you can spend."
+      ? countedIn(snapshot)(payer.id)
+        ? "Until your next payday that changes nothing you can spend."
+        : "It is not counted in safe to spend, so that stays the same."
       : hidden
         ? "Safe to spend is another amount then."
         : then.raw < 0

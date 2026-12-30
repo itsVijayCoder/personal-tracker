@@ -181,6 +181,29 @@ describe("Make this my plan", () => {
     await planSays("Savings pays it. It is not counted in safe to spend, so that stays the same.")
   })
 
+  it("says what is safe when a payment of an account that is not counted spares one that is", async () => {
+    const paidFrom = { accountId: idOf("Savings") }
+    const once = { repeats: "once" } as const
+    await putBehind(
+      owing(
+        [
+          pays("Bike loan", 1_000_00, 0, paidFrom),
+          itemRow("Extra for the bike", {
+            ...({ entryKind: "move", label: "move", toAccountId: idOf("Bike loan") } as const),
+            ...{ amount: 1_000_00, startsOn: "2027-01-10", rule: once },
+          }),
+        ],
+        2_000_00,
+      ),
+    )
+    show()
+    // With the extra transfer it is gone in January, whatever is paid each month.
+    await debtSays(/in January/)
+    await makePlan(1)
+    // The bank keeps the 1,000 of the 10th, as Savings has cleared the loan by then.
+    await planSays(/Savings pays it\. Safe to spend is ₹50,000 then, not ₹49,000\./)
+  })
+
   it("shows the new facts when the payment was changed elsewhere, and stores those", async () => {
     show()
     await makePlan()
