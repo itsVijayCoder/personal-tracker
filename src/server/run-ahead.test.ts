@@ -41,9 +41,9 @@ it("builds what checks the input of each route", async () => {
 it("pays the made-up bills in every way, so that nothing of it runs first in a request", async () => {
   const commit = vi.fn().mockResolvedValue({ changeId: null })
   await runMoney({ commit })
-  // Two entries by themselves, one for a card, one for a bill, a part of what a friend is paid back,
-  // the end of that, the real statement of the card, and a balance.
-  expect(commit).toHaveBeenCalledTimes(10)
+  // Two entries by themselves, one for a card, one for a bill, what a friend is paid back, another day
+  // for that and its end, the real statement of the card, and a balance.
+  expect(commit).toHaveBeenCalledTimes(11)
   // The two jobs, which find nothing to do.
-  expect(commit.mock.calls.slice(8).map(([changes]) => changes as unknown)).toEqual([[], []])
+  expect(commit.mock.calls.slice(9).map(([changes]) => changes as unknown)).toEqual([[], []])
 })

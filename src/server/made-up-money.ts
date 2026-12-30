@@ -9,6 +9,7 @@ import {
   makeGetMonth,
   makePayBill,
   makeSaveEntry,
+  makeSaveItem,
   makeSettle,
   makeStatements,
   type StoredLists,
@@ -173,7 +174,8 @@ const money = {
   category: () =>
     Promise.resolve({ categoryId: "house", sums: [{ ...paid, categoryId: "house", entries: 1 }] }),
   lists: () => Promise.resolve(stored),
-  listsAndEntry: () => Promise.resolve(known),
+  listsAndEntry: (_: DateKey, id: string) =>
+    Promise.resolve(id === typed.id ? known : { ...known, entry: null }),
   listsAndDate: (_: DateKey, { itemId }: { itemId: string }) =>
     Promise.resolve(
       itemId === rent.id
@@ -220,8 +222,18 @@ export async function runMoney(
     { itemId: "rent", date: "2026-01-05", result: "paid", entry: input({}) },
     context,
   )
-  // A part of what is planned with a friend.
-  await makeSaveEntry(ports)(input({ ...toFriend, amount: 50 }), context)
+  // What is left of what is planned with a friend, and another day for it.
+  const { id, version, name, rule, toAccountId, goalId, isMainIncome } = back
+  const paidBack = input({ ...toFriend, id: "new", version: 0, amount: 90, note: "", fills: id })
+  await makeSaveEntry(ports)(paidBack, context)
+  await makeSaveItem(ports)(
+    {
+      ...{ id, version, entryKind: "move", label: "move", name, rule },
+      ...{ accountId: "bank", toAccountId, categoryId: null, goalId, isMainIncome },
+      ...{ startsOn: "2026-01-15", trialEnds: null, tracksUse: false, cancelUrl: null },
+    },
+    context,
+  )
   await makeEndItem(ports)({ id: back.id, version: back.version }, context)
   await makeConfirmStatement(ports)(
     { accountId: "card", statementDate: bill.statementDate, amount: 90, nextBill: [] },

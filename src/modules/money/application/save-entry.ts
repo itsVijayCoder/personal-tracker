@@ -54,7 +54,7 @@ export function entryToStore(
   const checksOf = (id: string) =>
     [...stored.checks, ...stored.cardChecks].filter(({ accountId }) => accountId === id)
   const rowFor = (before: StoredEntry | null): StoredEntry => ({
-    ...(before ?? { ...newRow(), clientId: null, personSince: null }),
+    ...(before ?? { ...newRow(input.id), clientId: null, personSince: null }),
     ...entryFrom(input, before, { now, checksOf }),
   })
   if (known !== null && isStoredAs(known.row, input)) {
