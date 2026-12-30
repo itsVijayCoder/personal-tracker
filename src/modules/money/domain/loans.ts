@@ -60,14 +60,13 @@ function inMonths(loan: LoanState) {
     ...{ interestFrom: Math.min(...months), wholeAfter: Math.max(...months), interest: 0 },
     /** How many of the others have happened, and the last day on which it was cleared. */
     ...{ happened: 0, goneOn: loan.addedUpTo },
-    lastBorrowed: others.findLastIndex(({ change }) => change < 0),
   }
 }
 type LoanInMonths = ReturnType<typeof inMonths>
 
 /** Whether anything is owed on it when a month begins, or will be. Once it is not, it never is. */
-const isOpen = ({ owed, happened, lastBorrowed }: LoanInMonths) =>
-  owed > 0 || happened <= lastBorrowed
+const isOpen = ({ owed, happened, others }: LoanInMonths) =>
+  owed > 0 || isOwed({ owed, others: others.slice(happened) })
 
 function pay(loan: LoanInMonths, most: Paise, on: DateKey): Paise {
   const paid = loanPayment(-loan.owed, most)
@@ -216,9 +215,10 @@ function payInMonth(month: number, open: readonly LoanInMonths[]): void {
   const handedOn = open
     .filter((loan) => loan.paidFrom <= month && !isOpen(loan))
     .reduce((sum, loan) => sum + loan.payment, 0)
-  const isBorrowed = ({ others }: LoanInMonths) =>
-    others.some(({ on, change }) => change < 0 && monthOf(on) === month)
-  const next = open.find((loan) => loan.owed > 0 || (isOpen(loan) && isBorrowed(loan)))
+  const leaves = ({ on, change }: LoanMove) => change < 0 && monthOf(on) === month
+  const next = open.find(
+    ({ owed, others }) => owed > 0 || isOwed({ owed, others: others.filter(leaves) }),
+  )
   const steps = open.flatMap((loan) => {
     const on = paymentDayIn(month, loan)
     const payment: Step = {

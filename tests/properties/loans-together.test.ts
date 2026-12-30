@@ -38,12 +38,18 @@ interface Loan {
   goneOn: DateKey
 }
 
-/** Whether more is moved out of it from a day on, in that month or whenever it is. */
-const isBorrowedFrom = ({ others }: Loan, from: DateKey, when: "this month" | "ever") =>
-  others.some(
-    ({ on, change }) =>
-      change < 0 && on >= from && (when === "ever" || monthOf(on) === monthOf(from)),
-  )
+/**
+ * Whether something is owed on it, or will be once more is moved out of it than was overpaid, in the
+ * month that begins or whenever it is.
+ */
+const isOwedFrom = ({ owed, others }: Loan, from: DateKey, when: "this month" | "ever") => {
+  let most = owed
+  for (const { on, change } of others) {
+    if (on < from || (when === "this month" && monthOf(on) !== monthOf(from))) continue
+    if (change < 0) most -= change
+  }
+  return most > 0
+}
 
 /**
  * The loans at the end of each day after `today`, for ever. Payments of cleared loans go to the next
@@ -71,10 +77,10 @@ function* eachDay(all: readonly LoanState[], really = false) {
   for (let day = addDays(today, 1); ; day = addDays(day, 1)) {
     if (!really && (day.endsWith("-01") || day === addDays(today, 1))) {
       handedOn = loans
-        .filter((loan) => loan.owed <= 0 && !isBorrowedFrom(loan, day, "ever"))
+        .filter((loan) => !isOwedFrom(loan, day, "ever"))
         .filter((loan) => isPaidIn(loan, day))
         .reduce((sum, loan) => sum + loan.state.payment, 0)
-      next = loans.find((loan) => loan.owed > 0 || isBorrowedFrom(loan, day, "this month"))
+      next = loans.find((loan) => isOwedFrom(loan, day, "this month"))
     }
     for (const loan of loans) {
       const charged = nextInterest(loan.state.terms, loan.from)

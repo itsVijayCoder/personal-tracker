@@ -544,6 +544,21 @@ describe("what paying extra changes", () => {
     expect(payoff({ ...drawn, others: others.slice(0, 12) })).toMatchObject({ ends: "on" })
   })
 
+  it("N34: hands on the payment of a loan that only what was overpaid is taken out of", () => {
+    const terms = { ...at12, rateBps: 0 }
+    const [addedUpTo, nextPayment] = ["2027-01-10", "2027-02-05"] as const
+    const owing = small({ terms, payment: 1_000_00, addedUpTo, nextPayment, owed: 6_000_00 })
+    const over: LoanState = {
+      ...{ ...owing, id: "other", owed: -1_000_00 },
+      others: [{ on: "2027-04-10", change: -1_000_00 }],
+    }
+    // 2,000 in February, March and April.
+    expect(payoffTogether([owing, over])).toMatchObject({ ends: "on", date: "2027-04-05" })
+    // One rupee more is borrowed. It stays, and is the next one in April, once it is that far.
+    const more: LoanState = { ...over, others: [{ on: "2027-04-10", change: -1_001_00 }] }
+    expect(payoffTogether([owing, more])).toMatchObject({ ends: "on", date: "2027-06-05" })
+  })
+
   it("can clear a loan that its own payment never would", () => {
     const stuck = small({ payment: 5_00 })
     expect(payoff(stuck)).toMatchObject({ ends: "never" })
