@@ -64,10 +64,11 @@ const add = <Id>(sums: Map<Id, Paise>, id: Id, amount: Paise) =>
   sums.set(id, (sums.get(id) ?? 0) + amount)
 
 /** Equal ones are in the order of their ids, so that a change that is taken back moves nothing. */
+const bySize = (a: Part<string | null>, b: Part<string | null>) =>
+  b.amount - a.amount || ((a.id ?? "") < (b.id ?? "") ? -1 : 1)
+
 const largestFirst = <Id extends string | null>(sums: ReadonlyMap<Id, Paise>): Part<Id>[] =>
-  [...sums]
-    .map(([id, amount]) => ({ id, amount }))
-    .sort((a, b) => b.amount - a.amount || ((a.id ?? "") < (b.id ?? "") ? -1 : 1))
+  [...sums].map(([id, amount]) => ({ id, amount })).sort(bySize)
 
 type ForItem = Pick<Entry, "itemId"> & { amount: Paise }
 
@@ -138,7 +139,7 @@ export function addUpMonth(
     byDay: [...byDay]
       .map(([date, day]) => ({ date, ...day }))
       .sort((a, b) => (a.date < b.date ? -1 : 1)),
-    byCategory: categories.sort((a, b) => b.amount - a.amount),
+    byCategory: categories.sort(bySize),
     byAccount: largestFirst(byAccount),
   }
 }

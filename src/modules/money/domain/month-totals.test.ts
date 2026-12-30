@@ -130,6 +130,15 @@ describe("a month added up", () => {
     }
   })
 
+  it("has equal main categories in one order, in whatever order the entries come", () => {
+    const spent = ["bills", "food", null].map((categoryId) =>
+      entry({ categoryId, amount: 700_00, date: "2026-12-06" }),
+    )
+    for (const entries of [spent, spent.toReversed()]) {
+      expect(total(entries).byCategory.map(({ id }) => id)).toEqual([null, "bills", "food"])
+    }
+  })
+
   it("splits it by day, with the part of each day that is everyday spending", () => {
     expect(month.byDay).toEqual([
       { date: "2026-12-05", spending: 22_000_00, everyday: 0 },
