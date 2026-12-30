@@ -29,23 +29,28 @@ const detailsOf = ({ items, uses }: StoredLists): MoneySnapshot["details"] =>
 /**
  * Since when somebody waits for what has not happened. The row that says so still has its time. One
  * that was never changed has null, as the scheduled job makes such rows for transfers to a card. Of
- * what is paid in parts, the last part says that the rest has not.
+ * what is paid in parts, the last part says that the rest has not, unless somebody said so later.
  */
 function waitsSince(stored: StoredLists) {
   const { items, settlements, statements, settings } = stored
   const dayOf = (updatedAt: number) => todayIn(updatedAt, settings.timeZone)
-  const inParts = items.flatMap((item) => {
-    const paid = partsOf(stored, item).map(({ updatedAt }) => updatedAt)
-    return paid.length === 0
-      ? []
-      : [[waitKey(item.id, item.startsOn), dayOf(Math.max(...paid))] as const]
-  })
+  const inParts = new Map(
+    items.flatMap((item) => {
+      const paid = partsOf(stored, item).map(({ updatedAt }) => updatedAt)
+      return paid.length === 0
+        ? []
+        : [[waitKey(item.id, item.startsOn), Math.max(...paid)] as const]
+    }),
+  )
   return Object.fromEntries([
-    ...inParts,
+    ...Array.from(inParts, ([key, last]) => [key, dayOf(last)] as const),
     ...settlements
       .filter(({ result }) => result === "reopened")
       .map(({ itemId, date, updatedAt, version }) => {
-        return [waitKey(itemId, date), version === 1 ? null : dayOf(updatedAt)] as const
+        const key = waitKey(itemId, date)
+        const last = inParts.get(key)
+        if (last !== undefined) return [key, dayOf(Math.max(last, updatedAt))] as const
+        return [key, version === 1 ? null : dayOf(updatedAt)] as const
       }),
     ...statements
       .filter((row) => row.reopened)
@@ -63,9 +68,13 @@ export function factsOf(rows: StoredLists, today: DateKey): MoneySnapshot {
   const items = stored.items
     .filter(({ status }) => status === "active")
     .map((row) => stateOf(stored, row, today))
-    // One that is over stays while an entry can still take the place of one that was assumed.
+    // One that is over stays while an entry can still take the place of one that was assumed. What
+    // was paid back in parts comes back when one of them changes, however old it is.
     .filter(
-      (state) => stillHappens(state, today) || state.settlements.some(({ date }) => date >= recent),
+      (state) =>
+        stillHappens(state, today) ||
+        state.settlements.some(({ date }) => date >= recent) ||
+        (state.plan?.parts.length ?? 0) > 0,
     )
   // Those of card bills are among the entries of the cards.
   const ofBills = stored.cardEntries.filter(({ assumed, itemId }) => assumed && itemId === null)

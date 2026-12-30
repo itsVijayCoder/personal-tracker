@@ -17,6 +17,7 @@ import {
   type EntrySaved,
   type Entry,
   loanTakes,
+  paysTheSame,
   type StoredEntry,
 } from "../domain"
 import { entryChange, type EntryStep } from "./after"
@@ -104,9 +105,14 @@ export const makeSettle =
     const nothing = () => nothingStored(stored, [paidBy?.accountId, paidBy?.toAccountId], today)
     const settled = (transactionId: string | null) =>
       settlementChange(stored, item, settlement, { date, result, transactionId }, context)
-    /** All of a date is paid by one entry, but one that pays somebody back can be paid in parts. */
-    const paidWith = (steps: readonly EntryStep[], id: string) =>
-      item.paysBack === null ? [settled(id)] : plansAfter(stored, steps, context)
+    /**
+     * All of a date is paid by one entry, but one that pays somebody back can be paid in parts. The
+     * entry may have paid a part of another one before, and `answered` is one that it ended.
+     */
+    const paidWith = (steps: readonly EntryStep[], id: string, answered: string | null = null) => [
+      ...(item.paysBack === null ? [settled(id)] : []),
+      ...plansAfter(stored, steps, context, answered),
+    ]
     const store = (
       changes: readonly Change<MoneyRows>[],
       about: { reopens?: readonly BillInput[]; label?: string } = {},
@@ -148,11 +154,14 @@ export const makeSettle =
     const typed = entryToStore(stored, known, input, context, item)
     const isPartOfIt = item.paysBack !== null && known?.row.itemId === itemId
     if (typed.isStored && (isItsOwn || isPartOfIt)) return nothing()
-    if (known?.settlement === null && known.row.itemId !== null && known.row.itemId !== itemId) {
+    const paidPart = known?.settlement === null && known.row.itemId !== null ? known.row : null
+    // A part of something else goes on paying that, unless it goes elsewhere now.
+    if (paidPart && paidPart.itemId !== itemId && paysTheSame(paidPart, typed.after)) {
       throw paysOther()
     }
     refuseOther(item, input)
     const opened = isItsOwn ? [] : turned(stored, known, input, context)
+    const ended = opened.length > 0 ? (known?.settlement?.itemId ?? null) : null
     if (paidBy !== null && !isItsOwn && !paidBy.assumed) {
       throw paidAlready()
     }
@@ -188,7 +197,7 @@ export const makeSettle =
       [
         ...opened,
         entryChange(step),
-        ...paidWith([...replaced, step], after.id),
+        ...paidWith([...replaced, step], after.id, ended),
         ...replaced.map(entryChange),
         ...paysElse(stored, { notFor: input.notFor, gone: replacedRows }, context),
       ],

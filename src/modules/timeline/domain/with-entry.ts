@@ -110,13 +110,15 @@ function plansAfter(
 
 /** What the change does to the items: a date is opened again, or paid. */
 function itemsAfter(snapshot: MoneySnapshot, change: EntryChange): readonly ItemState[] {
+  const { due, ...both } = change
   const isOfPlan = (entry: Entry | undefined) =>
     entry !== undefined &&
     snapshot.items.some(({ item, plan }) => {
-      const isIt = item.id === entry.itemId || plan?.parts.some(({ id }) => id === entry.id)
-      return item.paysBack !== null && isIt === true
+      // One that goes elsewhere now is still among the parts of what it paid before.
+      const isPart =
+        entry.itemId === both.before?.itemId && plan?.parts.some(({ id }) => id === entry.id)
+      return item.paysBack !== null && (item.id === entry.itemId || isPart === true)
     })
-  const { due, ...both } = change
   const [before, after] = [both.before, both.after].map((entry) =>
     isOfPlan(entry) ? undefined : entry,
   )

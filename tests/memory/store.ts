@@ -42,8 +42,29 @@ function apply(table: Table, change: Change<AnyRows>, now: number): void {
   table.set(row.id, frozen(structuredClone(row)))
 }
 
+/** What no two rows of a table may share, as in the database. Null is never the same as null. */
+type Unique<R> = { [T in keyof R & string]?: readonly (readonly (keyof R[T] & string)[])[] }
+
+function refuseTwins(rows: readonly Stored[], keys: readonly (readonly string[])[]): void {
+  for (const columns of keys) {
+    const seen = new Set<string>()
+    for (const row of rows) {
+      const cells = new Map<string, unknown>(Object.entries(row))
+      const values = columns.map((column) => cells.get(column) ?? null)
+      if (values.includes(null)) continue
+      const key = JSON.stringify(values)
+      if (seen.has(key)) throw new BrokenConstraint(`Two rows with the same ${columns.join(", ")}`)
+      seen.add(key)
+    }
+  }
+}
+
 /** Tables as plain objects, with the same `commit` as the database. Both pass the same tests. */
-export function memoryStore<R>(start: { [T in keyof R & string]: readonly (R[T] & Stored)[] }) {
+export function memoryStore<R>(
+  start: { [T in keyof R & string]: readonly (R[T] & Stored)[] },
+  unique: Unique<R> = {},
+) {
+  const keysOf = new Map(Object.entries<readonly (readonly string[])[] | undefined>(unique))
   const first = Object.entries<readonly Stored[]>(start)
   let tables = new Map<string, Table>(
     first.map(([name, rows]) => [
@@ -81,6 +102,9 @@ export function memoryStore<R>(start: { [T in keyof R & string]: readonly (R[T] 
       if (tableOf(change.table).get(id)?.version !== version) throw movedVersion()
     }
     for (const change of list) apply(tableOf(change.table), change, context.now)
+    for (const name of new Set(list.map(({ table }) => table))) {
+      refuseTwins([...tableOf(name).values()], keysOf.get(name) ?? [])
+    }
 
     const changeId = undo && own.length > 0 ? newId() : null
     if (changeId !== null) {

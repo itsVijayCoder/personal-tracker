@@ -4,6 +4,8 @@ import { draftOf, letsGo } from "../../src/modules/entry/domain"
 import {
   type EntryChange,
   type MoneySnapshot,
+  openPeople,
+  payingBack,
   safeToSpend,
   stillHappens,
   withEntry,
@@ -567,6 +569,149 @@ describe.each(moneyWorlds)("what is planned once with a person, in %s", (_, open
     const { version } = await stateIn(app, other.id)
     await app.saveEntry({ ...other, version, amount: 400_00 })
     expect(await planned(app)).toEqual([["Back to Ravi", 600_00]])
+  })
+
+  it("comes back when a part of it was less, also once its day passed with nothing left", async () => {
+    const app = await owed(-3_000_00, [back])
+    const part = paid(2_000_00, { id: newId() })
+    await app.saveEntry(paid(1_000_00, { id: newId() }))
+    await settle(app, part)
+    goTo(app, "2026-12-30")
+    await app.assumeBills()
+    const [before, was] = [await app.snapshot(), await safe(app)]
+    const known = await stateIn(app, part.id)
+    await app.saveEntry({ ...part, version: known.version, amount: 1_000_00 })
+    expect(await planned(app)).toEqual([["Back to Ravi", 1_000_00]])
+    expect(await safe(app)).toBe(was)
+    await saidIn(app, before, { before: known, after: { ...known, amount: 1_000_00 } })
+  })
+
+  it("says before it is saved what an old part changes, also after months", async () => {
+    const { app, part } = await inParts([2_000_00, 1_000_00])
+    goTo(app, "2027-03-31")
+    await app.assumeBills()
+    const [before, was] = [await app.snapshot(), await safe(app)]
+    const known = await stateIn(app, part.id)
+    await app.saveEntry({ ...part, version: known.version, amount: 1_000_00 })
+    expect(await planned(app)).toEqual([["Back to Ravi", 1_000_00]])
+    expect(await safe(app)).toBe(was)
+    await saidIn(app, before, { before: known, after: { ...known, amount: 1_000_00 } })
+  })
+
+  it("is paid once when it was moved to another day after its payment was less", async () => {
+    const { app, part } = await inParts([3_000_00])
+    await app.saveEntry({ ...part, version: 1, amount: 1_000_00 })
+    await app.saveItem({ ...formOf(back, "2027-01-02"), version: 1, amount: 2_000_00 })
+    expect(await planned(app)).toEqual([["Back to Ravi", 2_000_00]])
+    const moved = (await app.rows("items")).find(({ endsOn }) => endsOn === null)
+    const [before, last] = [await app.snapshot(), paid(2_000_00, { id: newId() })]
+    const day = { itemId: moved?.id ?? "", date: "2027-01-02" } as const
+    await app.settle({ ...day, result: "paid", entry: last })
+    expect(await balances(app)).toEqual([30_000_00, 0])
+    expect(await planned(app)).toEqual([])
+    const after = { ...(await stateIn(app, last.id)), itemId: day.itemId }
+    await saidIn(app, before, { after, due: day.date })
+    await app.saveEntry({ ...last, version: 1, amount: 500_00 })
+    expect(await planned(app)).toEqual([["Back to Ravi", 1_500_00]])
+  })
+
+  it("asks about the rest some days after the last part, also when it was opened again before", async () => {
+    const plan = payBack("Back to Ravi", 3_000_00, { startsOn: "2026-12-26" })
+    const app = await owed(-3_000_00, [plan])
+    const waits = async () =>
+      findCards(await app.home(), String).filter(({ key }) => key.startsWith("waits:"))
+    goTo(app, "2026-12-27")
+    await app.assumeBills()
+    const day = { itemId: plan.id, date: "2026-12-26" } as const
+    await app.settle({ ...day, result: "reopened" })
+    goTo(app, "2026-12-30")
+    expect(await waits()).toHaveLength(1)
+    await settle(app, paid(1_000_00, { date: "2026-12-30" }), day.date)
+    expect(await waits()).toEqual([])
+    goTo(app, "2027-01-02")
+    expect(await waits()).toHaveLength(1)
+  })
+
+  it.each([[[2_000_00]], [[2_000_00, 1_000_00]]])(
+    "lets a part of it (%j) pay something else that is planned, once it went there",
+    async (amounts) => {
+      const other = idOf("Other bank")
+      const move = payBack("To the other bank", 2_000_00, { toAccountId: other, paysBack: null })
+      const {
+        app,
+        part,
+        last = part,
+      } = await inParts(amounts, [back, { ...move, startsOn: "2026-12-26" }])
+      const [before, known] = [await app.snapshot(), await stateIn(app, last.id)]
+      const { version, amount } = known
+      const entry = { ...last, version, toAccountId: other }
+      const bill = last === part ? {} : ({ bill: "reopened" } as const)
+      await app.settle({
+        ...({ itemId: move.id, date: "2026-12-26", result: "paid" } as const),
+        entry: { ...entry, ...bill },
+      })
+      const rest = last === part ? 3_000_00 : amount
+      expect(await planned(app)).toEqual([["Back to Ravi", rest]])
+      expect((await app.lists()).people).toMatchObject([{ balance: 0 - rest }])
+      const after = { ...known, toAccountId: other, itemId: move.id }
+      await saidIn(app, before, { before: known, after, due: "2026-12-26" })
+    },
+  )
+
+  it.each([
+    ["all", 1_000_00, "reopened"],
+    ["all", 1_000_00, "skipped"],
+    ["a part", 3_000_00, "reopened"],
+  ] as const)(
+    "gives back %s of ₹%i when its payment was to somebody else, whom you owe as well (%s)",
+    async (_, amount, bill) => {
+      const meena = idOf("Meena")
+      const plan = { ...back, amount, paysBack: amount }
+      const toMeena = payBack("Back to Meena", 1_000_00, { toAccountId: meena, startsOn: soon })
+      const app = await open({
+        accountTypes: startTypes,
+        accounts: [accountRow("Main bank"), personRow("Ravi"), personRow("Meena")],
+        balanceChecks: [
+          checkRow("Main bank", 33_000_00),
+          checkRow("Ravi", 0 - amount),
+          checkRow("Meena", -1_000_00),
+        ],
+        categories: startCategories,
+        items: [plan, toMeena],
+      })
+      const entry = paid(1_000_00)
+      await settle(app, entry)
+      const isAll = amount === entry.amount
+      await app.settle({
+        ...({ itemId: toMeena.id, date: soon, result: "paid" } as const),
+        entry: { ...entry, version: 1, toAccountId: meena, ...(isAll && { bill }) },
+      })
+      expect(await planned(app)).toEqual(bill === "skipped" ? [] : [["Back to Ravi", amount]])
+      const stillOpen = (await app.lists()).people.map(({ name, balance }) => [name, balance])
+      expect(stillOpen.toSorted()).toEqual([
+        ["Meena", 0],
+        ["Ravi", 0 - amount],
+      ])
+    },
+  )
+
+  it("has nothing left while something is open with somebody else, whose page still opens", async () => {
+    const meena = idOf("Meena")
+    const app = await open({
+      accountTypes: startTypes,
+      accounts: [accountRow("Main bank"), personRow("Ravi"), personRow("Meena")],
+      balanceChecks: [
+        checkRow("Main bank", 33_000_00),
+        checkRow("Ravi", -3_000_00),
+        checkRow("Meena", 500_00),
+      ],
+      categories: startCategories,
+      items: [payBack("Back to Ravi", 3_000_00)],
+    })
+    await app.saveEntry(paid(3_000_00))
+    const snapshot = await app.snapshot()
+    expect(openPeople(snapshot)).toEqual([{ id: meena, name: "Meena", balance: 500_00, due: null }])
+    expect(payingBack(snapshot, { id: meena, balance: 500_00 })).toEqual([])
   })
 
   it("lends more when all that was planned first is typed again", async () => {

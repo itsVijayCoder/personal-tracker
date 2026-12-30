@@ -27,6 +27,8 @@ export const payingBack = (
   items
     .flatMap((state): PayingBack[] => {
       const { entryKind: kind, accountId, toAccountId, amount } = state.item
+      // One with nothing left stays among the facts until its day is over.
+      if (amount === 0) return []
       const change = kind === "move" ? changeOf({ kind, accountId, toAccountId, amount }, id) : 0
       if (change === 0 || Math.sign(change) === Math.sign(balance)) return []
       const waiting = openOccurrences(state, today, today).map(({ due }) => due)
@@ -153,25 +155,30 @@ interface PlanStep {
 
 /**
  * What is said of the day of a plan after that. It is paid once all of it is, or by time. Less than
- * was paid before opens it again. Null when what was said of it holds: a part says nothing, as what is
- * left is worked out.
+ * was paid before opens it again, also when its day had passed with nothing left. Null when what was
+ * said of it holds: a part says nothing, as what is left is worked out. One that has ended, or was
+ * moved to another day, has no day of its own.
  */
 export function dayOfPlan(
   { was, now, by, inFull = false }: PlanStep,
   isPerson: IsPerson,
 ): Settlement | null {
-  const { id: itemId, startsOn: date } = now.item
+  const { id: itemId, startsOn: date, endsOn } = now.item
+  if (endsOn !== null && endsOn < date) return null
   const known = now.settlements.find((one) => one.date === date)
-  if (known?.result === "skipped") return null
   const [before, rest] = [restOf(was, isPerson), restOf(now, isPerson)]
   const reopened = { itemId, date, result: "reopened", transactionId: null } as const
-  const paid = by && ({ itemId, date, result: "paid", transactionId: by.id } as const)
-  if (known?.result !== "paid") {
-    return rest === 0 || inFull || by?.assumed === true ? paid : null
+  const paidBy = ({ id }: Pick<Entry, "id">) =>
+    ({ itemId, date, result: "paid", transactionId: id }) as const
+  if (known === undefined || known.result === "reopened") {
+    return by && (rest === 0 || inFull || by.assumed) ? paidBy(by) : null
   }
   if (rest > before) return reopened
-  const isThere = planOf(now).parts.some(({ id }) => id === known.transactionId)
-  return isThere ? null : (paid ?? reopened)
+  const { parts } = planOf(now)
+  if (known.result === "skipped" || parts.some(({ id }) => id === known.transactionId)) return null
+  // The entry that ended it is gone, and what the others pay is all of it still.
+  const payer = by ?? parts.at(-1)
+  return payer ? paidBy(payer) : reopened
 }
 
 /** A plan once `before` pays nothing of it any more, and `after` does. */

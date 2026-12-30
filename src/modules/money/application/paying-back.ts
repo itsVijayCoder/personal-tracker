@@ -110,12 +110,13 @@ export function leftFor(
 
 /**
  * What is said of the days of what pays somebody back, once entries that pay a part of it come, change
- * or go. Nothing for any other item.
+ * or go. Nothing for any other item, or for `answered`, of which somebody has said it already.
  */
 export function plansAfter(
   stored: StoredLists,
   steps: readonly EntryStep[],
   context: Context,
+  answered: string | null = null,
 ): Changes {
   const { today } = context
   const ids = new Set(
@@ -130,14 +131,19 @@ export function plansAfter(
   const then = storedAfter(stored, steps.map(entryChange), today)
   const isPerson = (id: string) =>
     stored.accounts.some((one) => one.id === id && one.holder === "person")
-  const by = steps
-    .flatMap(({ after }) => (after?.itemId && after.date <= today ? [after] : []))
-    .at(-1)
+  const payerOf = (seriesId: string) =>
+    steps
+      .flatMap(({ after }) => (after !== null && after.date <= today ? [after] : []))
+      .filter(({ itemId }) =>
+        stored.items.some((one) => one.id === itemId && one.seriesId === seriesId),
+      )
+      .at(-1) ?? null
   return stored.items
     .filter(({ seriesId, paysBack }) => paysBack !== null && series.has(seriesId))
+    .filter(({ id }) => id !== answered)
     .flatMap((row) => {
       const [was, now] = [stateOf(stored, row, today), stateOf(then, row, today)]
-      const said = dayOfPlan({ was, now, by: by ?? null }, isPerson)
+      const said = dayOfPlan({ was, now, by: payerOf(row.seriesId) }, isPerson)
       if (said === null) return []
       const { date, result, transactionId } = said
       const known = stored.settlements.find((one) => one.itemId === row.id && one.date === date)
