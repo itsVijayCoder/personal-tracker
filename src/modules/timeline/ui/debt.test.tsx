@@ -238,7 +238,7 @@ describe("Make this my plan", () => {
       await debtSays(/in January/)
       await makePlan(1)
       await planSays(
-        /Savings pays it\. You would then no longer be ₹1,000 short of your cushion and bills\./,
+        /Savings pays it\. You would then no longer be ₹1,000 short of your cushion and bills, and safe to spend is ₹0\./,
       )
     })
   })
