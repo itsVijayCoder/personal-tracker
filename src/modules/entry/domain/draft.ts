@@ -265,14 +265,7 @@ interface Figures {
 }
 
 /** Whether the amount stands for what the date takes that the screen was opened for. */
-const isAsExpected = ({
-  openedFor,
-  filled,
-  mode,
-  toAccountId,
-  notFor,
-  editing,
-}: Draft): boolean =>
+const isAsExpected = ({ openedFor, filled, mode, toAccountId, notFor, editing }: Draft): boolean =>
   openedFor?.fills === true &&
   filled &&
   editing === null &&
