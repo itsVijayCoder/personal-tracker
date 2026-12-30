@@ -157,7 +157,7 @@ function follow(snapshot: Facts, until: DateKey) {
       if (!date.awaited) {
         const paid = toAccountId === null ? undefined : loans.get(toAccountId)
         amount = paid?.takes(date, amount) ?? amount
-        loans.get(accountId)?.takes(date, -amount)
+        loans.get(accountId)?.takes(date, kind === "in" ? amount : -amount)
       }
       if (amount === 0) return []
       return [

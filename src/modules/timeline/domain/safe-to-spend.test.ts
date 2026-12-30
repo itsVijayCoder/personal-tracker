@@ -631,6 +631,14 @@ describe("two payments that clear a loan on one day", () => {
     expect(taken("b", "a")).toEqual(all)
   })
 
+  it("find less owed once money has come in on the loan", () => {
+    const pay = { entryKind: "move", toAccountId: "loan", amount: 5_000_00 } as const
+    const back = { id: "back", accountId: "loan", entryKind: "in", amount: 300_00 } as const
+    const items = open(once("2026-12-29", { id: "a", ...pay }), once("2026-12-28", back), salary())
+    const accounts = [holds(bank, 16_000_00), holds(loan, -1_000_00)]
+    expect(safeToSpend(given({ accounts, items })).raw).toBe(5_300_00)
+  })
+
   it("are taken in the order of their days when one was due before today", () => {
     const pay = (accountId: string, due: DateKey) =>
       once(due, { id: accountId, entryKind: "move", accountId, toAccountId: "loan" })
