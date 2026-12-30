@@ -474,6 +474,30 @@ describe.each(moneyWorlds)("the real figure of an account on %s", (_, open) => {
       expect(await entries()).toHaveLength(1)
     })
 
+    it("takes no payment that was opened again, of a day before which all was paid", async () => {
+      const items = [terms, loanPayment("Early payment", ago(20), 3_000)]
+      await start({
+        ...{ holds: { "Main bank": 20_000, "Bike loan": -3_000 }, items },
+        checkedOn: { "Main bank": ago(25), "Bike loan": ago(25) },
+      })
+      const day = { itemId: idOf("Early payment"), date: ago(20) }
+      await app.settle({ ...day, result: "reopened" })
+      const move = {
+        ...({ version: 0, kind: "move", amount: rupees(3_000), note: "" } as const),
+        ...{ categoryId: null, beforeCheck: false, toBeforeCheck: false, notFor: [day.itemId] },
+      }
+      const paid = { accountId: bank, toAccountId: loan, date: ago(22) }
+      const lent = { accountId: loan, toAccountId: bank, date: ago(15) }
+      await app.saveEntry({ ...move, id: newId(), ...paid })
+      await app.saveEntry({ ...move, id: newId(), ...lent })
+      expect(await holds(loan)).toBe(-3_000)
+      const was = safeToSpend(await app.snapshot()).raw
+      await check(loan, -3_000)
+      expect(safeToSpend(await app.snapshot()).raw).toBe(was)
+      await app.assumeBills()
+      expect([await holds(loan), await holds(bank)]).toEqual([-3_000, 20_000])
+    })
+
     it("does not take a card bill as paid because a transfer to that card was not made", async () => {
       const toCard = once("To the card", ago(4), 3_000, {
         ...{ entryKind: "move", label: "move", toAccountId: card },
