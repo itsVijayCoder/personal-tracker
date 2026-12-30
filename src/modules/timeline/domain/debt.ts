@@ -6,7 +6,7 @@ import {
   type Payoff,
   payoff,
 } from "@/modules/money/domain"
-import { addMonths, type DateKey } from "@/shared/date"
+import type { DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 import { isLoanPayment, type ItemState } from "./item"
 import { plannedUntil } from "./movements"
@@ -98,7 +98,13 @@ export function nextPayment(
   facts: Facts,
   loanId: string,
 ): { date: DateKey; amount: Paise; payerId: string } | null {
-  const next = plannedUntil(facts, addMonths(facts.today, 2)).find(
+  const { items, today } = facts
+  // Months that are paid already can lie before it.
+  const until = paymentsOf(items, loanId).reduce<DateKey>((last, payment) => {
+    const next = nextOpen(payment, today)
+    return next !== null && next > last ? next : last
+  }, today)
+  const next = plannedUntil(facts, until).find(
     ({ item, awaited }) => !awaited && isLoanPayment(item) && item.toAccountId === loanId,
   )
   return next === undefined

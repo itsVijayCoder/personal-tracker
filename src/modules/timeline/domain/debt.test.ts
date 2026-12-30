@@ -171,6 +171,17 @@ describe("what leaves next for a loan", () => {
     })
   })
 
+  it("is known also when the next months are paid already", () => {
+    const facts = owing("2026-12-25", 6_000_00)
+    const ahead = (["2027-01-05", "2027-02-05", "2027-03-05"] as const).map((date) => ({
+      ...{ itemId: "pays-loan", date, result: "paid", transactionId: date },
+    })) satisfies ItemState["settlements"]
+    const items = facts.items.map((state) => ({ ...state, settlements: ahead }))
+    expect(nextPayment({ ...facts, items }, "loan")).toEqual({
+      ...{ date: "2027-04-05", amount: 3_000_00, payerId: "bank" },
+    })
+  })
+
   it("is nothing once nothing is owed", () => {
     expect(nextPayment(owing("2026-12-25", 0), "loan")).toBeNull()
   })
