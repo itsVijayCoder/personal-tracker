@@ -23,6 +23,7 @@ import {
   goalRow,
   idOf,
   itemRow,
+  personRow,
   typeOf,
 } from "../../../../tests/fixtures/lists"
 import { refuse } from "../../../../tests/helpers/fake-server"
@@ -400,6 +401,34 @@ describe("a planned transfer to a loan", () => {
     await press("It is done")
     await gone("Extra")
     expect(await balance("Bike loan")).toBe(0)
+  })
+
+  it("that somebody else pays takes no more either, and the rest stays planned", async () => {
+    const back = itemRow("Ravi pays back", {
+      ...({ entryKind: "move", label: "move", accountId: idOf("Ravi") } as const),
+      ...{ toAccountId: idOf("Bike loan"), amount: 5_000_00, since: 1 },
+      ...({ rule: { repeats: "once" }, startsOn: "2026-12-24" } as const),
+    })
+    await putBehind({
+      accounts: [
+        accountRow("Main bank"),
+        accountRow("Bike loan", { position: 1, typeId: typeOf("Loan").id }),
+        personRow("Ravi"),
+      ],
+      balanceChecks: [
+        ...[checkRow("Main bank", 40_000_00), checkRow("Bike loan", -1_000_00)],
+        checkRow("Ravi", 5_000_00),
+      ],
+      items: [back, monthlyPayment],
+    })
+    await show()
+    await userEvent.click(row(/Ravi pays back/))
+    await says(sheet("Ravi pays back"), "It is done means ₹1,000 today.")
+    await press("It is done")
+    await gone("Ravi pays back")
+    expect(await balance("Bike loan")).toBe(0)
+    expect(await balance("Ravi")).toBe(4_000_00)
+    await says(part("Transfers"), /Ravi pays back.*₹4,000/)
   })
 
   it("can only be skipped once nothing is owed any more", async () => {

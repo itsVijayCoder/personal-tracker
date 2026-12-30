@@ -25,6 +25,7 @@ export {
 } from "./debt"
 export { entryFor } from "./item-entry"
 export {
+  cappedBy,
   type CheckRow,
   momentIn,
   plannedRows,
@@ -90,7 +91,7 @@ export {
   plannedUntil,
 } from "./movements"
 export {
-  isAllOf,
+  allOf,
   isSameWay,
   leftOfPlans,
   type OpenPerson,

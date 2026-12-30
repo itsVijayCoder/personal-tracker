@@ -77,7 +77,7 @@ export function entryToStore(
     }),
   )
   const after = rowFor(before)
-  if (before === null) refuseOld(stored, after, typed.fills, { today })
+  if (before === null) refuseOld(stored, after, typed.fills, { today, paid: after })
   return { before, after, isStored: false }
 }
 

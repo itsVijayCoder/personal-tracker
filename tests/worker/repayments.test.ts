@@ -297,6 +297,38 @@ describe.each(moneyWorlds)("what is planned once to pay somebody back, in %s", (
     expect(await inBank(app)).toBe(30_000_00)
   })
 
+  it.each([
+    ["It is done", (id: string) => id],
+    ["Paid back", () => ravi],
+  ])("A47: takes %s into a loan for what is owed there, and no more", async (_name, fills) => {
+    const loan = accountRow("Bike loan", { typeId: typeOf("Loan").id, position: 1 })
+    const app = await open({
+      ...{ accountTypes: startTypes, accounts: [accountRow("Main bank"), loan, personRow("Ravi")] },
+      balanceChecks: [
+        ...[checkRow("Main bank", 33_000_00), checkRow("Bike loan", -1_000_00)],
+        checkRow("Ravi", 5_000_00),
+      ],
+      categories: startCategories,
+      items: [
+        itemRow("Bike loan payment", {
+          ...{ entryKind: "move", label: "loan", toAccountId: loan.id, seriesId: loan.id },
+          ...{ rateBps: 0, amount: 500_00, startsOn: "2027-01-05" },
+        }),
+      ],
+    })
+    const sides = { accountId: ravi, toAccountId: loan.id }
+    const { form } = await plan(app, "Ravi pays back", 5_000_00, { ...sides, startsOn: today })
+    const all = { ...sides, fills: fills(form.id) }
+    expect(await refusal(pay(app, 5_000_00, all))).toBe(changed)
+    expect(await refusal(pay(app, 900_00, all))).toBe(changed)
+    await pay(app, 1_000_00, all)
+    expect((await app.account("Bike loan")).balance).toBe(0)
+    expect(await planned(app)).toContainEqual(["Ravi pays back", 4_000_00])
+    // Another account takes the rest.
+    await pay(app, 4_000_00, { ...all, toAccountId: bank })
+    expect((await app.lists()).people).toMatchObject([{ name: "Ravi", balance: 0 }])
+  })
+
   it("A23: refuses a filled amount for a day to come once it was paid, and stores it once", async () => {
     const app = await start([], [3_000_00, 0])
     const sides = { accountId: ravi, toAccountId: bank }

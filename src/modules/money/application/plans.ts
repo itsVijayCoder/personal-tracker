@@ -1,4 +1,5 @@
-import { isAllOf, leftOfPlans, roomFor, type StoredItem } from "@/modules/timeline/domain"
+import { allOf, cappedBy, leftOfPlans, roomFor, type StoredItem } from "@/modules/timeline/domain"
+import type { Entry } from "../domain"
 import type { Change } from "@/shared/commit"
 import { addDays } from "@/shared/date"
 import { AppError } from "@/shared/errors"
@@ -112,13 +113,19 @@ export function endPlansOf(stored: StoredLists, accountId: string, when: When): 
 export const oldAmount = () =>
   new AppError("conflict", "Something else is open by now. Look at the amount and save it again.")
 
-/** Refuses an amount that the app filled in for all of something, when that is another one by now. */
+/**
+ * Refuses an amount that the app filled in for all of something, when that is another one by now.
+ * What is `paid` to a loan is no more than is owed on it.
+ */
 export function refuseOld(
   stored: StoredLists,
-  entry: Parameters<typeof isAllOf>[2],
+  entry: Parameters<typeof allOf>[2] & Pick<Entry, "amount">,
   fills: string | undefined,
-  { today }: Pick<Context, "today">,
+  { today, paid = null }: Pick<Context, "today"> & { paid?: Entry | null },
 ): void {
-  if (fills === undefined || isAllOf(factsOf(stored, today), fills, entry)) return
-  throw oldAmount()
+  if (fills === undefined) return
+  const facts = factsOf(stored, today)
+  const all = allOf(facts, fills, entry)
+  const taken = all !== null && paid ? cappedBy(facts, { ...paid, amount: all }).amount : all
+  if (taken !== entry.amount) throw oldAmount()
 }

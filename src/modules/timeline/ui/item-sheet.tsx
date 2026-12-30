@@ -26,6 +26,7 @@ import { newId } from "@/shared/id"
 import {
   type AccountState,
   amountDue,
+  cappedBy,
   everyText,
   isAskedOf,
   knownFrom,
@@ -179,19 +180,18 @@ function HasCome({ one, snapshot, held, onSkip, onPay }: HasComeProps) {
   const about = { itemId: item.id, date: due }
   const day = due === today ? "today" : dateText(due, today)
   const { entryKind: kind, accountId, toAccountId, categoryId } = item
-  // A loan takes no more than is owed on it.
-  const taken = amountDue(snapshot, { itemId: item.id, due })
-  const amount = taken ?? item.amount
-  const isCleared = taken === null && !held.isHeld
   // Of today, not of the day it was due: a check since then would not know of it.
-  const entry = {
-    ...{ id, version: 0, kind, accountId, toAccountId, amount, categoryId },
+  const whole = {
+    ...{ id, version: 0, kind, accountId, toAccountId, categoryId },
     ...{ date: today, note: item.name, ...before },
+    amount: amountDue(snapshot, { itemId: item.id, due }) ?? 0,
   }
-  const typed = {
-    entry: entryFrom(entry, null, knownFrom(snapshot)),
-    before: [],
-  }
+  // A loan takes no more than is owed on it, whoever pays it.
+  const paid = cappedBy(snapshot, entryFrom(whole, null, knownFrom(snapshot)))
+  const isCleared = paid.amount === 0 && !held.isHeld
+  const { amount } = paid
+  const entry = { ...whole, amount }
+  const typed = { entry: paid, before: [] }
   const bills = billOffersFor(said, typed, snapshot)
   const paysBill = billPaid(bills, typed, snapshot)
   const isDoubtful = bills.some(({ bill }) => bill.taken > 0)

@@ -11,6 +11,7 @@ import {
   itemRow,
   personRow,
   startTypes,
+  typeOf,
 } from "../../../../tests/fixtures/lists"
 import { settingsRow } from "../../../../tests/fixtures/settings"
 import { openMoney } from "../../../../tests/memory/money-app"
@@ -209,6 +210,44 @@ describe("what was filled in to pay somebody back", () => {
     const now = { lists: await app.lists(), snapshot: await app.snapshot() }
     expect(toEntry(withDebt(all, now))).toMatchObject({ amount: 970_00, fills: ravi })
     expect(toEntry(withDebt(plan, now))).toMatchObject({ amount: 600_00, fills: planned.id })
+  })
+
+  it("is no more than is owed on the loan that it goes to", async () => {
+    const loan = accountRow("Bike loan", { typeId: typeOf("Loan").id, position: 1 })
+    const owes = async (owed: number) => {
+      const app = await openMoney({
+        accountTypes: startTypes,
+        accounts: [accountRow("Main bank"), loan, personRow("Ravi")],
+        balanceChecks: [
+          ...[checkRow("Main bank", 20_000_00), checkRow("Bike loan", -owed)],
+          checkRow("Ravi", 1_370_00),
+        ],
+        items: [
+          planned,
+          itemRow("Bike loan payment", {
+            ...{ entryKind: "move", label: "loan", toAccountId: loan.id, seriesId: loan.id },
+            ...{ rateBps: 0, startsOn: "2027-01-05" },
+          }),
+        ],
+        settings: [settingsRow({ payAccountId: bank, incomeAccountId: bank })],
+      })
+      const [there, now] = [await app.lists(), await app.snapshot()]
+      const all = draftToPayBack({ id: ravi, balance: 1_370_00 }, there, inFull("all"))
+      const draft = { ...all, toAccountId: loan.id }
+      return { draft: withDebt(draft, { lists: there, snapshot: now }), there, app }
+    }
+    const { draft, app } = await owes(300_00)
+    expect(toEntry(draft)).toMatchObject({ amount: 300_00, fills: ravi })
+    await app.saveEntry(toEntry(draft))
+    expect((await app.account("Bike loan")).balance).toBe(0)
+    // Less than anybody may type.
+    const last = await owes(50)
+    expect(toEntry(last.draft)).toMatchObject({ amount: 50 })
+    expect(missing(last.draft, last.there, today)).toBeNull()
+    expect(missing({ ...last.draft, filled: false }, last.there, today)).toBe("Use ₹1 or more")
+    await last.app.saveEntry(toEntry(last.draft))
+    // Nothing is owed there, so there is nothing to fill in.
+    expect((await owes(0)).draft).toMatchObject({ filled: false, keypad: { written: "" } })
   })
 
   it("is an amount like any other once somebody types it, or it goes another way", async () => {

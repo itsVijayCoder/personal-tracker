@@ -9,7 +9,6 @@ import {
   isHidden,
   mayHaveGoal,
   isStoredAs,
-  loanTakes,
   type ListedAccount,
   type ListedPerson,
   type MoneyLists,
@@ -18,6 +17,7 @@ import {
 } from "@/modules/money/domain"
 import {
   amountDue,
+  cappedBy,
   cancelLink,
   knownFrom,
   type MoneySnapshot,
@@ -285,19 +285,19 @@ export function amountIn(draft: Draft): SumResult {
   return isLeft && sum.problem === "too-little" && sum.amount > 0 ? { ...sum, problem: null } : sum
 }
 
+/** What is really paid of an amount: no more than is owed on the loan that it goes to. */
+function paidOf(amount: Paise, draft: Draft, snapshot: MoneySnapshot): Paise {
+  const { mode, accountId, date } = draft
+  if (amount === 0 || accountId === null || mode !== "move" || date > snapshot.today) return amount
+  const filled = toEntry({ ...draft, keypad: keypadOf(amount) })
+  return cappedBy(snapshot, entryFrom(filled, null, knownFrom(snapshot))).amount
+}
+
 function withDue(draft: Draft, snapshot: MoneySnapshot | undefined): Draft {
   const { openedFor } = draft
   if (openedFor === null || !snapshot || !isAsExpected(draft)) return draft
   const due = amountDue(snapshot, openedFor)
-  if (due === null) return draft
-  const filled = { ...draft, keypad: keypadOf(due) }
-  const loan = snapshot.accounts.find(
-    ({ account }) => account.id === draft.toAccountId && account.holder === "me" && account.loan,
-  )
-  if (loan === undefined || draft.accountId === null) return filled
-  const written = entryFrom(toEntry(filled), null, knownFrom(snapshot))
-  const taken = loanTakes(loan, written, snapshot.today)
-  return taken === 0 ? filled : { ...draft, keypad: keypadOf(taken) }
+  return due === null ? draft : { ...draft, keypad: keypadOf(paidOf(due, draft, snapshot) || due) }
 }
 
 /**
@@ -313,7 +313,8 @@ export function withDebt(draft: Draft, figures: Figures | null): Draft {
       : "cardId" in paysOff
         ? debtOf(paysOff, figures)
         : openOf(paysOff, draft, figures.snapshot)
-  return { ...draft, keypad: owed > 0 ? keypadOf(owed) : emptyKeypad, filled: owed > 0 }
+  const paid = figures === null || owed <= 0 ? 0 : paidOf(owed, draft, figures.snapshot)
+  return { ...draft, keypad: paid > 0 ? keypadOf(paid) : emptyKeypad, filled: paid > 0 }
 }
 
 /** What is still to be paid back, the way that the draft goes. */
