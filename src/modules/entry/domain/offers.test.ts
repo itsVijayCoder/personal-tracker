@@ -612,6 +612,24 @@ describe("opened for a payment of a loan", () => {
     expect(toLoan.map(({ amount }) => amount)).toEqual([2_800_00, 200_00])
   })
 
+  it("was paid in full where a check of the loan had it already", async () => {
+    await openOn("2027-01-05", "move", [last], {
+      accounts: [accountRow("Bike loan", { position: 3, typeId: typeOf("Loan").id })],
+      checks: [checkRow("Bike loan", -500_00, { date: "2027-01-05" })],
+    })
+    const item = facts.items.find((one) => one.item.id === last.id)?.item
+    if (item === undefined) throw new Error("no item")
+    const about = { due: "2027-01-05", date: facts.today, amount: 500_00 } as const
+    now = draftToSettle(item, { id: idOf("new"), ...about })
+    expect(amountOf(shown().keypad).amount).toBe(500_00)
+    act({ do: "beforeCheck", side: "to", is: true })
+    expect(amountOf(shown().keypad).amount).toBe(2_000_00)
+    await send()
+    await look()
+    expect(facts.accounts.find(({ account }) => account.id === loan)?.balance).toBe(-500_00)
+    expect((await held()).bank).toBe(48_000_00)
+  })
+
   it("leaves out the interest of the days after the one on which it was paid", async () => {
     await openOn("2027-01-09", "move", [{ ...last, rateBps: 12_00 }], {
       accounts: [accountRow("Bike loan", { position: 3, typeId: typeOf("Loan").id })],

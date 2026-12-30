@@ -304,7 +304,9 @@ function paidOf(amount: Paise, draft: Draft, snapshot: MoneySnapshot): Paise {
 function withDue(draft: Draft, snapshot: MoneySnapshot | undefined): Draft {
   const { openedFor } = draft
   if (openedFor === null || !snapshot || !isAsExpected(draft)) return draft
-  const due = amountDue(snapshot, openedFor)
+  const item = snapshot.items.find((one) => one.item.id === openedFor.itemId)?.item
+  // What is owed now is what was left after a payment that the figure had already.
+  const due = (draft.toBeforeCheck && item?.amount) || amountDue(snapshot, openedFor)
   return due === null ? draft : { ...draft, keypad: keypadOf(paidOf(due, draft, snapshot) || due) }
 }
 

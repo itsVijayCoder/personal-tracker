@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { page, userEvent } from "vitest/browser"
 import { useNotice } from "@/client/stores/notice"
+import type { DateKey } from "@/shared/date"
 import {
   amountIs,
   balance,
@@ -372,13 +373,13 @@ describe("a planned transfer to a loan", () => {
     ...{ seriesId: idOf("Bike loan"), amount: 2_000_00, rateBps: 0, rule: monthly(5) },
     ...{ startsOn: "2027-01-05", categoryId: null },
   })
-  const owing = (owed: number) =>
+  const owing = (owed: number, checked: { date?: DateKey } = {}) =>
     putBehind({
       accounts: [
         accountRow("Main bank"),
         accountRow("Bike loan", { position: 1, typeId: typeOf("Loan").id }),
       ],
-      balanceChecks: [checkRow("Main bank", 40_000_00), checkRow("Bike loan", -owed)],
+      balanceChecks: [checkRow("Main bank", 40_000_00), checkRow("Bike loan", 0 - owed, checked)],
       items: [extra, monthlyPayment],
     })
 
@@ -401,6 +402,23 @@ describe("a planned transfer to a loan", () => {
     await press("It is done")
     await gone("Extra")
     expect(await balance("Bike loan")).toBe(0)
+  })
+
+  it.each([
+    [0, "Nothing is owed on this any more."],
+    [1_000_00, "It is done means ₹1,000 today."],
+  ])("was paid in full where a check of the loan had it: %s", async (owed, words) => {
+    await owing(owed, { date: "2026-12-25" })
+    await show()
+    await userEvent.click(row(/Extra/))
+    await says(sheet("Extra"), words)
+    const question = page.getByRole("radiogroup", { name: "Was this before you checked?" })
+    await userEvent.click(question.getByRole("radio", { name: "Yes" }))
+    await says(sheet("Extra"), "It is done means ₹5,000 today.")
+    await press("It is done")
+    await gone("Extra")
+    expect(await balance("Bike loan")).toBe(0 - owed)
+    expect(await balance("Main bank")).toBe(35_000_00)
   })
 
   it("still says what was sent after a lost answer, though the loan is cleared by now", async () => {

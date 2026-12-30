@@ -185,7 +185,10 @@ function HasCome({ one, snapshot, held, onSkip, onPay }: HasComeProps) {
   const whole = {
     ...{ id, version: 0, kind, accountId, toAccountId, categoryId },
     ...{ date: today, note: item.name, ...before },
-    amount: amountDue(snapshot, { itemId: item.id, due }) ?? 0,
+    // What is owed now is what was left after a payment that the figure had already.
+    amount: before.toBeforeCheck
+      ? item.amount
+      : (amountDue(snapshot, { itemId: item.id, due }) ?? 0),
   }
   // A loan takes no more than is owed on it, whoever pays it.
   const paid = cappedBy(snapshot, entryFrom(whole, null, knownFrom(snapshot)))

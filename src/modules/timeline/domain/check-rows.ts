@@ -61,7 +61,6 @@ const stateOf = ({ accounts }: MoneySnapshot, id: string | null) =>
 export function cappedBy(snapshot: MoneySnapshot, entry: Entry): Entry {
   const to = stateOf(snapshot, entry.toAccountId)
   if (to?.account.holder !== "me" || to.account.loan === null) return entry
-  if (to.balance >= 0) return { ...entry, amount: 0 }
   return { ...entry, amount: loanTakes(to, entry, snapshot.today) }
 }
 

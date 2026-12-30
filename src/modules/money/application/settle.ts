@@ -51,8 +51,7 @@ function takenBy(
   )
   if (loan?.account.holder !== "me" || loan.account.loan === null) return payment.amount
   const entries = loan.entries.filter(({ id }) => id !== assumed?.id)
-  const taken =
-    loan.balance >= 0 && assumed === null ? 0 : loanTakes({ ...loan, entries }, payment, today)
+  const taken = loanTakes({ ...loan, entries }, payment, today)
   if (taken === 0) throw new AppError("rule", "Nothing is owed on it any more.")
   return taken
 }

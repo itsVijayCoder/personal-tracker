@@ -584,6 +584,22 @@ describe.each(moneyWorlds)("settling a date, in %s", (_, open) => {
         expect(await entries()).toEqual([])
       })
 
+      it("takes all of one that was in the figure of nothing already", async () => {
+        const start = owing(0)
+        app = await open({
+          ...start,
+          balanceChecks: (start.balanceChecks ?? []).map((check) =>
+            check.accountId === loan ? checkRow("Bike loan", 0, { date: "2026-12-23" }) : check,
+          ),
+        })
+        app.clock.today = "2026-12-23"
+        const entry = last({ date: "2026-12-23", toBeforeCheck: true })
+        await app.settle({ ...paid, entry, asExpected: true })
+        expect(await entries()).toMatchObject([{ amount: 500_00, toBeforeCheck: true }])
+        expect(await held("Bike loan")).toBe(0)
+        expect(await held("Main bank")).toBe(19_500_00)
+      })
+
       it("takes no more than is owed, unless somebody typed the amount", async () => {
         app = await open(owing(200_00))
         const entry = last()
