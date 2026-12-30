@@ -123,14 +123,17 @@ function whatItDoes(
   // One that nothing pays is owed for ever, whatever the others do.
   const free = unplanned.length === 0 ? "Debt-free" : "The others are gone"
   if (then.ends === "cleared") return `${free} with the payment of today.`
-  if (then.ends !== "on")
-    return extra === 0
-      ? "At these payments your loans never clear."
-      : "Even with this your loans never clear."
+  if (then.ends !== "on") {
+    const howLong = then.goesDown ? "take more than a hundred years" : "never clear"
+    return `${extra === 0 ? "At these payments" : "Even with this"} your loans ${howLong}.`
+  }
   const month = monthText(then.date.slice(0, 7), today)
   if (extra === 0) return `${free} in ${inMonths(then.months)}, in ${month}.`
-  if (now.ends !== "on")
-    return `${free} in ${inMonths(then.months)}, in ${month}. Without it, never.`
+  if (now.ends !== "on") {
+    const isSlow = now.ends === "too-late" && now.goesDown
+    const without = isSlow ? "in more than a hundred years" : "never"
+    return `${free} in ${inMonths(then.months)}, in ${month}. Without it, ${without}.`
+  }
   const sooner = now.months - then.months
   const saved = now.interest - then.interest
   const when =

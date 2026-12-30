@@ -118,6 +118,21 @@ describe("debt on Plan", () => {
     await debtSays(/Bike loan At this payment it never clears\. ₹[\d,.]+ a month would clear it\./)
   })
 
+  it("does not say never of one that takes more than a hundred years", async () => {
+    // ₹1,20,100 at ₹100 a month.
+    const { accounts, balanceChecks, items } = owing([pays("Bike loan", 100_00, 0)], 1_20_100_00)
+    await putBehind({
+      ...{ items, accounts: accounts.slice(0, 4) },
+      balanceChecks: balanceChecks.slice(0, 4),
+    })
+    show()
+    await debtSays(/At these payments your loans take more than a hundred years\./)
+    await slide(1)
+    await debtSays(
+      /Debt-free in \d+ months, in \w+ \d+\. Without it, in more than a hundred years\./,
+    )
+  })
+
   it("names a loan that nothing pays, and does not call you debt-free without it", async () => {
     await putBehind(owing([pays("Laptop loan", 3_000_00, 2400)]))
     show()
