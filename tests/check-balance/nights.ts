@@ -92,11 +92,16 @@ function householdOf(draw: Drawn): Household {
     const date = addMonths(today, day.month, day.on === "due" ? dueDay : statementDay)
     return date > today ? date : addMonths(date, 1)
   }
+  // A payment of a day that is over may have found nothing to pay, and take it once the loan grows.
+  const isLatePayment = ({ to, due }: PlainPlan) => to === names.loan && due < today
+  const mayGrow = ({ due }: PlainPlan) =>
+    !base.plans.some((one) => isLatePayment(one) && one.due < due)
   const cardOf = (to: number) => (to === 0 ? other : names.card)
   const plans: PlainPlan[] = [
     ...base.plans
       // Money that comes in joins a balance only once a person says that it is there.
       .filter(({ from, to }) => from !== null && !(counts(to && idOf(to)) && !counts(idOf(from))))
+      .filter((plan) => plan.from !== names.loan || mayGrow(plan))
       .map((plan) => {
         const ahead = daysBetween(today, plan.due)
         return ahead > 0 ? { ...plan, due: addDays(today, ahead * step) } : plan

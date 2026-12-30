@@ -582,6 +582,73 @@ describe.each(moneyWorlds)("the real figure of an account on %s", (_, open) => {
         await check(bank, 20_000, { answers: { "From the bank": false } })
         expect(await allHold()).toEqual([20_000, 0, 8_500, -1_000])
       })
+
+      it("a payment that found nothing to pay takes nothing, as the one before was not made", async () => {
+        await startAt({
+          holds: { "Main bank": 20_000, Savings: 9_000, "Bike loan": -1_000 },
+          items: [
+            terms,
+            move("From the bank", bank, loan, ago(1), 1_000),
+            move("From savings", savings, loan, ago(1), 1_000),
+          ],
+        })
+        const { changeId } = await check(bank, 20_000, { answers: { "From the bank": false } })
+        expect(await allHold()).toEqual([20_000, 0, 9_000, -1_000])
+        await app.undo({ changeId })
+        expect(await allHold()).toEqual([19_000, 0, 9_000, 0])
+      })
+
+      it.each([ago(1), ago(3)])(
+        "payments of days that a look at the loan had, on %s",
+        async (day) => {
+          await start({
+            holds: { "Main bank": 20_000, Savings: 9_000, "Bike loan": -1_000 },
+            checkedOn: { ...checkedOn, "Bike loan": today },
+            items: [
+              terms,
+              move("From the bank", bank, loan, day, 1_000),
+              move("From savings", savings, loan, ago(1), 1_000),
+            ],
+          })
+          await app.assumeBills()
+          const once = await Promise.all([bank, card, savings, loan].map(holds))
+          // Whatever time has settled by now is settled in one go.
+          expect(await allHold()).toEqual(once)
+          expect(once).toEqual([19_000, 0, 8_000, -1_000])
+        },
+      )
+
+      it("a payment that somebody said is not paid yet still waits, as another one was not made", async () => {
+        const waits = { result: "reopened", transactionId: null } as const
+        await startAt({
+          holds: { "Main bank": 20_000, Savings: 9_000, "Bike loan": -1_000 },
+          items: [
+            terms,
+            move("From the bank", bank, loan, ago(1), 1_000),
+            move("From savings", savings, loan, ago(1), 1_000),
+          ],
+          settlements: [settlementRow("From savings", ago(1), waits)],
+        })
+        await check(bank, 20_000, { answers: { "From the bank": false } })
+        expect(await allHold()).toEqual([20_000, 0, 9_000, -1_000])
+        const { items } = await app.snapshot()
+        const saved = items.find(({ item }) => item.name === "From savings")
+        expect(saved?.settlements).toMatchObject([waits])
+      })
+
+      it("a payment of a loan takes nothing for a transfer from it that waits", async () => {
+        await startAt({
+          ...{ billDue: ago(5) },
+          holds: { "Main bank": 20_000, Savings: 9_000, "Bike loan": -500 },
+          items: [
+            terms,
+            move("From the loan", loan, card, ago(1), 3_000),
+            move("From savings", savings, loan, ago(1), 1_000),
+          ],
+        })
+        await check(bank, 23_000, { answers: { "Everyday card": false } })
+        expect(await allHold()).toEqual([23_000, -3_000, 8_500, 0])
+      })
     })
   })
 

@@ -91,11 +91,15 @@ interface PassedDate {
 export function timePassed(
   snapshot: MoneySnapshot,
   now: number,
-  most?: number,
+  most = Number.POSITIVE_INFINITY,
 ): { facts: MoneySnapshot; passed: readonly PassedDate[] } {
   const passed: PassedDate[] = []
   let facts = snapshot
-  for (const { item, due, amount } of assumedPayments(snapshot).slice(0, most)) {
+  while (passed.length < most) {
+    // Each rests on all that is settled before it. A loan may have grown by then, or not after all.
+    const [next] = assumedPayments(facts)
+    if (next === undefined) break
+    const { item, due, amount } = next
     const id = waitKey(item.id, due)
     const entry = entryFor(item, { id, amount, date: due, now, assumed: true })
     const waits = facts.cards.some((card) => isDoubtful(card, entry, facts.today))

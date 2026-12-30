@@ -78,7 +78,12 @@ const followLoans = (accounts: readonly AccountState[], today: DateKey) =>
         .filter((entry) => entry.date <= today && countsAfter(check, entry))
         .map((entry) => ({ on: entry.date, change: changeOf(entry, account.id) }))
       /** What a date takes. One that was missed never takes more than was missing since its day. */
-      const takes = ({ due, on }: Pick<PlannedMove, "due" | "on">, change: Paise): Paise => {
+      const takes = (
+        { due, on, waits }: Pick<PlannedMove, "due" | "on" | "waits">,
+        change: Paise,
+      ): Paise => {
+        // The last look had all of the days before it, so one of those changes nothing for the next.
+        if (due < check.date && !waits) return Math.min(change, Math.max(0, -balance))
         const isLate = due < today && due >= check.date
         const most = isLate && change > 0 ? leastOwed(terms, check, moves, due) : change
         const taken = take(on, Math.min(change, most))
@@ -93,7 +98,8 @@ const followLoans = (accounts: readonly AccountState[], today: DateKey) =>
 export const owedNothing = (
   { accounts, today }: Pick<MoneySnapshot, "accounts" | "today">,
   { loanId, due, amount }: { loanId: string; due: DateKey; amount: Paise },
-): boolean => followLoans(accounts, today).get(loanId)?.({ due, on: today }, amount) === 0
+): boolean =>
+  followLoans(accounts, today).get(loanId)?.({ due, on: today, waits: false }, amount) === 0
 
 const inTime = (a: DateKey, b: DateKey) => (a < b ? -1 : a > b ? 1 : 0)
 

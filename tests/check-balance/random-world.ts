@@ -51,6 +51,9 @@ const ways = fc.constantFrom<readonly [Holder | null, Holder | null]>(
   ["savings", "bank"],
   ["bank", "loan"],
   ["bank", "loan"],
+  ["savings", "loan"],
+  ["loan", "card"],
+  ["loan", "bank"],
   ["bank", "cash"],
   ["cash", "bank"],
   ["bank", "person"],
@@ -100,12 +103,6 @@ type Drawn = typeof drawn extends fc.Arbitrary<infer T> ? T : never
 
 const nameOf = (holder: Holder | null) => (holder === null ? null : names[holder])
 
-/**
- * One payment to a loan at most, as how several share what is left of it is no matter of a check.
- */
-const isAlone = ({ way }: Drawn["plans"][number], index: number, all: Drawn["plans"]) =>
-  way[1] !== "loan" || all.findIndex((one) => one.way[1] === "loan") === index
-
 function worldOf({ reads, moves, plans, statementDay, dueDay, notOut }: Drawn): PlainWorld {
   // Nothing happens twice in the same minute.
   const readOf = (holder: Holder) => {
@@ -123,7 +120,7 @@ function worldOf({ reads, moves, plans, statementDay, dueDay, notOut }: Drawn): 
       ...{ typed: minute * 20 + 6 + index },
       heldBy: isHeld === 0 ? [from, to].flatMap((one) => nameOf(one) ?? []) : [],
     })),
-    plans: plans.filter(isAlone).map(({ way: [from, to], amount, due, is }, index) => ({
+    plans: plans.map(({ way: [from, to], amount, due, is }, index) => ({
       ...{ name: `Plan ${String(index)}`, from: nameOf(from), to: nameOf(to), amount },
       ...{ due: addDays(today, due), is },
     })),

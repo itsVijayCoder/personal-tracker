@@ -194,14 +194,10 @@ export function afterCheck(
     if (isToCard) believed = withAct(believed, payment(false))
   }
 
-  // What time has settled on this account, and on those that an answer changes, is stored now. The
-  // job would work it out from the new figure and the answers: take nothing for the last payment of
-  // a loan that is known to be cleared, or have another payment of a card bill wait for a person.
+  // All that time has settled is stored now, as if the job had just run. It would else work out what
+  // is left from the new figure and the answers: another payment of a loan or of a card bill.
   const said = new Set(answered.map(({ row }) => row.key))
-  const touched = new Set([accountId, ...answered.flatMap(({ row }) => row.otherId ?? [])])
   for (const { itemId, due: date, entry, waits } of passed) {
-    const sides = [entry.accountId, entry.toAccountId]
-    if (!sides.some((id) => id !== null && touched.has(id))) continue
     if (said.has(waitKey(itemId, date))) continue
     const act: CheckAct = waits
       ? { do: "reopen-date", itemId, date }
@@ -213,14 +209,17 @@ export function afterCheck(
     stored = withAct(stored, act)
   }
 
-  // What took nothing is open still, also what somebody opened again, as nothing was owed then. From
-  // the new figure it would take that. Each for itself, as two that wait may both be paid.
+  // What took nothing is open still, as nothing was owed then. From the new figure, or once another
+  // payment was not made, it would take that. What somebody opened again waits for a person, so only
+  // a new figure counts it as missed. Each for itself, as two that wait may both be paid.
+  const touched = new Set([accountId, ...answered.flatMap(({ row }) => row.otherId ?? [])])
   for (const state of before.items) {
-    const { id: itemId, toAccountId, amount } = state.item
-    if (toAccountId !== accountId) continue
-    for (const { due: date } of openOccurrences(state, today, today)) {
+    const { id: itemId, toAccountId: loanId, amount } = state.item
+    if (loanId === null || !touched.has(loanId)) continue
+    for (const { due: date, reopened } of openOccurrences(state, today, today)) {
       if (date === today || said.has(waitKey(itemId, date))) continue
-      if (!owedNothing(before, { loanId: accountId, due: date, amount })) continue
+      if (reopened && loanId !== accountId) continue
+      if (!owedNothing(before, { loanId, due: date, amount })) continue
       const act: CheckAct = { do: "skip-date", itemId, date }
       acts.push(act)
       stored = withAct(stored, act)

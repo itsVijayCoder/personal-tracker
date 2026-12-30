@@ -32,7 +32,7 @@ import { settlementChange, turned } from "./settlements"
 import { nothingStored, storeMoney } from "./store"
 
 /** The entry that a date makes by itself, with what is known of the item, as it is stored. */
-export const entryOfItem = (
+const entryOfItem = (
   item: Item,
   known: { amount: Paise; date: DateKey; assumed: boolean; now: number },
 ): StoredEntry => asRow(entryFor(item, { ...known, id: newId() }), null)

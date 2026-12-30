@@ -114,8 +114,7 @@ export function holds(world: PlainWorld, name: string): number {
   const { accounts, card, today } = world
   const account = accounts[name]
   if (account === undefined) throw new Error(`no account ${name}`)
-  const { assumed, card: held } = cardIn(world)
-  if (account.kind === "card") return held
+  if (account.kind === "card") return cardIn(world).card
   const { day, amount, typed } = account.read
   const since = allMoves(world).filter(
     (move) =>
@@ -127,7 +126,7 @@ export function holds(world: PlainWorld, name: string): number {
     amount,
   )
   // An assumed payment is made when its day is over, so a look on that day has not seen it.
-  const ofBills = card.payer === name ? assumed.filter((bill) => bill.day >= day) : []
+  const ofBills = card.payer === name ? billsTaken(world).filter((bill) => bill.day >= day) : []
   return ofBills.reduce((sum, bill) => sum - bill.amount, moved)
 }
 
@@ -165,10 +164,26 @@ function needsPerson({ accounts }: PlainWorld, { from, to }: Pick<Plan, "from" |
   return from === null || (to !== null && isToSpend(to) && !isToSpend(from))
 }
 
-/** What a plan really takes, as a loan takes no more than is owed on it. */
-function taken(world: PlainWorld, { to, amount }: Pick<Plan, "to" | "amount">): number {
-  if (to === null || world.accounts[to]?.kind !== "loan") return amount
-  return Math.max(0, Math.min(amount, -holds(world, to)))
+/**
+ * What a payment on a day really takes. A loan takes no more than was owed on it at the end of that
+ * day and of any day since, as what was paid since came in its place.
+ */
+function taken(world: PlainWorld, { to, amount }: Pick<Plan, "to" | "amount">, on: Day): number {
+  const loan = to === null ? undefined : world.accounts[to]
+  if (to === null || loan?.kind !== "loan") return amount
+  let least = amount
+  // Of the days before its last figure nothing is known.
+  for (let day = on < loan.read.day ? world.today : on; day <= world.today; day = next(day, 1)) {
+    const moves = allMoves(world).filter((move) => move.day <= day)
+    least = Math.min(least, 0 - holds({ ...world, moves, paid: {} }, to))
+  }
+  return Math.max(0, least)
+}
+
+/** Of one day a loan grows first, and is then paid from money to spend before other money. */
+function turnOf({ accounts }: PlainWorld, { from }: Plan): number {
+  const kind = from === null ? undefined : accounts[from]?.kind
+  return kind === "loan" ? 0 : kind === "bank" || kind === "cash" ? 1 : 2
 }
 
 const billOn = (world: PlainWorld, day: Day) =>
@@ -197,21 +212,21 @@ const withPlan = (world: PlainWorld, plan: Plan, is: Plan["is"], move?: Move): P
   }
 }
 
-/** The world once time has settled what was due before today. */
+/** The world once time has settled what was due before today: always the first that takes anything. */
 export function timePassed(world: PlainWorld): PlainWorld {
-  const late = world.plans
+  const [plan] = world.plans
     .filter(({ is, due }) => is === "open" && due < world.today)
-    .filter((plan) => !needsPerson(world, plan))
-    .toSorted((a, b) => (a.due < b.due ? -1 : 1))
-  return late.reduce((now, plan) => {
-    const { from, to, due: day } = plan
-    const amount = taken(now, plan)
-    if (amount === 0) return now
-    if (isInDoubt(now, to, day)) return withPlan(now, plan, "waits")
-    return withPlan(now, plan, "assumed", {
-      ...{ from, to, amount, day, typed: typedFor(day, now), heldBy: [] },
+    .filter((late) => !needsPerson(world, late) && taken(world, late, late.due) > 0)
+    .toSorted((a, b) => {
+      if (a.due !== b.due) return a.due < b.due ? -1 : 1
+      return turnOf(world, a) - turnOf(world, b) || (a.name < b.name ? -1 : 1)
     })
-  }, world)
+  if (plan === undefined) return world
+  const { from, to, due: day } = plan
+  if (isInDoubt(world, to, day)) return timePassed(withPlan(world, plan, "waits"))
+  const amount = taken(world, plan, day)
+  const move = { from, to, amount, day, typed: typedFor(day, world), heldBy: [] }
+  return timePassed(withPlan(world, plan, "assumed", move))
 }
 
 interface Row extends PlainRow {
@@ -244,11 +259,11 @@ function rowsIn(world: PlainWorld, name: string, off: number): Row[] {
       found.push({ ...own, from, to, day: due, change, isFar: false })
     }
     if ((plan.is === "open" || plan.is === "waits") && due <= next(today, 5)) {
-      const amount = taken(world, plan)
       const wasRead = [from, to].some(
         (one) => one !== null && (accounts[one]?.read.day ?? "") > due,
       )
       const day = to === name && due < today && !wasRead ? due : today
+      const amount = taken(world, plan, day)
       if (amount === 0 || isUnclear(world, to, day)) continue
       const change = changeFor(name, { to, amount })
       const own = { name: plan.name, due, amount, happened: false, asks: asks(from, to, day) }
@@ -320,20 +335,16 @@ function answered(
   const before_ = timePassed(world)
   // `believed` has what the app takes as paid once every payment to the card is known.
   let [now, asIf, believed] = [world, before_, before_]
-  // What is over is settled on this account before its new figure counts, and on the other account of
-  // each answer before that counts. Else the answer would decide about it.
+  // What is over is settled before anything that is said now counts. Else that would decide about it.
+  for (const plan of before_.plans) {
+    const isOpen = world.plans.some((one) => one.name === plan.name && one.is === "open")
+    if (isOpen && plan.is !== "open") now = withPlan(now, plan, plan.is, before_.paid[plan.name])
+  }
+  // A payment of a loan that found nothing to pay by then is not missing from the new figure.
   const others = rows
     .filter((row) => (happened[nameOf(row)] ?? row.happened) !== row.happened)
     .map(({ from, to }) => (from === name ? to : from))
   const isTouched = (one: string | null) => one !== null && (one === name || others.includes(one))
-  for (const plan of before_.plans) {
-    const { from, to, is } = plan
-    const isOpen = world.plans.some((one) => one.name === plan.name && one.is === "open")
-    if (isOpen && is !== "open" && (isTouched(from) || isTouched(to))) {
-      now = withPlan(now, plan, is, before_.paid[plan.name])
-    }
-  }
-  // A payment of a loan that found nothing to pay by then is not missing from the new figure.
   const isSaid = ({ name: plan, due }: Plan) =>
     rows.some((row) => {
       const said = happened[nameOf(row)] ?? row.happened
@@ -341,8 +352,10 @@ function answered(
     })
   for (const plan of before_.plans) {
     const isOver = plan.due < world.today && (plan.is === "open" || plan.is === "waits")
-    if (!isOver || plan.to !== name || world.accounts[name]?.kind !== "loan") continue
-    if (taken(before_, plan) === 0 && !isSaid(plan)) now = withPlan(now, plan, "skipped")
+    if (!isOver || !isTouched(plan.to)) continue
+    // Time does nothing about what waits. Only a new figure of the loan itself has it already.
+    if (plan.is === "waits" && plan.to !== name) continue
+    if (taken(before_, plan, plan.due) === 0 && !isSaid(plan)) now = withPlan(now, plan, "skipped")
   }
   const both = (change: (one: PlainWorld) => PlainWorld) => {
     now = change(now)
@@ -359,16 +372,16 @@ function answered(
       continue
     }
     const other = from === name ? to : from
-    const heldBy = [
-      ...(isInFigure && day === world.today ? [name] : []),
-      ...(before[nameOf(row)] === true && other !== null ? [other] : []),
-    ]
-    const amount = "bill" in of ? row.amount : Math.min(row.amount, taken(asIf, { ...of, to }))
+    const heldByOther = before[nameOf(row)] === true && other !== null ? [other] : []
+    const amount = "bill" in of ? row.amount : Math.min(row.amount, taken(asIf, { ...of, to }, day))
     if (amount === 0) continue
-    const move = { from, to, amount, day, typed: typedFor(day, world), heldBy }
-    const made = (one: PlainWorld) =>
-      "bill" in of ? paidBill(one, move) : withPlan(one, of, "done", move)
-    both(made)
+    const move = { from, to, amount, day, typed: typedFor(day, world), heldBy: heldByOther }
+    const made = (one: PlainWorld, payment = move) =>
+      "bill" in of ? paidBill(one, payment) : withPlan(one, of, "done", payment)
+    // Only what is stored says that the new figure had it. A loan would else seem to owe it still.
+    const isHeld = isInFigure && day === world.today
+    now = made(now, isHeld ? { ...move, heldBy: [name, ...heldByOther] } : move)
+    asIf = made(asIf)
     if (to === world.card.name) believed = made(believed)
   }
   // Nothing else is planned or taken as paid than before: not a bill either that nobody spoke of.

@@ -1,37 +1,21 @@
-import { assumedPayments, type StoredItem } from "@/modules/timeline/domain"
+import { type StoredItem, timePassed } from "@/modules/timeline/domain"
 import type { Change } from "@/shared/commit"
-import type { DateKey } from "@/shared/date"
 import { AppError } from "@/shared/errors"
+import { newId } from "@/shared/id"
 import { invariant } from "@/shared/invariant"
 import type { UseCase } from "@/shared/use-case"
-import { type CardFacts, isDoubtful, type StoredEntry, withChange } from "../domain"
 import { entryChange, storedAfter } from "./after"
-import { cardsIn } from "./cards"
+import { asRow } from "./cards"
 import { reopenLeftOver } from "./close-account"
 import { factsOf } from "./facts"
 import { goalsKept } from "./goals"
 import { endPlan, plansOver } from "./plans"
 import type { MoneyPorts, MoneyRows } from "./ports"
-import { entryOfItem } from "./settle"
 import { settlementChange } from "./settlements"
 import { asItIsStored, followersOf } from "./store"
 
 /** So many at a time stay within the statements of one request. The next run takes the others. */
 const atOnce = 15
-
-/** Leaves out what would be a second payment of a card bill, one after the other. */
-function withoutDoubtful(
-  payments: readonly StoredEntry[],
-  cards: readonly CardFacts[],
-  today: DateKey,
-): readonly StoredEntry[] {
-  let known = cards
-  return payments.filter((payment) => {
-    if (known.some((facts) => isDoubtful(facts, payment, today))) return false
-    known = known.map((facts) => withChange(facts, { after: payment }, today))
-    return true
-  })
-}
 
 /** Opens the closed accounts that are no longer at zero, unless a person has to do something first. */
 function openAgain(...given: Parameters<typeof reopenLeftOver>): Change<MoneyRows>[] {
@@ -55,14 +39,12 @@ export const makeAssumeBills =
   async (_input, context) => {
     const { today, now } = context
     const stored = await money.lists(today)
-    const due = assumedPayments(factsOf(stored, today))
-      .slice(0, atOnce)
-      .map(({ item, due: date, amount }) => ({
-        ...{ item, date },
-        payment: entryOfItem(item, { amount, date, assumed: true, now }),
-      }))
-    const all = due.map(({ payment }) => payment)
-    const payments = withoutDoubtful(all, cardsIn(stored, today), today)
+    const due = timePassed(factsOf(stored, today), now, atOnce).passed.map(
+      ({ itemId, due: date, entry, waits }) => ({
+        ...{ itemId, date },
+        payment: waits ? null : asRow({ ...entry, id: newId() }, null),
+      }),
+    )
     const rowOf = (id: string): StoredItem => {
       const row = stored.items.find((one) => one.id === id)
       invariant(row !== undefined, "a payment of an item that is not there")
@@ -70,12 +52,15 @@ export const makeAssumeBills =
     }
     // One table after the other, as each change of table is a statement of its own.
     const paid = [
-      ...payments.map((after) => entryChange({ before: null, after })),
-      ...due.map(({ item, date, payment }) => {
-        const settled = payments.includes(payment)
-          ? ({ date, result: "paid", transactionId: payment.id } as const)
-          : ({ date, result: "reopened", transactionId: null } as const)
-        return settlementChange(stored, rowOf(item.id), null, settled, context)
+      ...due.flatMap(({ payment }) =>
+        payment === null ? [] : [entryChange({ before: null, after: payment })],
+      ),
+      ...due.map(({ itemId, date, payment }) => {
+        const settled =
+          payment === null
+            ? ({ date, result: "reopened", transactionId: null } as const)
+            : ({ date, result: "paid", transactionId: payment.id } as const)
+        return settlementChange(stored, rowOf(itemId), null, settled, context)
       }),
     ]
     // What is paid now can open something again that is to be paid back.

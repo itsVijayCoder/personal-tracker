@@ -24,7 +24,14 @@ export {
   raised,
 } from "./debt"
 export { entryFor } from "./item-entry"
-export { type CheckRow, momentIn, plannedRows, rowsShown, withTimePassed } from "./check-rows"
+export {
+  type CheckRow,
+  momentIn,
+  plannedRows,
+  rowsShown,
+  timePassed,
+  withTimePassed,
+} from "./check-rows"
 export { type ComingRow, comingIn, type ComingTo, type Expected, expectedIn } from "./coming"
 export { timelineContracts } from "./contracts"
 export {

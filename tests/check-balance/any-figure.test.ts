@@ -1,7 +1,7 @@
 import * as fc from "fast-check"
 import { describe, expect, it } from "vitest"
 import { isGuess } from "../../src/modules/money/domain/card-facts"
-import { cardBills, type CheckInput, openBill } from "../../src/modules/money/domain"
+import { cardBills, type CheckInput, type Entry, openBill } from "../../src/modules/money/domain"
 import { afterCheck, type MoneySnapshot, withTimePassed } from "../../src/modules/timeline/domain"
 import { newId } from "../../src/shared/id"
 import { idOf } from "../fixtures/lists"
@@ -83,6 +83,13 @@ function appShown(snapshot: MoneySnapshot, paid: (id: string | null) => number |
   }
 }
 
+/** What time has settled, all of it or no more than so many dates. */
+function settledIn(snapshot: MoneySnapshot, now: number, most?: number): Shown {
+  // Each is planned once, so this many runs are enough, and one with nothing left changes nothing.
+  const facts = snapshot.items.reduce((some) => withTimePassed(some, now, most), snapshot)
+  return appShown(facts, (id) => facts.assumed.find((entry) => entry.id === id)?.amount)
+}
+
 const stored = async (app: MoneyApp): Promise<Shown> => {
   const entries = await app.rows("transactions")
   return appShown(await app.snapshot(), (id) => entries.find((one) => one.id === id)?.amount)
@@ -159,6 +166,11 @@ describe("the real figure of an account, in any household", () => {
           const app = await openMoney(startOfWorld(first))
           app.clock.now = momentOf(first) - 60_000
           if (jobRan) await runJob(app)
+          // The job settles so many at a time. One by one it comes to the same as all at once.
+          const start = await app.snapshot()
+          expect(settledIn(start, app.clock.now, 1), "one by one").toEqual(
+            settledIn(start, app.clock.now),
+          )
           let world = jobRan ? timePassed(first) : first
           const isAllStored = jobRan
           expect(await stored(app), "the household").toEqual(plainShown(world))
@@ -280,11 +292,18 @@ describe("the real figure of an account, in any household", () => {
             // The three promises, without the help of the plain version.
             expect(now.holds[name]).toBe(figure)
             const answered = wanted.filter((row, index) => said[index] !== row.happened)
-            // A payment of a loan that found nothing to pay is skipped with a check of that loan.
+            const spokenOf = rows.filter((row, index) => said[index] !== row.happened)
+            // A payment of a loan that found nothing to pay is skipped with a check of that loan, or
+            // with an answer about another payment of it.
             const skipped = Object.keys(now.plans).filter(
               (plan) => now.plans[plan] === "skipped" && shownBefore.plans[plan] !== "skipped",
             )
-            if (who !== "loan") expect(skipped, "skipped").toEqual([])
+            const loan = idOf(names.loan)
+            const isAboutLoan = who === "loan" || spokenOf.some(({ otherId }) => otherId === loan)
+            const mayBeSkipped = world.plans.filter(
+              ({ to, due }) => isAboutLoan && to === names.loan && due < today,
+            )
+            expect(mayBeSkipped.map((plan) => plan.name)).toEqual(expect.arrayContaining(skipped))
             const isSkipped = ({ itemId }: { itemId: string }) =>
               skipped.some((plan) => idOf(plan) === itemId)
             if (answered.length === 0 && !isTaken) {
@@ -313,29 +332,41 @@ describe("the real figure of an account, in any household", () => {
             const [held, holdsNow] = [snapshot, after].map(
               (some) => appShown(withTimePassed(some, known.now), () => undefined).holds,
             )
-            const spokenOf = rows.filter((row, index) => said[index] !== row.happened)
             const quiet = all.filter(
               (other) =>
                 other !== name &&
-                other !== names.loan &&
                 !(isTaken && other === withdrawal.name) &&
                 !spokenOf.some(({ otherId }) => otherId === idOf(other)),
             )
-            // But a payment that somebody made gives back the one that the app took for made.
+            // But a payment that somebody says was made gives back the one that the app took for made,
+            // of a bill that it can pay.
+            const confirmedOn = promised.acts.flatMap((act) =>
+              act.do === "pay" && !act.entry.assumed && act.entry.toAccountId === idOf(names.card)
+                ? [act.entry.date]
+                : [],
+            )
+            const isReplaced = (entry: Entry) =>
+              snapshot.cards.some((facts) => {
+                const bill = facts.bills.find(({ dueDate }) => dueDate === entry.date)
+                return (
+                  isGuess(entry, facts) &&
+                  bill !== undefined &&
+                  confirmedOn.some((day) => day <= bill.endsOn)
+                )
+              })
             const paidByNow = [
               ...(assumedNow ?? []),
               ...promised.acts.flatMap((act) => (act.do === "keep" ? [act.entry] : [])),
             ]
             const readOn = world.accounts[names.bank]?.read.day ?? today
             const givenBack = (assumedThen ?? [])
-              .filter((entry) => snapshot.cards.some((facts) => isGuess(entry, facts)))
+              .filter(isReplaced)
               .filter(({ date }) => date >= readOn)
               .reduce((sum, { id, amount }) => {
                 return sum + amount - (paidByNow.find((entry) => entry.id === id)?.amount ?? 0)
               }, 0)
             for (const other of quiet) {
-              const isPayer = other === names.bank && madeOn.length > 0
-              const more = isPayer ? givenBack / 100 : 0
+              const more = other === names.bank ? givenBack / 100 : 0
               expect(holdsNow?.[other], other).toBe((held?.[other] ?? Number.NaN) + more)
             }
             count("answers leave the others alone", spokenOf.length > 0)
