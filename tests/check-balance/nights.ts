@@ -94,10 +94,10 @@ function householdOf(draw: Drawn): Household {
   }
   // A payment of a day that is over and that found nothing to pay takes it once the loan grows.
   const isToLoan = ({ to }: PlainPlan) => to === names.loan
-  const { plans: settled } = timePassed({
-    ...base,
-    plans: base.plans.map((plan) => (isToLoan(plan) ? { ...plan, is: "open" as const } : plan)),
-  })
+  // What a loan still takes depends on whether the payment before it was made.
+  const asUsed = (plan: PlainPlan): PlainPlan =>
+    mayWait && !isToLoan(plan) ? plan : { ...plan, is: "open" }
+  const { plans: settled } = timePassed({ ...base, plans: base.plans.map(asUsed) })
   const foundNothing = settled.filter((plan) => {
     return isToLoan(plan) && plan.is === "open" && plan.due < today
   })
@@ -126,8 +126,7 @@ function householdOf(draw: Drawn): Household {
       },
       due: dayOfPlan(day, to),
     })),
-    // What a loan still takes depends on whether the payment before it was made.
-  ].map((plan) => (mayWait && plan.to !== names.loan ? plan : { ...plan, is: "open" }))
+  ].map(asUsed)
 
   const readsOf = (name: string, amount: number) => {
     const account = base.accounts[name]
