@@ -4,7 +4,6 @@ import { addDays } from "@/shared/date"
 import { AppError } from "@/shared/errors"
 import type { Paise } from "@/shared/money"
 import type { Context } from "@/shared/use-case"
-import type { Entry } from "../domain"
 import { storedAfter } from "./after"
 import { factsOf } from "./facts"
 import type { MoneyRows, StoredLists } from "./ports"
@@ -112,7 +111,7 @@ export function endPlansOf(stored: StoredLists, accountId: string, when: When): 
 /** Refuses an amount that the app filled in for all of something, when that is another one by now. */
 export function refuseOld(
   stored: StoredLists,
-  entry: Entry,
+  entry: Parameters<typeof isAllOf>[2],
   fills: string | undefined,
   { today }: Pick<Context, "today">,
 ): void {

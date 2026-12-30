@@ -11,6 +11,7 @@ import {
   type ItemInput,
   type MoneySnapshot,
   repeatingIn,
+  type SaveItemInput,
   safeToSpend,
   stillHappens,
   withEntry,
@@ -89,7 +90,7 @@ describe.each(moneyWorlds)("what is planned once to pay somebody back, in %s", (
     app: MoneyApp,
     name: string,
     amount: number,
-    change: Partial<ItemInput> = {},
+    change: Partial<SaveItemInput> = {},
   ) => {
     later(app)
     const row = itemRow(name, {
@@ -294,6 +295,20 @@ describe.each(moneyWorlds)("what is planned once to pay somebody back, in %s", (
     await pay(app, 2_000_00, { fills: fills(form.id) })
     await expectLeft(app, 0)
     expect(await inBank(app)).toBe(30_000_00)
+  })
+
+  it("A23: refuses a filled amount for a day to come once it was paid, and stores it once", async () => {
+    const app = await start([], [3_000_00, 0])
+    const sides = { accountId: ravi, toAccountId: bank }
+    const { entry } = await pay(app, 3_000_00, sides)
+    const all = { ...sides, fills: ravi }
+    expect(await refusal(plan(app, "Ravi pays back", 3_000_00, all))).toBe(changed)
+    expect(await app.rows("items")).toEqual([])
+    await app.removeEntry({ id: entry.id, version: 1 })
+    const { form } = await plan(app, "Ravi pays back", 3_000_00, all)
+    await pay(app, 1_000_00, sides)
+    expect(await app.saveItem(form)).toMatchObject({ changeId: null })
+    expect(await planned(app)).toEqual([["Ravi pays back", 2_000_00]])
   })
 
   it("A24: is paid for the goal that it was planned for, also when that has ended", async () => {

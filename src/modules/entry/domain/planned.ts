@@ -63,7 +63,7 @@ export function toItem(
   today: DateKey,
 ): SaveItemInput & Pick<Item, "amount"> {
   const entry = toEntry(draft)
-  const { id, kind, accountId, toAccountId, goalId, amount, categoryId, date } = entry
+  const { id, kind, accountId, toAccountId, goalId, amount, categoryId, date, fills } = entry
   invariant(kind !== "back" && entry.version === 0, "a refund or an old entry that is planned")
   const isSubscription = isForSubscription(draft, lists)
   const isAhead = date > today
@@ -81,7 +81,7 @@ export function toItem(
     tracksUse: isSubscription,
     cancelUrl: (isSubscription && linkOf(draft)) || null,
     ...comesBack(draft, lists, today),
-    ...(!isAhead && { entry }),
+    ...(isAhead ? fills !== undefined && { fills } : { entry }),
   }
 }
 

@@ -84,7 +84,12 @@ export type ItemInput = z.infer<typeof itemInput>
 
 /** The same, with the entry that it repeats, which is new like the item itself. */
 export const saveItemInput = itemInput
-  .safeExtend({ entry: entryInput.optional(), ...asksGoals })
+  .safeExtend({
+    entry: entryInput.optional(),
+    /** Of something new for a day to come: whose whole amount this is, as for an entry. */
+    fills: id.optional(),
+    ...asksGoals,
+  })
   .refine(({ version, entry }) => entry === undefined || (version === 0 && entry.version === 0), {
     path: ["entry"],
     error: "Only something new comes with its first entry.",

@@ -202,7 +202,11 @@ export function tooMuchText(
  * Whether an entry is all of what it was filled in for: all that is open with a person, or what is
  * left of a plan, by the id of either.
  */
-export function isAllOf(facts: Held, id: string, entry: Entry): boolean {
+export function isAllOf(
+  facts: Held,
+  id: string,
+  entry: Pick<Entry, "kind" | "accountId" | "toAccountId" | "amount">,
+): boolean {
   const state = facts.accounts.find(({ account }) => account.id === id)
   if (state !== undefined) return state.balance + changeOf(entry, id) === 0
   const item = facts.items.find((one) => one.item.id === id)?.item

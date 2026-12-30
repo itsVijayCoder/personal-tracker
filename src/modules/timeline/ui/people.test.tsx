@@ -251,6 +251,16 @@ describe("what is planned to pay somebody back", () => {
     expect(await balance("Ravi")).toBe(0)
   })
 
+  it("sets no day for what was paid elsewhere in the meantime", async () => {
+    showPerson()
+    await press("Set a day")
+    await amountIs("₹1,370")
+    await paidElsewhere(1_370_00)
+    await press("Save ₹1,370")
+    await pageSays(/Something else is open by now\./)
+    expect(await behind.app.rows("items")).toEqual([])
+  })
+
   it("cannot be more than is open, and keeps its amount when only its day changes", async () => {
     await putBehind(between(1_370_00, [paysBack]))
     showPerson()

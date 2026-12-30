@@ -73,6 +73,8 @@ const step = fc.oneof(
   },
   /** All that is open, or what is left of a plan, as the app filled it in. */
   { weight: 4, arbitrary: fc.record({ do: as("fill"), who, which, isAll: fc.boolean(), isOld }) },
+  /** All that is open, as the app filled it in, for a day to come. */
+  { weight: 2, arbitrary: fc.record({ do: as("fill ahead"), who, in: fc.nat(6), isOld }) },
   /** An amount, or somebody else, or another account of mine. */
   {
     weight: 5,
@@ -378,6 +380,32 @@ it("what is planned to pay somebody back is what the books say", time, async ({ 
             if (isStored) expectSame(said, await app.snapshot(), "a plan")
             count(!isStored ? "too much" : most === null ? "lends more" : "plan")
             count("lend and plan", one.do === "lend" && isStored && most !== null)
+          } else if (one.do === "fill ahead") {
+            const filled = fillFrom(shown, { who: one.who, which: 0, isAll: true })
+            if (filled === null) continue
+            const { fills, ...said } = filled
+            const startsOn = addDays(before.today, one.in + 1)
+            const item = itemRow("Back", {
+              ...({
+                entryKind: "move",
+                label: "move",
+                ...said,
+                rule: { repeats: "once" },
+              } as const),
+              ...{ startsOn, since: null },
+            })
+            const form = { ...formOf(item, startsOn), id: newId(), version: 0 }
+            const most = mostFor(story, before, form)
+            const isStored = await story.act(
+              () => app.saveItem({ ...form, fills }),
+              () => {
+                books.promise(promiseOf(form, said.amount))
+              },
+            )
+            const isAsShown =
+              -openWith(before, fills) === (said.toAccountId === fills ? 1 : -1) * said.amount
+            expect(isStored, "a day for all of it").toBe(isAsShown && said.amount === most)
+            count(isStored ? "all of it ahead" : "not all of it any more")
           } else if (one.do === "pay" || one.do === "fill" || one.do === "edit") {
             const known = one.do === "edit" ? (last ?? null) : null
             if (one.do === "edit" && known === null) continue
@@ -600,6 +628,7 @@ it("what is planned to pay somebody back is what the books say", time, async ({ 
     ...["something else is left", "edit", "less after all", "somebody else after all", "remove"],
     ...["move", "say anew", "not changed", "it repeats", "it does not repeat", "skip", "undo"],
     ...["even", "check", "days", "a long time", "same in the morning"],
+    ...["a friend pays it", "all of it ahead", "not all of it any more"],
   ]
   expect(often.filter((what) => !seen.has(what))).toEqual([])
 })
