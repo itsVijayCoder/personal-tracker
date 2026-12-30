@@ -11,8 +11,10 @@ import type { MoneySnapshot } from "./snapshot"
 /** An item that is changed by itself. */
 type OwnItem = Item & { label: ItemInput["label"] }
 const isOwn = (item: Item): item is OwnItem => !isLoanPayment(item)
-/** One that was moved before its first day ends before it began, whatever day it moved to. */
-const neverBegan = ({ startsOn, endsOn }: Item) => endsOn !== null && endsOn < startsOn
+/** What goes on comes last, also when it was moved to a day before one that ended. */
+const inOrder = ({ item: one }: ItemState, { item: other }: ItemState): number =>
+  Number(one.endsOn === null) - Number(other.endsOn === null) ||
+  one.startsOn.localeCompare(other.startsOn)
 
 /** Something that goes on: a bill, a subscription, income or a transfer, whatever its price was. */
 export interface Repeating {
@@ -50,14 +52,14 @@ export function repeatingIn(snapshot: MoneySnapshot): readonly Repeating[] {
   const series = new Map<string, (ItemState & { item: OwnItem })[]>()
   for (const state of items) {
     const { item } = state
-    if (!isOwn(item) || neverBegan(item)) continue
+    if (!isOwn(item)) continue
     series.set(item.seriesId, [...(series.get(item.seriesId) ?? []), { ...state, item }])
   }
   return [...series.values()]
     .flatMap((states): Repeating[] => {
-      const inOrder = states.toSorted((a, b) => (a.item.startsOn < b.item.startsOn ? -1 : 1))
-      const last = inOrder.at(-1)
-      const [next] = inOrder.flatMap(nextOf)
+      const parts = states.toSorted(inOrder)
+      const last = parts.at(-1)
+      const [next] = parts.flatMap(nextOf)
       const known = last && details[last.item.id]
       if (last === undefined || next === undefined || known === undefined) return []
       return [
