@@ -175,7 +175,7 @@ const tries: [string, Try][] = [
   ["POST /api/money/reopen-goal", { input: () => seen(first), rows: 3_000 }],
   [
     "POST /api/money/correct-goals",
-    { input: () => ({ goals: [{ goalId: goal, was: 0, now: 500_00 }] }), rows: 3_000 },
+    { input: () => ({ goals: [{ id: newId(), goalId: goal, was: 0, now: 500_00 }] }), rows: 3_000 },
   ],
   ["POST /api/money/remove-category", { input: () => seen(food), rows: 3_000 }],
   ["POST /api/money/show-category", { input: () => seen(food), rows: 3_000 }],
