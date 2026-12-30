@@ -589,7 +589,7 @@ The rules assume that cards, one or several, are cleared in full. So card spendi
 - Time never pays it. From its day on a card asks, what is left leaves today, and of money that a friend owes you no figure counts before you say that it arrived. After a part the card is quiet for 3 days.
 - "Skip" ends it for good, until Undo. What was paid of it by then pays no other plan.
 - Changing its day, name or payer keeps what was said. Another amount, person or direction, or that it repeats, is said anew from that moment on.
-- An amount that the app filled in for all that is open or left is refused when that is another amount by now, and the form shows the new one. An amount that somebody typed is taken.
+- An amount that the app filled in, for all that is open or left or for a loan's payment, is worked out again when it is saved. When it is another amount by now it is refused, and the form shows the new one. An amount that somebody typed is taken.
 
 **Worked example,** with "Money I have now". Accounts that count hold ₹38,400. Bank bills of ₹20,967 before payday, so the lowest is ₹17,433. Cushion ₹10,000. (The prototype starts from ₹41,361 in four accounts and ₹2,961 owed on two cards, which gives the same ₹7,433.)
 

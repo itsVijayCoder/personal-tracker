@@ -12,7 +12,7 @@ import { bill, holds, snapshot, today } from "../../../../tests/fixtures/timelin
 import { openMoney } from "../../../../tests/memory/money-app"
 import { newId } from "@/shared/id"
 import { billsToPay, draftToPay } from "./bills-to-pay"
-import { withDebt } from "./draft"
+import { withDebt } from "./fill-in"
 import { sendingOf } from "./sending"
 
 const owing = (owed: number, ...bills: ReturnType<typeof bill>[]) =>

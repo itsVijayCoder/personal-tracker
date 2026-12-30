@@ -85,7 +85,7 @@ export const makeSettle =
   }: Pick<MoneyPorts, "commit"> & {
     money: Pick<MoneyReader, "listsAndDate">
   }): UseCase<SettleInput, EntrySaved> =>
-  async ({ itemId, date, result, entry: input, asExpected, fromGoals: from }, context) => {
+  async ({ itemId, date, result, entry: input, fromGoals: from }, context) => {
     const { today, now } = context
     const {
       stored,
@@ -141,21 +141,13 @@ export const makeSettle =
     }
 
     const isItsOwn = known !== null && known.row.id === paidBy?.id
-    const typed = entryToStore(stored, known, input, context, item)
+    if (paidBy !== null && !isItsOwn && !paidBy.assumed) throw paidAlready()
+    const typed = entryToStore(stored, known, input, context, { item, due: date, instead: paidBy })
     if (typed.isStored && isItsOwn) return nothing()
     refuseOther(stored, item, input)
     const opened = isItsOwn ? [] : turned(stored, known, input, context)
-    if (paidBy !== null && !isItsOwn && !paidBy.assumed) {
-      throw paidAlready()
-    }
     // One that was there already is among what the loan has.
-    if (known === null) {
-      const taken = takenBy(typed.after, { stored, assumed: paidBy }, today)
-      if (asExpected && taken < input.amount) {
-        const words = "Less is owed on it now. Look at the amount and save it again."
-        throw new AppError("conflict", words)
-      }
-    }
+    if (known === null) takenBy(typed.after, { stored, assumed: paidBy }, today)
     const { before } = typed
     const replaced = isItsOwn || paidBy === null ? [] : [paidBy]
     const { after, reopens } = answered(

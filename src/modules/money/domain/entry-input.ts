@@ -41,8 +41,8 @@ export const filledEntry = z
     /** Asked when an entry that paid a bill is of another kind now, or goes to another account. */
     bill: billAnswer.optional(),
     /**
-     * The person or the plan whose whole amount this is, as the app filled it in and nobody typed
-     * another. When something else is open by now, it is refused.
+     * What the amount stands for, as the app filled it in and nobody typed another: a person, a loan,
+     * something planned, or the account that it goes to. When it is another one by now, it is refused.
      */
     fills: id.optional(),
     /** The items that somebody was asked about, and that it does not pay. */

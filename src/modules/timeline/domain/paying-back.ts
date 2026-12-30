@@ -198,25 +198,6 @@ export function tooMuchText(
     : `All that is open with ${name} is planned`
 }
 
-/**
- * All of what an entry is filled in for: all that is open with a person, or what is left of a plan,
- * by the id of either. Null when it does not pay that.
- */
-export function allOf(
-  facts: Held,
-  id: string,
-  entry: Pick<Entry, "kind" | "accountId" | "toAccountId">,
-): Paise | null {
-  const state = facts.accounts.find(({ account }) => account.id === id)
-  if (state !== undefined) {
-    const way = changeOf({ ...entry, amount: 1 }, id)
-    return way * state.balance < 0 ? Math.abs(state.balance) : null
-  }
-  const item = facts.items.find((one) => one.item.id === id)?.item
-  if (item === undefined || item.since === null) return null
-  return isSameWay(facts, item, entry) ? item.amount : null
-}
-
 /** Something that is planned to pay back what is open with a person. */
 export interface PayingBack {
   item: Item

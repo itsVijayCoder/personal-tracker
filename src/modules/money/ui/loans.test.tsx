@@ -13,8 +13,10 @@ import {
 } from "../../../../tests/fixtures/lists"
 import { WithAddress } from "../../../../tests/helpers/address"
 import {
+  amountIs,
   balance,
   behind,
+  button,
   gone,
   message,
   open,
@@ -160,6 +162,47 @@ const fillNew = async () => {
   await userEvent.fill(typed("Paid on day"), "7")
 }
 const asked = () => behind.server.asked(moneyContracts.moveToLoan) as MoveToLoanInput[]
+
+describe("Pay on the page of a loan", () => {
+  /** On another device, on the day of today. Then the page of the loan is there as it was. */
+  const paidElsewhere = (amount: number) =>
+    behind.app.saveEntry({
+      ...{ id: idOf("Elsewhere"), version: 0, kind: "move", accountId: idOf("Main bank"), amount },
+      ...{ toAccountId: idOf("Bike loan"), date: "2026-12-25", note: "", categoryId: null },
+      ...{ beforeCheck: false, toBeforeCheck: false, notFor: [payment.id] },
+    })
+
+  it("shows the new amount when some was paid elsewhere, and stores that one", async () => {
+    await show("Bike loan")
+    await press("Pay")
+    await amountIs("₹4,000")
+    await paidElsewhere(88_000_00)
+    await press("Save ₹4,000")
+    await expect
+      .poll(() => words(sheet("Add")))
+      .toMatch(/Something else is open by now\. Look at the amount and save it again\./)
+    await amountIs("₹2,000")
+    expect(await balance("Bike loan")).toBe(-2_000_00)
+    await press("Save ₹2,000")
+    await gone()
+    expect(await balance("Bike loan")).toBe(0)
+  })
+
+  it("keeps the new amount hidden while amounts are, and stores it", async () => {
+    setPreferences({ hidden: true })
+    await show("Bike loan")
+    await press("Pay")
+    await expect.element(button("Save entry")).toBeEnabled()
+    await paidElsewhere(88_000_00)
+    await press("Save entry")
+    await expect.poll(() => words(sheet("Add"))).toMatch(/Something else is open by now\./)
+    await expect.element(button("Save entry")).toBeEnabled()
+    expect(words(sheet("Add"))).not.toMatch(/₹[\d,]*\d/)
+    await press("Save entry")
+    await gone()
+    expect(await balance("Bike loan")).toBe(0)
+  })
+})
 
 describe("Move to a loan", () => {
   it("puts all that the card owes on a new loan, and only its payment then counts", async () => {

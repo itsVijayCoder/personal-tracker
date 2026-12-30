@@ -3,7 +3,7 @@ import { addDays, daysBetween } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 import { behaviourOf, type Entry, paysTheSame } from "@/modules/money/domain"
 import {
-  amountDue,
+  filledIn,
   type Item,
   type ItemState,
   longestGap,
@@ -125,7 +125,7 @@ function datesOf(state: ItemState, from: DateKey, facts: MoneySnapshot) {
     ...settlements.flatMap(({ date: due, transactionId }) => {
       const replaces = assumed.filter(({ id }) => id === transactionId)
       const late = rule.repeats === "once" ? settledDays : Math.max(nearby, half)
-      return replaces.length === 0 ? [] : [{ due, amount, replaces, reach: late }]
+      return replaces.map(({ amount }) => ({ due, amount, replaces, reach: late }))
     }),
   ]
 }
@@ -197,11 +197,11 @@ export function matchOpened(
   if (settled !== undefined && settled.result !== "reopened" && replaces.length === 0) {
     return settled.transactionId === entry.id ? "stored" : settled.result
   }
-  const amount = replaces.length > 0 ? item.amount : amountDue(snapshot, { itemId, due })
-  if (amount === null) {
-    const isOpen = openOccurrences(state, today, today).some((one) => one.due === due)
-    return isOpen ? "cleared" : "gone"
-  }
+  const [instead] = replaces
+  if (!instead && !openOccurrences(state, today, today).some((one) => one.due === due))
+    return "gone"
+  const amount = filledIn(snapshot, entry, { fills: itemId, due, instead })
+  if (!amount) return "cleared"
   const on = { asks: true, isOn: true, isAlike: isAlike(entry.amount, amount) }
   return { id: item.id, item, due, amount, replaces, ...on }
 }

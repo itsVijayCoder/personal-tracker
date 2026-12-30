@@ -88,6 +88,17 @@ export interface StoredUse extends Stored {
 /** The uses of one week, as a screen gets them. */
 export type WeekOfUse = Pick<StoredUse, "weekOf" | "count" | "version">
 
+const goesOn = ({ item }: ItemState) => Number(item.endsOn === null)
+
+/** The payments of a loan, the last one that began first. One that goes on is after one that ended. */
+export const paymentsOf = (items: readonly ItemState[], loanId: string): readonly ItemState[] =>
+  items
+    .filter(({ item }) => isLoanPayment(item) && item.toAccountId === loanId)
+    .toSorted(
+      (one, other) =>
+        other.item.startsOn.localeCompare(one.item.startsOn) || goesOn(other) - goesOn(one),
+    )
+
 /** What a screen needs to change an item. No figure rests on it. */
 export interface ItemDetails extends Pick<StoredItem, "version" | "tracksUse" | "cancelUrl"> {
   /** Those of the last weeks, whatever its price was then. The latest first. */

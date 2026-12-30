@@ -35,6 +35,7 @@ const bills = categoryOf("Bills").id
 const on22nd = { rule: { repeats: "month", every: 1, day: 22 }, startsOn: "2026-10-22" } as const
 const internet = itemRow("Internet", { ...on22nd, categoryId: bills })
 const due = "2026-12-22"
+const oldAmount = "Something else is open by now. Look at the amount and save it again."
 
 const paidDays = ["2026-10-22", "2026-11-22"] as const
 const start: Start = {
@@ -557,12 +558,12 @@ describe.each(moneyWorlds)("settling a date, in %s", (_, open) => {
       it("refuses the amount of today for a day before, unless somebody typed it", async () => {
         app = await open(lent())
         app.clock.today = "2027-01-25"
-        const paid = { itemId: payment.id, date: due, result: "paid", asExpected: true } as const
+        const paid = { itemId: payment.id, date: due, result: "paid" } as const
         const to = { kind: "move", accountId: bank, toAccountId: loan, categoryId: null } as const
-        const on = (amount: number, date: EntryInput["date"]) => entryFor({ ...to, amount, date })
-        expect(await refusal(app.settle({ ...paid, entry: on(1_010_67, due) }))).toMatch(
-          /^Less is owed/,
-        )
+        const fills = payment.id
+        const on = (amount: number, date: EntryInput["date"]) =>
+          entryFor({ ...to, amount, date, fills })
+        expect(await refusal(app.settle({ ...paid, entry: on(1_010_67, due) }))).toBe(oldAmount)
         await app.settle({ ...paid, entry: on(1_000_00, "2026-12-21") })
         expect(await held("Bike loan")).toBe(0)
       })
@@ -575,6 +576,7 @@ describe.each(moneyWorlds)("settling a date, in %s", (_, open) => {
           ...{ amount: 500_00, date: due, ...change },
         })
       const paid = { itemId: payment.id, date: due, result: "paid" } as const
+      const filled = (entry: EntryInput) => ({ ...entry, fills: payment.id })
 
       it("takes nothing once it is cleared", async () => {
         app = await open(owing(0))
@@ -593,24 +595,22 @@ describe.each(moneyWorlds)("settling a date, in %s", (_, open) => {
           ),
         })
         app.clock.today = "2026-12-23"
-        const entry = last({ date: "2026-12-23", toBeforeCheck: true })
-        await app.settle({ ...paid, entry, asExpected: true })
-        expect(await entries()).toMatchObject([{ amount: 500_00, toBeforeCheck: true }])
+        const entry = last({ amount: 4_000_00, date: "2026-12-23", toBeforeCheck: true })
+        await app.settle({ ...paid, entry: filled(entry) })
+        expect(await entries()).toMatchObject([{ amount: 4_000_00, toBeforeCheck: true }])
         expect(await held("Bike loan")).toBe(0)
-        expect(await held("Main bank")).toBe(19_500_00)
+        expect(await held("Main bank")).toBe(16_000_00)
       })
 
       it("takes no more than is owed, unless somebody typed the amount", async () => {
         app = await open(owing(200_00))
         const entry = last()
-        expect(await refusal(app.settle({ ...paid, entry, asExpected: true }))).toBe(
-          "Less is owed on it now. Look at the amount and save it again.",
-        )
+        expect(await refusal(app.settle({ ...paid, entry: filled(entry) }))).toBe(oldAmount)
         expect(await entries()).toEqual([])
         await app.settle({ ...paid, entry })
         expect(await entries()).toMatchObject([{ amount: 500_00 }])
         // The same once more, when no answer came.
-        await app.settle({ ...paid, entry, asExpected: true })
+        await app.settle({ ...paid, entry: filled(entry) })
         expect(await entries()).toHaveLength(1)
       })
 
@@ -618,7 +618,7 @@ describe.each(moneyWorlds)("settling a date, in %s", (_, open) => {
         app = await open(owing(500_00))
         await app.assumeBills()
         expect(await held("Bike loan")).toBe(0)
-        await app.settle({ ...paid, entry: last(), asExpected: true })
+        await app.settle({ ...paid, entry: filled(last()) })
         expect(await entries()).toMatchObject([{ amount: 500_00, assumed: false }])
         expect(await held("Bike loan")).toBe(0)
       })
@@ -639,9 +639,9 @@ describe.each(moneyWorlds)("settling a date, in %s", (_, open) => {
           const to = { ...move, accountId: bank, toAccountId: loan, date: due } as const
           const filled = (amount: number) => ({
             ...paid,
-            ...{ entry: entryFor({ ...to, amount }), asExpected: true as const },
+            entry: entryFor({ ...to, amount, fills: payment.id }),
           })
-          expect(await refusal(app.settle(filled(1_000_00)))).toMatch(/^Less is owed/)
+          expect(await refusal(app.settle(filled(1_000_00)))).toBe(oldAmount)
           await app.settle(filled(500_00))
         }
         expect(await held("Bike loan")).toBe(-500_00)

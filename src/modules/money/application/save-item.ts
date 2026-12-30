@@ -1,5 +1,6 @@
 import {
   changeItem,
+  entryFor,
   firstDate,
   hasSameFigures,
   isInTrial,
@@ -198,7 +199,12 @@ export const makeSaveItem =
       }),
     )
 
-    if (before === null) refuseOld(stored, { ...columns, kind: columns.entryKind }, fills, context)
+    if (before === null) {
+      const { id } = input
+      const about = { id, amount, date: columns.startsOn, now: context.now }
+      const item = { ...columns, id, seriesId: id, endsOn: null, since: null }
+      refuseOld(stored, entryFor(item, about), { fills }, context)
+    }
 
     const seriesId = before?.seriesId ?? input.id
     /** What is stored of the item, once `first` is. */

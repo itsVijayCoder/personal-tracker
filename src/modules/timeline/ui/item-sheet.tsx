@@ -25,9 +25,8 @@ import type { DateKey } from "@/shared/date"
 import { newId } from "@/shared/id"
 import {
   type AccountState,
-  amountDue,
-  cappedBy,
   everyText,
+  filledIn,
   isAskedOf,
   knownFrom,
   type MoneySnapshot,
@@ -184,18 +183,13 @@ function HasCome({ one, snapshot, held, onSkip, onPay }: HasComeProps) {
   // Of today, not of the day it was due: a check since then would not know of it.
   const whole = {
     ...{ id, version: 0, kind, accountId, toAccountId, categoryId },
-    ...{ date: today, note: item.name, ...before },
-    // What is owed now is what was left after a payment that the figure had already.
-    amount: before.toBeforeCheck
-      ? item.amount
-      : (amountDue(snapshot, { itemId: item.id, due }) ?? 0),
+    ...{ date: today, note: item.name, ...before, amount: item.amount, fills: item.id },
   }
-  // A loan takes no more than is owed on it, whoever pays it.
-  const paid = cappedBy(snapshot, entryFrom(whole, null, knownFrom(snapshot)))
-  const isCleared = paid.amount === 0
-  const { amount } = paid
+  const expected = entryFrom(whole, null, knownFrom(snapshot))
+  const amount = filledIn(snapshot, expected, { fills: item.id, due }) ?? 0
+  const isCleared = amount === 0
   const entry = { ...whole, amount }
-  const typed = { entry: paid, before: [] }
+  const typed = { entry: { ...expected, amount }, before: [] }
   const bills = billOffersFor(said, typed, snapshot)
   const paysBill = billPaid(bills, typed, snapshot)
   const isDoubtful = bills.some(({ bill }) => bill.taken > 0)
@@ -255,7 +249,7 @@ function HasCome({ one, snapshot, held, onSkip, onPay }: HasComeProps) {
             if (held.isHeld) held.sendAgain()
             else {
               const paid = { ...entry, ...(paysBill !== undefined && { paysBill }) }
-              onPay({ ...about, result: "paid", entry: paid, asExpected: true })
+              onPay({ ...about, result: "paid", entry: paid })
             }
           }}
         >

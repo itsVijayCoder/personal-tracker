@@ -1,4 +1,4 @@
-import type { StoredItem } from "@/modules/timeline/domain"
+import type { Filled, StoredItem } from "@/modules/timeline/domain"
 import type { Stored } from "@/shared/commit"
 import { AppError } from "@/shared/errors"
 import type { Paise } from "@/shared/money"
@@ -48,8 +48,8 @@ export function entryToStore(
   known: KnownEntry | null,
   typed: EntryInput,
   { today, now }: Pick<Context, "today" | "now">,
-  /** What it pays, when that is an item. */
-  item: Pick<StoredItem, "categoryId" | "goalId"> | null = null,
+  /** What it pays, when that is a date of an item. */
+  { item = null, ...date }: { item?: StoredItem | null } & Omit<Filled, "fills"> = {},
 ): Typed {
   const paid = item ?? planOf(stored, typed) ?? null
   // A new one that says nothing of a goal is for that of what it pays.
@@ -82,7 +82,7 @@ export function entryToStore(
     }),
   )
   const after = rowFor(before)
-  if (before === null) refuseOld(stored, after, typed.fills, { today, paid: after })
+  if (before === null) refuseOld(stored, after, { fills: typed.fills, ...date }, { today })
   else if (before.amount !== after.amount && !isEnough(after))
     throw new AppError("rule", notEnough, { amount: notEnough })
   return { before, after, isStored: false }

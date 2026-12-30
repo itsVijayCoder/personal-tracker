@@ -15,7 +15,7 @@ import {
 } from "@/modules/money/domain"
 import { addMonths, type DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
-import { isLoanPayment, type Item, type ItemState } from "./item"
+import { isLoanPayment, type Item, type ItemState, paymentsOf } from "./item"
 import { owedAfterToday, plannedUntil, sidesIn } from "./movements"
 import { changeAhead } from "./occurrences"
 import { isFromPerson, nextOpen, openOccurrences } from "./open"
@@ -51,17 +51,6 @@ export interface Debt {
 
 const isLoan = (account: Account): account is OwnAccount =>
   account.holder === "me" && behaviourOf(account.behaviour).addsInterest
-
-const goesOn = ({ item }: ItemState) => Number(item.endsOn === null)
-
-/** The payments of a loan, the last one that began first. One that goes on is after one that ended. */
-const paymentsOf = (items: Facts["items"], loanId: string): readonly ItemState[] =>
-  items
-    .filter(({ item }) => isLoanPayment(item) && item.toAccountId === loanId)
-    .toSorted(
-      (one, other) =>
-        other.item.startsOn.localeCompare(one.item.startsOn) || goesOn(other) - goesOn(one),
-    )
 
 /**
  * What else will happen to each loan after today, besides its payment: a planned transfer to it or

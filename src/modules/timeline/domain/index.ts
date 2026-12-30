@@ -34,6 +34,7 @@ export {
   timePassed,
   withTimePassed,
 } from "./check-rows"
+export { type Filled, filledIn } from "./filled-in"
 export { type ComingRow, comingIn, type ComingTo, type Expected, expectedIn } from "./coming"
 export { timelineContracts } from "./contracts"
 export {
@@ -92,7 +93,6 @@ export {
   plannedUntil,
 } from "./movements"
 export {
-  allOf,
   isSameWay,
   leftOfPlans,
   type OpenPerson,

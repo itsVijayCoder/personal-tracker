@@ -38,8 +38,8 @@ export {
   mayPlan,
   reduceDraft,
   toEntry,
-  withDebt,
 } from "./draft"
+export { withDebt } from "./fill-in"
 export { answeredWords, effectText } from "./effect-text"
 export { homeAfter, type HomeChange } from "./home-after"
 export { deletedText, letsGo } from "./let-go"
