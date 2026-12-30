@@ -2,7 +2,8 @@ import * as fc from "fast-check"
 import { expect, it } from "vitest"
 import type { Entry } from "../../src/modules/money/domain"
 import { balanceFrom } from "../../src/modules/money/domain/balance"
-import { safeToSpend } from "../../src/modules/timeline/domain"
+import { debtOf, safeToSpend } from "../../src/modules/timeline/domain"
+import { plannedUntil } from "../../src/modules/timeline/domain/movements"
 import { addDays, addMonths, type DateKey } from "../../src/shared/date"
 import { runJob } from "../card-bills/play"
 import {
@@ -11,6 +12,7 @@ import {
   entryRow,
   idOf,
   itemRow,
+  settlementRow,
   startCategories,
   startTypes,
   typeOf,
@@ -35,10 +37,14 @@ const drawn = fc.record({
   owed: rupees,
   rateBps: fc.constantFrom(900, 1_200, 2_400, 3_600),
   monthly: fc.record({ amount: rupees, ago: back }),
-  /** Once each, from an account to the loan. */
-  plans: fc.array(fc.record({ amount: rupees, ago: back, from: fc.constantFrom(bank, savings) }), {
-    maxLength: 4,
-  }),
+  /** Once each: from an account to the loan, or out of it. Some did not happen on their day. */
+  plans: fc.array(
+    fc.record({
+      ...{ amount: rupees, ago: back, waits: fc.nat(3).map((one) => one === 0) },
+      from: fc.constantFrom(bank, bank, savings, savings, loan),
+    }),
+    { maxLength: 4 },
+  ),
   /** What somebody typed: paid to it, or borrowed. */
   typed: fc.array(fc.record({ amount: rupees, ago: back, isPaid: fc.nat(3) }), { maxLength: 3 }),
 })
@@ -73,10 +79,16 @@ const startOf = ({
       ...plans.map(({ amount, ago, from }, index) =>
         itemRow(`Plan ${String(index)}`, {
           ...{ ...toLoan, label: "move", accountId: from, amount: amount * 100 },
+          ...(from === loan && { toAccountId: savings }),
           ...{ rule: { repeats: "once" }, startsOn: addDays(today, -ago) },
         }),
       ),
     ],
+    settlements: plans.flatMap(({ ago, waits }, index) =>
+      waits && ago > 0
+        ? [settlementRow(`Plan ${String(index)}`, addDays(today, -ago), { result: "reopened" })]
+        : [],
+    ),
     transactions: typed.map(({ amount, ago, isPaid }, index) =>
       entryRow(`Typed ${String(index)}`, {
         ...{ kind: "move", categoryId: null, amount: amount * 100, date: addDays(today, -ago) },
@@ -99,22 +111,30 @@ const inOrder = (rows: readonly Paid[]) =>
     .map(({ itemId, date, amount, assumed }) => `${date} ${String(itemId)} ${amount} ${assumed}`)
     .toSorted()
 
-/** Everything that was due before today, in the order in which time pays it. */
-function dueIn({ items = [] }: Start) {
+/** Everything that was due by today, in the order in which it is paid. On one day a loan grows first. */
+function dueIn({ items = [], settlements = [] }: Start) {
+  const rankOf = (from: string) => (from === loan ? 0 : from === bank ? 1 : 2)
   return items
     .flatMap(({ rule, startsOn, ...item }) => {
       const months = rule.repeats === "month" ? [0, 1, 2] : [0]
       return months.map((month) => ({ ...item, due: addMonths(startsOn, month) }))
     })
-    .filter(({ due }) => due < today)
-    .map((one) => ({ ...one, turn: `${one.due} ${one.accountId === bank ? 0 : 1} ${one.id}` }))
-    .toSorted((a, b) => (a.turn < b.turn ? -1 : 1))
+    .filter(({ due }) => due <= today)
+    .map((one) => {
+      const waits = settlements.some(({ itemId, date }) => itemId === one.id && date === one.due)
+      const order = `${rankOf(one.accountId)} ${one.id}`
+      return { ...one, waits, order, isLeft: waits || one.due === today }
+    })
+    .toSorted((a, b) => (`${a.due} ${a.order}` < `${b.due} ${b.order}` ? -1 : 1))
 }
 
+const daysSince = (day: DateKey): DateKey[] =>
+  day > today ? [] : [day, ...daysSince(addDays(day, 1))]
+
 /**
- * What time makes of all that was due: one after the other, each takes the most that leaves the loan
- * at nothing or below on its day and at the end of every day since. One that finds nothing is left
- * out. What somebody typed may be more than was owed, and nothing is added to that.
+ * What time makes of all that was due: always the first that takes anything, and it takes the most
+ * that leaves the loan at nothing or below on its day and at the end of every day since. What
+ * somebody typed may be more than was owed, and nothing is added to that.
  */
 function paidByTime(
   start: Start,
@@ -122,15 +142,21 @@ function paidByTime(
   typed: readonly Entry[],
 ): Entry[] {
   const all = [...typed]
-  for (const { id, accountId, amount: planned, due } of dueIn(start)) {
+  const open = dueIn(start).filter(({ isLeft }) => !isLeft)
+  const paymentOf = ({
+    id,
+    accountId,
+    toAccountId,
+    amount: planned,
+    due,
+  }: (typeof open)[number]) => {
     const made = (amount: number) => ({
-      ...entryRow(`${due} ${id}`, { kind: "move", accountId, toAccountId: loan, date: due }),
+      ...entryRow(`${due} ${id}`, { kind: "move", accountId, toAccountId, date: due }),
       ...{ itemId: id, assumed: true, amount },
     })
     const isTooMuch = (amount: number) => {
       const holds = balanceFrom(account, check, [...all, made(amount)])
-      for (let day = due; day <= today; day = addDays(day, 1)) if (holds(day) > 0) return true
-      return false
+      return toAccountId === loan && daysSince(due).some((day) => holds(day) > 0)
     }
     let [most, tooMuch] = [0, planned + 1]
     while (tooMuch - most > 1) {
@@ -138,10 +164,52 @@ function paidByTime(
       if (isTooMuch(half)) tooMuch = half
       else most = half
     }
-    if (most > 0) all.push(made(most))
+    return made(most)
   }
-  return all.slice(typed.length)
+  for (;;) {
+    const payments = open.map(paymentOf)
+    const next = payments.findIndex(({ amount }) => amount > 0)
+    const payment = payments[next]
+    if (payment === undefined) return all.slice(typed.length)
+    all.push(payment)
+    open.splice(next, 1)
+  }
 }
+
+/**
+ * What leaves today: what is due today, and what did not leave on its day. Of that a payment takes no
+ * more than was owed at the end of its day and of each since, less what others of before then take.
+ */
+function paidToday(
+  start: Start,
+  { account, check }: Awaited<ReturnType<typeof loanIn>>,
+  entries: readonly Entry[],
+) {
+  const holds = balanceFrom(account, check, entries)
+  const owed = new Map(daysSince(check.date).map((day) => [day, 0 - holds(day)]))
+  const paid: { id: string; due: DateKey; amount: number }[] = []
+  let left = owed.get(today) ?? 0
+  for (const one of dueIn(start).toSorted((a, b) => (a.order < b.order ? -1 : 1))) {
+    if (!one.isLeft) continue
+    const { id, due, amount: planned } = one
+    if (one.accountId === loan) {
+      left += planned
+      paid.push({ id, due, amount: planned })
+      continue
+    }
+    const mostOn = (day: DateKey) =>
+      paid
+        .filter((other) => other.due <= day && other.due < today && !isFromLoan(start, other.id))
+        .reduce((rest, { amount }) => rest - amount, owed.get(day) ?? 0)
+    const least = one.waits ? daysSince(due).map(mostOn) : []
+    const amount = Math.max(0, Math.min(planned, left, ...least))
+    left -= amount
+    if (amount > 0) paid.push({ id, due, amount })
+  }
+  return { paid, left: Math.max(0, left) }
+}
+const isFromLoan = ({ items = [] }: Start, itemId: string) =>
+  items.some(({ id, accountId }) => id === itemId && accountId === loan)
 
 const runs = Math.ceil(cases / 20)
 
@@ -159,25 +227,44 @@ it("time pays no more to a loan than is owed", { timeout: 10_000 + runs * 100 },
       const typed = entries.filter((entry) => !entry.assumed)
       const expected = paidByTime(start, await loanIn(app), typed)
       expect(inOrder(assumed), "what each payment takes").toEqual(inOrder(expected))
-      const due = dueIn(start)
+      // A payment that found nothing takes something once a later transfer lets the loan grow. The job
+      // goes back for it, and what is said before the job has run does not (see `nights.ts`).
+      const goesBack = expected.some(({ date }, at) => date < (expected[at - 1]?.date ?? date))
+      const due = dueIn(start).filter(({ isLeft }) => !isLeft)
       if (expected.length < due.length) seen.add("one left out")
       const isPart = ({ itemId, amount }: Entry) =>
         due.some((one) => one.id === itemId && amount < one.amount)
       if (expected.some(isPart)) seen.add("a part of it")
       if (new Set(due.map((one) => one.due)).size < due.length) seen.add("two on one day")
       if (typed.length > 0 && assumed.length > 1) seen.add("among others")
+
+      const now = await app.snapshot()
+      const plain = paidToday(start, await loanIn(app), entries)
+      const leaves = plannedUntil(now, today).map(({ item, due, amount }) => {
+        return { id: item.id, due, amount }
+      })
+      const byItem = (all: typeof plain.paid) =>
+        all.toSorted((a, b) => (`${a.id} ${a.due}` < `${b.id} ${b.due}` ? -1 : 1))
+      expect(byItem(leaves), "what leaves today").toEqual(byItem(plain.paid))
+      // Plan shows a loan while something is owed on it now, whatever is still to come of today.
+      const [owing, before] = [now, early].map((one) => debtOf(one).states[0])
+      if (owing) expect(owing.owed, "owed after today").toBe(plain.left)
+      if (owing && before && !goesBack) expect(before, "Plan, before the job").toEqual(owing)
+      if (plain.paid.length > 1) seen.add("two leave today")
+      if (dueIn(start).some(({ waits }) => waits)) seen.add("one waits")
+
       const once = await loanIn(app)
       await runJob(app)
       expect(await loanIn(app), "once the job has run again").toEqual(once)
-      expect(safeToSpend(await app.snapshot()).raw, "safe to spend").toBe(safe.raw)
+      if (!goesBack) expect(safeToSpend(await app.snapshot()).raw, "safe to spend").toBe(safe.raw)
 
       // The same, had somebody looked at the bank before the job ran.
       const other = await openMoney(start)
       other.clock.today = today
       const held = early.accounts.find(({ account: { id } }) => id === bank)
-      const leaves = (all: readonly Entry[]) =>
+      const fromBank = (all: readonly Entry[]) =>
         all.reduce((sum, { accountId, amount }) => sum + (accountId === bank ? amount : 0), 0)
-      const figure = (held?.balance ?? Number.NaN) - leaves(assumed)
+      const figure = (held?.balance ?? Number.NaN) - fromBank(assumed)
       await other.checkBalance(checkFor(early, { accountId: bank, amount: figure }))
       expect(inOrder(await other.rows("transactions")), "a check instead").toEqual(inOrder(entries))
       expect((await loanIn(other)).balance).toBe(once.balance)
@@ -188,6 +275,8 @@ it("time pays no more to a loan than is owed", { timeout: 10_000 + runs * 100 },
     "a part of it",
     "among others",
     "one left out",
+    "one waits",
+    "two leave today",
     "two on one day",
   ])
 })

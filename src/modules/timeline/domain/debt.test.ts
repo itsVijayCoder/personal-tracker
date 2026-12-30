@@ -1,9 +1,10 @@
 import * as fc from "fast-check"
 import { describe, expect, it } from "vitest"
-import { payoffTogether } from "@/modules/money/domain"
+import { type Entry, payoffTogether } from "@/modules/money/domain"
 import { bank, entry, loan, savings, secondLoan } from "../../../../tests/fixtures/money"
 import { holds, item, snapshot } from "../../../../tests/fixtures/timeline"
 import { debtOf, nextPayment, planFor, raised } from "./debt"
+import { plannedUntil } from "./movements"
 import { safeToSpend } from "./safe-to-spend"
 import type { DateKey } from "@/shared/date"
 import type { Item, ItemState } from "./item"
@@ -107,6 +108,104 @@ describe("a payment that is due today", () => {
     expect(debtOf(after).loans).toMatchObject([
       { state: { owed: 96_000_00, payment: 7_000_00, nextPayment: "2027-02-05" } },
     ])
+  })
+})
+
+describe("a loan by the end of today", () => {
+  const free = { ...loan, loan: { rateBps: 0, paymentDay: 25, since: null, earlier: [] } }
+  const lent = (amount: number): Item =>
+    payment({
+      ...{ id: "from-loan", seriesId: "from-loan", label: "move", amount, startsOn: "2026-12-25" },
+      ...{ accountId: "loan", toAccountId: "savings", rule: { repeats: "once" } },
+    })
+
+  it("has what is moved out of it today as well", () => {
+    const facts = snapshot({
+      accounts: [holds(bank, 38_400_00), holds(savings, 0), holds(free, -1_000_00)],
+      items: [
+        settled(payment({ amount: 1_000_00, startsOn: "2026-11-25" }), "2026-12-25"),
+        { item: lent(300_00), settlements: [] },
+      ],
+    })
+    expect(debtOf(facts).loans).toMatchObject([
+      { owed: 1_000_00, state: { owed: 300_00 }, alone: { ends: "on", date: "2027-01-25" } },
+    ])
+  })
+
+  it("has the interest that a payment of yesterday saves, before the job has run", () => {
+    // ₹1,990 at 12%, of which ₹19.90 is added today. ₹1,000 of yesterday saves ₹10 of that.
+    const costs = { ...free, loan: { ...free.loan, rateBps: 1_200 } }
+    const held = holds(costs, -2_009_90, "2026-11-25")
+    const facts = snapshot({
+      accounts: [
+        holds(bank, 38_400_00),
+        { ...held, check: { ...held.check, amount: -1_990_00 }, entries: [] },
+      ],
+      items: [
+        settled(payment({ amount: 1_000_00, startsOn: "2026-11-25" }), "2026-12-25"),
+        {
+          item: payment({
+            ...{ id: "extra", seriesId: "extra", label: "move", amount: 1_000_00 },
+            ...{ startsOn: "2026-12-24", rule: { repeats: "once" } },
+          }),
+          settlements: [],
+        },
+      ],
+    })
+    expect(debtOf(facts).loans).toMatchObject([{ state: { owed: 0 }, alone: { ends: "cleared" } }])
+  })
+})
+
+describe("payments to a loan that did not leave yet", () => {
+  // ₹1,00,000 at 12%, so ₹1,000 is added on the 25th.
+  const costs = { ...loan, loan: { rateBps: 1200, paymentDay: 25, since: null, earlier: [] } }
+  const waits = (id: string, amount: number, startsOn: DateKey): ItemState => ({
+    item: payment({
+      ...{ id, seriesId: id, label: "move" },
+      amount,
+      startsOn,
+      rule: { repeats: "once" },
+    }),
+    settlements: [{ itemId: id, date: startsOn, result: "reopened", transactionId: null }],
+  })
+  const leavesToday = (owed: number, items: ItemState[], entries: Entry[] = []) => {
+    const held = holds(costs, -owed, "2026-11-25")
+    const facts = snapshot({
+      today: "2026-12-27",
+      accounts: [
+        holds(bank, 1_40_000_00, "2026-12-27"),
+        { ...held, check: { ...held.check, amount: -1_00_000_00 }, entries },
+      ],
+      items,
+    })
+    return plannedUntil(facts, "2026-12-27").map(({ item: { id }, amount }) => [id, amount])
+  }
+  const made = (amount: number, date: DateKey): Entry =>
+    entry({ ...{ id: date, kind: "move", accountId: "bank", toAccountId: "loan" }, amount, date })
+
+  it("take the interest as well that was added since", () => {
+    const paid = [made(10_000_00, "2026-12-25")]
+    const payoff = waits("payoff", 1_20_000_00, "2026-12-24")
+    expect(leavesToday(91_000_00, [payoff], paid)).toEqual([["payoff", 91_000_00]])
+  })
+
+  it("save each other no interest", () => {
+    const both = [waits("a", 50_000_00, "2026-12-24"), waits("b", 60_000_00, "2026-12-26")]
+    const all = [
+      ["a", 50_000_00],
+      ["b", 51_000_00],
+    ]
+    expect(leavesToday(1_01_000_00, both)).toEqual(all)
+  })
+
+  it("take nothing of what was borrowed after both of them", () => {
+    const lent = entry({
+      ...{ id: "lent", kind: "move", accountId: "loan", toAccountId: "bank" },
+      amount: 9_000_00,
+      date: "2026-12-26",
+    })
+    const both = [waits("a", 1_00_000_00, "2026-12-23"), waits("b", 60_000_00, "2026-12-23")]
+    expect(leavesToday(1_10_000_00, both, [lent])).toEqual([["a", 1_00_000_00]])
   })
 })
 

@@ -9,7 +9,7 @@ import {
 import type { DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 import { isLoanPayment, type ItemState } from "./item"
-import { plannedUntil } from "./movements"
+import { owedAfterToday, plannedUntil } from "./movements"
 import { changeAhead } from "./occurrences"
 import { nextOpen } from "./open"
 import type { MoneySnapshot } from "./snapshot"
@@ -56,7 +56,7 @@ const paymentsOf = (items: Facts["items"], loanId: string): readonly ItemState[]
 /** Everything that is owed on loans, with what is planned to pay it. */
 export function debtOf(facts: Facts): Debt {
   const { accounts, items, today } = facts
-  const byToday = plannedUntil(facts, today).filter(({ awaited }) => !awaited)
+  const afterToday = owedAfterToday(facts)
   const loans = accounts.flatMap(({ account, balance, check, closed }): OwedLoan[] => {
     if (account.holder !== "me" || closed || balance >= 0) return []
     if (!behaviourOf(account.behaviour).addsInterest) return []
@@ -72,12 +72,10 @@ export function debtOf(facts: Facts): Debt {
     }
     if (terms === null || last === undefined || nextPayment === null)
       return [{ ...about, ...{ state: null, alone: null, payerId: null } }]
-    // What is due by today is paid at its own amount, whatever is changed now.
-    const owed = byToday
-      .filter(({ item }) => item.toAccountId === id)
-      .reduce((left, { amount }) => left - amount, about.owed)
     const state: LoanState = {
-      ...{ terms, owed, nextPayment, payment: last.item.amount },
+      // What is due by today is paid at its own amount, whatever is changed now.
+      ...{ terms, owed: Math.max(0, afterToday.get(id) ?? about.owed) },
+      ...{ nextPayment, payment: last.item.amount },
       addedUpTo: interestAddedUpTo(terms, check.date, today),
     }
     return [{ ...about, state, alone: payoff(state), payerId: last.item.accountId }]

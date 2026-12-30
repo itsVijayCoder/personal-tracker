@@ -27,12 +27,15 @@ function grownTo(loan: Loan, { balance, from }: Standing, on: DateKey): Standing
  */
 export function followLoan(loan: Loan, balance: Paise, addedUpTo: DateKey) {
   let now: Standing = { balance, from: addedUpTo }
-  return (on: DateKey, change: Paise): Paise => {
+  const take = (on: DateKey, change: Paise): Paise => {
     const { balance, from } = grownTo(loan, now, on)
     const taken = change < 0 ? change : loanPayment(balance, change)
     now = { balance: balance + taken, from }
     return taken
   }
+  /** What it holds on a day that is not before the last change. */
+  const holds = (on: DateKey): Paise => grownTo(loan, now, on).balance
+  return Object.assign(take, { holds })
 }
 
 /** What one entry does to a loan, on its day. */
