@@ -17,6 +17,7 @@ import {
   askedOf,
   type Draft,
   type DraftAction,
+  draftForPlan,
   draftOf,
   draftToPayLoan,
   missing,
@@ -151,5 +152,46 @@ describe("Pay on the page of a loan", () => {
     if (offer === undefined) throw new Error("nothing asked")
     await save(await shown(draft, { do: "pays", match: offer.match, is: false }))
     expect(await holds()).toMatchObject({ bank: 30_500_00, bike: 0 })
+  })
+})
+
+describe("what somebody else pays into a loan", () => {
+  const plan = itemRow("Ravi pays the bike", {
+    ...{ entryKind: "move", label: "move", accountId: ravi, toAccountId: bike, since: 1 },
+    ...{ amount: 7_000_00, rule: { repeats: "once" }, startsOn: "2027-01-05" },
+  })
+
+  it("is not its payment, however alike the two are", async () => {
+    // ₹5,000 are owed, and the bank would pay the same today.
+    const { figures, holds, save, shown } = await owing(5_000_00, "2027-01-05", [plan])
+    const { snapshot } = await figures()
+    const item = snapshot.items.find((one) => one.item.id === plan.id)?.item
+    if (item === undefined) throw new Error("no plan")
+    const draft = await shown(draftForPlan(item, { id: idOf("pays"), today: "2027-01-05" }))
+    expect(toEntry(draft)).toMatchObject({ amount: 5_000_00, fills: plan.id })
+    expect(askedOf(draft, snapshot)).toMatchObject({ offers: [], isAsking: false, match: null })
+    await save(draft)
+    expect(await holds()).toEqual({ bank: 40_000_00, bike: 0, ravi: 2_000_00 })
+  })
+
+  it("is nothing else that they pay at that time, once it is said to be the plan", async () => {
+    const back = { ...plan, toAccountId: bank, amount: 1_000_00 }
+    const monthly = itemRow("Ravi for the flat", {
+      ...{ entryKind: "move", label: "move", accountId: ravi, toAccountId: bank },
+      ...{ amount: 1_000_00, startsOn: "2027-01-05" },
+    })
+    const { app, figures, shown, save, holds } = await owing(9_000_00, "2027-01-05", [
+      ...[back, monthly],
+    ])
+    const { snapshot } = await figures()
+    const item = snapshot.items.find((one) => one.item.id === back.id)?.item
+    if (item === undefined) throw new Error("no plan")
+    const draft = await shown(draftForPlan(item, { id: idOf("pays"), today: "2027-01-05" }))
+    // Without a word of the plan it may be either.
+    await expect(app.saveEntry({ ...toEntry(draft), fills: undefined })).rejects.toThrow(
+      "This may be Ravi for the flat. Say whether it is.",
+    )
+    await save(draft)
+    expect(await holds()).toMatchObject({ bank: 41_000_00, ravi: 6_000_00 })
   })
 })

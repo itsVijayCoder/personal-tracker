@@ -77,8 +77,9 @@ function isAbout(draft: MatchDraft, item: Item, facts: MoneySnapshot): boolean {
   // Whatever is paid back is of what was planned for it, so nobody is asked.
   if (draft.kind !== item.entryKind || item.since !== null) return false
   if (draft.kind === "move") {
-    const isSameWay = draft.accountId === item.accountId || isOwed(facts, item.toAccountId)
-    return draft.toAccountId === item.toAccountId && isSameWay
+    // What a person pays into a loan is not its payment, which comes from an account of yours.
+    const isPayer = paysTheSame({ ...item, kind: item.entryKind }, draft, sidesIn(facts).isPerson)
+    return isPayer && (draft.accountId === item.accountId || isOwed(facts, item.toAccountId))
   }
   const sharesCategory = draft.categoryId !== null && draft.categoryId === item.categoryId
   return sharesCategory || sharesWord(draft, item)

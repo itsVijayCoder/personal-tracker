@@ -38,6 +38,10 @@ export interface Typed extends EntryStep {
   isStored: boolean
 }
 
+/** The plan that an entry is filled in for. */
+const planOf = ({ items }: Pick<StoredLists, "items">, { fills }: Pick<EntryInput, "fills">) =>
+  items.find(({ id, since }) => id === fills && since !== null)
+
 /** The row for what a form sends about an entry that is there, or a new one. */
 export function entryToStore(
   stored: StoredLists,
@@ -47,8 +51,7 @@ export function entryToStore(
   /** What it pays, when that is an item. */
   item: Pick<StoredItem, "categoryId" | "goalId"> | null = null,
 ): Typed {
-  const plan = stored.items.find(({ id, since }) => id === typed.fills && since !== null)
-  const paid = item ?? plan ?? null
+  const paid = item ?? planOf(stored, typed) ?? null
   // A new one that says nothing of a goal is for that of what it pays.
   const goalId = typed.goalId === undefined && known === null ? paid?.goalId : typed.goalId
   const input =
@@ -128,7 +131,9 @@ export async function storeTyped(
   const step = { before: typed.before, after }
   const isSame = isStored && after.notForBill === step.before?.notForBill && reopens.length === 0
   if (isSame) return nothing()
-  refuseDoubts(stored, step, { today, notFor: input.notFor })
+  // What pays off a plan is nothing else, and was said to be that.
+  if (planOf(stored, input) === undefined)
+    refuseDoubts(stored, step, { today, notFor: input.notFor })
   const changes = [...opened, entryChange(step), ...teach(stored, step.before, after)]
   return {
     ...(await storeMoney({ commit }, stored, { changes, reopens, from }, context)),
