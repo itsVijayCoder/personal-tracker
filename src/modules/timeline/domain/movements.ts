@@ -127,11 +127,17 @@ function follow(snapshot: Facts, until: DateKey) {
   const sides = sidesIn(snapshot)
   const { counts } = sides
   const loans = followLoans(accounts, today)
-  // On one day a loan grows first, then the accounts that count pay it, so that a last payment is
-  // shared out in one way only, the one that shows less as safe.
-  const rank = ({ accountId }: Item) => (loans.has(accountId) ? 0 : counts(accountId) ? 1 : 2)
+  const cards = new Set(cardsIn(snapshot).map(({ account }) => account.id))
+  // On one day a loan grows first, then the accounts that count pay it, and cards, which they pay
+  // back. So a last payment is shared out in one way only, the one that shows less as safe.
+  const rank = ({ accountId }: Item) =>
+    loans.has(accountId) ? 0 : counts(accountId) ? 1 : cards.has(accountId) ? 2 : 3
+  // What another amount starts anew has an id of its own, and stays in its place.
   const inOrder = items
-    .map((state) => ({ state, order: `${rank(state.item)} ${state.item.id}` }))
+    .map((state) => ({
+      state,
+      order: `${rank(state.item)} ${state.item.seriesId} ${state.item.id}`,
+    }))
     .sort((a, b) => (a.order < b.order ? -1 : 1))
   const dates = inOrder.flatMap(({ state }) => {
     const isAsked = mustBeConfirmed(state.item, sides)

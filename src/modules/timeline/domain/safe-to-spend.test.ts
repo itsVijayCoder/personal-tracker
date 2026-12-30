@@ -34,6 +34,7 @@ import {
   safeToSpend,
   withEntry,
 } from "."
+import { plannedUntil } from "./movements"
 
 /** A snapshot whose main income follows from its items. */
 const given = (change: Given) => {
@@ -586,6 +587,48 @@ describe("two payments that clear a loan on one day", () => {
     for (const order of [items, items.toReversed()]) {
       expect(safeToSpend(given({ accounts, items: open(...order) })).raw).toBe(5_000_00)
     }
+  })
+
+  it("are taken from a card before an account that does not count, whatever their ids", () => {
+    // The card's part of ₹800 has to be paid back, the ₹700 of the savings do not.
+    const paid = (cardFirst: boolean) => {
+      const [one, other] = cardFirst ? ["a", "b"] : ["b", "a"]
+      const pay = (id: string, accountId: string, amount: number) =>
+        once("2026-12-28", {
+          ...{ id, seriesId: id, entryKind: "move", accountId, toAccountId: "loan", amount },
+        })
+      const accounts = [
+        ...[holds(bank, 16_000_00), holds(savings, 9_000_00), holds(card, 0)],
+        holds(loan, -1_000_00),
+      ]
+      const items = open(pay(one, "card", 800_00), pay(other, "savings", 700_00), salary())
+      return safeToSpend(given({ accounts, items })).raw
+    }
+    expect(paid(true)).toBe(5_200_00)
+    expect(paid(false)).toBe(5_200_00)
+  })
+
+  it("go by what they pay and not by the id of the item, which another amount changes", () => {
+    const pay = (id: string, seriesId: string, amount: number) =>
+      once("2026-12-28", {
+        ...{ id, seriesId, entryKind: "move", accountId: "bank", toAccountId: "loan", amount },
+        goalId: seriesId,
+      })
+    const accounts = [holds(bank, 16_000_00), holds(loan, -1_000_00)]
+    const taken = (first: string, then: string) =>
+      plannedUntil(
+        given({
+          accounts,
+          items: open(pay(first, "one", 700_00), pay(then, "other", 800_00), salary()),
+        }),
+        "2026-12-28",
+      ).flatMap(({ item, amount }) => (item.entryKind === "move" ? [[item.seriesId, amount]] : []))
+    const all = [
+      ["one", 700_00],
+      ["other", 300_00],
+    ]
+    expect(taken("a", "b")).toEqual(all)
+    expect(taken("b", "a")).toEqual(all)
   })
 
   it("are taken in the order of their days when one was due before today", () => {
