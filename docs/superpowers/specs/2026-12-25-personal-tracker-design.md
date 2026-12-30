@@ -513,7 +513,7 @@ Everything else is a use of these four:
   - *It has happened, and the app did not know:* it is paid, and counts as before the check. What goes out has the day of today. What comes in has its due day, but today if either account was checked after that day or if the day is still to come. A card bill is paid with what is left of it.
   - *It has not happened, though the app took it as paid:* it is open again, and is never taken as paid again without a word.
   - *The app was right:* nothing is stored for it. An open date of today is taken as paid tomorrow, as always.
-  - *A payment of the checked loan was due on a day that is over, on which nothing was owed:* it is skipped with the check, also when somebody had opened it again. From the new figure it would count as missed.
+  - *A payment of the checked loan was due on a day that is over, on which nothing was owed:* it is skipped with the check, also when somebody had opened it again. From the new figure it would count as missed. Each day is looked at for itself: two that wait can both be missed, though together they are more than was owed.
   - *The other account of a transfer was checked today too:* "Was this before you checked?" is asked for that one, with No chosen.
 - The gap between the figure and what the account would have shown after the answers is kept for information and never added to anything.
 - For a card or loan you enter what it says you owe. The rule is the same.

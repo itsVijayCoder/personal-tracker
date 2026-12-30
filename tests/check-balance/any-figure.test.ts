@@ -42,7 +42,7 @@ const plainShown = (world: PlainWorld): Shown => ({
   plans: Object.fromEntries(
     world.plans.map(({ name, is }) => [
       name,
-      is === "open" || is === "waits" ? is : `${is} ${String(world.paid[name]?.amount)}`,
+      is === "assumed" || is === "done" ? `${is} ${String(world.paid[name]?.amount)}` : is,
     ]),
   ),
   taken: billsTaken(world).map(({ day, amount }) => `${day} ${String(amount)}`),
@@ -57,7 +57,8 @@ function appShown(snapshot: MoneySnapshot, paid: (id: string | null) => number |
   const stateOf = ({ settlements }: MoneySnapshot["items"][number]) => {
     const [settlement] = settlements
     if (settlement === undefined) return "open"
-    if (settlement.result !== "paid") return "waits"
+    if (settlement.result === "reopened") return "waits"
+    if (settlement.result === "skipped") return "skipped"
     const { transactionId } = settlement
     const isAssumed = assumed.some(({ id }) => id === transactionId)
     return `${isAssumed ? "assumed" : "done"} ${String((paid(transactionId) ?? Number.NaN) / 100)}`
@@ -89,7 +90,9 @@ const stored = async (app: MoneyApp): Promise<Shown> => {
 
 /** Every table that a check writes to, but for what only counts the changes. */
 async function tablesOf(app: MoneyApp) {
-  const plain = (rows: readonly { id: string; version: number; updatedAt: number }[]) =>
+  const plain = <T extends { id: string; version: number; updatedAt: number }>(
+    rows: readonly T[],
+  ) =>
     rows
       .map((row) => ({ ...row, version: 0, updatedAt: 0 }))
       .toSorted((a, b) => (a.id < b.id ? -1 : 1))
@@ -108,7 +111,7 @@ const often = ["untouched", "a bill", "a date", "a date opened again", "two or m
 const rarely = [
   ...["withdrawal", "asks for the other account", "a bill opened again", "unanswered"],
   ...["a bill that nobody spoke of stays open", "a payment is kept"],
-  ...["answers leave the others alone", "a payment of the bill before"],
+  ...["answers leave the others alone", "a payment of the bill before", "nothing was owed"],
 ]
 const anyCheck = fc.record({
   who: fc.constantFrom<Holder>("bank", "bank", "bank", "card", "card", "cash", "savings", "loan"),
@@ -157,8 +160,7 @@ describe("the real figure of an account, in any household", () => {
           app.clock.now = momentOf(first) - 60_000
           if (jobRan) await runJob(app)
           let world = jobRan ? timePassed(first) : first
-          // Until a loan is owed again, as the next run then has something to store.
-          let isAllStored = jobRan
+          const isAllStored = jobRan
           expect(await stored(app), "the household").toEqual(plainShown(world))
           for (const one of checks) {
             app.clock.now = momentOf(world)
@@ -232,7 +234,7 @@ describe("the real figure of an account, in any household", () => {
             if (typeof promised === "string") throw new Error(promised)
             expect(promised.check.gap / 100, "the gap").toBe(plain.gap)
 
-            const were = await tablesOf(app)
+            const [were, shownBefore] = [await tablesOf(app), await stored(app)]
             const { changeId } = await app.checkBalance(whole)
             const now = await stored(app)
             expect(now, "after the check").toEqual(plainShown(plain.world))
@@ -278,13 +280,22 @@ describe("the real figure of an account, in any household", () => {
             // The three promises, without the help of the plain version.
             expect(now.holds[name]).toBe(figure)
             const answered = wanted.filter((row, index) => said[index] !== row.happened)
-            // A loan that was not cleared after all takes a payment again that found nothing to pay.
-            const isOwedAgain = who === "loan" && holds(timePassed(world), name) >= 0
+            // A payment of a loan that found nothing to pay is skipped with a check of that loan.
+            const skipped = Object.keys(now.plans).filter(
+              (plan) => now.plans[plan] === "skipped" && shownBefore.plans[plan] !== "skipped",
+            )
+            if (who !== "loan") expect(skipped, "skipped").toEqual([])
+            const isSkipped = ({ itemId }: { itemId: string }) =>
+              skipped.some((plan) => idOf(plan) === itemId)
             if (answered.length === 0 && !isTaken) {
               const { checks: added, ...others } = await tablesOf(app)
               const { checks: older, ...before } = were
               // Any change stores what the job would have, so it says nothing before the job ran.
-              if (isAllStored) expect(others, "nothing but one check").toEqual(before)
+              const [stand, stood] = [others, before].map((one) => ({
+                ...one,
+                settlements: one.settlements.filter((settlement) => !isSkipped(settlement)),
+              }))
+              if (isAllStored) expect(stand, "nothing but one check").toEqual(stood)
               expect(added.length - older.length).toBe(1)
               // Whatever is planned or was paid, also once the job has run.
               const [then, later] = [snapshot, after].map((some) => {
@@ -292,12 +303,12 @@ describe("the real figure of an account, in any household", () => {
                   withTimePassed(some, known.now),
                   () => undefined,
                 )
-                return { holds: { ...holds, [name]: null }, plans, taken }
+                const others = Object.entries(plans).filter(([plan]) => !skipped.includes(plan))
+                return { holds: { ...holds, [name]: null }, others, taken }
               })
-              if (!isOwedAgain) expect(later, "the rest").toEqual(then)
+              expect(later, "the rest").toEqual(then)
               count("untouched")
             }
-            if (isOwedAgain) isAllStored = false
             // Also with answers: an account that none of them was about holds what it held. Before the
             // job ran, a transfer to a card whose bill was opened again waits for a person instead.
             const [held, holdsNow] = [snapshot, after].map(
@@ -318,6 +329,7 @@ describe("the real figure of an account, in any household", () => {
             await app.checkBalance(whole)
             expect(await app.revision(), "the same request again").toBe(revision)
 
+            count("nothing was owed", skipped.length > 0)
             count("withdrawal", isTaken)
             count(
               "asks for the other account",

@@ -31,8 +31,11 @@ interface Plan {
   to: string | null
   amount: number
   due: Day
-  /** `waits` is what somebody said has not happened yet, and time does nothing about it. */
-  is: "open" | "assumed" | "waits" | "done"
+  /**
+   * `waits` is what somebody said has not happened yet, and time does nothing about it. `skipped` is
+   * never paid: a payment of a loan that owed nothing.
+   */
+  is: "open" | "assumed" | "waits" | "done" | "skipped"
 }
 export interface PlainWorld {
   today: Day
@@ -324,6 +327,17 @@ function answered(
     if (isOpen && is === "assumed" && (from === name || to === name)) {
       now = withPlan(now, plan, is, before_.paid[plan.name])
     }
+  }
+  // A payment of a loan that found nothing to pay by then is not missing from the new figure.
+  const isSaid = ({ name: plan, due }: Plan) =>
+    rows.some((row) => {
+      const said = happened[nameOf(row)] ?? row.happened
+      return row.name === plan && row.due === due && said !== row.happened
+    })
+  for (const plan of before_.plans) {
+    const isOver = plan.due < world.today && (plan.is === "open" || plan.is === "waits")
+    if (!isOver || plan.to !== name || world.accounts[name]?.kind !== "loan") continue
+    if (taken(before_, plan) === 0 && !isSaid(plan)) now = withPlan(now, plan, "skipped")
   }
   const both = (change: (one: PlainWorld) => PlainWorld) => {
     now = change(now)

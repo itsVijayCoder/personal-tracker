@@ -18,7 +18,7 @@ import {
   timePassed,
 } from "./check-rows"
 import { type MoneySnapshot, waitKey } from "./snapshot"
-import { plannedUntil } from "./movements"
+import { owedNothing } from "./movements"
 import { openOccurrences } from "./open"
 import { withBillReopened, withCheck, withEntry, withReopened, withSkipped } from "./with-entry"
 
@@ -209,17 +209,13 @@ export function afterCheck(
   }
 
   // What took nothing is open still, also what somebody opened again, as nothing was owed then. From
-  // the new figure it would take that.
-  const isLoan = before.accounts.some(
-    ({ account }) => account.id === accountId && account.holder === "me" && account.loan !== null,
-  )
-  const owed = new Set(plannedUntil(before, today).map(({ item: { id }, due }) => waitKey(id, due)))
-  for (const state of isLoan ? before.items : []) {
-    const { id: itemId, toAccountId } = state.item
+  // the new figure it would take that. Each for itself, as two that wait may both be paid.
+  for (const state of before.items) {
+    const { id: itemId, toAccountId, amount } = state.item
     if (toAccountId !== accountId) continue
     for (const { due: date } of openOccurrences(state, today, today)) {
-      const key = waitKey(itemId, date)
-      if (date === today || said.has(key) || owed.has(key)) continue
+      if (date === today || said.has(waitKey(itemId, date))) continue
+      if (!owedNothing(before, { loanId: accountId, due: date, amount })) continue
       const act: CheckAct = { do: "skip-date", itemId, date }
       acts.push(act)
       stored = withAct(stored, act)

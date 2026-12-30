@@ -498,6 +498,24 @@ describe.each(moneyWorlds)("the real figure of an account on %s", (_, open) => {
       expect([await holds(loan), await holds(bank)]).toEqual([-3_000, 20_000])
     })
 
+    it("keeps two payments that both wait, though one of them takes all that was owed", async () => {
+      const items = [
+        terms,
+        loanPayment("Early payment", ago(20), 3_000),
+        loanPayment("Late payment", ago(15), 3_000),
+      ]
+      await start({
+        ...{ holds: { "Main bank": 20_000, "Bike loan": -3_000 }, items },
+        checkedOn: { "Main bank": ago(25), "Bike loan": ago(25) },
+      })
+      await app.settle({ itemId: idOf("Early payment"), date: ago(20), result: "reopened" })
+      await app.settle({ itemId: idOf("Late payment"), date: ago(15), result: "reopened" })
+      const was = safeToSpend(await app.snapshot()).raw
+      // More is owed than the app knew, so both are still to be paid.
+      await check(loan, -6_000)
+      expect(safeToSpend(await app.snapshot()).raw).toBe(was - rupees(3_000))
+    })
+
     it("does not take a card bill as paid because a transfer to that card was not made", async () => {
       const toCard = once("To the card", ago(4), 3_000, {
         ...{ entryKind: "move", label: "move", toAccountId: card },
