@@ -11,10 +11,9 @@ import { useWriteAmount } from "@/components/patterns/use-write-amount"
 import { usePreferences } from "@/components/preferences/preferences"
 import { monthText } from "@/components/text/day"
 import { Button } from "@/components/ui/button"
-import { payoffTogether } from "@/modules/money/domain"
 import { usePayoffWords } from "@/modules/money/ui"
 import { type Paise, rupees } from "@/shared/money"
-import { type Debt, debtOf, type MoneySnapshot, planFor } from "../domain"
+import { type Debt, debtOf, type MoneySnapshot, payoffWith, planFor } from "../domain"
 import { LoanPlanSheet } from "./later"
 
 const most = 20_000
@@ -60,7 +59,7 @@ interface PayExtraProps {
 }
 
 /** The slider. It tries something out, and stores nothing. */
-function PayExtra({ debt, snapshot: { today } }: PayExtraProps) {
+function PayExtra({ debt, snapshot }: PayExtraProps) {
   const write = useWriteAmount()
   const { hidden } = usePreferences()
   const [extra, setExtra] = useState(0)
@@ -87,7 +86,7 @@ function PayExtra({ debt, snapshot: { today } }: PayExtraProps) {
         valueText={write(amount)}
       />
       <p role="status" className="font-medium">
-        {whatItDoes(debt, amount, { write, today })}
+        {whatItDoes(debt, amount, { write, snapshot })}
       </p>
       {planFor(debt, amount) !== null && (
         <Button
@@ -115,11 +114,11 @@ const inMonths = (months: number) => `${months} ${months === 1 ? "month" : "mont
 
 /** What the same sum each month comes to, against paying nothing extra. */
 function whatItDoes(
-  { states, unplanned }: Debt,
+  { unplanned }: Debt,
   extra: Paise,
-  { write, today }: { write: (amount: Paise) => string; today: MoneySnapshot["today"] },
+  { write, snapshot }: { write: (amount: Paise) => string; snapshot: MoneySnapshot },
 ): string {
-  const [now, then] = [payoffTogether(states, 0), payoffTogether(states, extra)]
+  const [now, then] = [payoffWith(snapshot, 0), payoffWith(snapshot, extra)]
   // One that nothing pays is owed for ever, whatever the others do.
   const free = unplanned.length === 0 ? "Debt-free" : "The others are gone"
   if (then.ends === "cleared") return `${free} with the payment of today.`
@@ -127,7 +126,7 @@ function whatItDoes(
     const howLong = then.goesDown ? "take more than a hundred years" : "never clear"
     return `${extra === 0 ? "At these payments" : "Even with this"} your loans ${howLong}.`
   }
-  const month = monthText(then.date.slice(0, 7), today)
+  const month = monthText(then.date.slice(0, 7), snapshot.today)
   if (extra === 0) return `${free} in ${inMonths(then.months)}, in ${month}.`
   if (now.ends !== "on") {
     const isSlow = now.ends === "too-late" && now.goesDown

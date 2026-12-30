@@ -1,9 +1,11 @@
 import * as fc from "fast-check"
 import { expect, it } from "vitest"
 import {
+  inPayoffOrder,
   isOwed,
   type LoanMove,
   type LoanState,
+  payoff,
   payoffTogether,
 } from "../../src/modules/money/domain"
 import { interestBetween, nextInterest, rateOf } from "../../src/modules/money/domain/interest"
@@ -13,61 +15,68 @@ import type { Paise } from "../../src/shared/money"
 import { cases, time } from "./check-rows"
 
 /*
- * When loans are gone that are paid with the same sum each month, worked out once more: one day after
- * another, with no month left out and nothing worked out ahead.
+ * When loans are gone that are paid with the same sum each month, worked out once more from the rule:
+ * one day after another, with no month left out and nothing worked out ahead.
+ *
+ * Each loan is paid on its own day. From the month after a loan was cleared, its payment is added to
+ * that of the next one: the highest rate first, and those of one rate as they are listed. What is left
+ * over of a payment stays with the person and pays nothing.
  */
 
 const today: DateKey = "2026-12-25"
 const until: DateKey = "2031-12-31"
-const isLastOfMonth = (day: DateKey) => addDays(day, 1).endsWith("-01")
+const monthOf = (day: DateKey) => day.slice(0, 7)
 
-function dayByDay(all: readonly LoanState[], extra: Paise) {
+interface Loan {
+  state: LoanState
+  others: readonly LoanMove[]
+  owed: Paise
+  /** Up to where its interest is added. */
+  from: DateKey
+  interest: Paise
+  goneOn: DateKey
+}
+
+/** Whether more is moved out of it from a day on, in that month or whenever it is. */
+const isBorrowedFrom = ({ others }: Loan, from: DateKey, when: "this month" | "ever") =>
+  others.some(
+    ({ on, change }) =>
+      change < 0 && on >= from && (when === "ever" || monthOf(on) === monthOf(from)),
+  )
+
+/** The loans at the end of each day after `today`, for ever. */
+function* eachDay(all: readonly LoanState[]) {
+  const rate = ({ state }: Pick<Loan, "state">) => rateOf(state.terms)
   const loans = all
     .filter(isOwed)
-    .map((state) => ({
-      ...{ state, others: state.others ?? [], owed: state.owed, from: state.addedUpTo },
-      ...{ hasBegun: state.owed > 0, goneOn: state.addedUpTo, interest: 0 },
-      // The last month that was paid, and what is still owed of what was owed right after it.
-      ...{ paidIn: "", left: 0 },
-    }))
-    .sort(
-      (a, b) =>
-        Number(b.owed > 0) - Number(a.owed > 0) ||
-        rateOf(b.state.terms) - rateOf(a.state.terms) ||
-        a.owed - b.owed,
-    )
-  type Loan = (typeof loans)[number]
-  const [first] = loans
-  if (first === undefined) return "cleared"
-
-  const paymentOf = (loan: Loan) => loan.state.payment + (loan === first ? extra : 0)
+    .map((state): Loan => {
+      const { owed, addedUpTo: from, others = [] } = state
+      return { state, others, owed, from, interest: 0, goneOn: from }
+    })
+    .sort((a, b) => rate(b) - rate(a))
+  const isPaidIn = ({ state }: Loan, day: DateKey) => monthOf(state.nextPayment) <= monthOf(day)
   const find = (id: string | undefined) => loans.find(({ state }) => state.id === id)
   const lower = (loan: Loan, most: Paise, day: DateKey): Paise => {
     const paid = Math.max(0, Math.min(most, loan.owed))
     loan.owed -= paid
-    loan.left = Math.min(loan.left, Math.max(0, loan.owed))
     if (paid > 0 && loan.owed === 0) loan.goneOn = day
     return paid
   }
-  const isLater = (day: DateKey, isAny: (move: LoanMove) => boolean) => (loan: Loan) =>
-    loan.others.some((move) => move.change < 0 && move.on >= day && isAny(move))
-  const hasStarted = ({ state }: Loan, day: DateKey) =>
-    state.nextPayment.slice(0, 7) <= day.slice(0, 7)
 
-  let over = 0
-  let gone: readonly Loan[] = []
-  for (let day = addDays(today, 1); day <= until; day = addDays(day, 1)) {
-    const month = day.slice(0, 7)
-    const paying = loans.filter((loan) => hasStarted(loan, day))
+  let handedOn = 0
+  let next: Loan | undefined
+  for (let day = addDays(today, 1); ; day = addDays(day, 1)) {
     if (day.endsWith("-01")) {
-      const willBorrow = isLater(day, () => true)
-      gone = paying.filter((loan) => loan.hasBegun && loan.owed <= 0 && !willBorrow(loan))
-      over = gone.reduce((sum, loan) => sum + paymentOf(loan), 0)
+      handedOn = loans
+        .filter((loan) => loan.owed <= 0 && !isBorrowedFrom(loan, day, "ever"))
+        .filter((loan) => isPaidIn(loan, day))
+        .reduce((sum, loan) => sum + loan.state.payment, 0)
+      next = loans.find((loan) => loan.owed > 0 || isBorrowedFrom(loan, day, "this month"))
     }
     for (const loan of loans) {
-      const next = nextInterest(loan.state.terms, loan.from)
-      if (next.day !== day) continue
-      const more = interestBetween(loan.from, day, Math.max(0, loan.owed), next.terms)
+      const charged = nextInterest(loan.state.terms, loan.from)
+      if (charged.day !== day) continue
+      const more = interestBetween(loan.from, day, Math.max(0, loan.owed), charged.terms)
       loan.owed += more
       loan.interest += more
       loan.from = day
@@ -77,35 +86,33 @@ function dayByDay(all: readonly LoanState[], extra: Paise) {
         if (on !== day || change >= 0) continue
         const other = find(between)
         loan.owed += other === undefined ? 0 - change : lower(other, 0 - change, day)
-        loan.hasBegun ||= loan.owed > 0
       }
     }
-    for (const loan of paying) {
-      if (loan.state.terms.paymentDay !== Number(day.slice(8))) continue
-      loan.paidIn = month
-      if (loan.hasBegun && !gone.includes(loan))
-        over += paymentOf(loan) - lower(loan, paymentOf(loan), day)
-      loan.left = Math.max(0, loan.owed)
-      const waits = paying.findIndex((next) => next.owed > 0 && next.paidIn !== month)
-      for (const next of waits < 0 ? paying : paying.slice(0, waits))
-        over -= lower(next, Math.min(over, next.left), day)
-      if (waits < 0) over = 0
+    for (const loan of loans) {
+      if (loan.state.terms.paymentDay !== Number(day.slice(8)) || !isPaidIn(loan, day)) continue
+      lower(loan, loan.state.payment + (loan === next ? handedOn : 0), day)
     }
     for (const loan of loans) {
       for (const { on, change, between } of loan.others)
         if (on === day && change > 0 && find(between) === undefined) lower(loan, change, day)
     }
-    const isNew = ({ between }: LoanMove) => find(between) === undefined
-    const isOver = loans.every((loan) => loan.owed <= 0 && !isLater(addDays(day, 1), isNew)(loan))
-    if (isLastOfMonth(day) && isOver) {
-      const date = loans
-        .map(({ goneOn }) => goneOn)
-        .toSorted()
-        .at(-1)
-      return { date, interest: loans.reduce((sum, { interest }) => sum + interest, 0) }
-    }
+    yield { day, loans }
   }
-  return "later"
+}
+
+function dayByDay(all: readonly LoanState[]) {
+  if (!all.some(isOwed)) return "cleared"
+  for (const { day, loans } of eachDay(all)) {
+    if (day > until) return "later"
+    const isNew = ({ on, change, between }: LoanMove) =>
+      change < 0 && on > day && !loans.some(({ state }) => state.id === between)
+    const isOver = loans.every(({ owed, others }) => owed <= 0 && !others.some(isNew))
+    // A payment of the same month can still move to one that was cleared before it.
+    if (!isOver || monthOf(addDays(day, 1)) === monthOf(day)) continue
+    const date = loans.map(({ goneOn }) => goneOn).reduce((last, on) => (on > last ? on : last))
+    return { date, interest: loans.reduce((sum, { interest }) => sum + interest, 0) }
+  }
+  throw new Error("the days ended")
 }
 
 const rupees = (min: number, max: number) => fc.integer({ min, max }).map((one) => one * 100)
@@ -120,9 +127,45 @@ const drawnLoan = fc.record({
 })
 /** From one of them to another, or to or from any other account. */
 const drawnMove = fc.record({
-  ...{ from: fc.nat(3), to: fc.nat(3), amount: rupees(1, 5_000) },
+  ...{ from: fc.nat(4), to: fc.nat(4), amount: rupees(1, 5_000) },
   ahead: fc.integer({ min: 1, max: 240 }),
 })
+const inTime = (a: LoanMove, b: LoanMove) =>
+  a.on === b.on ? a.change - b.change : a.on < b.on ? -1 : 1
+
+/** Up to four loans, with what else is planned for them. */
+const drawnLoans = fc
+  .tuple(
+    fc.array(drawnLoan, { minLength: 1, maxLength: 4 }),
+    fc.oneof(fc.constant([]), fc.array(drawnMove, { minLength: 1, maxLength: 4 })),
+  )
+  .map(([loans, moves]) =>
+    loans.map(({ rateBps, day, wait, ...loan }, index): LoanState => {
+      const others = moves.flatMap(({ from, to, ahead, amount }): LoanMove[] => {
+        if (from === to || (from !== index && to !== index)) return []
+        const other = from === index ? to : from
+        return [
+          {
+            ...{ on: addDays(today, ahead), change: from === index ? -amount : amount },
+            ...(other < loans.length && { between: String(other) }),
+          },
+        ]
+      })
+      return {
+        ...{ ...loan, id: String(index), addedUpTo: today, others: others.sort(inTime) },
+        terms: { rateBps, paymentDay: day, since: null, earlier: [] },
+        nextPayment: addMonths(nextOn(day, today), wait),
+      }
+    }),
+  )
+const extras = fc.constantFrom(0, 0, 500_00, 1_000_00, 2_000_00, 7_000_00)
+const about = { numRuns: cases }
+
+/** The day on which all is paid off, to compare it with another. */
+const goneOn = (states: readonly LoanState[]) => {
+  const said = payoffTogether(states)
+  return said.ends === "on" ? said.date : said.ends === "cleared" ? "" : "for ever"
+}
 
 it(
   "loans that are paid together are gone on the day on which day by day nothing is owed",
@@ -130,41 +173,82 @@ it(
   async () => {
     const seen = new Set<string>()
     await fc.assert(
-      fc.property(
-        fc.array(drawnLoan, { minLength: 1, maxLength: 3 }),
-        fc.array(drawnMove, { maxLength: 4 }),
-        fc.constantFrom(0, 0, 500_00, 2_000_00),
-        (loans, moves, extra) => {
-          const states = loans.map(({ rateBps, day, wait, ...loan }, index): LoanState => {
-            const others = moves.flatMap(({ from, to, ahead, amount }): LoanMove[] => {
-              if (from === to || (from !== index && to !== index)) return []
-              const other = from === index ? to : from
-              return [
-                {
-                  ...{ on: addDays(today, ahead), change: from === index ? -amount : amount },
-                  ...(other < loans.length && { between: String(other) }),
-                },
-              ]
-            })
-            return {
-              ...{ ...loan, id: String(index), addedUpTo: today },
-              terms: { rateBps, paymentDay: day, since: null, earlier: [] },
-              nextPayment: addMonths(nextOn(day, today), wait),
-              others: others.sort((a, b) =>
-                a.on === b.on ? a.change - b.change : a.on < b.on ? -1 : 1,
-              ),
-            }
-          })
-          const is = dayByDay(states, extra)
-          const said = payoffTogether(states, extra)
-          seen.add(typeof is === "string" ? is : moves.length > 0 ? "with others" : "alone")
-          if (is === "cleared") expect(said.ends).toBe("cleared")
-          else if (is === "later") expect(said.ends !== "on" || said.date > until).toBe(true)
-          else expect(said).toMatchObject({ ends: "on", ...is })
-        },
-      ),
-      { numRuns: cases },
+      fc.property(drawnLoans, (states) => {
+        const is = dayByDay(states)
+        const said = payoffTogether(states)
+        const hasOthers = states.some(({ others = [] }) => others.length > 0)
+        seen.add(typeof is === "string" ? is : hasOthers ? "with others" : "alone")
+        if (is === "cleared") expect(said.ends).toBe("cleared")
+        else if (is === "later") expect(said.ends !== "on" || said.date > until).toBe(true)
+        else expect(said).toMatchObject({ ends: "on", ...is })
+      }),
+      about,
     )
     expect([...seen]).toEqual(expect.arrayContaining(["alone", "cleared", "with others"]))
   },
 )
+
+it("more that is paid each month never gives a later day", time, async () => {
+  let sooner = 0
+  await fc.assert(
+    fc.property(drawnLoans, extras, rupees(1, 5_000), (states, extra, more) => {
+      // In the payment of the one that "Make this my plan" names, also where that one is not the next.
+      const [first] = inPayoffOrder(states.filter(isOwed))
+      const [without = "", some = "", most = ""] = [0, extra, extra + more].map((one) =>
+        goneOn(
+          states.map((loan) => (loan === first ? { ...loan, payment: loan.payment + one } : loan)),
+        ),
+      )
+      expect(some <= without && most <= some).toBe(true)
+      if (most < without) sooner++
+    }),
+    about,
+  )
+  expect(sooner).toBeGreaterThan(cases / 10)
+})
+
+it(
+  "the day is the same on each day of a month, whatever was paid in it by then",
+  time,
+  async () => {
+    let paid = 0
+    /** The loans as they stand at the end of a day of January, once all of its payments were made. */
+    const standOn = (states: readonly LoanState[], day: DateKey): LoanState[] => {
+      for (const { day: now, loans } of eachDay(states)) {
+        if (now !== day) continue
+        return loans.map(({ state, owed, from, others }) => ({
+          ...{ ...state, owed, addedUpTo: from },
+          others: others.filter(({ on }) => on > day),
+          nextPayment:
+            state.nextPayment > day ? state.nextPayment : nextOn(state.terms.paymentDay, day),
+        }))
+      }
+      throw new Error("the days ended")
+    }
+    await fc.assert(
+      fc.property(drawnLoans, fc.nat(27), fc.nat(27), (states, one, other) => {
+        const [early, late] = [Math.min(one, other), Math.max(one, other)].map((days) =>
+          standOn(states, addDays("2027-01-01", days)),
+        ) as [LoanState[], LoanState[]]
+        // Where a loan is really paid off, a person says what becomes of its payment.
+        fc.pre(late.every((state) => isOwed(state)) && late.some(({ owed }) => owed > 0))
+        if (late.some(({ nextPayment }, index) => nextPayment !== early[index]?.nextPayment)) paid++
+        expect(goneOn(late)).toBe(goneOn(early))
+      }),
+      about,
+    )
+    expect(paid).toBeGreaterThan(cases / 10)
+  },
+)
+
+it("one loan is gone together with no other as it is alone", async () => {
+  await fc.assert(
+    fc.property(drawnLoans, ([loan]) => {
+      if (loan === undefined) return
+      const [alone, together] = [payoff(loan), payoffTogether([loan])]
+      if (alone.ends === "never") expect(together).toMatchObject({ ends: "too-late" })
+      else expect(together).toEqual(alone)
+    }),
+    about,
+  )
+})

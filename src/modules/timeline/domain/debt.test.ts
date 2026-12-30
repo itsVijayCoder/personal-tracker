@@ -1,9 +1,9 @@
 import * as fc from "fast-check"
 import { describe, expect, it } from "vitest"
-import { changeOf, type Entry, loanHolds, payoffTogether } from "@/modules/money/domain"
+import { changeOf, type Entry, loanHolds } from "@/modules/money/domain"
 import { bank, entry, loan, ravi, savings, secondLoan } from "../../../../tests/fixtures/money"
 import { holds, item, snapshot } from "../../../../tests/fixtures/timeline"
-import { clearedLoans, debtOf, nextPayment, planFor, raised } from "./debt"
+import { clearedLoans, debtOf, nextPayment, payoffWith, planFor, raised } from "./debt"
 import { plannedUntil } from "./movements"
 import { safeToSpend } from "./safe-to-spend"
 import { addDays, type DateKey } from "@/shared/date"
@@ -320,7 +320,7 @@ describe("what else is planned for a loan", () => {
     for (const paid of [400_00, 1_000_00]) {
       const facts = owing(1_000_00, paid, each)
       expect(alone(facts)).toMatchObject({ ends: "too-late" })
-      expect(payoffTogether(debtOf(facts).states, 5_000_00)).toMatchObject({ ends: "too-late" })
+      expect(payoffWith(facts, 5_000_00)).toMatchObject({ ends: "too-late" })
     }
     // Until a day it is.
     const ends = { ...each, item: { ...each.item, endsOn: "2027-06-30" as const } }
@@ -340,11 +340,13 @@ describe("what else is planned for a loan", () => {
     }
     /*
      * Day      One  Other                     Day      One  Other
-     * 5 Jan      0  1,900                     5 Feb      0    800, with 500 that are left over
-     * 10 Jan   500  1,400                     10 Feb   500    300
-     * 5 Mar      0      0, so nothing moves on the 10th of March
+     * 5 Jan      0  1,900                     10 Mar   500    200
+     * 10 Jan   500  1,400                     5 Apr      0    100
+     * 5 Feb      0  1,300                     10 Apr   100      0
+     * 10 Feb   500    800                     5 May      0      0, so nothing moves on the 10th
+     * 5 Mar      0    700
      */
-    expect(payoffTogether(debtOf(both).states, 0)).toMatchObject({ date: "2027-03-05" })
+    expect(payoffWith(both, 0)).toMatchObject({ date: "2027-05-05" })
   })
 
   it("is paid from the day on which it is borrowed, though nothing is owed today", () => {
@@ -390,8 +392,8 @@ describe("what else is planned for a loan", () => {
     })
     const paid = { ...both, items: [...both.items, settled(pays, "2027-01-20")] }
     // ₹1,000 in January and what was moved in February, also when more is paid.
-    expect(payoffTogether(debtOf(paid).states, 0)).toMatchObject({ date: "2027-02-05" })
-    expect(payoffTogether(debtOf(paid).states, 500_00)).toMatchObject({
+    expect(payoffWith(paid, 0)).toMatchObject({ date: "2027-02-05" })
+    expect(payoffWith(paid, 500_00)).toMatchObject({
       ...{ date: "2027-02-05", months: 2, interest: 0 },
     })
   })
@@ -654,7 +656,7 @@ function twoLoans(
   })
 }
 
-it("the plan ends when the slider said, with the interest that it said", async () => {
+it("something extra never puts off the day on which all loans are gone", async () => {
   const rupees = (min: number, max: number) => fc.integer({ min, max }).map((one) => one * 100)
   await fc.assert(
     fc.property(
@@ -690,12 +692,13 @@ it("the plan ends when the slider said, with the interest that it said", async (
           const one = { id: "other", seriesId: "other", label: "move", amount } as const
           now.items.push({ item: payment({ ...one, ...between, ...once }), settlements: [] })
         }
-        const plan = planFor(debtOf(now), extra)
-        if (plan === null) return
-        const then = debtOf(raised(now, { loanId: plan.loan.id, amount: plan.now }))
-        expect(payoffTogether(then.states, 0)).toEqual(payoffTogether(debtOf(now).states, extra))
+        const [without = "", less = "", more = ""] = [0, extra, extra + 500_00].map((one) => {
+          const said = payoffWith(now, one)
+          return said.ends === "on" ? said.date : said.ends === "cleared" ? "" : "for ever"
+        })
+        expect(less <= without && more <= less).toBe(true)
       },
     ),
-    { numRuns: 500 },
+    { numRuns: 2_000 },
   )
 })

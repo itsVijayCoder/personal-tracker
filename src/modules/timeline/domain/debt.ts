@@ -11,6 +11,7 @@ import {
   type OwnAccount,
   type Payoff,
   payoff,
+  payoffTogether,
 } from "@/modules/money/domain"
 import { addMonths, type DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
@@ -222,6 +223,13 @@ export function planFor(debt: Pick<Debt, "loans">, extra: Paise): LoanPlan | nul
   if (loan === null || loan.state === null || loan.payerId === null || extra <= 0) return null
   const { payment: was, nextPayment: from } = loan.state
   return { ...{ loan, was, from }, now: was + extra, payerId: loan.payerId }
+}
+
+/** When all loans are gone with something extra each month, once "Make this my plan" has stored it. */
+export function payoffWith(facts: Facts, extra: Paise): ReturnType<typeof payoffTogether> {
+  const plan = planFor(debtOf(facts), extra)
+  const then = plan === null ? facts : raised(facts, { loanId: plan.loan.id, amount: plan.now })
+  return payoffTogether(debtOf(then).states)
 }
 
 /** The snapshot once a loan is paid with another amount, from its next payment after today on. */

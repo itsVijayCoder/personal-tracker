@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { payoffTogether } from "../../src/modules/money/domain"
-import { debtOf, planFor, raised, safeToSpend } from "../../src/modules/timeline/domain"
+import { debtOf, payoffWith, planFor, raised, safeToSpend } from "../../src/modules/timeline/domain"
 import { newId } from "../../src/shared/id"
 import {
   accountRow,
@@ -89,9 +88,7 @@ describe.each(moneyWorlds)("Make this my plan in %s", (_, open) => {
     expect(await app.account("Bike loan")).toMatchObject({ payment: { amount: 4_000_00 } })
     const after = await app.snapshot()
     expect(plan).toMatchObject({ loan: { id: laptop }, now: 8_000_00 })
-    expect(payoffTogether(debtOf(after).states, 0)).toEqual(
-      payoffTogether(debtOf(before).states, 5_000_00),
-    )
+    expect(payoffWith(after, 0)).toEqual(payoffWith(before, 5_000_00))
     expect(await safe(app)).toBe(was - 5_000_00)
     expect(safeToSpend(raised(before, { loanId: laptop, amount: 8_000_00 }))).toEqual(
       safeToSpend(after),
@@ -112,9 +109,7 @@ describe.each(moneyWorlds)("Make this my plan in %s", (_, open) => {
         ["2027-02-05", null, 8_000_00],
       ]),
     )
-    expect(payoffTogether(debtOf(after).states, 0)).toEqual(
-      payoffTogether(debtOf(before).states, 5_000_00),
-    )
+    expect(payoffWith(after, 0)).toEqual(payoffWith(before, 5_000_00))
   })
 
   it("goes with one Undo", async () => {

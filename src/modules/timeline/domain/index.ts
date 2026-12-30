@@ -21,6 +21,7 @@ export {
   nextToPay,
   type OwedLoan,
   planFor,
+  payoffWith,
   raised,
 } from "./debt"
 export { entryFor } from "./item-entry"

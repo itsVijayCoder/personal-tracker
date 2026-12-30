@@ -61,22 +61,17 @@ function inMonths(loan: LoanState) {
     /** How many of the others have happened, and the last day on which it was cleared. */
     ...{ happened: 0, goneOn: loan.addedUpTo },
     lastBorrowed: others.findLastIndex(({ change }) => change < 0),
-    /** The last month whose payment was made, and what was owed right after it and still is. */
-    ...{ paidIn: 0, left: 0 },
-    /** Whether something was owed on it yet. */
-    hasBegun: loan.owed > 0,
   }
 }
 type LoanInMonths = ReturnType<typeof inMonths>
 
-/** Whether anything is still owed on it, or will be, in the middle of the sum. */
+/** Whether anything is owed on it when a month begins, or will be. Once it is not, it never is. */
 const isOpen = ({ owed, happened, lastBorrowed }: LoanInMonths) =>
   owed > 0 || happened <= lastBorrowed
 
 function pay(loan: LoanInMonths, most: Paise, on: DateKey): Paise {
   const paid = loanPayment(-loan.owed, most)
   loan.owed -= paid
-  loan.left = Math.min(loan.left, Math.max(0, loan.owed))
   if (paid > 0 && loan.owed === 0) loan.goneOn = on
   return paid
 }
@@ -126,7 +121,6 @@ function stepsOf(loan: LoanInMonths, month: number, all: readonly LoanInMonths[]
       if (change > 0) pay(loan, change, on)
       // One loan takes no more from another one than is owed on it.
       else loan.owed += other === undefined ? 0 - change : pay(other, 0 - change, on)
-      loan.hasBegun ||= loan.owed > 0
     }
     // From one loan to another it is one step, that of the loan that it leaves.
     if (change < 0 || other === undefined) {
@@ -141,41 +135,38 @@ const isPlain = ({ wholeAfter, others, happened }: LoanInMonths, month: number) 
   return month > wholeAfter && (next === undefined || monthOf(next.on) > month)
 }
 
+const byRate = (a: Pick<LoanState, "terms">, b: Pick<LoanState, "terms">) =>
+  rateOf(b.terms) - rateOf(a.terms)
+
 /**
- * The order in which loans get what is left over: the highest rate first, then the one with less on
- * it, then as they stand in the lists. "Make this my plan" and a cleared loan's payment follow it.
- * One on which nothing is owed yet comes after all others.
+ * The order in which loans get something extra: the highest rate first, then the one with less on
+ * it, then as they stand in the lists. "Make this my plan" and "Move the payment" follow it. One on
+ * which nothing is owed yet comes after all others.
  */
 export const inPayoffOrder = <L extends Pick<LoanState, "terms" | "owed">>(
   loans: readonly L[],
 ): readonly L[] =>
   loans.toSorted(
-    (a, b) =>
-      Number(b.owed > 0) - Number(a.owed > 0) ||
-      rateOf(b.terms) - rateOf(a.terms) ||
-      a.owed - b.owed,
+    (a, b) => Number(b.owed > 0) - Number(a.owed > 0) || byRate(a, b) || a.owed - b.owed,
   )
 
 const allRatesKnown = (loans: readonly LoanState[]) =>
   loans.every(({ terms }) => terms.rateBps !== null)
 
 /**
- * When all loans are gone if the same sum is paid every month: their payments and something extra.
- * A cleared loan's payment goes to the next one in `inPayoffOrder`, on the day of that one, as when
- * somebody moves it there. What is left over of a payment goes on from its own day. The payment of a
- * loan on which nothing is owed yet stays. What is extra begins with the next payment of the first of
- * them, as "Make this my plan" makes it a part of that.
+ * When all loans are gone if the same sum is paid every month, that of their payments.
+ * From the month after a loan was cleared, its payment goes to the next one, on the day of that one.
+ * What is left over of a payment stays with the person.
+ *
+ * Next is the highest rate, then as they stand in the lists. What is owed does not count there: it
+ * changes with each payment, and then the day would too, though nothing but that was paid.
  *
  * Only this sum moves it. A real payment stays where it is until somebody says otherwise.
  */
-export function payoffTogether(
-  all: readonly LoanState[],
-  extra: Paise,
-): Exclude<Payoff, { ends: "never" }> {
-  const open = inPayoffOrder(all.filter(isOwed)).map(inMonths)
+export function payoffTogether(all: readonly LoanState[]): Exclude<Payoff, { ends: "never" }> {
+  const open = all.filter(isOwed).toSorted(byRate).map(inMonths)
   const rateKnown = allRatesKnown(open)
-  const [first] = open
-  if (first === undefined) return { ends: "cleared", rateKnown }
+  if (open.length === 0) return { ends: "cleared", rateKnown }
   // Between two of these nothing is borrowed that was not owed before.
   const isNew = ({ change, between }: LoanMove) =>
     change < 0 && !open.some(({ id }) => id === between)
@@ -188,7 +179,6 @@ export function payoffTogether(
   const firstPayment = Math.min(...(owing[0] ? owing : open).map(({ paidFrom }) => paidFrom))
   const firstOthers = open.flatMap(({ others }) => others.slice(0, 1).map(({ on }) => monthOf(on)))
   const end = firstPayment + mostMonths
-  const mostOf = (loan: LoanInMonths) => (loan === first ? loan.payment + extra : loan.payment)
   const owedOnAll = () => open.reduce((sum, { owed }) => sum + owed, 0)
   let before = 0
 
@@ -197,12 +187,12 @@ export function payoffTogether(
     const paying = open.filter(({ paidFrom }) => paidFrom <= month)
     if (
       open.every((loan) => isPlain(loan, month)) &&
-      paying.every((loan) => loan.owed > mostOf(loan))
+      paying.every((loan) => loan.owed > loan.payment)
     ) {
       for (const loan of open) charge(loan, (owed) => monthInterest(owed, loan.terms))
-      for (const loan of paying) loan.owed -= mostOf(loan)
+      for (const loan of paying) loan.owed -= loan.payment
     } else {
-      payInMonth(month, open, mostOf)
+      payInMonth(month, open)
     }
 
     if (open.every((loan) => loan.owed <= 0 && loan.happened > (lastNew.get(loan) ?? -1))) {
@@ -219,34 +209,21 @@ export function payoffTogether(
 /** So many months at the end tell whether what is owed goes down. */
 const lastMonths = 120
 
-/** One month of all loans in the order of its days. `open` is in the order in which they are paid off. */
-function payInMonth(
-  month: number,
-  open: readonly LoanInMonths[],
-  mostOf: (loan: LoanInMonths) => Paise,
-): void {
-  const paying = open.filter(({ paidFrom }) => paidFrom <= month)
-  const gone = paying.filter((loan) => loan.hasBegun && !isOpen(loan))
-  let over = gone.reduce((sum, loan) => sum + mostOf(loan), 0)
-  const payOn = (loan: LoanInMonths, on: DateKey) => {
-    loan.paidIn = month
-    if (loan.hasBegun && !gone.includes(loan)) over += mostOf(loan) - pay(loan, mostOf(loan), on)
-    loan.left = Math.max(0, loan.owed)
-    for (const next of paying) {
-      // It waits for the day of a loan that comes before the others.
-      if (next.owed > 0 && next.paidIn < month) return
-      // Nor does it go to what was borrowed after the payment of the month.
-      over -= pay(next, Math.min(over, next.left), on)
-    }
-    over = 0
-  }
+/** One month of all loans in the order of its days. The first in `open` is the next to be paid more. */
+function payInMonth(month: number, open: readonly LoanInMonths[]): void {
+  const handedOn = open
+    .filter((loan) => loan.paidFrom <= month && !isOpen(loan))
+    .reduce((sum, loan) => sum + loan.payment, 0)
+  const isBorrowed = ({ others }: LoanInMonths) =>
+    others.some(({ on, change }) => change < 0 && monthOf(on) === month)
+  const next = open.find((loan) => loan.owed > 0 || (isOpen(loan) && isBorrowed(loan)))
   const steps = open.flatMap((loan) => {
     const on = paymentDayIn(month, loan)
     const payment: Step = {
       on,
       is: "payment",
       happens: () => {
-        payOn(loan, on)
+        pay(loan, loan.payment + (loan === next ? handedOn : 0), on)
       },
     }
     return [...stepsOf(loan, month, open), ...(loan.paidFrom > month ? [] : [payment])]
@@ -257,7 +234,7 @@ function payInMonth(
 /** When one loan ends at its own payment, with what else is planned for it. */
 export function payoff(loan: LoanState): Payoff {
   const { owed, payment, others = [] } = loan
-  const at = (tried: Paise) => payoffTogether([{ ...loan, payment: tried }], 0)
+  const at = (tried: Paise) => payoffTogether([{ ...loan, payment: tried }])
   const own = at(payment)
   if (own.ends !== "too-late" || own.goesDown) return own
   const all = others.reduce((sum, { change }) => sum + Math.abs(change), 2 * Math.max(0, owed))
