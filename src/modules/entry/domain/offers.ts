@@ -34,14 +34,14 @@ export function entryIn(draft: Draft, snapshot: MoneySnapshot): Entry | null {
 }
 
 function answerOf({ id, asks, isOn, replaces }: Match, draft: Draft): Offer["answer"] {
-  const { pays, notFor, repeat, backOn } = draft
+  const { pays, notFor, repeat, backOn, openedFor } = draft
   if (pays === id) return "yes"
   if (notFor.includes(id) || !asks) return "no"
   // Something new that repeats or comes back, or everything that is owed, is not meant to be this
   // one.
   const isAllOwed =
     cardPaid(draft) !== null ||
-    (replaces.length > 0 && openPaid(draft)?.openId === draft.toAccountId)
+    (replaces.length > 0 && openPaid(draft)?.openId === draft.toAccountId && openedFor === null)
   return isOn && repeat === null && backOn === null && !isAllOwed ? "yes" : null
 }
 

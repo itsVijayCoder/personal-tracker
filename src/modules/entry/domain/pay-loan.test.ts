@@ -193,6 +193,8 @@ describe("Pay on the page of a loan", () => {
 describe("an amount that the app filled in for a loan", () => {
   const [day, dayAfter] = ["2027-01-04", "2027-01-06"] as const
   const amountOf = (draft: Draft) => toEntry(draft).amount
+  const from = (accountId: string): DraftAction => ({ do: "account", accountId })
+  const to = (accountId: string): DraftAction => ({ do: "to", accountId })
 
   it("A54: is what is owed by now, on the screen and on the server", async () => {
     const { elsewhere, holds, pay, save, shown } = await owing(9_000_00, day)
@@ -223,6 +225,56 @@ describe("an amount that the app filled in for a loan", () => {
     expect(amountOf(earlier)).toBe(3_000_00)
     await save(earlier)
     expect(await holds()).toMatchObject({ bank: 43_000_00, bike: -6_000_00 })
+  })
+
+  const roundabout: [string, DraftAction[]][] = [
+    ["from somebody else and back", [from(ravi), from(bank)]],
+    ["from somebody else", [from(ravi)]],
+    ["to another loan and back", [to(idOf("Laptop loan")), to(bike)]],
+    ["the other way round and back", [{ do: "swap" }, { do: "swap" }]],
+    [
+      "as an expense and back",
+      [{ do: "mode", mode: "out" }, { do: "mode", mode: "move" }, to(bike)],
+    ],
+  ]
+  it.each(roundabout)("A54: is still not typed once it was %s", async (_, actions) => {
+    for (const opens of ["Pay", "the date"]) {
+      const { elsewhere, holds, pay, save, settle, shown } = await owing(9_000_00, "2027-01-05")
+      const opened = opens === "Pay" ? await pay() : await settle("2027-01-05", 5_000_00)
+      const draft = await shown(opened, ...actions)
+      expect(amountOf(draft)).toBe(5_000_00)
+      await elsewhere(8_000_00, "2027-01-05")
+      await expect(save(draft)).rejects.toThrow(old)
+      const now = await shown(draft)
+      expect(amountOf(now)).toBe(1_000_00)
+      await save(now)
+      expect(await holds()).toMatchObject({ bike: 0 })
+    }
+  })
+
+  it("A54: is still not typed once it is said to be another payment than that of the date", async () => {
+    const { elsewhere, figures, holds, save, settle, shown } = await owing(9_000_00, "2027-01-05")
+    const draft = await shown(await settle("2027-01-05", 5_000_00))
+    const [offer] = askedOf(draft, (await figures()).snapshot).offers
+    if (offer === undefined) throw new Error("nothing asked")
+    const no = await shown(draft, { do: "pays", match: offer.match, is: false })
+    await elsewhere(8_000_00, "2027-01-05")
+    await expect(save(no)).rejects.toThrow(old)
+    const now = await shown(no)
+    expect(amountOf(now)).toBe(1_000_00)
+    await save(now)
+    expect(await holds()).toMatchObject({ bike: 0 })
+  })
+
+  it("asks nothing where the screen was opened for the very date that the app took as paid", async () => {
+    const { app, figures, holds, save, settle, shown } = await owing(9_000_00, dayAfter)
+    await app.assumeBills()
+    const draft = await shown(await settle("2027-01-05", 5_000_00))
+    expect(askedOf(draft, (await figures()).snapshot)).toMatchObject({
+      ...{ isAsking: false, match: { id: monthly } },
+    })
+    await save(draft)
+    expect(await holds()).toMatchObject({ bank: 35_000_00, bike: -4_000_00 })
   })
 
   it("grows no more than a month's payment when more is borrowed", async () => {

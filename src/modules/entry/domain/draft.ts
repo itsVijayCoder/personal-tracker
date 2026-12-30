@@ -58,6 +58,8 @@ export interface Draft {
   filled: boolean
   /** The debt that the amount is. It follows the figures until somebody types another. */
   paysOff: CardDebt | OpenDebt | null
+  /** The same while the entry goes elsewhere: that debt, and the way to it (`wayTo`). */
+  paidOff?: { debt: CardDebt | OpenDebt; way: string } | null
   note: string
   /** The category came from a word in the note, and changes with it until a person picks one. */
   noteChoseCategory: boolean
@@ -251,20 +253,13 @@ function withShortcut(draft: Draft, { kind, fromId, toId }: Shortcut): Draft {
 }
 
 /** Whether the amount stands for what the date takes that the screen was opened for. */
-export const isAsExpected = ({
-  openedFor,
-  filled,
-  mode,
-  toAccountId,
-  notFor,
-  editing,
-}: Draft): boolean =>
-  openedFor?.fills === true &&
-  filled &&
-  editing === null &&
-  mode === openedFor.kind &&
-  toAccountId === openedFor.toAccountId &&
-  !notFor.includes(openedFor.itemId)
+export const isAsExpected = ({ openedFor: opened, notFor, ...draft }: Draft): boolean =>
+  opened?.fills === true &&
+  draft.filled &&
+  draft.editing === null &&
+  draft.mode === opened.kind &&
+  draft.toAccountId === opened.toAccountId &&
+  !notFor.includes(opened.itemId)
 
 /** What the amount comes to. What the app filled in can be less than anybody may type. */
 export function amountIn(draft: Draft): SumResult {
@@ -411,22 +406,30 @@ function withAgain(draft: Draft, again: OftenBought, lists: MoneyLists): Draft {
   }
 }
 
-/** An amount that was filled in for a debt stays, but stands for nothing once it goes elsewhere. */
-function withoutDebt(before: Draft, after: Draft, { people }: Pick<MoneyLists, "people">): Draft {
-  const { paysOff } = after
-  if (paysOff === null) return after
-  const waysOf = ({ mode, accountId, toAccountId }: Draft) =>
-    [
-      mode,
-      ...[accountId, toAccountId].map((id) =>
-        id === openPaid(before)?.openId || people.some((one) => one.id === id)
-          ? id
-          : "one of yours",
-      ),
-    ].join()
-  const isStill =
-    "cardId" in paysOff ? goalOf(after) === paysOff.cardId : waysOf(before) === waysOf(after)
-  return isStill ? after : { ...after, paysOff: null }
+/** Whoever pays an account of yours. With a person it counts who pays whom, and not from where. */
+function wayTo(debt: CardDebt | OpenDebt, draft: Draft, { accounts, people }: MoneyLists): string {
+  const { mode, accountId, toAccountId } = draft
+  const paid = "cardId" in debt ? debt.cardId : debt.openId
+  if (accounts.some(({ id }) => id === paid)) return goalOf(draft) ?? ""
+  const sides = [accountId, toAccountId].map((id) =>
+    people.some((one) => one.id === id) ? id : "one of yours",
+  )
+  return [mode, ...sides].join()
+}
+
+/**
+ * An amount that was filled in for a debt stays, but stands for nothing while the entry goes
+ * elsewhere. It is still not typed, so it stands for that debt again once it goes there.
+ */
+function withDebtOf(before: Draft, after: Draft, lists: MoneyLists): Draft {
+  const { paysOff, paidOff } = after
+  const isAnother = after.keypad !== before.keypad || paysOff !== before.paysOff
+  const debt = paysOff ?? paidOff?.debt
+  if (isAnother || debt === undefined) return paidOff ? { ...after, paidOff: null } : after
+  const way = paidOff?.way ?? wayTo(debt, before, lists)
+  return wayTo(debt, after, lists) === way
+    ? { ...after, paysOff: debt, paidOff: null }
+    : { ...after, paysOff: null, paidOff: { debt, way } }
 }
 
 /** An amount that came another way, such as with something bought again, is not that of the date. */
@@ -462,10 +465,7 @@ const withoutBack = (draft: Draft, lists: MoneyLists): Draft =>
 export const reduceDraft = (draft: Draft, action: DraftAction, lists: MoneyLists): Draft =>
   withoutBack(
     withoutGoal(
-      withoutDue(
-        draft,
-        withoutDebt(draft, withAnswers(draft, reduce(draft, action, lists)), lists),
-      ),
+      withoutDue(draft, withDebtOf(draft, withAnswers(draft, reduce(draft, action, lists)), lists)),
       lists,
     ),
     lists,
@@ -660,5 +660,5 @@ export function afterNoAnswer(draft: Draft, sent: EntryInput, stored: SeenEntry 
     isStoredAs({ ...stored, beforeCheck, toBeforeCheck }, sent)
   if (!isOurs) return draft
   const editing = isStoredAs(stored, toEntry(draft)) ? draft.editing : stored
-  return { ...draft, editing, paysOff: null }
+  return { ...draft, editing, paysOff: null, paidOff: null }
 }

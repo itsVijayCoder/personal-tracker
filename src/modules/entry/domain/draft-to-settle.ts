@@ -1,4 +1,4 @@
-import type { Item } from "@/modules/timeline/domain"
+import { isLoanPayment, type Item } from "@/modules/timeline/domain"
 import type { DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 import { blankDraft, type Draft } from "./draft"
@@ -16,6 +16,9 @@ export const draftToSettle = (
   keypad: keypadOf(amount),
   filled: true,
   note,
+  // A payment of a loan that is not the one of this date is still one that nobody typed.
+  ...(isLoanPayment(item) &&
+    item.toAccountId !== null && { paysOff: { openId: item.toAccountId, note } }),
   categoryId: item.categoryId,
   openedFor: {
     ...{ itemId, due, note, kind: mode, fills: true },

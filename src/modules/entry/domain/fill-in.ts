@@ -2,7 +2,7 @@ import { entryFrom, type MoneyLists } from "@/modules/money/domain"
 import { filledIn, knownFrom, type MoneySnapshot } from "@/modules/timeline/domain"
 import type { Paise } from "@/shared/money"
 import { billsOn, toPay } from "./bill-offers"
-import { type CardDebt, type Draft, isAsExpected, openPaid, toEntry } from "./draft"
+import { type CardDebt, type Draft, isAsExpected, isPlanned, openPaid, toEntry } from "./draft"
 import { emptyKeypad, keypadOf } from "./keypad"
 import { askedOf } from "./offers"
 
@@ -14,8 +14,11 @@ interface Figures {
 /** What the server will work out for it. Null for an amount that somebody typed. */
 function amountFor(draft: Draft, snapshot: MoneySnapshot): Paise | null {
   const { accountId, openedFor } = draft
-  const dated = isAsExpected(draft) ? openedFor : null
-  const fills = openPaid(draft)?.openId ?? dated?.itemId
+  const debt = openPaid(draft)
+  // Planned for another day, a payment of a loan is not that of the date.
+  const isOfDate = isAsExpected(draft) && (debt === null || !isPlanned(draft, snapshot.today))
+  const dated = isOfDate ? openedFor : null
+  const fills = dated?.itemId ?? debt?.openId
   if (fills === undefined || accountId === null) return null
   const entry = entryFrom(toEntry({ ...draft, keypad: keypadOf(1) }), null, knownFrom(snapshot))
   const about = { fills, due: dated?.due }
@@ -48,5 +51,7 @@ export function withDebt(draft: Draft, figures: Figures | null): Draft {
         ? debtOf(paysOff, figures)
         : (amountFor(draft, figures.snapshot) ?? 0)
   if (amount > 0) return { ...draft, keypad: keypadOf(amount), filled: true }
-  return paysOff === null ? draft : { ...draft, keypad: emptyKeypad, filled: false }
+  return paysOff === null || isAsExpected(draft)
+    ? draft
+    : { ...draft, keypad: emptyKeypad, filled: false }
 }

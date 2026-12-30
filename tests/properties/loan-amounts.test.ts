@@ -3,6 +3,7 @@ import { expect, it } from "vitest"
 import {
   askedOf,
   type Draft,
+  type DraftAction,
   draftToPayLoan,
   draftToSettle,
   missing,
@@ -14,7 +15,15 @@ import {
 import { AppError } from "../../src/shared/errors"
 import { addDays, type DateKey } from "../../src/shared/date"
 import type { Paise } from "../../src/shared/money"
-import { accountRow, checkRow, idOf, itemRow, startTypes, typeOf } from "../fixtures/lists"
+import {
+  accountRow,
+  checkRow,
+  idOf,
+  itemRow,
+  personRow,
+  startTypes,
+  typeOf,
+} from "../fixtures/lists"
 import { settingsRow } from "../fixtures/settings"
 import { type MoneyApp, openMoney } from "../memory/money-app"
 import { cases, time } from "./check-rows"
@@ -74,6 +83,7 @@ const household = fc.record({
   opens: fc.constantFrom("pay" as const, "date" as const),
   back: fc.nat(12),
   answers: fc.array(fc.boolean(), { minLength: 3, maxLength: 3 }),
+  way: fc.constantFrom("straight" as const, "payer" as const, "swap" as const, "kind" as const),
 })
 
 async function world(owed: Paise, monthly: Paise, today: DateKey) {
@@ -82,8 +92,13 @@ async function world(owed: Paise, monthly: Paise, today: DateKey) {
     accounts: [
       accountRow("Main bank"),
       accountRow("Bike loan", { typeId: typeOf("Loan").id, position: 1 }),
+      personRow("Ravi"),
     ],
-    balanceChecks: [checkRow("Main bank", 90_000_00), checkRow("Bike loan", -owed)],
+    balanceChecks: [
+      checkRow("Main bank", 90_000_00),
+      checkRow("Bike loan", -owed),
+      checkRow("Ravi", 0),
+    ],
     items: [
       itemRow("Bike loan payment", {
         ...{ entryKind: "move", label: "loan", accountId: bank, toAccountId: loan, seriesId: loan },
@@ -96,6 +111,22 @@ async function world(owed: Paise, monthly: Paise, today: DateKey) {
   app.clock.today = today
   return app
 }
+
+/** What somebody does on the form and takes back. */
+const ways = {
+  straight: [],
+  payer: [
+    { do: "account", accountId: idOf("Ravi") },
+    { do: "account", accountId: bank },
+  ],
+  swap: [{ do: "swap" }, { do: "swap" }],
+  kind: [
+    { do: "mode", mode: "in" },
+    { do: "mode", mode: "move" },
+    { do: "account", accountId: bank },
+    { do: "to", accountId: loan },
+  ],
+} satisfies Record<string, readonly DraftAction[]>
 
 const rowsOf = async (app: MoneyApp): Promise<Row[]> => await app.rows("transactions")
 let made = 0
@@ -129,7 +160,7 @@ it("fills in for a loan what the plain rule says, and saves nothing else", time,
   const seen = { saved: 0, refused: 0, instead: 0, capped: 0, cleared: 0 }
   await fc.assert(
     fc.property(household, async (drawn) => {
-      const { owed, monthly, ahead, before, since, opens, back, answers } = drawn
+      const { owed, monthly, ahead, before, since, opens, back, answers, way } = drawn
       const today = addDays("2026-12-26", ahead)
       const app = await world(owed, monthly, today)
       for (const [one, ago] of before) await act(app, one, ago)
@@ -167,16 +198,30 @@ it("fills in for a loan what the plain rule says, and saves nothing else", time,
         else if (sent.as === "entry") await app.saveEntry(sent.input)
         else throw new Error(sent.as)
       }
-      // A date that nobody answered takes no more than was missing since its day.
-      const whole = (rows: readonly Row[]) =>
-        isDated && due < today ? Math.min(monthly, takes(owed, rows, due)) : monthly
+      // A date that nobody answered takes no more than was missing since its day. Said to be another
+      // one, it is a payment like that of Pay.
+      const whole = (rows: readonly Row[], { notFor }: Draft) =>
+        isDated && due < today && !notFor.includes(payment)
+          ? Math.min(monthly, takes(owed, rows, due))
+          : monthly
       const is = (
-        { rows, instead }: { rows: readonly Row[]; instead?: Row | undefined },
+        {
+          rows,
+          instead,
+          draft,
+        }: Pick<Awaited<ReturnType<typeof look>>, "rows" | "draft"> & {
+          instead?: Row | undefined
+        },
         on: DateKey,
-      ) => Math.min(instead?.amount ?? whole(rows), takes(owed, rows, on))
+      ) => Math.min(instead?.amount ?? whole(rows, draft), takes(owed, rows, on))
 
+      // Somebody else pays it, or it goes somewhere else, and all is as it was then.
+      const steps = [...ways[way], { do: "date", date: day > checked ? day : today }] as const
       const first = await look(
-        reduceDraft(opened, { do: "date", date: day > checked ? day : today }, start.lists),
+        steps.reduce<Draft>(
+          (draft, step) => reduceDraft(withDebt(draft, start), step, start.lists),
+          opened,
+        ),
       )
       const { date } = first.draft
       if (!first.isReady || first.sent === false) {
@@ -204,7 +249,7 @@ it("fills in for a loan what the plain rule says, and saves nothing else", time,
         const rows = all.filter(({ id }) => id !== about.id)
         // The one that gave way to it.
         const instead = then.find(({ id }) => rows.every((row) => row.id !== id))
-        expect(own?.amount).toBe(is({ rows, instead }, date))
+        expect(own?.amount).toBe(is({ rows, instead, draft: first.draft }, date))
         return
       }
       seen.refused++
