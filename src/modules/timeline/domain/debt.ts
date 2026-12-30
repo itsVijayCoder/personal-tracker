@@ -92,13 +92,16 @@ function othersIn({ accounts, items, today }: Facts, until: DateKey) {
     own
       .filter(({ item }) => item !== payment && [item.accountId, item.toAccountId].includes(loanId))
       .flatMap((state) => {
-        const { entryKind: kind, accountId, toAccountId } = state.item
+        const { entryKind: kind, accountId, toAccountId, rule, endsOn } = state.item
         const other = accountId === loanId ? toAccountId : accountId
+        const isEndless = rule.repeats !== "once" && endsOn === null
+        const last = isEndless ? openOccurrences(state, today, until).at(-1)?.due : undefined
         return movesOf(state)
           .filter(({ due }) => due > today)
-          .map(({ on, amount }) => ({
+          .map(({ due, on, amount }) => ({
             ...{ on, change: changeOf({ kind, accountId, toAccountId, amount }, loanId) },
             ...(other !== null && loans.has(other) && { between: other }),
+            ...(due === last && { goesOn: true }),
           }))
       })
       .sort((a, b) => (a.on === b.on ? a.change - b.change : a.on < b.on ? -1 : 1))

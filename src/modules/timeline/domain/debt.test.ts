@@ -312,6 +312,41 @@ describe("what else is planned for a loan", () => {
     expect(alone(owing(1_000_00, 1_000_00, each))).toMatchObject({ ends: "too-late" })
   })
 
+  it("is never over where it is borrowed again each month, however much is paid", () => {
+    const each = other({
+      ...{ amount: 500_00, startsOn: "2027-01-01", ...out },
+      rule: { repeats: "month", every: 1, day: 1 },
+    })
+    for (const paid of [400_00, 1_000_00]) {
+      const facts = owing(1_000_00, paid, each)
+      expect(alone(facts)).toMatchObject({ ends: "too-late" })
+      expect(payoffTogether(debtOf(facts).states, 5_000_00)).toMatchObject({ ends: "too-late" })
+    }
+    // Until a day it is.
+    const ends = { ...each, item: { ...each.item, endsOn: "2027-06-30" as const } }
+    expect(alone(owing(1_000_00, 1_000_00, ends))).toMatchObject({ date: "2027-06-05" })
+  })
+
+  it("is over where one loan pays another each month, once that one is cleared", () => {
+    const each = other({
+      ...{ amount: 500_00, startsOn: "2027-01-10", accountId: borrowed },
+      ...{ toAccountId: "second-loan", rule: { repeats: "month", every: 1, day: 10 } },
+    })
+    const facts = owing(1_000_00, 1_000_00, each)
+    const small = { ...costs(0), id: "second-loan" }
+    const both = {
+      ...{ ...facts, accounts: [...facts.accounts, holds(small, -2_000_00)] },
+      items: [...facts.items, settled(payment({ ...second, amount: 100_00 }))],
+    }
+    /*
+     * Day      One  Other                     Day      One  Other
+     * 5 Jan      0  1,900                     5 Feb      0    800, with 500 that are left over
+     * 10 Jan   500  1,400                     10 Feb   500    300
+     * 5 Mar      0      0, so nothing moves on the 10th of March
+     */
+    expect(payoffTogether(debtOf(both).states, 0)).toMatchObject({ date: "2027-03-05" })
+  })
+
   it("is paid from the day on which it is borrowed, though nothing is owed today", () => {
     const later = other({ amount: 1_500_00, startsOn: "2027-01-20", ...out, ...once })
     const facts = owing(0, 1_000_00, later)

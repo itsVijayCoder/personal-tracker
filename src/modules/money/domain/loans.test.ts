@@ -273,7 +273,9 @@ describe("when one loan ends", () => {
     const terms = { ...at12, rateBps: null }
     const drop = small({ terms, payment: 1_00 })
     expect(payoff({ ...drop, owed: 1_200_00 })).toMatchObject({ ends: "on", months: 1200 })
-    expect(payoff({ ...drop, owed: 1_201_00 })).toEqual({ ends: "too-late", rateKnown: false })
+    expect(payoff({ ...drop, owed: 1_201_00 })).toEqual({
+      ...{ ends: "too-late", goesDown: true, rateKnown: false },
+    })
   })
 
   it("no rate is zero interest and is said", () => {
@@ -451,12 +453,67 @@ describe("what paying extra changes", () => {
     })
   })
 
+  describe("where money goes from one to the other in the month in which it is cleared", () => {
+    const at0 = { ...at12, rateBps: 0 }
+    const between = (day: DateKey) =>
+      [
+        small({
+          ...{ terms: at0, owed: 1_000_00, payment: 2_000_00 },
+          others: [{ on: day, change: -1_000_00, between: "other" }],
+        }),
+        small({
+          ...{ id: "other", terms: at0, owed: 2_000_00, payment: 1_000_00 },
+          others: [{ on: day, change: 1_000_00, between: "loan" }],
+        }),
+      ] as const
+
+    it("pays with what is left over before a later transfer", () => {
+      // 1,000 of the 2,000 are left over on the 5th and clear the other, so the 10th moves nothing.
+      expect(payoffTogether(between("2027-01-10"), 0)).toMatchObject({
+        ...{ date: "2027-01-05", months: 1 },
+      })
+    })
+
+    it("pays after an earlier one", () => {
+      // On the 3rd one owes 2,000 and the other 1,000, and both are paid in full on the 5th.
+      expect(payoffTogether(between("2027-01-03"), 0)).toMatchObject({ date: "2027-01-05" })
+    })
+  })
+
+  it("goes on from its own day where the next loan was paid earlier in the month", () => {
+    const at0 = { ...at12, rateBps: 0 }
+    const early = small({ terms: at0, owed: 1_500_00, payment: 1_000_00 })
+    const late = small({
+      ...{ id: "late", owed: 100_00, payment: 1_000_00, nextPayment: "2027-01-20" },
+      terms: { ...at0, paymentDay: 20 },
+    })
+    // 900 of the 20th are left over, and 500 are owed on the one that was paid on the 5th.
+    expect(payoffTogether([early, late], 0)).toMatchObject({ date: "2027-01-20", months: 1 })
+  })
+
+  it("does not end while more is borrowed for ever, though nothing is owed in between", () => {
+    const terms = { ...at12, rateBps: 0 }
+    // Known up to December 2126, and paid off a few days after each of them.
+    const others = Array.from({ length: 1_200 }, (_, month) => ({
+      ...{ on: addMonths("2027-01-01", month), change: -500_00, goesOn: month === 1_199 },
+    }))
+    const drawn = small({ terms, payment: 1_000_00, others })
+    const slow = { ends: "too-late", goesDown: true }
+    expect(payoff(drawn)).toMatchObject(slow)
+    expect(payoffTogether([drawn, small({ id: "other" })], 5_000_00)).toMatchObject(slow)
+    // No payment is named as enough, as none is.
+    expect(payoff({ ...drawn, payment: 400_00 })).toMatchObject(slow)
+    expect(payoff({ ...drawn, others: others.slice(0, 12) })).toMatchObject({ ends: "on" })
+  })
+
   it("can clear a loan that its own payment never would", () => {
     const stuck = small({ payment: 5_00 })
     expect(payoff(stuck)).toMatchObject({ ends: "never" })
     // 1,010 − 1,010
     expect(payoffTogether([stuck], 1_005_00)).toMatchObject({ months: 1, interest: 10_00 })
-    expect(payoffTogether([stuck], 0)).toEqual({ ends: "too-late", rateKnown: true })
+    expect(payoffTogether([stuck], 0)).toEqual({
+      ...{ ends: "too-late", goesDown: false, rateKnown: true },
+    })
   })
 
   it("leaves out what is cleared, and says when a rate is missing", () => {

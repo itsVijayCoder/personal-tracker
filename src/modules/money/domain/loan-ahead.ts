@@ -14,6 +14,8 @@ export interface LoanMove {
   change: Paise
   /** The loan on the other side, where money goes from one to another. */
   between?: string
+  /** It is the last one that is known of something that repeats for ever. */
+  goesOn?: boolean
 }
 
 /** What a loan holds, signed, and up to which day its interest is in it. */
