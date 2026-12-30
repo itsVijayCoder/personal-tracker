@@ -138,7 +138,12 @@ const tries: [string, Try][] = [
   ],
   [
     "POST /api/money/save-loan-plan",
-    { input: () => ({ loanId: ownLoan.id, was: 1_00, now: 2_00 }), rows: 3_000 },
+    {
+      input: () => ({
+        ...{ loanId: ownLoan.id, was: 1_00, now: 2_00, payerId: bank, from: "2027-01-07" },
+      }),
+      rows: 3_000,
+    },
   ],
   [
     // It has been paid off in the meantime.
