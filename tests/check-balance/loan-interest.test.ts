@@ -178,7 +178,7 @@ function paidByTime(
 
 /**
  * What leaves today: what is due today, and what did not leave on its day. Of that a payment takes no
- * more than was owed at the end of its day and of each since, less what others of before then take.
+ * more than was owed at the end of its day and of each since, and no more than others leave of it.
  */
 function paidToday(
   start: Start,
@@ -197,20 +197,13 @@ function paidToday(
       paid.push({ id, due, amount: planned })
       continue
     }
-    const mostOn = (day: DateKey) =>
-      paid
-        .filter((other) => other.due <= day && other.due < today && !isFromLoan(start, other.id))
-        .reduce((rest, { amount }) => rest - amount, owed.get(day) ?? 0)
-    const least = one.waits ? daysSince(due).map(mostOn) : []
+    const least = one.waits ? daysSince(due).map((day) => owed.get(day) ?? 0) : []
     const amount = Math.max(0, Math.min(planned, left, ...least))
     left -= amount
     if (amount > 0) paid.push({ id, due, amount })
   }
   return { paid, left: Math.max(0, left) }
 }
-const isFromLoan = ({ items = [] }: Start, itemId: string) =>
-  items.some(({ id, accountId }) => id === itemId && accountId === loan)
-
 const runs = Math.ceil(cases / 20)
 
 it("time pays no more to a loan than is owed", { timeout: 10_000 + runs * 100 }, async () => {

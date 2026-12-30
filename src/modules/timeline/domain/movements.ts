@@ -79,18 +79,15 @@ const followLoans = (accounts: readonly AccountState[], today: DateKey) =>
       const moves: LoanMove[] = entries
         .filter((entry) => entry.date <= today && countsAfter(check, entry))
         .map((entry) => ({ on: entry.date, change: changeOf(entry, account.id) }))
-      /** What did not leave on its day, and leaves today. */
-      const waiting: LoanMove[] = []
-      /** The least that was missing at the end of any day since one, with what waits from before it. */
+      /** The least that was missing at the end of any day since one. */
       const leastOwed = (since: DateKey): Paise => {
-        const owedOn = (day: DateKey) => {
-          const isBefore = ({ on }: LoanMove) => on <= day
-          const paid = waiting.filter(isBefore).reduce((sum, { change }) => sum + change, 0)
-          return 0 - loanHolds(terms, check, { moves: moves.filter(isBefore), today: day }) - paid
-        }
         // Interest only adds to it, so it is least on a day on which something moved.
-        const days = [...moves, ...waiting].map(({ on }) => on).filter((on) => on > since)
-        return Math.max(0, Math.min(...[since, ...days].map(owedOn)))
+        const days = [since, ...moves.map(({ on }) => on).filter((on) => on > since)]
+        const owed = days.map(
+          (day) =>
+            0 - loanHolds(terms, check, { moves: moves.filter(({ on }) => on <= day), today: day }),
+        )
+        return Math.max(0, Math.min(...owed))
       }
       /** What a date takes. One that was missed never takes more than was missing since its day. */
       const takes = (
@@ -100,13 +97,8 @@ const followLoans = (accounts: readonly AccountState[], today: DateKey) =>
         // The last look had all of the days before it, so one of those changes nothing for the next.
         if (due < check.date && !waits) return Math.min(change, Math.max(0, -balance))
         if (due >= today || due < check.date) return take(on, change)
-        if (waits) {
-          if (change < 0) return take(on, change)
-          // It leaves today, so the interest that was added since is owed in full.
-          const taken = take(on, Math.min(change, leastOwed(due)))
-          waiting.push({ on: due, change: taken })
-          return taken
-        }
+        // It leaves today, so it saved nothing since, and another one that waits finds all of it owed.
+        if (waits) return take(on, change > 0 ? Math.min(change, leastOwed(due)) : change)
         const payment = { on: due, change }
         const taken = change > 0 ? mostTaken(terms, check, { moves, payment }) : change
         moves.push({ on: due, change: taken })
