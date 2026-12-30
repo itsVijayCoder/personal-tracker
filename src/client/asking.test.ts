@@ -127,7 +127,7 @@ describe("a goal that holds nothing any more", () => {
     send()
     await expect
       .poll(notice)
-      .toMatchObject({ kind: "stored", message: "Deleted. Bike holds nothing now" })
+      .toMatchObject({ kind: "stored", message: "Deleted", emptied: ["Bike"] })
   })
 
   it("is named after Undo, which asks as well", async () => {
@@ -139,6 +139,6 @@ describe("a goal that holds nothing any more", () => {
     asked().answer(from(2_000_00))
     await expect
       .poll(notice)
-      .toMatchObject({ kind: "stored", message: "Undone. Trip holds nothing now", onUndo: null })
+      .toMatchObject({ kind: "stored", message: "Undone", emptied: ["Trip"], onUndo: null })
   })
 })

@@ -46,18 +46,14 @@ interface Stored {
   /** Goals that more was taken out of than they held. Nobody asked for that, so it is said. */
   emptied?: readonly string[]
 }
-const aboutGoals = ({ emptied = [] }: Stored) =>
-  emptied.map((name) => `. ${name} holds nothing now`).join("")
-
 /** Takes a change back. What was there before is not known here, so it is read again. */
 export const undoOf = (changeId: string): Change => ({
   preview: () => undefined,
   send: async (stopped) => {
-    const result = await sendAsking(settingsContracts.undo, { changeId }, stopped)
-    const more = aboutGoals(result)
+    const { emptied } = await sendAsking(settingsContracts.undo, { changeId }, stopped)
     return () => {
-      if (more === "") return
-      useNotice.setState({ notice: { kind: "stored", message: `Undone${more}`, onUndo: null } })
+      if (emptied.length === 0) return
+      useNotice.setState({ notice: { kind: "stored", message: "Undone", emptied, onUndo: null } })
     }
   },
 })
@@ -91,7 +87,7 @@ export const changeOf = <I extends z.ZodType, O extends Stored>(
   },
   send: async (stopped) => {
     const result = await sendAsking(contract, input, stopped)
-    const { changeId } = result
+    const { changeId, emptied = [] } = result
     const onUndo =
       changeId === null
         ? null
@@ -99,8 +95,7 @@ export const changeOf = <I extends z.ZodType, O extends Stored>(
             make(client, undoOf(changeId))
           }
     return () => {
-      const said = `${message(result, input)}${aboutGoals(result)}`
-      const notice = { kind: "stored", message: said, onUndo } as const
+      const notice = { kind: "stored", message: message(result, input), emptied, onUndo } as const
       if (stored === undefined) useNotice.setState({ notice })
       else stored(notice)
     }
