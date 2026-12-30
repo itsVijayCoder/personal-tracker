@@ -60,6 +60,16 @@ function withPerson(
   return { ...one, way: one.account.id === toAccountId ? 1 : -1 }
 }
 
+/** Whether both move money between you and the same person, the same way. */
+export function isSameWay(
+  facts: Pick<Held, "accounts">,
+  one: Pick<Item, "accountId" | "toAccountId">,
+  other: Pick<Item, "accountId" | "toAccountId">,
+): boolean {
+  const [from, to] = [withPerson(facts, one), withPerson(facts, other)]
+  return to !== null && from?.account.id === to.account.id && from.way === to.way
+}
+
 /** By the day, and on one day what was said first. */
 const inOrder = (one: Plan, other: Plan) =>
   one.startsOn.localeCompare(other.startsOn) ||
@@ -196,11 +206,8 @@ export function isAllOf(facts: Held, id: string, entry: Entry): boolean {
   const state = facts.accounts.find(({ account }) => account.id === id)
   if (state !== undefined) return state.balance + changeOf(entry, id) === 0
   const item = facts.items.find((one) => one.item.id === id)?.item
-  if (item === undefined || item.since === null || item.amount !== entry.amount) return false
-  return (
-    withPerson(facts, item)?.way === withPerson(facts, entry)?.way &&
-    withPerson(facts, item)?.account.id === withPerson(facts, entry)?.account.id
-  )
+  if (item === undefined || item.since === null) return false
+  return item.amount === entry.amount && isSameWay(facts, item, entry)
 }
 
 /** Something that is planned to pay back what is open with a person. */

@@ -4,6 +4,7 @@ import {
   hasSameFigures,
   isInTrial,
   isLoanPayment,
+  isSameWay,
   type ItemChange,
   itemProblems,
   neverHappened,
@@ -19,17 +20,18 @@ import { AppError } from "@/shared/errors"
 import { newId } from "@/shared/id"
 import { invariant } from "@/shared/invariant"
 import type { UseCase } from "@/shared/use-case"
-import { type EntrySaved, movesAlike } from "../domain"
+import type { EntrySaved } from "../domain"
 import { entryChange, storedAfter } from "./after"
 import { answered, toCard } from "./answers"
 import { refuseDoubts } from "./doubts"
+import { factsOf } from "./facts"
 import { withItsGoal } from "./goals"
 import { itemOf, stateOf } from "./items"
 import { toLists } from "./listed"
 import { teach } from "./learned-words"
 import type { MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
 import { endPlan, leftOf, planChanges, promisedAt } from "./plans"
-import { isPersonIn, newRow, refuseProblems, rowToSave, seen } from "./rows"
+import { newRow, refuseProblems, rowToSave, seen } from "./rows"
 import { entryToStore } from "./save-entry"
 import { endWholly, reopenedWith } from "./settlements"
 import { nothingStored, storeMoney } from "./store"
@@ -151,16 +153,12 @@ export const makeSaveItem =
         "This was saved already. Change it under Bills and subscriptions.",
       )
     }
-    const goes = (one: Pick<StoredItem, "entryKind" | "accountId" | "toAccountId" | "amount">) => ({
-      ...{ kind: one.entryKind, accountId: one.accountId },
-      ...{ toAccountId: one.toAccountId, amount: one.amount },
-    })
     /** A plan that only its day, name or payer was changed of is what was said before. */
     const isKept =
       isPlan &&
       amount === left &&
       columns.rule.repeats === "once" &&
-      movesAlike(goes(before), goes(columns), isPersonIn(stored))
+      isSameWay(factsOf(stored, today), before, columns)
     if (before !== null) {
       refuseLoan(before)
       if (before.entryKind !== input.entryKind) {

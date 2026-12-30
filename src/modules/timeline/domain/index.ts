@@ -84,6 +84,7 @@ export {
 } from "./movements"
 export {
   isAllOf,
+  isSameWay,
   leftOfPlans,
   type OpenPerson,
   openPeople,

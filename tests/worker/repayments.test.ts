@@ -318,6 +318,18 @@ describe.each(moneyWorlds)("what is planned once to pay somebody back, in %s", (
     expect(await app.rows("transactions")).toMatchObject([{ goalId: goa.id }])
   })
 
+  it("A25: is a transfer of what is left once another person pays it", async () => {
+    const { app, form } = await startPlanned()
+    await pay(app, 1_000_00)
+    await change(app, form.id, { accountId: meena })
+    const active = (await app.rows("items")).filter(({ status }) => status === "active")
+    expect(active).toMatchObject([{ accountId: meena, amount: 2_000_00, since: null }])
+    // Nothing leaves the bank for it.
+    await expectLeft(app, 2_000_00, 22_000_00)
+    await pay(app, 500_00)
+    await expectLeft(app, 2_000_00, 21_500_00)
+  })
+
   it("A28: is ended by Call it even when less than a rupee is left", async () => {
     const { app, form } = await startPlanned(today)
     await pay(app, 2_999_50)

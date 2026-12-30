@@ -94,6 +94,7 @@ const step = fc.oneof(
       ...{ do: as("change"), which, isOld, mine: maybe(mine), amount: rarely(amount) },
       ...{ in: maybe(fc.nat(9)), who: rarely(who), isTurned: fc.constantFrom(false, false, true) },
       repeats: fc.constantFrom(null, null, true, false, false),
+      isByFriend: fc.constantFrom(false, false, false, false, true),
     }),
   },
   /** It repeats, or does not any more, and nothing else. */
@@ -102,6 +103,7 @@ const step = fc.oneof(
     arbitrary: fc.record({
       ...{ do: as("change"), which, isOld: as(false), mine: as(null), amount: as(null) },
       ...{ in: maybe(fc.nat(9)), who: as(null), isTurned: as(false), repeats: as("other") },
+      isByFriend: as(false),
     }),
   },
   { weight: 2, arbitrary: fc.record({ do: as("skip"), which }) },
@@ -466,7 +468,10 @@ it("what is planned to pay somebody back is what the books say", time, async ({ 
             const isOut = (about.toAccountId === person) !== one.isTurned
             const own =
               isOut === (about.toAccountId === person) ? about.accountId : about.toAccountId
-            const mineNow = one.mine ?? (people.includes(own ?? "") ? bank : (own ?? bank))
+            const other = people.find((id) => id !== (one.who ?? person)) ?? meena
+            const mineNow = one.isByFriend
+              ? other
+              : (one.mine ?? (people.includes(own ?? "") ? bank : (own ?? bank)))
             // What waits keeps its day, unless somebody chooses another one.
             const startsOn =
               one.in !== null
@@ -492,6 +497,7 @@ it("what is planned to pay somebody back is what the books say", time, async ({ 
               isPlan &&
               isOnce &&
               wanted === left &&
+              !one.isByFriend &&
               promiseOf(form, 0).person === person &&
               promiseOf(form, 0).way === (row.toAccountId === person ? 1 : -1)
             const isStale = form.version !== row.version
@@ -516,6 +522,11 @@ it("what is planned to pay somebody back is what the books say", time, async ({ 
               if (isPlan) expect(isStored).toBe(left > 0 && isRight && !isLate)
             }
             count(isStored ? (isKept ? "move" : "say anew") : "not changed")
+            if (isStored && isPlan && one.isByFriend) {
+              const now = (await app.rows("items")).find(({ id }) => id === row.id)
+              expect(now).toMatchObject({ since: null, amount: wanted, status: "active" })
+              count("a friend pays it")
+            }
             count("it repeats", isStored && isPlan && !isOnce)
             count("it does not repeat", isStored && !isPlan && most !== null)
           } else if (one.do === "skip") {
