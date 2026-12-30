@@ -19,8 +19,8 @@ import type { DateKey } from "@/shared/date"
 import type { Context } from "@/shared/use-case"
 
 /*
- * Rows that belong to nobody: a bank that pays a card and a rent, both taken as paid, and an entry
- * that turns out to be the real payment. What is changed is there already, as nothing new can be
+ * Rows that belong to nobody: a bank that pays a card and a rent, both taken as paid, a friend who is
+ * paid back soon, and an entry that turns out to be the real payment. What is changed is there already, as nothing new can be
  * given an id while a Worker starts.
  */
 
@@ -70,11 +70,18 @@ const rent: StoredItem = {
   ...{ isMainIncome: false, trialEnds: null, status: "active", tracksUse: false },
   ...{ cancelUrl: null, rateBps: null, clientId: null, paysBack: null },
 }
+const toFriend = { kind: "move", toAccountId: "friend", categoryId: null } as const
+const back: StoredItem = {
+  ...{ ...rent, ...row("back"), seriesId: "back", entryKind: "move", label: "move", name: "back" },
+  ...{ toAccountId: "friend", categoryId: null, paysBack: 100 },
+  ...{ rule: { repeats: "once" }, startsOn: "2026-01-14" },
+}
 const settled: StoredSettlement = {
   ...{ ...row("settled"), itemId: "rent", date: "2026-01-05", result: "paid" },
   ...{ transactionId: paidRent.id, pastSettled: false },
 }
 const checks = [check("bank"), check("card", { ofStatement: true, amount: -100 })]
+const checkOfFriend = check("friend", { amount: -100 })
 
 const stored: StoredLists = {
   types: [
@@ -87,6 +94,7 @@ const stored: StoredLists = {
       ...{ typeId: "card type", behaviour: "card", statementDay: 20, dueDay: 8 },
       paidFromId: "bank",
     }),
+    account("friend", { holder: "person", typeId: null, behaviour: null }),
   ],
   categories: [
     {
@@ -99,7 +107,7 @@ const stored: StoredLists = {
       starter: null,
     },
   ],
-  checks,
+  checks: [...checks, checkOfFriend],
   statements: [
     {
       ...{ ...row("billed"), accountId: "card", statementDate: "2025-12-20" },
@@ -117,7 +125,7 @@ const stored: StoredLists = {
   loanEntries: [],
   entryUses: [],
   usedIds: [],
-  items: [rent],
+  items: [rent, back],
   settlements: [settled],
   assumed: [paidRent],
   uses: [],
@@ -162,7 +170,12 @@ const money = {
     Promise.resolve({ categoryId: "house", sums: [{ ...paid, categoryId: "house", entries: 1 }] }),
   lists: () => Promise.resolve(stored),
   listsAndEntry: () => Promise.resolve(known),
-  listsAndDate: () => Promise.resolve({ ...known, settlement: settled, paidBy: paidRent }),
+  listsAndDate: (_: DateKey, { itemId }: { itemId: string }) =>
+    Promise.resolve(
+      itemId === rent.id
+        ? { ...known, settlement: settled, paidBy: paidRent }
+        : { ...known, settlement: null, paidBy: null },
+    ),
   billPaidBy: () => Promise.resolve(null),
   home: () =>
     Promise.resolve({
@@ -197,9 +210,18 @@ export async function runMoney(
   await makeGetAccount(ports)({ id: "bank" }, context)
   await makeGetCategory(ports)({ id: "house" }, context)
   await makeSaveEntry(ports)(input({ ...toCard, paysBill: null }), context)
+  await makeSaveEntry(ports)(input({ amount: 90, note: "", notFor: ["rent"] }), context)
   await makePayBill(ports)({ ...bill, entry: input(toCard) }, context)
   await makeSettle(ports)(
     { itemId: "rent", date: "2026-01-05", result: "paid", entry: input({}) },
+    context,
+  )
+  // A part of it, and not the rent.
+  await makeSettle(ports)(
+    {
+      ...{ itemId: "back", date: "2026-01-14", result: "paid" },
+      entry: input({ ...toFriend, amount: 50, notFor: ["rent"] }),
+    },
     context,
   )
   await makeConfirmStatement(ports)(
