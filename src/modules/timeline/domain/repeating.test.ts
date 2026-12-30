@@ -43,6 +43,27 @@ describe("repeatingIn", () => {
     )
   })
 
+  it("goes on as what was moved to an earlier day, though the row before it is still known", () => {
+    const back = {
+      name: "Back",
+      seriesId: "back",
+      entryKind: "move",
+      toAccountId: "savings",
+    } as const
+    const before = once("2026-12-29", { ...back, id: "back", endsOn: "2026-12-25" })
+    const after = once("2026-12-27", { ...back, id: "back 2" })
+    for (const items of [open(before, after), open(after, before)]) {
+      expect(repeatingIn(having(...items))).toMatchObject([
+        {
+          item: { id: "back 2" },
+          next: { due: "2026-12-27" },
+          changesOn: "2026-12-27",
+          goesOn: true,
+        },
+      ])
+    }
+  })
+
   it("is one line for a series, though a new price begins with its next date", () => {
     const before = item({ startsOn: "2026-12-05", endsOn: "2027-01-04" })
     const after = item({ id: "rent 2", startsOn: "2027-01-05", amount: 24_000_00 })
