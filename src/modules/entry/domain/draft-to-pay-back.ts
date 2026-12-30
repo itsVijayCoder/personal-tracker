@@ -26,10 +26,10 @@ export function draftToPayBack(
 
 /** The same for what is left of something that was planned to pay somebody back. */
 export const draftForPlan = (
-  { id: openId, accountId, toAccountId, amount, name: note }: Item,
+  { id: openId, accountId, toAccountId, goalId, amount, name: note }: Item,
   { id, today }: { id: string; today: DateKey },
 ): Draft => ({
   ...blankDraft({ id, mode: "move", today, accountId }),
   ...{ accountChosen: true, toAccountId, keypad: keypadOf(amount), filled: true, note },
-  paysOff: { openId, note },
+  ...{ goalId, goalChosen: goalId !== null, paysOff: { openId, note } },
 })

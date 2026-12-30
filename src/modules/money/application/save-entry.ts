@@ -45,8 +45,10 @@ export function entryToStore(
   /** What it pays, when that is an item. */
   item: Pick<StoredItem, "categoryId" | "goalId"> | null = null,
 ): Typed {
+  const plan = stored.items.find(({ id, since }) => id === typed.fills && since !== null)
+  const paid = item ?? plan ?? null
   // A new one that says nothing of a goal is for that of what it pays.
-  const goalId = typed.goalId === undefined && known === null ? item?.goalId : typed.goalId
+  const goalId = typed.goalId === undefined && known === null ? paid?.goalId : typed.goalId
   const input =
     goalId === undefined
       ? typed
@@ -71,7 +73,7 @@ export function entryToStore(
   refuseProblems(
     entryProblems(input, toLists(stored, today), {
       ...{ before, today },
-      ofItem: item,
+      ofItem: paid,
     }),
   )
   const after = rowFor(before)

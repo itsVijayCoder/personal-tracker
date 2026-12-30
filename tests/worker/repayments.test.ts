@@ -22,11 +22,13 @@ import {
   categoryOf,
   checkRow,
   formOf,
+  goalRow,
   idOf,
   itemRow,
   personRow,
   startCategories,
   startTypes,
+  typeOf,
 } from "../fixtures/lists"
 import type { MoneyApp } from "../memory/money-app"
 import { moneyWorlds, refusal } from "./money-worlds"
@@ -292,6 +294,28 @@ describe.each(moneyWorlds)("what is planned once to pay somebody back, in %s", (
     await pay(app, 2_000_00, { fills: fills(form.id) })
     await expectLeft(app, 0)
     expect(await inBank(app)).toBe(30_000_00)
+  })
+
+  it("A24: is paid for the goal that it was planned for, also when that has ended", async () => {
+    const goa = goalRow("Goa trip", { opening: 9_000_00 })
+    const saved = accountRow("Savings", { typeId: typeOf("Savings").id })
+    const app = await open({
+      ...{ accountTypes: startTypes, accounts: [saved, personRow("Ravi")] },
+      balanceChecks: [checkRow("Savings", 9_000_00), checkRow("Ravi", -3_000_00)],
+      ...{ categories: startCategories, goals: [goa] },
+    })
+    const sides = { accountId: saved.id, goalId: goa.id }
+    const { form } = await plan(app, "Back to Ravi", 3_000_00, { ...sides, startsOn: today })
+    const [state] = (await app.snapshot()).items
+    if (state === undefined) throw new Error("no plan")
+    const about = { id: newId(), today } as const
+    expect(draftForPlan(state.item, about)).toMatchObject({ goalId: goa.id, goalChosen: true })
+    expect(draftForPlan({ ...state.item, goalId: null }, about)).toMatchObject({
+      goalChosen: false,
+    })
+    await app.endGoal({ id: goa.id, version: 1 })
+    await pay(app, 3_000_00, { accountId: saved.id, fills: form.id })
+    expect(await app.rows("transactions")).toMatchObject([{ goalId: goa.id }])
   })
 
   it("A28: is ended by Call it even when less than a rupee is left", async () => {
