@@ -123,6 +123,8 @@ const leftIn = ({ items, today: now }: MoneySnapshot) =>
 
 /** By their ids, all that time has settled in any case. One that somebody changes is no guess any more. */
 const byTime = new Set<string>()
+/** What was paid of those whose day passed with nothing left, which is as good as all of it. */
+const overAt = new Map<string, number>()
 
 /** What nobody has paid of each plan whose day is not settled, from what is stored. */
 async function restIn(app: MoneyApp) {
@@ -142,9 +144,9 @@ async function restIn(app: MoneyApp) {
         .filter((one) => personOf(one) === personOf(item))
         .reduce((sum, one) => sum + one.amount, 0)
       const said = settlements.find(({ itemId }) => itemId === item.id)
-      if (said?.result === "paid") {
-        // By time, or once all of it was paid: a part never ends it.
-        expect(byTime.has(said.transactionId ?? "") || paid >= item.amount).toBe(true)
+      if (said?.result === "paid" && !byTime.has(said.transactionId ?? "")) {
+        // Once all of it was paid: a part never ends it before its day is over.
+        expect(paid).toBeGreaterThanOrEqual(Math.min(item.amount, overAt.get(item.id) ?? Infinity))
       }
       if (said !== undefined && said.result !== "reopened") return []
       return [{ item, rest: Math.max(0, item.amount - paid), isPaidPartly: linked.length > 0 }]
@@ -191,10 +193,30 @@ async function goOn(app: MoneyApp, days: number) {
   const before = await app.snapshot()
   const waiting = (await restIn(app)).filter(({ isPaidPartly }) => isPaidPartly)
   const known = (await app.rows("transactions")).length
+  const saidBefore = await app.rows("settlements")
   await app.assumeBills()
   // Nobody has said that the rest of one went out.
   const taken = (await app.rows("transactions")).slice(known)
   expect(taken.filter(({ itemId }) => waiting.some(({ item }) => item.id === itemId))).toEqual([])
+  // One that a part ended had nothing left: all that was open with the person was paid.
+  const after = await app.snapshot()
+  const entries = await app.rows("transactions")
+  for (const said of await app.rows("settlements")) {
+    const by = entries.slice(0, known).find(({ id }) => id === said.transactionId)
+    const isNew = saidBefore.every(({ id, version }) => id !== said.id || version !== said.version)
+    if (by === undefined || !isNew) continue
+    const item = (await app.rows("items")).find(({ id }) => id === said.itemId)
+    if (item === undefined) throw new Error("no such item")
+    const person = personOf(item) ?? ""
+    const way = item.toAccountId === person ? 1 : -1
+    expect(-openWith(after, person) * way).toBeLessThanOrEqual(0)
+    const series = (await app.rows("items")).filter(({ seriesId }) => seriesId === item.seriesId)
+    const parts = entries.filter(({ itemId }) => series.some(({ id }) => id === itemId))
+    overAt.set(
+      item.id,
+      parts.filter((one) => personOf(one) === person).reduce((sum, one) => sum + one.amount, 0),
+    )
+  }
   // One night after the other, and of one night first what is paid whatever is open.
   const items = await app.rows("items")
   const planOf = (id: string | null) => items.find((item) => item.id === id)?.paysBack ?? 0

@@ -118,7 +118,8 @@ export const makeSettle =
       about: { reopens?: readonly BillInput[]; label?: string } = {},
     ) => storeMoney({ commit }, stored, { changes, from, ...about }, context)
 
-    if (settlement === null) {
+    // One that was moved to another day is not paid on its old one any more.
+    if (settlement === null || settlement.result === "reopened") {
       const isOpen = item.status === "active" && occurrences(itemOf(item), date, date).length > 0
       if (!isOpen) throw new AppError("rule", "It does not happen on this day.")
     }

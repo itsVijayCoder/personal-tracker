@@ -1,5 +1,6 @@
 import {
   assumedPayments,
+  overBy,
   paidOff,
   type StoredItem,
   withTimePassed,
@@ -68,7 +69,7 @@ export const makeAssumeBills =
       }))
     // A day that passed with nothing left to pay back is over, or it would pay the next debt.
     const over = paidOff(withTimePassed(facts, now, atOnce))
-      .flatMap(({ item, waiting }) => waiting.map((date) => ({ item, date })))
+      .flatMap(({ item, plan, waiting }) => waiting.map((date) => ({ item, plan, date })))
       .filter(({ date }) => date < today)
       .slice(0, atOnce - due.length)
     const all = due.map(({ payment }) => payment)
@@ -87,12 +88,12 @@ export const makeAssumeBills =
           : ({ date, result: "reopened", transactionId: null } as const)
         return settlementChange(stored, rowOf(item.id), null, settled, context)
       }),
-      ...over.map(({ item, date }) => {
+      ...over.map(({ item, plan, date }) => {
         const [before = null] = stored.settlements.filter(
           (one) => one.itemId === item.id && one.date === date,
         )
-        const skipped = { date, result: "skipped", transactionId: null } as const
-        return settlementChange(stored, rowOf(item.id), before, skipped, context)
+        const settled = { date, ...overBy(plan ?? {}, stored.settlements) }
+        return settlementChange(stored, rowOf(item.id), before, settled, context)
       }),
     ])
     const { after, whole, following, guesses, balances } = followersOf(stored, changes, today)

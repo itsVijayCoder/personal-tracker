@@ -155,9 +155,9 @@ interface PlanStep {
 
 /**
  * What is said of the day of a plan after that. It is paid once all of it is, or by time. Less than
- * was paid before opens it again, also when its day had passed with nothing left. Null when what was
- * said of it holds: a part says nothing, as what is left is worked out. One that has ended, or was
- * moved to another day, has no day of its own.
+ * was paid before opens it again, also when its day had passed with nothing left (`overBy`), but not
+ * when somebody skipped it. Null when what was said of it holds: a part says nothing, as what is left
+ * is worked out. One that has ended, or was moved to another day, has no day of its own.
  */
 export function dayOfPlan(
   { was, now, by, inFull = false }: PlanStep,
@@ -173,9 +173,10 @@ export function dayOfPlan(
   if (known === undefined || known.result === "reopened") {
     return by && (rest === 0 || inFull || by.assumed) ? paidBy(by) : null
   }
+  if (known.result === "skipped") return null
   if (rest > before) return reopened
   const { parts } = planOf(now)
-  if (known.result === "skipped" || parts.some(({ id }) => id === known.transactionId)) return null
+  if (parts.some(({ id }) => id === known.transactionId)) return null
   // The entry that ended it is gone, and what the others pay is all of it still.
   const payer = by ?? parts.at(-1)
   return payer ? paidBy(payer) : reopened
@@ -245,10 +246,25 @@ export const paidOff = ({ items, today }: Pick<Held, "items" | "today">) =>
     .filter(({ item }) => item.paysBack !== null && item.amount === 0)
     .map(asPlanned)
     .map((state) => ({
-      item: state.item,
+      ...{ item: state.item, plan: state.plan },
       waiting: openOccurrences(state, today, today).map(({ due }) => due),
       next: nextOpen(state, today),
     }))
+
+/**
+ * What is said of the day of a plan that passed with nothing left. Its last part has paid it, so that
+ * it comes back when a part becomes less. Without one it is skipped, as when somebody says so.
+ */
+export function overBy(
+  { parts = [] }: Partial<Pick<Plan, "parts">>,
+  settlements: readonly Pick<Settlement, "transactionId">[],
+): Pick<Settlement, "result" | "transactionId"> {
+  const pays = new Set(settlements.map(({ transactionId }) => transactionId))
+  const last = parts.findLast(({ id }) => !pays.has(id))
+  return last
+    ? { result: "paid", transactionId: last.id }
+    : { result: "skipped", transactionId: null }
+}
 
 /** Somebody with whom something is open. */
 export interface OpenPerson {

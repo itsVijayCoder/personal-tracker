@@ -379,8 +379,8 @@ describe.each(moneyWorlds)("what is planned once with a person, in %s", (_, open
   /* In four days, near enough to be what an entry of today is for. */
   const soon = "2026-12-29"
   const back = payBack("Back to Ravi", 3_000_00, { startsOn: soon })
-  const settle = (app: MoneyApp, entry: ReturnType<typeof paid>, date = back.startsOn) =>
-    app.settle({ itemId: back.id, date, result: "paid", entry })
+  const settle = (app: MoneyApp, entry?: ReturnType<typeof paid>, date = back.startsOn) =>
+    app.settle({ itemId: back.id, date, result: "paid", ...(entry && { entry }) })
   const goTo = (app: MoneyApp, day: `${number}-${number}-${number}`) => {
     app.clock.today = day
     app.clock.now = Date.parse(`${day}T06:00:00Z`)
@@ -584,6 +584,37 @@ describe.each(moneyWorlds)("what is planned once with a person, in %s", (_, open
     expect(await planned(app)).toEqual([["Back to Ravi", 1_000_00]])
     expect(await safe(app)).toBe(was)
     await saidIn(app, before, { before: known, after: { ...known, amount: 1_000_00 } })
+  })
+
+  it("does not come back once somebody skipped the rest of it, whatever its parts become", async () => {
+    const { app, part } = await inParts([1_000_00])
+    await app.settle({ itemId: back.id, date: soon, result: "skipped" })
+    const [before, known] = [await app.snapshot(), await stateIn(app, part.id)]
+    await app.saveEntry({ ...part, version: known.version, amount: 600_00 })
+    expect(await planned(app)).toEqual([])
+    expect(await balances(app)).toEqual([32_400_00, -2_400_00])
+    await saidIn(app, before, { before: known, after: { ...known, amount: 600_00 } })
+    await app.removeEntry({ id: part.id, version: known.version + 1 })
+    expect(await planned(app)).toEqual([])
+  })
+
+  it("that was moved is paid on its new day only, and what paid it can be deleted", async () => {
+    const { app, part } = await inParts([3_000_00])
+    await app.saveEntry({ ...part, version: 1, amount: 1_000_00 })
+    await app.saveItem({ ...formOf(back, "2027-01-02"), version: 1, amount: 2_000_00 })
+    const moved = (await app.rows("items")).find(({ endsOn }) => endsOn === null)
+    const last = paid(2_000_00, { id: newId() })
+    const day = { itemId: moved?.id ?? "", date: "2027-01-02", result: "paid" } as const
+    await app.settle({ ...day, entry: last })
+    // From a screen that still shows its old day.
+    for (const entry of [paid(2_000_00, { id: newId() }), undefined]) {
+      await expect(settle(app, entry)).rejects.toThrow("It does not happen on this day.")
+    }
+    expect(await balances(app)).toEqual([30_000_00, 0])
+    const known = await stateIn(app, last.id)
+    expect(letsGo(draftOf(known), await app.snapshot(), { isDeleted: true })?.name).toBe(back.name)
+    await app.removeEntry({ id: last.id, version: known.version, bill: "reopened" })
+    expect(await planned(app)).toEqual([["Back to Ravi", 2_000_00]])
   })
 
   it("says before it is saved what an old part changes, also after months", async () => {
@@ -846,12 +877,14 @@ describe.each(moneyWorlds)("what is planned once with a person, in %s", (_, open
     const each = payBack("Each week", 1_500_00, { startsOn: "2026-12-26", paysBack: null })
     const today = payBack("Back to Ravi", 3_000_00, { startsOn: "2026-12-25" })
     const app = await owed(-3_000_00, [today, each])
-    await settle(app, paid(1_500_00), "2026-12-25")
+    const part = paid(1_500_00)
+    await settle(app, part, "2026-12-25")
     goTo(app, "2026-12-27")
     await app.assumeBills()
     expect(await balances(app)).toEqual([30_000_00, 0])
     const done = (await app.rows("settlements")).find(({ itemId }) => itemId === today.id)
-    expect(done).toMatchObject({ result: "skipped" })
+    expect(done).toMatchObject({ result: "paid", transactionId: part.id })
+    expect(await planned(app)).toEqual([])
   })
 
   it("pays no more than is open when another transfer to them is due on the same day", async () => {

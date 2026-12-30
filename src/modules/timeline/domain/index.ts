@@ -88,6 +88,7 @@ export {
   leftToPayBack,
   type OpenPerson,
   openPeople,
+  overBy,
   paidOff,
   paidOfPlan,
   type PayingBack,
