@@ -1,11 +1,14 @@
 import {
+  type Account,
   behaviourOf,
+  changeOf,
   inPayoffOrder,
   interestAddedUpTo,
   isOwed,
   type LoanMove,
   type LoanState,
   mostMonths,
+  type OwnAccount,
   type Payoff,
   payoff,
 } from "@/modules/money/domain"
@@ -45,6 +48,9 @@ export interface Debt {
   states: readonly LoanState[]
 }
 
+const isLoan = (account: Account): account is OwnAccount =>
+  account.holder === "me" && behaviourOf(account.behaviour).addsInterest
+
 const goesOn = ({ item }: ItemState) => Number(item.endsOn === null)
 
 /** The payments of a loan, the last one that began first. One that goes on is after one that ended. */
@@ -57,49 +63,69 @@ const paymentsOf = (items: Facts["items"], loanId: string): readonly ItemState[]
     )
 
 /**
- * What else will happen to a loan after today, besides its payment: a planned transfer to it or out
- * of it. What a person is to pay is not counted before it is there.
+ * What else will happen to each loan after today, besides its payment: a planned transfer to it or
+ * out of it. What a person is to pay is not counted before it is there.
  */
-function othersFor({ accounts, items, today }: Facts, own: Item, next: DateKey): LoanMove[] {
-  const loanId = own.toAccountId
+function othersIn({ accounts, items, today }: Facts, until: DateKey) {
+  const loans = new Set(accounts.flatMap(({ account }) => (isLoan(account) ? [account.id] : [])))
   const sides = sidesIn({ accounts })
-  return items
-    .filter(({ item: one }) => one !== own && !isFromPerson(one, sides))
-    .filter(({ item: { accountId, toAccountId } }) => [accountId, toAccountId].includes(loanId))
-    .flatMap((state) => {
-      const { toAccountId, amount } = state.item
-      const change = toAccountId === loanId ? amount : -amount
-      return openOccurrences(state, today, addMonths(next, mostMonths))
-        .filter(({ due }) => due > today)
-        .map(({ on }) => ({ on, change }))
-    })
-    .sort((a, b) => (a.on === b.on ? a.change - b.change : a.on < b.on ? -1 : 1))
+  const own = items.filter(
+    ({ item }) =>
+      (loans.has(item.accountId) || loans.has(item.toAccountId ?? "")) &&
+      !isFromPerson(item, sides),
+  )
+  const isBetween = ({ accountId, toAccountId }: Item) =>
+    loans.has(accountId) && loans.has(toAccountId ?? "")
+  // From one loan to another goes no more than the other takes, as on the horizon.
+  const lastBetween = own
+    .filter(({ item }) => isBetween(item))
+    .flatMap((state) => openOccurrences(state, today, until).slice(-1))
+    .reduce((last, { on }) => (on > last ? on : last), today)
+  const between =
+    lastBetween > today ? plannedUntil({ accounts, items: own, today }, lastBetween) : []
+  const movesOf = (state: ItemState): readonly { due: DateKey; on: DateKey; amount: Paise }[] =>
+    isBetween(state.item)
+      ? between.filter(({ item }) => item === state.item)
+      : openOccurrences(state, today, until).map((one) => ({ ...one, amount: state.item.amount }))
+
+  return (loanId: string, payment: Item | undefined): LoanMove[] =>
+    own
+      .filter(({ item }) => item !== payment && [item.accountId, item.toAccountId].includes(loanId))
+      .flatMap((state) => {
+        const { entryKind: kind, accountId, toAccountId } = state.item
+        const other = accountId === loanId ? toAccountId : accountId
+        return movesOf(state)
+          .filter(({ due }) => due > today)
+          .map(({ on, amount }) => ({
+            ...{ on, change: changeOf({ kind, accountId, toAccountId, amount }, loanId) },
+            ...(other !== null && loans.has(other) && { between: other }),
+          }))
+      })
+      .sort((a, b) => (a.on === b.on ? a.change - b.change : a.on < b.on ? -1 : 1))
 }
 
-/** Everything that is owed on loans, with what is planned to pay it. */
+/** Everything that is owed on loans, or will be, with what is planned to pay it. */
 export function debtOf(facts: Facts): Debt {
   const { accounts, items, today } = facts
   const afterToday = owedAfterToday(facts)
+  const othersFor = othersIn(facts, addMonths(today, mostMonths))
   const loans = accounts.flatMap(({ account, balance, check, closed }): OwedLoan[] => {
-    if (account.holder !== "me" || closed || balance >= 0) return []
-    if (!behaviourOf(account.behaviour).addsInterest) return []
+    if (!isLoan(account) || closed) return []
     const { id, name, loan: terms } = account
-    const payments = paymentsOf(items, id)
-    const [last] = payments
+    const [last] = paymentsOf(items, id)
     const nextPayment = last === undefined ? null : nextOpen(last, today)
+    // What is due by today is paid at its own amount, whatever is changed now.
+    const owed = afterToday.get(id) ?? 0 - balance
+    const others = othersFor(id, last?.item)
+    if (balance >= 0 && !isOwed({ owed, others })) return []
     const about = {
-      id,
-      name,
-      owed: 0 - balance,
+      ...{ id, name, owed: Math.max(0, 0 - balance) },
       rateKnown: terms !== null && terms.rateBps !== null,
     }
     if (terms === null || last === undefined || nextPayment === null)
       return [{ ...about, ...{ state: null, alone: null, payerId: null } }]
     const state: LoanState = {
-      // What is due by today is paid at its own amount, whatever is changed now.
-      ...{ terms, owed: Math.max(0, afterToday.get(id) ?? about.owed) },
-      ...{ nextPayment, payment: last.item.amount },
-      others: othersFor(facts, last.item, nextPayment),
+      ...{ id, terms, owed, others, nextPayment, payment: last.item.amount },
       addedUpTo: interestAddedUpTo(terms, check.date, today),
     }
     const { accountId: payerId } = last.item
@@ -154,15 +180,19 @@ export interface ClearedLoan {
 }
 
 /** Loans that are paid off with a payment that goes on. What it is for now, only a person can say. */
-export const clearedLoans = ({ accounts, items, today }: Facts): readonly ClearedLoan[] =>
-  accounts.flatMap(({ account, balance, closed }) => {
-    if (account.holder !== "me" || closed || balance < 0) return []
+export function clearedLoans(facts: Facts): readonly ClearedLoan[] {
+  const { accounts, items, today } = facts
+  // One that will be borrowed from again still needs its payment.
+  const owed = new Set(debtOf(facts).loans.map(({ id }) => id))
+  return accounts.flatMap(({ account, balance, closed }) => {
+    if (account.holder !== "me" || closed || balance < 0 || owed.has(account.id)) return []
     const [last] = paymentsOf(items, account.id)
     const next = last === undefined ? null : nextOpen(last, today)
     if (last === undefined || next === null) return []
     const { amount, accountId: payerId } = last.item
     return [{ id: account.id, name: account.name, amount, payerId, next }]
   })
+}
 
 /** What "Make this my plan" does. */
 export interface LoanPlan {

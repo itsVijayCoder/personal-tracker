@@ -112,7 +112,9 @@ function PlanForm({ extra, snapshot, open, onDone }: PlanFormProps) {
 
 /** Why the money goes to this loan and not to another one. */
 function whyThis({ loan }: LoanPlan, snapshot: MoneySnapshot): string {
-  const others = debtOf(snapshot).loans.filter(({ id, state }) => id !== loan.id && state !== null)
+  const others = debtOf(snapshot).loans.filter(
+    ({ id, state }) => id !== loan.id && state !== null && state.owed > 0,
+  )
   if (others.length === 0) return "It is the loan that you pay each month."
   const rate = (one: LoanPlan["loan"]) => one.state?.terms.rateBps ?? 0
   return others.some((one) => rate(one) === rate(loan))

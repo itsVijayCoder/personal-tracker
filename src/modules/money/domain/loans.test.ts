@@ -159,6 +159,7 @@ describe("the day up to which interest was added", () => {
 const at12: Loan = { rateBps: 1200, paymentDay: 5, since: null, earlier: [] }
 /** ₹1,000 owed at 12%, checked on 5 December and paid with ₹100 from 5 January. */
 const small = (change: Partial<LoanState> = {}): LoanState => ({
+  id: "loan",
   terms: at12,
   owed: 1_000_00,
   addedUpTo: "2026-12-05",
@@ -244,6 +245,22 @@ describe("when one loan ends", () => {
     expect(payoff(small({ payment: 9_00, others: extra }))).toMatchObject({ ends: "on" })
   })
 
+  it("says so when it is what is borrowed later that a payment does not cover", () => {
+    // ₹15 a month pays off ₹1,000 at 12%, but not with ₹1,00,000 more.
+    const loan = small({ payment: 15_00 })
+    expect(payoff(loan)).toMatchObject({ ends: "on" })
+    const more = { ...loan, others: [{ on: "2027-03-10", change: -1_00_000_00 }] as const }
+    const said = payoff(more)
+    if (said.ends !== "never") throw new Error(said.ends)
+    expect(payoff({ ...more, payment: said.smallest })).toMatchObject({ ends: "on" })
+    expect(payoff({ ...more, payment: said.smallest - 1 })).not.toMatchObject({ ends: "on" })
+    // Borrowed for ever, no payment clears it.
+    const each = Array.from({ length: 1_300 }, (_, month) => ({
+      ...{ on: addMonths("2027-01-10", month), change: -100_00 },
+    }))
+    expect(payoff({ ...loan, others: each })).toMatchObject({ ends: "too-late" })
+  })
+
   it("the smallest payment is not one that rounding turns into nothing", () => {
     // 1% of 10.70 is 0.107, charged as 0.11. So 0.11 a month leaves 10.70 for ever.
     expect(payoff(small({ owed: 10_70, payment: 11 }))).toMatchObject({ smallest: 12 })
@@ -282,7 +299,14 @@ describe("when a loan ends whose terms change ahead", () => {
     earlier: [{ rateBps: 2400, paymentDay: 5, since: null, until: "2027-02-04" }],
   }
   const loanWith = (payment: number): LoanState => ({
-    ...{ terms, owed: 10_420_82, addedUpTo: "2027-01-05", payment, nextPayment: "2027-02-28" },
+    ...{
+      id: "loan",
+      terms,
+      owed: 10_420_82,
+      addedUpTo: "2027-01-05",
+      payment,
+      nextPayment: "2027-02-28",
+    },
   })
 
   it("adds all the interest that is charged before the first payment", () => {
@@ -326,7 +350,7 @@ describe("when a loan ends whose terms change ahead", () => {
                   earlier: [{ ...old, until: addDays(since, -1) }],
                 }
           const nextPayment = since ?? before
-          const said = payoff({ terms, owed, addedUpTo: checked, payment, nextPayment })
+          const said = payoff({ id: "loan", terms, owed, addedUpTo: checked, payment, nextPayment })
           const about = check({ ...start, amount: -owed, date: checked })
           const paidUntil: Entry[] = []
           const owes = (date: DateKey) =>
