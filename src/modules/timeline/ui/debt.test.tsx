@@ -181,6 +181,16 @@ describe("Make this my plan", () => {
     await planSays("Savings pays it. It is not counted in safe to spend, so that stays the same.")
   })
 
+  it("compares it with no loan that the payment of today clears", async () => {
+    const today = { startsOn: "2026-12-25", rule: { repeats: "month", every: 1, day: 25 } }
+    await putBehind(
+      owing([pays("Bike loan", 4_000_00, 1200), pays("Laptop loan", 50_000_00, 2400, today)]),
+    )
+    show()
+    await makePlan()
+    await planSays(/Bike loan gets .*It is the loan that you pay each month\./)
+  })
+
   describe("of an account that is not counted, which spares one that is", () => {
     const paidFrom = { accountId: idOf("Savings") }
     const once = { repeats: "once" } as const
