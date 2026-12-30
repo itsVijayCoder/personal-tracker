@@ -101,12 +101,16 @@ export const makeCheckBalance =
     const after = afterCheck(factsOf(stored, today), input, { now, idFor: () => newId() })
     if (typeof after === "string") throw new AppError("conflict", words[after])
     const { acts, check } = after
+    const changes = acts.flatMap((act) => changesFor(stored, act, context))
+    const isEntry = ({ table }: Change<MoneyRows>) => table === "transactions"
     return storeMoney(
       { commit },
       stored,
       {
         changes: [
-          ...acts.flatMap((act) => changesFor(stored, act, context)),
+          // One table after the other, as each change of table is a statement of its own.
+          ...changes.filter(isEntry),
+          ...changes.filter((change) => !isEntry(change)),
           { op: "insert", table: "balanceChecks", row: { ...newRow(input.id), ...check } },
         ],
         reopens: acts.flatMap((act): BillInput[] =>

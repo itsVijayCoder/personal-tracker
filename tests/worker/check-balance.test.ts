@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest"
+import { env } from "cloudflare:workers"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { cardBills, openBill } from "../../src/modules/money/domain"
 import {
   safeToSpend,
@@ -122,6 +123,21 @@ function startWith({
 const rent = once("Rent", ago(2), 5_000)
 const electricity = once("Electricity", today, 1_200)
 const salary = once("Salary", ago(1), 80_000, income)
+
+it("a check stores all of a busy day within the statements of one request", async () => {
+  const [, open] = moneyWorlds[0]
+  const many = Array.from({ length: 24 }, (_item, index) =>
+    once(`Bill ${String(index)}`, ago(1), 100, index % 3 === 0 ? { accountId: savings } : {}),
+  )
+  const app = await open(startWith({ holds: { "Main bank": 20_000, Savings: 9_000 }, items: many }))
+  const input = checkFor(await app.snapshot(), { accountId: bank, amount: rupees(18_400) })
+  const batch = vi.spyOn(env.DB, "batch")
+  await app.checkBalance(input)
+  const sent = batch.mock.calls.reduce((sum, [statements]) => sum + statements.length, 0)
+  batch.mockRestore()
+  expect(await app.rows("transactions")).toHaveLength(24)
+  expect(sent).toBeLessThanOrEqual(24)
+})
 
 describe.each(moneyWorlds)("the real figure of an account on %s", (_, open) => {
   let app: MoneyApp
