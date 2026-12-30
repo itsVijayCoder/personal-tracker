@@ -356,6 +356,24 @@ describe("an amount that the app filled in for a loan", () => {
     expect(await holds()).toMatchObject({ bank: 35_000_00, bike: 0 })
   })
 
+  it("N36: still asks about what the app took, once the day is one with nothing left", async () => {
+    // ₹1,000 were left on the 5th and taken. ₹9,000 were borrowed on the 6th.
+    const { app, elsewhere, figures, holds, pay, save, shown } = await owing(1_000_00, dayAfter)
+    await app.assumeBills()
+    await elsewhere(9_000_00, dayAfter, "borrows")
+    const draft = await shown(await pay(), { do: "date", date: "2027-01-05" })
+    expect(amountOf(draft)).toBe(1_000_00)
+    const { isAsking, offers } = askedOf(draft, (await figures()).snapshot)
+    expect(isAsking).toBe(true)
+    const [offer] = offers
+    if (offer === undefined) throw new Error("nothing asked")
+    // As another one, it would find nothing to pay on that day.
+    const no = await shown(draft, { do: "pays", match: offer.match, is: false })
+    expect(missing(no, (await figures()).lists, dayAfter)).toBe("Enter an amount")
+    await save(await shown(draft, { do: "pays", match: offer.match, is: true }))
+    expect(await holds()).toMatchObject({ bank: 48_000_00, bike: -9_000_00 })
+  })
+
   it("N37: is the whole payment on a day before the last check of the loan", async () => {
     const { app, figures, holds, save, settle, shown } = await owing(9_000_00, "2027-01-05")
     app.clock.today = dayAfter

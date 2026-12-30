@@ -24,8 +24,11 @@ function amountFor(draft: Draft, snapshot: MoneySnapshot): Paise | null {
   const about = { fills, due: dated?.due }
   const amount = filledIn(snapshot, entry, about)
   // With it, the screen can say which payment the entry takes the place of.
-  const asked = askedOf(amount ? { ...draft, keypad: keypadOf(amount) } : draft, snapshot)
-  const [instead] = asked.match?.replaces ?? []
+  const tried = { ...draft, keypad: keypadOf(amount || 1), filled: true }
+  const { match, offers } = askedOf(tried, snapshot)
+  // Where the loan can take nothing more, it can only be what the app took as paid.
+  const asked = match ?? (amount ? null : offers.find(({ answer }) => answer === null)?.match)
+  const [instead] = asked?.replaces ?? []
   return instead === undefined ? amount : filledIn(snapshot, entry, { ...about, instead })
 }
 
