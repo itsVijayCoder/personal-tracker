@@ -307,6 +307,31 @@ describe("the effect of a change to a bill that the app took as paid", () => {
   })
 })
 
+describe("a bill of which the app took a planned transfer as a part", () => {
+  const part = itemRow("Card part", {
+    ...{ entryKind: "move", accountId: bank, toAccountId: card, amount: 1_000_00 },
+    ...{ rule: { repeats: "once" }, startsOn: "2027-01-03" },
+  })
+
+  it.each([
+    [true, 2_000_00],
+    [false, 3_000_00],
+  ])(
+    "A62: is paid with the amount on the screen, whether it is that one (%s)",
+    async (is, paid) => {
+      await openOn("2027-01-04", "move", [part])
+      expect(await held()).toEqual({ bank: 49_000_00, card: -2_400_00 })
+      const [bill] = billsToPay(facts)
+      if (bill === undefined) throw new Error("no bill")
+      now = draftToPay(bill, { id: idOf("new"), today: "2027-01-04" })
+      expect(amountOf(shown().keypad).amount).toBe(2_000_00)
+      say(is)
+      await send()
+      expect(await held()).toEqual({ bank: 50_000_00 - paid, card: paid - 3_400_00 })
+    },
+  )
+})
+
 describe("the amount of a bill, once the entry goes elsewhere", () => {
   const elsewhere: [string, DraftAction[]][] = [
     ["to another account", [{ do: "to", accountId: idOf("Savings") }]],

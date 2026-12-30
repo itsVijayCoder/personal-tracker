@@ -23,17 +23,18 @@ export interface Filled {
 
 /** All of it, whatever a loan can take. Null when the entry does not pay that. */
 function allOf(facts: MoneySnapshot, entry: Entry, { fills, due, instead }: Filled): Paise | null {
-  if (instead) return instead.amount
   const { accounts, items } = facts
   const state = accounts.find(({ account }) => account.id === fills)
+  // Whoever knows what a card or any other account needs looks at that.
+  if (state?.account.holder === "me" && state.account.loan === null)
+    return entry.toAccountId === fills ? entry.amount : null
+  if (instead) return instead.amount
   if (state?.account.holder === "person") {
     const way = changeOf({ ...entry, amount: 1 }, fills)
     return way * state.balance < 0 ? Math.abs(state.balance) : null
   }
   if (state !== undefined) {
     if (entry.toAccountId !== fills) return null
-    // Whoever knows what a card or any other account needs looks at that.
-    if (state.account.loan === null) return entry.amount
     return paymentsOf(items, fills)[0]?.item.amount ?? null
   }
   const item = items.find((one) => one.item.id === fills)?.item
