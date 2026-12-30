@@ -355,6 +355,20 @@ describe("an amount that the app filled in for a loan", () => {
     await save(yes)
     expect(await holds()).toMatchObject({ bank: 35_000_00, bike: 0 })
   })
+
+  it("N37: is the whole payment on a day before the last check of the loan", async () => {
+    const { app, figures, holds, save, settle, shown } = await owing(9_000_00, "2027-01-05")
+    app.clock.today = dayAfter
+    const checked = { accountId: bike, amount: -500_00 }
+    const said = { answers: { "Bike loan payment": false } }
+    await app.checkBalance(checkFor((await figures()).snapshot, checked, said))
+    const draft = await shown(await settle("2027-01-05", 5_000_00), {
+      ...{ do: "date", date: "2027-01-05" },
+    })
+    expect(amountOf(draft)).toBe(5_000_00)
+    await save(draft)
+    expect(await holds()).toMatchObject({ bank: 35_000_00, bike: -500_00 })
+  })
 })
 
 it("A61: what an account is short of can be moved, however little that is", async () => {

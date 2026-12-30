@@ -1,4 +1,4 @@
-import { changeOf, type Entry } from "@/modules/money/domain"
+import { changeOf, countsAfter, type Entry } from "@/modules/money/domain"
 import type { DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 import { cappedBy } from "./check-rows"
@@ -25,24 +25,26 @@ export interface Filled {
 function allOf(facts: MoneySnapshot, entry: Entry, { fills, due, instead }: Filled): Paise | null {
   const { accounts, items } = facts
   const state = accounts.find(({ account }) => account.id === fills)
-  // Whoever knows what a card or any other account needs looks at that.
-  if (state?.account.holder === "me" && state.account.loan === null)
-    return entry.toAccountId === fills ? entry.amount : null
+  if (state?.account.holder === "me") {
+    if (entry.toAccountId !== fills) return null
+    // Whoever knows what a card or any other account needs looks at that.
+    if (state.account.loan === null) return entry.amount
+    return (instead ?? paymentsOf(items, fills)[0]?.item)?.amount ?? null
+  }
   if (instead) return instead.amount
-  if (state?.account.holder === "person") {
+  if (state !== undefined) {
     const way = changeOf({ ...entry, amount: 1 }, fills)
     return way * state.balance < 0 ? Math.abs(state.balance) : null
-  }
-  if (state !== undefined) {
-    if (entry.toAccountId !== fills) return null
-    return paymentsOf(items, fills)[0]?.item.amount ?? null
   }
   const item = items.find((one) => one.item.id === fills)?.item
   if (item === undefined) return null
   if (item.since !== null) return isSameWay(facts, item, entry) ? item.amount : null
   if (due === undefined) return null
   // What is owed now is what was left after a payment that the figure had already.
-  return entry.toBeforeCheck ? item.amount : amountDue(facts, { itemId: fills, due })
+  const isIn = accounts.some(
+    ({ account, check }) => account.id === entry.toAccountId && !countsAfter(check, entry),
+  )
+  return isIn ? item.amount : amountDue(facts, { itemId: fills, due })
 }
 
 /**
