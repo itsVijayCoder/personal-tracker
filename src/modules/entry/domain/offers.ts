@@ -10,7 +10,7 @@ import { knownFrom, type MoneySnapshot, sidesIn, withEntry } from "@/modules/tim
 import type { DateKey } from "@/shared/date"
 import { invariant } from "@/shared/invariant"
 import { type BillOffer, billOffersFor, billPaid } from "./bill-offers"
-import { amountIn, cardPaid, type Draft, mayNameGoal, toEntry } from "./draft"
+import { amountIn, cardPaid, type Draft, mayNameGoal, openPaid, toEntry } from "./draft"
 import { type Answered, type Match, matchesOf, matchOpened } from "./match-items"
 
 /** "This is your rent", with what stands as its answer. Null while somebody has to give one. */
@@ -33,13 +33,16 @@ export function entryIn(draft: Draft, snapshot: MoneySnapshot): Entry | null {
   return { ...entry, itemId }
 }
 
-function answerOf({ id, asks, isOn }: Match, draft: Draft): Offer["answer"] {
+function answerOf({ id, asks, isOn, replaces }: Match, draft: Draft): Offer["answer"] {
   const { pays, notFor, repeat, backOn } = draft
   if (pays === id) return "yes"
   if (notFor.includes(id) || !asks) return "no"
   // Something new that repeats or comes back, or everything that is owed, is not meant to be this
   // one.
-  return isOn && repeat === null && backOn === null && cardPaid(draft) === null ? "yes" : null
+  const isAllOwed =
+    cardPaid(draft) !== null ||
+    (replaces.length > 0 && openPaid(draft)?.openId === draft.toAccountId)
+  return isOn && repeat === null && backOn === null && !isAllOwed ? "yes" : null
 }
 
 /**

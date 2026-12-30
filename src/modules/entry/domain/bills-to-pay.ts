@@ -44,17 +44,21 @@ export const draftToPay = (
   paysOff: { cardId, statementDate, opened: statementDate },
 })
 
-/** The same for a loan, with what is paid each month where somebody said it. */
-export const draftToPayLoan = (
-  { id: loanId, payment }: Pick<ListedAccount, "id" | "payment">,
+/** The same for a loan, with what is paid each month where somebody said it, or all where less is owed. */
+export function draftToPayLoan(
+  { id: loanId, payment, balance }: Pick<ListedAccount, "id" | "payment" | "balance">,
   usualId: string | null,
   { id, today }: { id: string; today: DateKey },
-): Draft => ({
-  ...blankDraft({ id, mode: "move", today, accountId: payment?.paidFromId ?? usualId }),
-  accountChosen: true,
-  toAccountId: loanId,
-  ...(payment && { keypad: keypadOf(payment.amount), filled: true }),
-})
+): Draft {
+  const owed = 0 - balance
+  return {
+    ...blankDraft({ id, mode: "move", today, accountId: payment?.paidFromId ?? usualId }),
+    accountChosen: true,
+    toAccountId: loanId,
+    ...(payment && { keypad: keypadOf(Math.min(payment.amount, owed)), filled: true }),
+    ...(payment && owed <= payment.amount && { paysOff: { openId: loanId, note: "" } }),
+  }
+}
 
 /** The same with a transfer between two accounts, filled in. */
 export const draftToMove = (
