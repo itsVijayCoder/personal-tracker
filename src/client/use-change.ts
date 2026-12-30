@@ -50,7 +50,8 @@ interface Stored {
 export const undoOf = (changeId: string): Change => ({
   preview: () => undefined,
   send: async (stopped) => {
-    const { emptied } = await sendAsking(settingsContracts.undo, { changeId }, stopped)
+    const result: Stored = await sendAsking(settingsContracts.undo, { changeId }, stopped)
+    const { emptied = [] } = result
     return () => {
       if (emptied.length === 0) return
       useNotice.setState({ notice: { kind: "stored", message: "Undone", emptied, onUndo: null } })
