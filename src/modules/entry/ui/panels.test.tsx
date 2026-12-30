@@ -290,6 +290,8 @@ describe.each(sizes)("$width by $height, $text%", ({ width, height, text }) => {
       if (shoes === undefined) throw new Error("there is no entry")
       openEntryToChange(shoes)
       await expect.element(amount).toBeVisible()
+      // Nobody can touch a switch that is still on its way in.
+      await Promise.all(document.getAnimations().map((animation) => animation.finished))
       await open(way, /^Payback/)
     })
 

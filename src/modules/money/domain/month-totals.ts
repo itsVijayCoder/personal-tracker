@@ -63,8 +63,11 @@ export type MonthEntry = Pick<
 const add = <Id>(sums: Map<Id, Paise>, id: Id, amount: Paise) =>
   sums.set(id, (sums.get(id) ?? 0) + amount)
 
-const largestFirst = <Id>(sums: ReadonlyMap<Id, Paise>): Part<Id>[] =>
-  [...sums].map(([id, amount]) => ({ id, amount })).sort((a, b) => b.amount - a.amount)
+/** Equal ones are in the order of their ids, so that a change that is taken back moves nothing. */
+const largestFirst = <Id extends string | null>(sums: ReadonlyMap<Id, Paise>): Part<Id>[] =>
+  [...sums]
+    .map(([id, amount]) => ({ id, amount }))
+    .sort((a, b) => b.amount - a.amount || ((a.id ?? "") < (b.id ?? "") ? -1 : 1))
 
 type ForItem = Pick<Entry, "itemId"> & { amount: Paise }
 

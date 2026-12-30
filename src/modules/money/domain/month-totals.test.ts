@@ -121,6 +121,15 @@ describe("a month added up", () => {
     expect(month.writtenOff).toBe(500_00)
   })
 
+  it("has equal parts in one order, in whatever order the entries come", () => {
+    const spent = ["bank", "card"].map((accountId) =>
+      entry({ accountId, amount: 700_00, date: "2026-12-06", categoryId: "lunch" }),
+    )
+    for (const entries of [spent, spent.toReversed()]) {
+      expect(total(entries).byAccount.map(({ id }) => id)).toEqual(["bank", "card"])
+    }
+  })
+
   it("splits it by day, with the part of each day that is everyday spending", () => {
     expect(month.byDay).toEqual([
       { date: "2026-12-05", spending: 22_000_00, everyday: 0 },
