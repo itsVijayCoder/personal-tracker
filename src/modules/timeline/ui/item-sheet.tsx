@@ -112,8 +112,8 @@ function Known({ one: now, open, ...form }: KnownProps) {
   const settle = useSettleItem(now, today)
   const held = useHeld<SettleInput>({ mutate: settle, open, onStored: onDone })
   // Without an answer the date may be settled by now, and the next one has another question.
-  const [sent, setSent] = useState(now)
-  const one = held.isHeld ? sent : now
+  const [sent, setSent] = useState({ one: now, snapshot })
+  const { one, snapshot: seen } = held.isHeld ? sent : { one: now, snapshot }
   const end = useEndItem(one, today)
   const endAndClose = () => {
     end()
@@ -124,13 +124,14 @@ function Known({ one: now, open, ...form }: KnownProps) {
       {one.next.due <= today && (
         <HasCome
           key={one.next.due}
-          {...{ one, snapshot, held }}
+          {...{ one, held }}
+          snapshot={seen}
           onSkip={(input) => {
             settle(input)
             onDone()
           }}
           onPay={(input) => {
-            setSent(one)
+            setSent({ one, snapshot })
             held.send(input)
           }}
         />
@@ -188,7 +189,7 @@ function HasCome({ one, snapshot, held, onSkip, onPay }: HasComeProps) {
   }
   // A loan takes no more than is owed on it, whoever pays it.
   const paid = cappedBy(snapshot, entryFrom(whole, null, knownFrom(snapshot)))
-  const isCleared = paid.amount === 0 && !held.isHeld
+  const isCleared = paid.amount === 0
   const { amount } = paid
   const entry = { ...whole, amount }
   const typed = { entry: paid, before: [] }

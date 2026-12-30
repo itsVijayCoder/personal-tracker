@@ -403,6 +403,25 @@ describe("a planned transfer to a loan", () => {
     expect(await balance("Bike loan")).toBe(0)
   })
 
+  it("still says what was sent after a lost answer, though the loan is cleared by now", async () => {
+    await owing(1_000_00)
+    await show()
+    await userEvent.click(row(/Extra/))
+    behind.server.on(timelineContracts.settle, async (input) => {
+      await behind.app.settle(input)
+      return refuse("unexpected", "Something broke.")
+    })
+    await press("It is done")
+    await says(sheet("Extra"), "The last try may have worked. Try again to be sure.")
+    // The next one is in January by now.
+    await expect.poll(() => document.body.textContent).toMatch(/25 Jan.*Extra/)
+    await says(sheet("Extra"), "It is done means ₹1,000 today.")
+    behind.server.on(timelineContracts.settle, answerOf(behind.app.settle))
+    await press("Try again")
+    await gone("Extra")
+    expect(await balance("Main bank")).toBe(39_000_00)
+  })
+
   it("that somebody else pays takes no more either, and the rest stays planned", async () => {
     const back = itemRow("Ravi pays back", {
       ...({ entryKind: "move", label: "move", accountId: idOf("Ravi") } as const),
