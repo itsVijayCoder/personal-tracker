@@ -82,14 +82,18 @@ interface PassedDate {
   entry: Entry
 }
 
-/** What time has settled before today and the job has not stored yet, and the facts with it. */
+/**
+ * What time has settled before today and the job has not stored yet, and the facts with it. Of all of
+ * it, or of the oldest `most`.
+ */
 export function timePassed(
   snapshot: MoneySnapshot,
   now: number,
+  most?: number,
 ): { facts: MoneySnapshot; passed: readonly PassedDate[] } {
   const passed: PassedDate[] = []
   let facts = snapshot
-  for (const { item, due, amount } of assumedPayments(snapshot)) {
+  for (const { item, due, amount } of assumedPayments(snapshot).slice(0, most)) {
     const id = waitKey(item.id, due)
     const entry = entryFor(item, { id, amount, date: due, now, assumed: true })
     if (facts.cards.some((card) => isDoubtful(card, entry, facts.today))) {
@@ -103,8 +107,11 @@ export function timePassed(
 }
 
 /** The facts that a check of a balance rests on, or it would not ask about a bill of yesterday. */
-export const withTimePassed = (snapshot: MoneySnapshot, now: number): MoneySnapshot =>
-  timePassed(snapshot, now).facts
+export const withTimePassed = (
+  snapshot: MoneySnapshot,
+  now: number,
+  most?: number,
+): MoneySnapshot => timePassed(snapshot, now, most).facts
 
 interface Asked {
   accountId: string

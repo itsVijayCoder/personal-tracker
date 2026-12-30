@@ -114,12 +114,25 @@ async function expectNoMoreThanOpen(app: MoneyApp) {
 async function goOn(app: MoneyApp, days: number) {
   app.clock.today = addDays(app.clock.today, days)
   app.clock.now += days * 86_400_000
+  const before = openIn(await app.snapshot())
   const waiting = (await restIn(app)).filter(({ isPaidPartly }) => isPaidPartly)
   const known = (await app.rows("transactions")).length
   await app.assumeBills()
   // Nobody has said that the rest of one went out.
   const taken = (await app.rows("transactions")).slice(known)
   expect(taken.filter(({ itemId }) => waiting.some(({ item }) => item.id === itemId))).toEqual([])
+  // One night after the other, and of one night first what is paid whatever is open.
+  const items = await app.rows("items")
+  const planOf = (id: string | null) => items.find((item) => item.id === id)?.paysBack ?? 0
+  const inOrder = taken.toSorted((one, other) => {
+    const byDay = one.date.localeCompare(other.date)
+    return byDay || Number(planOf(one.itemId) > 0) - Number(planOf(other.itemId) > 0)
+  })
+  let open = before
+  for (const { itemId, amount: paid } of inOrder) {
+    if (planOf(itemId) > 0) expect(paid).toBeLessThanOrEqual(-open)
+    open += paid
+  }
 }
 
 /** Stores an entry as the form does, with one answer to every question, and holds both together. */

@@ -60,17 +60,17 @@ export const makeAssumeBills =
     const { today, now } = context
     const stored = await money.lists(today)
     const facts = factsOf(stored, today)
-    // A day that passed with nothing left to pay back is over, or it would pay the next debt.
-    const over = paidOff(withTimePassed(facts, now))
-      .flatMap(({ item, waiting }) => waiting.map((date) => ({ item, date })))
-      .filter(({ date }) => date < today)
-      .slice(0, atOnce)
     const due = assumedPayments(facts)
-      .slice(0, atOnce - over.length)
+      .slice(0, atOnce)
       .map(({ item, due: date, amount }) => ({
         ...{ item, date },
         payment: entryOfItem(item, { amount, date, assumed: true, now }),
       }))
+    // A day that passed with nothing left to pay back is over, or it would pay the next debt.
+    const over = paidOff(withTimePassed(facts, now, atOnce))
+      .flatMap(({ item, waiting }) => waiting.map((date) => ({ item, date })))
+      .filter(({ date }) => date < today)
+      .slice(0, atOnce - due.length)
     const all = due.map(({ payment }) => payment)
     const payments = withoutDoubtful(all, cardsIn(stored, today), today)
     const rowOf = (id: string): StoredItem => {

@@ -20,7 +20,7 @@ import {
   startCategories,
   startTypes,
 } from "../fixtures/lists"
-import { checkFor } from "../helpers/check-balance"
+import { checkFor, expectedOn } from "../helpers/check-balance"
 import type { MoneyApp } from "../memory/money-app"
 import { inD1, moneyWorlds, refusal } from "./money-worlds"
 
@@ -707,6 +707,36 @@ describe.each(moneyWorlds)("what is planned once with a person, in %s", (_, open
     expect(await balances(app)).toEqual([30_000_00, 0])
     const done = (await app.rows("settlements")).find(({ itemId }) => itemId === today.id)
     expect(done).toMatchObject({ result: "skipped" })
+  })
+
+  it("pays no more than is open when another transfer to them is due on the same day", async () => {
+    const each = payBack("Each week", 1_500_00, { startsOn: "2026-12-26", paysBack: null })
+    const plan = payBack("Back to Ravi", 3_000_00, { startsOn: "2026-12-26" })
+    const app = await owed(-3_000_00, [plan, each])
+    goTo(app, "2026-12-27")
+    const expected = expectedOn(await app.snapshot(), bank)
+    await app.assumeBills()
+    expect(await balances(app)).toEqual([30_000_00, 0])
+    expect(expected).toBe(30_000_00)
+  })
+
+  it("is not over by a payment that only the next run of the job takes", async () => {
+    const bills = Array.from({ length: 15 }, (_, index) =>
+      itemRow(`Bill ${String(index)}`, {
+        ...{ rule: { repeats: "once" }, startsOn: "2026-12-26", amount: 100_00 },
+      }),
+    )
+    const each = payBack("Each week", 3_000_00, { startsOn: "2026-12-27", paysBack: null })
+    const plan = payBack("Back to Ravi", 3_000_00, { startsOn: "2026-12-28" })
+    const app = await owed(-3_000_00, [...bills, each, plan])
+    goTo(app, "2026-12-29")
+    await app.assumeBills()
+    // The fifteen bills. Nothing is known of the others yet.
+    expect((await app.rows("settlements")).map(({ itemId }) => itemId)).not.toContain(plan.id)
+    expect(await balances(app)).toEqual([31_500_00, -3_000_00])
+    await app.assumeBills()
+    expect(await balances(app)).toEqual([28_500_00, 0])
+    expect(await planned(app)).toEqual([])
   })
 
   it("asks nothing of an entry that pays less of it than before, also beside another plan", async () => {
