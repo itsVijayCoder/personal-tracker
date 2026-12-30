@@ -13,7 +13,7 @@ import {
   payoff,
   payoffTogether,
 } from "."
-import { loanPayment } from "./loans"
+import { loanPayment } from "./loan-ahead"
 
 /** ₹1,00,000 owed at 12%, checked on the payment day in December. */
 const start = check({

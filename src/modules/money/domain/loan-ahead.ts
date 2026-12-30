@@ -3,7 +3,18 @@ import type { Paise } from "@/shared/money"
 import type { Loan } from "./account"
 import type { BalanceCheck } from "./balance"
 import { interestBetween, nextInterest } from "./interest"
-import { loanPayment, type LoanMove } from "./loans"
+
+/** What a payment really takes: never more than is owed. `balance` is signed. */
+export const loanPayment = (balance: Paise, payment: Paise): Paise =>
+  Math.min(Math.max(0, -balance), payment)
+
+/** What one entry does to a loan, on its day. */
+export interface LoanMove {
+  on: DateKey
+  change: Paise
+  /** The loan on the other side, where money goes from one to another. */
+  between?: string
+}
 
 /** What a loan holds, signed, and up to which day its interest is in it. */
 interface Standing {

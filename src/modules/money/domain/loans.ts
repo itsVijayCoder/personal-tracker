@@ -2,10 +2,7 @@ import { addMonths, type DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 import type { Loan } from "./account"
 import { interestBetween, monthInterest, nextInterest, rateOf } from "./interest"
-
-/** What a payment really takes: never more than is owed. `balance` is signed. */
-export const loanPayment = (balance: Paise, payment: Paise): Paise =>
-  Math.min(Math.max(0, -balance), payment)
+import { type LoanMove, loanPayment } from "./loan-ahead"
 
 /** A loan as it stands, with the payment that repeats. */
 export interface LoanState {
@@ -20,14 +17,6 @@ export interface LoanState {
   nextPayment: DateKey
   /** What else is planned to it (above zero) and out of it after today, by its days. */
   others?: readonly LoanMove[]
-}
-
-/** What one entry does to a loan, on its day. */
-export interface LoanMove {
-  on: DateKey
-  change: Paise
-  /** The loan on the other side, where money goes from one to another. */
-  between?: string
 }
 
 /** Whether something is owed on a loan, or will be, as more is moved out of it than was overpaid. */
