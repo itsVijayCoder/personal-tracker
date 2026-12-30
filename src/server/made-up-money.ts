@@ -14,7 +14,13 @@ import {
   makeStatements,
   type StoredLists,
 } from "@/modules/money/application"
-import type { EntryInput, StoredAccount, StoredCheck, StoredEntry } from "@/modules/money/domain"
+import {
+  type EntryInput,
+  moneyContracts,
+  type StoredAccount,
+  type StoredCheck,
+  type StoredEntry,
+} from "@/modules/money/domain"
 import { makeGetHome } from "@/modules/timeline/application"
 import type { StoredItem, StoredSettlement } from "@/modules/timeline/domain"
 import type { DateKey } from "@/shared/date"
@@ -210,6 +216,8 @@ export async function runMoney(
 ): Promise<void> {
   const ports = { money, commit }
   const bill = { cardId: "card", statementDate: "2025-12-20" } as const
+  // The rules for a whole entry. An empty one, as `runAhead` tries on every route, does not get to them.
+  moneyContracts.saveEntry.input.safeParse(input({}))
   await makeGetHome(ports)({}, context)
   await makeGetMonth(ports)({}, context)
   await makeGetHistory(ports)({ months: 6 }, context)
