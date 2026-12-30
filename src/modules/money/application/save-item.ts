@@ -27,7 +27,7 @@ import { itemOf, stateOf } from "./items"
 import { toLists } from "./listed"
 import { teach } from "./learned-words"
 import type { MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
-import { endWholly, openRest, paysElse, planBack } from "./paying-back"
+import { endWholly, isPaidPartly, paysElse, planBack, plansAfter } from "./paying-back"
 import { newRow, refuseProblems, rowToSave, seen } from "./rows"
 import { entryToStore } from "./save-entry"
 import { reopenedWith } from "./settlements"
@@ -159,6 +159,7 @@ export const makeSaveItem =
           one.seriesId === before.seriesId &&
           one.endsOn === null &&
           nextToChange(stateOf(stored, one, today), today) === input.startsOn &&
+          one.paysBack === columns.paysBack &&
           isSameAs(one, columns),
       )
       if (isThere) return nothing()
@@ -190,22 +191,21 @@ export const makeSaveItem =
       return { ...nothing(), changeId }
     }
     const { before: was } = typed
-    const rest = openRest(stored, known, typed.after, context)
     const { after, reopens } = answered(
       stored,
       {
         before: was ? [was] : [],
-        after: rest.length > 0 ? { ...typed.after, itemId: null } : typed.after,
+        after: typed.after,
         ...{ paysBill: entry?.paysBill, oldBills },
       },
       today,
     )
     const step = { before: was, after }
-    if (rest.length === 0) refuseDoubts(stored, step, { today, notFor: entry?.notFor })
+    refuseDoubts(stored, step, { today, notFor: entry?.notFor })
     const first = [
-      ...rest,
+      ...plansAfter(stored, [step], context),
       entryChange(step),
-      ...paysElse(stored, entry?.notFor),
+      ...paysElse(stored, { notFor: entry?.notFor, gone: was ? [was] : [] }, context),
       ...teach(stored, step.before, step.after),
     ]
     return storeMoney(
@@ -236,7 +236,8 @@ export const makeEndItem =
     const state = stateOf(stored, row, today)
     const isAhead = neverHappened(state, today) && firstDate(state.item) > today
     const about = { label: row.name, undo: true }
-    if (isAhead && !stored.uses.some(({ itemId }) => itemId === row.id)) {
+    const isUsed = stored.uses.some(({ itemId }) => itemId === row.id) || isPaidPartly(stored, row)
+    if (isAhead && !isUsed) {
       const change = { op: "delete", table: "items", before: row } as const
       return { ...(await commit.commit([change], about, context)), deleted: true }
     }

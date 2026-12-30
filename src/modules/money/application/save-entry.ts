@@ -20,7 +20,7 @@ import { refuseDoubts } from "./doubts"
 import { teach } from "./learned-words"
 import { putIntoGoal, withItsGoal } from "./goals"
 import { toLists } from "./listed"
-import { openRest, paysElse } from "./paying-back"
+import { paysElse, plansAfter } from "./paying-back"
 import type { KnownEntry, MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
 import { gone, newRow, refuseProblems, rowToSave, seen } from "./rows"
 import { letGo } from "./settlements"
@@ -106,9 +106,8 @@ export async function storeTyped(
   if (isStored && input.version === 0) return nothing()
 
   const isOther = typed.before !== null && !paysTheSame(typed.before, typed.after)
-  const rest = isOther ? [] : openRest(stored, known, typed.after, context)
-  const opened = isOther ? letGo(stored, known, input.bill, context) : rest
-  const written = opened.length > 0 ? { ...typed.after, itemId: null } : typed.after
+  const opened = isOther ? letGo(stored, known, input.bill, context) : []
+  const written = isOther ? { ...typed.after, itemId: null } : typed.after
   const { after, reopens } = answered(
     stored,
     {
@@ -120,12 +119,12 @@ export async function storeTyped(
   const step = { before: typed.before, after }
   const isSame = isStored && after.notForBill === step.before?.notForBill && reopens.length === 0
   if (isSame) return nothing()
-  // One that pays a part from now on is for that still.
-  if (rest.length === 0) refuseDoubts(stored, step, { today, notFor: input.notFor })
+  refuseDoubts(stored, step, { today, notFor: input.notFor })
+  const gone = step.before === null ? [] : [step.before]
   const changes = [
-    ...opened,
+    ...(opened.length > 0 ? opened : plansAfter(stored, [step], context)),
     entryChange(step),
-    ...paysElse(stored, input.notFor),
+    ...paysElse(stored, { notFor: input.notFor, gone }, context),
     ...teach(stored, step.before, after),
   ]
   return {
@@ -150,9 +149,11 @@ export const makeRemoveEntry =
     const { stored, entry: known } = await money.listsAndEntry(context.today, given.id, null)
     if (known === null) throw gone()
     const before = seen([known.row], given)
+    const step = { before, after: null }
+    const opened = letGo(stored, known, bill, context)
     const changes: Change<MoneyRows>[] = [
-      ...letGo(stored, known, bill, context),
-      entryChange({ before, after: null }),
+      ...(opened.length > 0 ? opened : plansAfter(stored, [step], context)),
+      entryChange(step),
     ]
     return storeMoney({ commit }, stored, { changes, from }, context)
   }

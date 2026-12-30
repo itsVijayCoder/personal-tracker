@@ -10,7 +10,7 @@ import {
 } from "@/modules/timeline/domain"
 import { addDays, type DateKey, todayIn } from "@/shared/date"
 import { cardsIn, upToDate } from "./cards"
-import { stateOf } from "./items"
+import { partsOf, stateOf } from "./items"
 import { accountStates } from "./listed"
 import type { StoredLists } from "./ports"
 
@@ -28,11 +28,20 @@ const detailsOf = ({ items, uses }: StoredLists): MoneySnapshot["details"] =>
 
 /**
  * Since when somebody waits for what has not happened. The row that says so still has its time. One
- * that was never changed has null, as the scheduled job makes such rows for transfers to a card.
+ * that was never changed has null, as the scheduled job makes such rows for transfers to a card. Of
+ * what is paid in parts, the last part says that the rest has not.
  */
-function waitsSince({ settlements, statements, settings }: StoredLists) {
+function waitsSince(stored: StoredLists) {
+  const { items, settlements, statements, settings } = stored
   const dayOf = (updatedAt: number) => todayIn(updatedAt, settings.timeZone)
+  const inParts = items.flatMap((item) => {
+    const paid = partsOf(stored, item).map(({ updatedAt }) => updatedAt)
+    return paid.length === 0
+      ? []
+      : [[waitKey(item.id, item.startsOn), dayOf(Math.max(...paid))] as const]
+  })
   return Object.fromEntries([
+    ...inParts,
     ...settlements
       .filter(({ result }) => result === "reopened")
       .map(({ itemId, date, updatedAt, version }) => {

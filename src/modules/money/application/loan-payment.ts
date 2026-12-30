@@ -221,7 +221,7 @@ export function endPayment({ settlements }: Settled, item: StoredItem, today: Da
  * `terms` what it costs from now on, where that is something else.
  */
 export function resumePayment(
-  stored: Settled,
+  stored: Pick<StoredLists, "items" | "settlements" | "parts">,
   payments: readonly [StoredItem, ...StoredItem[]],
   {
     today,

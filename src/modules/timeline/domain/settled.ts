@@ -29,7 +29,8 @@ export function settledState(
     (last, { date, pastSettled }) => (pastSettled && (last === null || date > last) ? date : last),
     null,
   )
-  if (openFrom === null) return { item, settlements: all }
+  // What pays somebody back has one day only, and a part of it can be corrected however old it is.
+  if (openFrom === null || item.paysBack !== null) return { item, settlements: all }
   const recent = addDays(today, -settledDays)
   const from = openFrom < recent ? openFrom : recent
   const settlements = all.filter(({ date, result }) => date >= from || result === "reopened")

@@ -125,10 +125,12 @@ const wordsOfCategory = rowsOf(
 )
 
 const ownItem = sql`${items}.${sql.identifier(items.id.name)}`
-const settledFrom = sql`min(
+const paysBack = sql`${items}.${sql.identifier(items.paysBack.name)}`
+/** What pays somebody back has one day only, and keeps what was said of it. */
+const settledFrom = sql`CASE WHEN ${paysBack} IS NOT NULL THEN '' ELSE min(
   coalesce((SELECT max(past.date) FROM ${settlements} AS past
     WHERE past.item_id = ${ownItem} AND past.past_settled = 1), ''),
-  date(${today}, ${`-${String(settledDays)} days`}))`
+  date(${today}, ${`-${String(settledDays)} days`})) END`
 /** What `settledState` of the rules keeps. A test holds the two together. */
 const settlementsOfItem = rowsOf(
   settlements,
@@ -145,6 +147,11 @@ const assumedForItem = rowsOf(
   sql`${settlements} AS known CROSS JOIN ${transactions} AS one
     WHERE known.item_id = ${ownItem} AND known.date >= date(${today}, ${`-${String(settledDays)} days`})
       AND one.id = known.transaction_id AND one.assumed`,
+)
+const partsOfItem = rowsOf(
+  transactions,
+  sql`${transactions} AS one
+    WHERE ${paysBack} IS NOT NULL AND one.item_id = ${ownItem} AND one.date <= ${today}`,
 )
 /** This week, the four before it, and one more. */
 const weeksOfUse = 6
@@ -409,6 +416,7 @@ const listReads = (database: Database) => {
         item: items,
         settlements: settlementsOfItem,
         assumed: assumedForItem,
+        parts: partsOfItem,
         uses: usesOfItem,
       })
       .from(items)
@@ -819,6 +827,7 @@ function toStored([
     items: planned.map(({ item }) => item),
     settlements: planned.flatMap(({ settlements: some }) => some),
     assumed: planned.flatMap(({ assumed }) => assumed),
+    parts: planned.flatMap(({ parts }) => parts),
     uses: planned.flatMap(({ uses }) => uses),
     spentToday,
     goals: row.goals.sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : 1)),
@@ -838,7 +847,13 @@ function toBalances(
   loanEntries: StoredEntry[],
 ): StoredLists {
   invariant(settings !== undefined, "a database without its first rows")
-  const payments = planned.map((item) => ({ item, settlements: [], assumed: [], uses: [] }))
+  const payments = planned.map((item) => ({
+    item,
+    settlements: [],
+    assumed: [],
+    parts: [],
+    uses: [],
+  }))
   const noGoals = { goals: [], goalSums: [], goalsCorrected: [], usedGoalIds: [] }
   const known = { settings, ...nothingFound, ...noGoals }
   return toStored([types, own, [], looks, sums, loanEntries, payments, [], [known]])

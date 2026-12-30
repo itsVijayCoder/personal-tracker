@@ -17,6 +17,13 @@ export function letsGo(
   if (editing === null || editing.itemId === null) return null
   const after = { kind: kindOf(draft), toAccountId: goalOf(draft) }
   if (!isDeleted && paysTheSame(editing, after)) return null
+  // What it paid a part of just has more left.
+  const isPart = items.some(
+    ({ plan, settlements }) =>
+      plan?.parts.some(({ id }) => id === editing.id) === true &&
+      !settlements.some(({ transactionId }) => transactionId === editing.id),
+  )
+  if (isPart) return null
   // One that ended long ago is not among the facts any more.
   const name = items.find(({ item }) => item.id === editing.itemId)?.item.name ?? "what it paid"
   return { name, isIncome: editing.kind === "in" }

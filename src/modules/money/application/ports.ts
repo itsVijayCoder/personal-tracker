@@ -57,6 +57,8 @@ export interface StoredLists {
   settlements: StoredSettlement[]
   /** The payments that the app took for made, for the dates of items since `settledDays`. */
   assumed: StoredEntry[]
+  /** What was said to pay an item that pays somebody back, or a part of it, up to today. */
+  parts: StoredEntry[]
   /** The last weeks of each item in which its use was counted. */
   uses: StoredUse[]
   /** The expenses of today that paid no item. */

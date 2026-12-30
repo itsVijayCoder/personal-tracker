@@ -160,10 +160,12 @@ export function withPaid(
       cards,
     },
   )
+  const replaced = (match?.replaces ?? []).reduce((sum, { amount }) => sum + amount, 0)
   return withEntry(open, {
     ...(before && { before }),
     after: { ...entry, notForBill, ...(match && { itemId: match.id }) },
     ...(match && { due: match.due }),
+    inFull: replaced > 0 && entry.amount >= replaced,
     notFor,
   })
 }

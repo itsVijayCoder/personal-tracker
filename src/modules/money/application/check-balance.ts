@@ -13,6 +13,7 @@ import type { BillInput, CheckInput, EntrySaved } from "../domain"
 import { entryChange } from "./after"
 import { asRow } from "./cards"
 import { factsOf } from "./facts"
+import { plansAfter } from "./paying-back"
 import type { MoneyPorts, MoneyRows, StoredLists } from "./ports"
 import { newRow } from "./rows"
 import { settlementChange } from "./settlements"
@@ -53,9 +54,13 @@ function changesFor(stored: StoredLists, act: CheckAct, context: Context): Chang
   switch (act.do) {
     case "pay": {
       const { entry, settles } = act
+      const step = { before: null, after: asRow(entry, null) }
+      const item = stored.items.find(({ id }) => id === settles?.itemId)
+      const isPlan = item !== undefined && item.paysBack !== null
       return [
-        entryChange({ before: null, after: asRow(entry, null) }),
-        ...(settles
+        entryChange(step),
+        ...(isPlan ? plansAfter(stored, [step], context) : []),
+        ...(settles && !isPlan
           ? [settled(stored, { ...settles, result: "paid", paidBy: entry.id }, context).change]
           : []),
       ]

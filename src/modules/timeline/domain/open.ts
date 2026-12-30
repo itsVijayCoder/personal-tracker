@@ -10,7 +10,10 @@ export interface OpenOccurrence {
   due: DateKey
   /** The day it counts on: today, when it is overdue. */
   on: DateKey
-  /** Somebody said that it has not happened yet, so time does not settle it. */
+  /**
+   * Somebody said that it has not happened yet, or that only a part of it has, so time does not
+   * settle it.
+   */
   reopened: boolean
 }
 
@@ -19,7 +22,7 @@ export interface OpenOccurrence {
  * to pay is not open.
  */
 export function openOccurrences(
-  { item, settlements, openFrom = item.startsOn }: DatedState,
+  { item, settlements, openFrom = item.startsOn, plan }: DatedState,
   today: DateKey,
   to: DateKey,
 ): readonly OpenOccurrence[] {
@@ -38,7 +41,7 @@ export function openOccurrences(
   return [...before, ...occurrencesBut(item, openFrom, to, isSettled)].map((due) => ({
     due,
     on: due < today ? today : due,
-    reopened: results.get(numberOf(due)) === "reopened",
+    reopened: results.get(numberOf(due)) === "reopened" || (plan?.parts.length ?? 0) > 0,
   }))
 }
 

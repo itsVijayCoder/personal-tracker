@@ -1,6 +1,7 @@
 import type { Stored } from "@/shared/commit"
 import type { DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
+import type { Entry } from "@/modules/money/domain"
 
 /**
  * How often an item happens, counted from its first day. `day` is the day of the month that is
@@ -34,6 +35,7 @@ export interface Item {
   /**
    * What was planned with a person to bring to zero what was open then. Null for anything else.
    * `amount` is what is still open of it, where the figures are worked out. It is nothing at the end.
+   * Nothing for one that is paid whatever is open, as somebody said that another payment was not it.
    */
   paysBack: Paise | null
 }
@@ -91,6 +93,9 @@ export interface ItemDetails extends Pick<StoredItem, "version" | "tracksUse" | 
   uses: readonly WeekOfUse[]
 }
 
+/** An entry that was said to pay a planned one, or a part of it. */
+export type Part = Pick<Entry, "id" | "accountId" | "toAccountId" | "amount">
+
 export interface ItemState {
   item: Item
   settlements: readonly Settlement[]
@@ -99,4 +104,6 @@ export interface ItemState {
    * when the settlements are all there are.
    */
   openFrom?: DateKey
+  /** Of what pays somebody back: all that was planned, and what was said to pay it up to today. */
+  plan?: { amount: Paise; parts: readonly Part[] }
 }

@@ -11,7 +11,8 @@ import {
   withChange,
 } from "@/modules/money/domain"
 import type { Item, ItemState, Settlement } from "./item"
-import { leftToPayBack, paysBackIn, withPaidBack } from "./paying-back"
+import { sidesIn } from "./movements"
+import { asItStood, dayOfPlan, paysBackIn, withPaidBack, withPart } from "./paying-back"
 import type { AccountState, MoneySnapshot } from "./snapshot"
 import { withSpending } from "./spent-today"
 import { mainIncomeOf } from "./window"
@@ -84,8 +85,48 @@ const settle = (items: readonly ItemState[], settlement: Settlement): readonly I
     return { ...state, settlements: [...others, settlement] }
   })
 
+/** What it does to those that pay somebody back, which an entry can pay a part of. */
+function plansAfter(
+  snapshot: MoneySnapshot,
+  { before, after, inFull = false }: EntryChange,
+): readonly ItemState[] {
+  const { items, today } = snapshot
+  const { isPerson } = sidesIn(snapshot)
+  const pays = after?.itemId && after.date <= today ? after : null
+  return items.map((state) => {
+    const { item, plan } = state
+    const had = before !== undefined && plan?.parts.some(({ id }) => id === before.id) === true
+    // One that was moved to another day has another id than its first parts know.
+    const has = pays?.itemId === item.id || (had && pays?.itemId === before.itemId)
+    if (item.paysBack === null || (!had && !has)) return state
+    const by = has ? pays : null
+    const now = withPart(state, before ?? null, by)
+    const said = dayOfPlan({ was: state, now, by, inFull }, isPerson)
+    if (said === null) return now
+    const others = now.settlements.filter(({ date }) => date !== said.date)
+    return { ...now, settlements: [...others, said] }
+  })
+}
+
 /** What the change does to the items: a date is opened again, or paid. */
-function itemsAfter(
+function itemsAfter(snapshot: MoneySnapshot, change: EntryChange): readonly ItemState[] {
+  const isOfPlan = (entry: Entry | undefined) =>
+    entry !== undefined &&
+    snapshot.items.some(({ item, plan }) => {
+      const isIt = item.id === entry.itemId || plan?.parts.some(({ id }) => id === entry.id)
+      return item.paysBack !== null && isIt === true
+    })
+  const { due, ...both } = change
+  const [before, after] = [both.before, both.after].map((entry) =>
+    isOfPlan(entry) ? undefined : entry,
+  )
+  if (before === both.before && after === both.after) return settledItems(snapshot, change)
+  const items = plansAfter(snapshot, change)
+  return settledItems({ ...snapshot, items }, { before, after, ...(due && { due }) })
+}
+
+/** What it does to those of which one entry pays a whole date. */
+function settledItems(
   { items, today }: MoneySnapshot,
   { before, after, due }: EntryChange,
 ): readonly ItemState[] {
@@ -116,23 +157,6 @@ function itemsAfter(
   return settle(reopened, { itemId, date, result: "paid", transactionId })
 }
 
-/**
- * A payment that is only a part of what is to be paid back does not settle its day. The rest is still
- * to come then, and once the day is here only a person can say when.
- */
-function asPart(snapshot: MoneySnapshot, change: EntryChange): MoneySnapshot | null {
-  const { before, after, due } = change
-  if (!after?.itemId || after.date > snapshot.today) return null
-  const { itemId } = after
-  const without = before === undefined ? snapshot : withEntry(snapshot, { before })
-  if (after.amount >= (leftToPayBack(without, itemId) ?? 0)) return null
-  const day = due ?? (before && paidDate(snapshot.items, before))
-  const then = withEntry(without, { after: { ...after, itemId: null } })
-  if (day === undefined || day > snapshot.today) return then
-  const reopened = { itemId, date: day, result: "reopened", transactionId: null } as const
-  return withPaidBack({ ...then, items: settle(then.items, reopened) })
-}
-
 export interface EntryChange {
   before?: Entry | undefined
   after?: Entry | undefined
@@ -143,15 +167,19 @@ export interface EntryChange {
   due?: DateKey
   /** The items of which somebody said that `after` is not for them. */
   notFor?: readonly string[]
+  /** `after` takes the place of an assumed payment that is gone already, and is not less. */
+  inFull?: boolean
 }
 
-/** What somebody said is something else goes on as any other transfer, whatever is open. */
-const isElse = (items: readonly ItemState[], notFor: readonly string[]): readonly ItemState[] =>
-  items.map((state) => {
-    const { paysBack, id } = state.item
-    if (paysBack === null || !notFor.includes(id)) return state
-    return { ...state, item: { ...state.item, amount: paysBack, paysBack: null } }
-  })
+/** What somebody said is something else leaves what was planned as it stood, whatever is open. */
+function withElse(
+  snapshot: MoneySnapshot,
+  { before, notFor = [] }: EntryChange,
+): readonly ItemState[] {
+  const without = before === undefined ? snapshot : withEntry(snapshot, { before })
+  const stood = asItStood(without, { today: snapshot.today, notFor })
+  return snapshot.items.map((state) => stood.get(state.item.id) ?? state)
+}
 
 /**
  * The snapshot as it will be once an entry is added, changed or deleted: `before` is taken out and
@@ -163,13 +191,8 @@ export function withEntry(snapshot: MoneySnapshot, change: EntryChange): MoneySn
   const { today } = snapshot
   const { notFor = [] } = change
   if (notFor.length > 0) {
-    return withEntry(
-      { ...snapshot, items: isElse(snapshot.items, notFor) },
-      { ...change, notFor: [] },
-    )
+    return withEntry({ ...snapshot, items: withElse(snapshot, change) }, { ...change, notFor: [] })
   }
-  const part = asPart(snapshot, change)
-  if (part !== null) return part
   const now = followed({
     ...applied(snapshot, change),
     cards: snapshot.cards.map((facts) => withChange(facts, change, today)),

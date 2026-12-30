@@ -73,6 +73,8 @@ export function letGo(
   return [settlementChange(stored, item, settlement, settled, when)]
 }
 
+export const paysOther = () => new AppError("rule", "This entry pays something else already.")
+
 /**
  * The same for an entry that is to pay something else. One that can go on paying what it paid is
  * refused.
@@ -84,7 +86,7 @@ export function turned(
   when: When,
 ): Change<MoneyRows>[] {
   if (known?.settlement && paysTheSame(known.row, after)) {
-    throw new AppError("rule", "This entry pays something else already.")
+    throw paysOther()
   }
   return letGo(stored, known, bill, when)
 }

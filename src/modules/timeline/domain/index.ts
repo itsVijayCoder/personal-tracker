@@ -46,6 +46,7 @@ export {
   type Item,
   type ItemDetails,
   type ItemState,
+  type Part,
   type Rule,
   type Settlement,
   type StoredItem,
@@ -82,10 +83,13 @@ export {
   plannedUntil,
 } from "./movements"
 export {
+  asItStood,
+  dayOfPlan,
   leftToPayBack,
   type OpenPerson,
   openPeople,
   paidOff,
+  paidOfPlan,
   type PayingBack,
   payingBack,
   paysBackIn,

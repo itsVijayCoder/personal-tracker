@@ -4,6 +4,7 @@ import {
   makeGetAccount,
   makeGetCategory,
   makeConfirmStatement,
+  makeEndItem,
   makeGetHistory,
   makeGetMonth,
   makePayBill,
@@ -20,8 +21,8 @@ import type { Context } from "@/shared/use-case"
 
 /*
  * Rows that belong to nobody: a bank that pays a card and a rent, both taken as paid, a friend who is
- * paid back soon, and an entry that turns out to be the real payment. What is changed is there already, as nothing new can be
- * given an id while a Worker starts.
+ * paid back soon and has a part of it, and an entry that turns out to be the real payment. What is
+ * changed is there already, as nothing new can be given an id while a Worker starts.
  */
 
 const today: DateKey = "2026-01-12"
@@ -76,6 +77,7 @@ const back: StoredItem = {
   ...{ toAccountId: "friend", categoryId: null, paysBack: 100 },
   ...{ rule: { repeats: "once" }, startsOn: "2026-01-14" },
 }
+const partBack = entry("part back", { ...toFriend, amount: 10, itemId: back.id })
 const settled: StoredSettlement = {
   ...{ ...row("settled"), itemId: "rent", date: "2026-01-05", result: "paid" },
   ...{ transactionId: paidRent.id, pastSettled: false },
@@ -128,6 +130,7 @@ const stored: StoredLists = {
   items: [rent, back],
   settlements: [settled],
   assumed: [paidRent],
+  parts: [partBack],
   uses: [],
   spentToday: [typed],
   goals: [{ ...named("trip"), target: 100, monthly: null, opening: 0, status: "active" }],
@@ -210,7 +213,7 @@ export async function runMoney(
   await makeGetAccount(ports)({ id: "bank" }, context)
   await makeGetCategory(ports)({ id: "house" }, context)
   await makeSaveEntry(ports)(input({ ...toCard, paysBill: null }), context)
-  await makeSaveEntry(ports)(input({ amount: 90, note: "", notFor: ["rent"] }), context)
+  await makeSaveEntry(ports)(input({ amount: 90, note: "", notFor: ["rent", "back"] }), context)
   await makePayBill(ports)({ ...bill, entry: input(toCard) }, context)
   await makeSettle(ports)(
     { itemId: "rent", date: "2026-01-05", result: "paid", entry: input({}) },
@@ -224,6 +227,7 @@ export async function runMoney(
     },
     context,
   )
+  await makeEndItem(ports)({ id: back.id, version: back.version }, context)
   await makeConfirmStatement(ports)(
     { accountId: "card", statementDate: bill.statementDate, amount: 90, nextBill: [] },
     context,
