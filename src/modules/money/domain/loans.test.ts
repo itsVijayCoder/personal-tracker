@@ -239,6 +239,8 @@ describe("when one loan ends", () => {
     const extra = [{ on: "2027-03-10", change: 500_00 }] as const
     // 1% of what is owed after March, once three payments have lowered it a little.
     expect(least({ ...slow, others: borrowed })).toBe(14_86)
+    // ₹11 is enough until more is borrowed.
+    expect(least({ ...slow, payment: 11_00, others: borrowed })).toBe(14_86)
     expect(least({ ...slow, payment: 2_00, others: extra })).toBeLessThan(10_00)
     // The extra leaves so little that ₹9 a month is enough, which it is not by itself.
     expect(payoff(small({ payment: 9_00 }))).toMatchObject({ ends: "never" })
