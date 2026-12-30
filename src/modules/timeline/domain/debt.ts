@@ -2,16 +2,19 @@ import {
   behaviourOf,
   inPayoffOrder,
   interestAddedUpTo,
+  isOwed,
+  type LoanMove,
   type LoanState,
+  mostMonths,
   type Payoff,
   payoff,
 } from "@/modules/money/domain"
-import type { DateKey } from "@/shared/date"
+import { addMonths, type DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
-import { isLoanPayment, type ItemState } from "./item"
-import { owedAfterToday, plannedUntil } from "./movements"
+import { isLoanPayment, type Item, type ItemState } from "./item"
+import { owedAfterToday, plannedUntil, sidesIn } from "./movements"
 import { changeAhead } from "./occurrences"
-import { nextOpen } from "./open"
+import { isFromPerson, nextOpen, openOccurrences } from "./open"
 import type { MoneySnapshot } from "./snapshot"
 
 /** What the rules of debt look at. The server has it without the rest of the snapshot. */
@@ -27,7 +30,7 @@ export interface OwedLoan {
   /** As it stands once what is due by today is paid. Null when no payment is planned any more. */
   state: LoanState | null
   /** When it is gone at its own payment. Null when it has none. */
-  alone: Payoff | null
+  readonly alone: Payoff | null
   /** The account that pays it. */
   payerId: string | null
 }
@@ -53,6 +56,26 @@ const paymentsOf = (items: Facts["items"], loanId: string): readonly ItemState[]
         other.item.startsOn.localeCompare(one.item.startsOn) || goesOn(other) - goesOn(one),
     )
 
+/**
+ * What else will happen to a loan after today, besides its payment: a planned transfer to it or out
+ * of it. What a person is to pay is not counted before it is there.
+ */
+function othersFor({ accounts, items, today }: Facts, own: Item, next: DateKey): LoanMove[] {
+  const loanId = own.toAccountId
+  const sides = sidesIn({ accounts })
+  return items
+    .filter(({ item: one }) => one !== own && !isFromPerson(one, sides))
+    .filter(({ item: { accountId, toAccountId } }) => [accountId, toAccountId].includes(loanId))
+    .flatMap((state) => {
+      const { toAccountId, amount } = state.item
+      const change = toAccountId === loanId ? amount : -amount
+      return openOccurrences(state, today, addMonths(next, mostMonths))
+        .filter(({ due }) => due > today)
+        .map(({ on }) => ({ on, change }))
+    })
+    .sort((a, b) => (a.on === b.on ? a.change - b.change : a.on < b.on ? -1 : 1))
+}
+
 /** Everything that is owed on loans, with what is planned to pay it. */
 export function debtOf(facts: Facts): Debt {
   const { accounts, items, today } = facts
@@ -76,9 +99,19 @@ export function debtOf(facts: Facts): Debt {
       // What is due by today is paid at its own amount, whatever is changed now.
       ...{ terms, owed: Math.max(0, afterToday.get(id) ?? about.owed) },
       ...{ nextPayment, payment: last.item.amount },
+      others: othersFor(facts, last.item, nextPayment),
       addedUpTo: interestAddedUpTo(terms, check.date, today),
     }
-    return [{ ...about, state, alone: payoff(state), payerId: last.item.accountId }]
+    const { accountId: payerId } = last.item
+    return [
+      {
+        ...{ ...about, state, payerId },
+        // Followed for up to a hundred years, so only where somebody looks at it.
+        get alone() {
+          return payoff(state)
+        },
+      },
+    ]
   })
   return {
     left: loans.reduce((sum, { owed }) => sum + owed, 0),
@@ -145,7 +178,7 @@ export interface LoanPlan {
 /** The loan that anything extra goes to: the first in the order in which they are paid off. */
 export function nextToPay({ loans }: Pick<Debt, "loans">): OwedLoan | null {
   const open = loans.flatMap((loan) =>
-    loan.state === null || loan.state.owed === 0 ? [] : [{ loan, ...loan.state }],
+    loan.state !== null && isOwed(loan.state) ? [{ loan, ...loan.state }] : [],
   )
   return inPayoffOrder(open)[0]?.loan ?? null
 }

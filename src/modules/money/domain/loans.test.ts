@@ -224,6 +224,26 @@ describe("when one loan ends", () => {
     expect("months" in slowly && slowly.months).toBeLessThan(1170)
   })
 
+  it("says the least that would clear it with what else is planned", () => {
+    // ₹1,000 at 12%. ₹5 a month never clears it, and ₹10 would not with ₹500 more borrowed.
+    const slow = small({ payment: 5_00 })
+    const least = (loan: LoanState) => {
+      const said = payoff(loan)
+      if (said.ends !== "never") throw new Error(said.ends)
+      expect(payoff({ ...loan, payment: said.smallest })).toMatchObject({ ends: "on" })
+      expect(payoff({ ...loan, payment: said.smallest - 1 })).not.toMatchObject({ ends: "on" })
+      return said.smallest
+    }
+    const borrowed = [{ on: "2027-03-10", change: -500_00 }] as const
+    const extra = [{ on: "2027-03-10", change: 500_00 }] as const
+    // 1% of what is owed after March, once three payments have lowered it a little.
+    expect(least({ ...slow, others: borrowed })).toBe(14_86)
+    expect(least({ ...slow, payment: 2_00, others: extra })).toBeLessThan(10_00)
+    // The extra leaves so little that ₹9 a month is enough, which it is not by itself.
+    expect(payoff(small({ payment: 9_00 }))).toMatchObject({ ends: "never" })
+    expect(payoff(small({ payment: 9_00, others: extra }))).toMatchObject({ ends: "on" })
+  })
+
   it("the smallest payment is not one that rounding turns into nothing", () => {
     // 1% of 10.70 is 0.107, charged as 0.11. So 0.11 a month leaves 10.70 for ever.
     expect(payoff(small({ owed: 10_70, payment: 11 }))).toMatchObject({ smallest: 12 })

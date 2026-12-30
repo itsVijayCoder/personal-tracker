@@ -3,7 +3,7 @@ import type { Paise } from "@/shared/money"
 import type { Loan } from "./account"
 import type { BalanceCheck } from "./balance"
 import { interestBetween, nextInterest } from "./interest"
-import { loanPayment } from "./loans"
+import { loanPayment, type LoanMove } from "./loans"
 
 /** What a loan holds, signed, and up to which day its interest is in it. */
 interface Standing {
@@ -36,12 +36,6 @@ export function followLoan(loan: Loan, balance: Paise, addedUpTo: DateKey) {
   /** What it holds on a day that is not before the last change. */
   const holds = (on: DateKey): Paise => grownTo(loan, now, on).balance
   return Object.assign(take, { holds })
-}
-
-/** What one entry does to a loan, on its day. */
-export interface LoanMove {
-  on: DateKey
-  change: Paise
 }
 
 const byDay = (a: LoanMove, b: LoanMove) => (a.on < b.on ? -1 : a.on > b.on ? 1 : 0)

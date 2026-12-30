@@ -105,7 +105,7 @@ export {
 } from "./entry-page"
 export { digitsOf, isFound, searchFor, type SearchWord } from "./entry-search"
 export { interestAddedUpTo } from "./interest"
-export { followLoan, loanHolds, type LoanMove, mostTaken } from "./loan-ahead"
+export { followLoan, loanHolds, mostTaken } from "./loan-ahead"
 export { amountAdvice, amountInput, amountLimits, zeroOrMore } from "./limits"
 export {
   type MoveToLoanInput,
@@ -117,8 +117,11 @@ export {
 } from "./loan-input"
 export {
   inPayoffOrder,
+  isOwed,
+  type LoanMove,
   loanPayment,
   type LoanState,
+  mostMonths,
   type Payoff,
   payoff,
   payoffTogether,
