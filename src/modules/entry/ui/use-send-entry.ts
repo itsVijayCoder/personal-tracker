@@ -118,13 +118,14 @@ export function useSendEntry() {
         const said = `${words()}${notice.message}`
         const { open, next } = getState()
         if (stayFor !== undefined && isStillHere() && open && next === null) {
+          const { hidden } = usePreferences.getState()
           setState({
             draft: stayFor(),
             saving: false,
             unanswered: null,
             said: {
-              words: `${wordsOf({ ...notice, message: said }, usePreferences.getState())}.`,
-              wrong: false,
+              words: `${wordsOf({ ...notice, message: said }, { hidden })}.`,
+              ...{ wrong: false, hidden },
             },
           })
           return

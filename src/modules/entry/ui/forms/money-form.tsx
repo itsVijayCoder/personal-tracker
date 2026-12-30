@@ -184,6 +184,8 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
   const { amount } = amountOf(draft.keypad)
   // What somebody types they see. What the app fills in is as private as where it came from.
   const isConcealed = hidden && draft.filled
+  // What was said with amounts in it goes with them.
+  const isTooOpen = hidden && said?.hidden === false
   const effect =
     unanswered !== null && !saving
       ? // The figures may include it already.
@@ -229,7 +231,7 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
           }}
           wrong={said?.wrong === true ? said.words : undefined}
         >
-          {said?.words ?? effect}
+          {said === null || isTooOpen ? effect : said.words}
         </AmountDisplay>
         <LineInput
           icon="edit"
