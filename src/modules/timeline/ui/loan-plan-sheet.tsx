@@ -142,7 +142,9 @@ function WhatIsLeft({ plan, snapshot }: { plan: LoanPlan; snapshot: MoneySnapsho
         ? "Safe to spend is another amount then."
         : then.raw < 0
           ? `You would then be ${write(0 - then.raw)} short of your cushion and bills.`
-          : `Safe to spend is ${write(then.amount)} then, not ${write(now.amount)}.`
+          : now.raw < 0
+            ? `You would then no longer be ${write(0 - now.raw)} short of your cushion and bills.`
+            : `Safe to spend is ${write(then.amount)} then, not ${write(now.amount)}.`
   return (
     <p>
       {payer.name} pays it. {text}
