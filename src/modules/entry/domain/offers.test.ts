@@ -387,7 +387,7 @@ describe("a bill that the app took as paid", () => {
     expect(asked()).toEqual([["2026-12-20", "no"]])
     sayOfBill(true)
     const entry = entryIn(shown(), facts)
-    const promised = withPaid(facts, { ...offers(), entry, before, notFor: [] })
+    const promised = withPaid(facts, { ...offers(), entry, before })
     await send()
     await look()
     expect(await held()).toEqual({ bank: 45_000_00, card: -400_00 })

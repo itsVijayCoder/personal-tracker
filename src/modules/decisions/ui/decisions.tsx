@@ -9,7 +9,7 @@ import { type Asker, useSend } from "@/client/use-change"
 import { DecisionStack } from "@/components/patterns/decision-stack"
 import { useSheet } from "@/components/patterns/use-sheet"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
-import { draftToMove, draftToPay, draftToSettle } from "@/modules/entry/domain"
+import { draftForPlan, draftToMove, draftToPay, draftToSettle } from "@/modules/entry/domain"
 import { daysOnHorizon, type Home, timelineContracts } from "@/modules/timeline/domain"
 import { addDays, daysBetween } from "@/shared/date"
 import { newId } from "@/shared/id"
@@ -55,6 +55,8 @@ export function Decisions({ home }: { home: Home }) {
     if (opening.sheet === "settle") {
       const { item, due, date, amount } = opening
       openEntryWith(draftToSettle(item, { id: newId(), due, date, amount }))
+    } else if (opening.sheet === "pay-back") {
+      openEntryWith(draftForPlan(opening.item, { id: newId(), today: opening.date }))
     } else if (opening.sheet === "pay-bill") {
       openEntryWith(draftToPay(opening, { id: newId(), today }))
     } else if (opening.sheet === "move") {

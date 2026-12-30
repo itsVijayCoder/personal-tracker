@@ -1,18 +1,19 @@
 import { addDays, type DateKey, numberOf } from "@/shared/date"
-import type { Paise } from "@/shared/money"
 import type { Dated, Item, ItemState, Settlement } from "./item"
 import { firstDate, longestGap, occurrencesBut } from "./occurrences"
 
 /** An item with what became of its dates. */
-type DatedState = Omit<ItemState, "item"> & { item: Dated & { amount?: Paise } }
+type DatedState = Omit<ItemState, "item"> & {
+  item: Dated & Partial<Pick<Item, "amount" | "since">>
+}
 
 export interface OpenOccurrence {
   due: DateKey
   /** The day it counts on: today, when it is overdue. */
   on: DateKey
   /**
-   * Somebody said that it has not happened yet, or that only a part of it has, so time does not
-   * settle it.
+   * Time does not settle it, as somebody said that it has not happened yet, or as it is to pay
+   * somebody back.
    */
   reopened: boolean
 }
@@ -22,7 +23,7 @@ export interface OpenOccurrence {
  * to pay is not open.
  */
 export function openOccurrences(
-  { item, settlements, openFrom = item.startsOn, plan }: DatedState,
+  { item, settlements, openFrom = item.startsOn }: DatedState,
   today: DateKey,
   to: DateKey,
 ): readonly OpenOccurrence[] {
@@ -41,7 +42,7 @@ export function openOccurrences(
   return [...before, ...occurrencesBut(item, openFrom, to, isSettled)].map((due) => ({
     due,
     on: due < today ? today : due,
-    reopened: results.get(numberOf(due)) === "reopened" || (plan?.parts.length ?? 0) > 0,
+    reopened: results.get(numberOf(due)) === "reopened" || (item.since ?? null) !== null,
   }))
 }
 

@@ -1,8 +1,15 @@
-import { behaviourOf, billOfDay, type Entry, type MoneyLists } from "@/modules/money/domain"
+import {
+  behaviourOf,
+  billOfDay,
+  type Entry,
+  type MoneyLists,
+  movesAlike,
+} from "@/modules/money/domain"
 import {
   everyText,
   type MoneySnapshot,
   safeToSpend,
+  sidesIn,
   type SaveItemInput,
   withEntry,
   withItem,
@@ -48,6 +55,19 @@ function meaningOf(entry: Entry, { accounts }: MoneySnapshot, write: Write): str
   if (to.account.holder === "person") return betweenYou(to.account.name, to.balance, write)
   if (from.account.holder === "person") return betweenYou(from.account.name, from.balance, write)
   return behaviourOf(to.account.behaviour).whenReached(write(Math.max(0, -to.balance)))
+}
+
+/** What is still planned to be paid back, the way that an entry pays some of it. */
+function staysPlanned(entry: Entry, after: MoneySnapshot, { amount: write, day }: Say) {
+  const { isPerson } = sidesIn(after)
+  const plans = after.items
+    .flatMap(({ item }) => (item.since === null || item.amount === 0 ? [] : [item]))
+    .filter((item) => movesAlike(entry, { ...item, kind: item.entryKind }, isPerson))
+  const days = plans.map(({ startsOn }) => startsOn).toSorted()
+  const [next] = days
+  if (next === undefined) return null
+  const all = write(plans.reduce((sum, { amount }) => sum + amount, 0))
+  return `${all} stays planned${days.length > 1 ? ", next" : ""} for ${day(next)}.`
 }
 
 /** Whether a new entry takes more from an account than there is in it. */
@@ -99,11 +119,8 @@ const loanBack = ({ accounts }: MoneyLists, after: MoneySnapshot) =>
   )
 
 /** The snapshot with what an item will do, as if nothing else came of it. */
-const withPlan = (snapshot: MoneySnapshot, item: SaveItemInput) =>
-  withItem(snapshot, {
-    ...{ ...item, seriesId: item.id, goalId: item.goalId ?? null },
-    ...{ endsOn: null, paysBack: null },
-  })
+const withPlan = (snapshot: MoneySnapshot, item: ReturnType<typeof toItem>) =>
+  withItem(snapshot, { ...item, seriesId: item.id, goalId: item.goalId ?? null, endsOn: null })
 
 /**
  * What an entry will do, in a sentence or two, before it is saved: what it means, and what is safe
@@ -124,7 +141,7 @@ export function effectText(
   // One that was just made is not in the facts before it is stored.
   const known = new Set(snapshot.accounts.map(({ account }) => account.id))
   if ([entry.accountId, entry.toAccountId].some((id) => id !== null && !known.has(id))) return ""
-  const { editing, date, repeat, notFor } = draft
+  const { editing, date, repeat } = draft
   const isAhead = date > snapshot.today
   if (isAhead && !mayPlan(draft)) return ""
 
@@ -134,9 +151,7 @@ export function effectText(
   if (isAsking) return ""
 
   const item = isPlanned(draft, snapshot.today) ? toItem(draft, lists, snapshot.today) : null
-  const paid = isAhead
-    ? snapshot
-    : withPaid(snapshot, { entry, before: editing, match, paysBill, notFor })
+  const paid = isAhead ? snapshot : withPaid(snapshot, { entry, before: editing, match, paysBill })
   const after = item === null ? paid : withPlan(paid, item)
   const [before, now] = [safeToSpend(snapshot), safeToSpend(after)]
   const isForBill = bills.length > 0 && paysBill !== null
@@ -159,6 +174,7 @@ export function effectText(
     editing === null && !isAhead ? tooLittleIn(entry, [snapshot, after], write) : null,
     item !== null && isAhead ? whenAhead(item, day) : null,
     meaning,
+    isAhead ? null : staysPlanned(entry, after, say),
     billBefore === "" ? null : `${billBefore}.`,
     // Below zero it stays ₹0, which is not the same when more is missing.
     before.raw === now.raw ? same : `Safe to spend: ${write(now.amount)}.`,

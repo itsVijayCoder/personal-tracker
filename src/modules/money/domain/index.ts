@@ -146,7 +146,9 @@ export {
   entryProblems,
   isHidden,
   isStoredAs,
+  movesAlike,
   paysTheSame,
+  personSince,
 } from "./entry-input"
 export {
   answers,

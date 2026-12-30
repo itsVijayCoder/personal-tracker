@@ -31,6 +31,7 @@ const app = await openMoney({
   ],
 })
 const lists: MoneyLists = await app.lists()
+const snapshot = await app.snapshot()
 
 const stored = async (change: Partial<StoredItem>): Promise<Repeating> => {
   const row = itemRow("Rent", { categoryId: house ?? null, startsOn: "2027-01-05", ...change })
@@ -46,7 +47,7 @@ const stored = async (change: Partial<StoredItem>): Promise<Repeating> => {
   return one
 }
 const check = (draft: ItemDraft, before: Repeating | null = null) =>
-  checkItem(draft, { before, lists, today })
+  checkItem(draft, { before, lists, snapshot, write: String })
 
 describe("a new one", () => {
   it("is due in a week as a bill, and in a month as a subscription or income", () => {
@@ -116,7 +117,7 @@ describe("the goal of one", () => {
       categories: startCategories,
       goals: [goalRow("Bike")],
     })
-    const known = { before: null, lists: await saving.lists(), today } as const
+    const known = { before: null, lists: await saving.lists(), snapshot, write: String }
     const draft = {
       ...newItem("bill", { lists, today, hasMainIncome: true }),
       ...{ name: "Bike shop", amount: "500", categoryId: house ?? null, goalId },
@@ -127,7 +128,7 @@ describe("the goal of one", () => {
 })
 
 describe("one that is there", () => {
-  it("opens as it is, and is sent as it is when nothing was touched", async () => {
+  it("opens as it is, and is sent without an amount when nothing was touched", async () => {
     const before = await stored({
       rule: { repeats: "month", every: 1, day: 31 },
       startsOn: "2027-02-28",
@@ -136,7 +137,7 @@ describe("one that is there", () => {
     expect(draft).toMatchObject({ name: "Rent", startsOn: "2027-02-28", amount: undefined })
     expect(check(draft, before).input).toEqual({
       ...{ id: before.item.id, version: 1, entryKind: "out", label: "bill" },
-      ...{ accountId: idOf("Main bank"), toAccountId: null, name: "Rent", amount: 500_00 },
+      ...{ accountId: idOf("Main bank"), toAccountId: null, name: "Rent" },
       ...{ categoryId: house, rule: { repeats: "month", every: 1, day: 31 } },
       ...{ startsOn: "2027-02-28", isMainIncome: false },
       ...{ trialEnds: null, tracksUse: false, cancelUrl: null, goalId: null },

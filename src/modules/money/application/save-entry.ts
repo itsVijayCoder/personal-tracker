@@ -1,5 +1,5 @@
 import type { StoredItem } from "@/modules/timeline/domain"
-import type { Change, Stored } from "@/shared/commit"
+import type { Stored } from "@/shared/commit"
 import { AppError } from "@/shared/errors"
 import type { Paise } from "@/shared/money"
 import type { Context, UseCase } from "@/shared/use-case"
@@ -20,8 +20,8 @@ import { refuseDoubts } from "./doubts"
 import { teach } from "./learned-words"
 import { putIntoGoal, withItsGoal } from "./goals"
 import { toLists } from "./listed"
-import { paysElse, plansAfter } from "./paying-back"
-import type { KnownEntry, MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
+import { refuseOld } from "./plans"
+import type { KnownEntry, MoneyPorts, MoneyReader, StoredLists } from "./ports"
 import { gone, isPersonIn, newRow, refuseProblems, rowToSave, seen } from "./rows"
 import { letGo } from "./settlements"
 import { nothingStored, storeMoney, type ToStore } from "./store"
@@ -54,7 +54,7 @@ export function entryToStore(
   const checksOf = (id: string) =>
     [...stored.checks, ...stored.cardChecks].filter(({ accountId }) => accountId === id)
   const rowFor = (before: StoredEntry | null): StoredEntry => ({
-    ...(before ?? { ...newRow(), clientId: null }),
+    ...(before ?? { ...newRow(), clientId: null, personSince: null }),
     ...entryFrom(input, before, { now, checksOf }),
   })
   if (known !== null && isStoredAs(known.row, input)) {
@@ -74,7 +74,9 @@ export function entryToStore(
       ofItem: item,
     }),
   )
-  return { before, after: rowFor(before), isStored: false }
+  const after = rowFor(before)
+  if (before === null) refuseOld(stored, after, typed.fills, { today })
+  return { before, after, isStored: false }
 }
 
 /**
@@ -121,13 +123,7 @@ export async function storeTyped(
   const isSame = isStored && after.notForBill === step.before?.notForBill && reopens.length === 0
   if (isSame) return nothing()
   refuseDoubts(stored, step, { today, notFor: input.notFor })
-  const gone = step.before === null ? [] : [step.before]
-  const changes = [
-    ...(opened.length > 0 ? opened : plansAfter(stored, [step], context)),
-    entryChange(step),
-    ...paysElse(stored, { notFor: input.notFor, gone }, context),
-    ...teach(stored, step.before, after),
-  ]
+  const changes = [...opened, entryChange(step), ...teach(stored, step.before, after)]
   return {
     ...(await storeMoney({ commit }, stored, { changes, reopens, from }, context)),
     forGoal: putIntoGoal(stored, after),
@@ -150,11 +146,6 @@ export const makeRemoveEntry =
     const { stored, entry: known } = await money.listsAndEntry(context.today, given.id, null)
     if (known === null) throw gone()
     const before = seen([known.row], given)
-    const step = { before, after: null }
-    const opened = letGo(stored, known, bill, context)
-    const changes: Change<MoneyRows>[] = [
-      ...(opened.length > 0 ? opened : plansAfter(stored, [step], context)),
-      entryChange(step),
-    ]
+    const changes = [...letGo(stored, known, bill, context), entryChange({ before, after: null })]
     return storeMoney({ commit }, stored, { changes, from }, context)
   }

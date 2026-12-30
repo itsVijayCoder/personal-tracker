@@ -36,6 +36,8 @@ export const quietly = (cards: PutOffInput["cards"], said: string): Act => ({
 export type Opening =
   /** `date` and `amount` are filled in. */
   | { sheet: "settle"; item: Item; due: DateKey; date: DateKey; amount: Paise }
+  /** What is left of something that was planned to pay somebody back. */
+  | { sheet: "pay-back"; item: Item; date: DateKey }
   | { sheet: "pay-bill"; cardId: string; paidFromId: string; statementDate: DateKey }
   | { sheet: "statement"; cardId: string; statementDate: DateKey; amount: Paise }
   /** The Add screen with a transfer filled in. */

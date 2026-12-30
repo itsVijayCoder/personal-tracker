@@ -89,23 +89,22 @@ interface ContentProps {
 }
 
 function Content({ about, lists, snapshot, open, onDone }: ContentProps) {
-  const { today, mainIncome } = snapshot
-  const form = { lists, today, onDone, hasMainIncome: mainIncome !== null }
+  const form = { lists, snapshot, onDone, hasMainIncome: snapshot.mainIncome !== null }
   if (typeof about === "string") return <ItemForm about={about} {...form} />
   // As it is by now. Once it is over, as it was, while the sheet goes away.
   const seriesOf = ({ item }: Repeating) => item.seriesId
   const now = repeatingIn(snapshot).find((one) => seriesOf(one) === seriesOf(about)) ?? about
-  return <Known one={now} {...{ snapshot, open }} {...form} />
+  return <Known one={now} open={open} {...form} />
 }
 
 type KnownProps = Omit<ContentProps, "about"> & {
   one: Repeating
-  today: DateKey
   hasMainIncome: boolean
 }
 
-function Known({ one: now, snapshot, open, ...form }: KnownProps) {
-  const { today, onDone } = form
+function Known({ one: now, open, ...form }: KnownProps) {
+  const { snapshot, onDone } = form
+  const { today } = snapshot
   const [isChanging, setChanging] = useState(now.item.label !== "subscription")
   // It can be asked then which goal the money came from, and what was said here is still right.
   const settle = useSettleItem(now, today)

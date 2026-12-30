@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest"
-import { timelineContracts, type MoneySnapshot, waitKey } from "@/modules/timeline/domain"
-import { moneyContracts } from "@/modules/money/domain"
+import {
+  type Item,
+  timelineContracts,
+  type MoneySnapshot,
+  waitKey,
+} from "@/modules/timeline/domain"
+import { type Account, moneyContracts } from "@/modules/money/domain"
 import { addDays, type DateKey } from "@/shared/date"
 import { formatAmount } from "@/shared/money"
 import { bank, card, loan, savings, secondCard } from "../../../../tests/fixtures/money"
@@ -375,4 +380,86 @@ it("puts what is due first at the top, whatever kind it is", () => {
     "Gift was due yesterday",
     "Salary was due yesterday",
   ])
+})
+
+describe("what is planned to pay somebody back", () => {
+  const ravi: Account = { id: "ravi", name: "Ravi", holder: "person" }
+  const due = "2026-12-28"
+  const sides = {
+    entryKind: "move",
+    label: "move",
+    accountId: "bank",
+    toAccountId: "ravi",
+  } as const
+  const plan = once(due, {
+    ...sides,
+    id: "plan",
+    name: "Pay Ravi back",
+    amount: 3_000_00,
+    since: 1,
+  })
+  /** `paid` came since, on these days. */
+  const facts = (change: Partial<Item> = {}, paid: readonly DateKey[] = []) => {
+    const item = { ...plan, ...change }
+    const isIn = item.accountId === "ravi"
+    return {
+      accounts: [holds(bank, 38_400_00), holds(ravi, isIn ? 9_000_00 : -9_000_00)],
+      items: open(item),
+      plans: [{ ...item, since: 1, until: null }],
+      payments: paid.map((on, nth) => ({
+        ...{ ...sides, id: on, kind: "move" as const, amount: 100_00, since: nth + 2, on },
+      })),
+      details: { plan: { version: 4, tracksUse: false, cancelUrl: null, uses: [] } },
+    }
+  }
+  const key = `plan:plan:${due}`
+
+  it("asks from its day on, and opens the transfer with what is left", () => {
+    expect(cardsOn("2026-12-27", facts())).toEqual([])
+    expect(cardsOn(due, facts())).toMatchObject([
+      {
+        ...{ key, due, title: "Pay Ravi back is due today" },
+        text: "₹3,000 from Main bank. It is kept aside until it has gone out.",
+        yes: { label: "It has gone out", opens: { sheet: "pay-back", item: plan, date: due } },
+        no: { label: "Not yet", does: { said: "Asks again in 3 days" } },
+      },
+    ])
+  })
+
+  it("is quiet for three days after Not yet, and then fills in that day", () => {
+    const no = cardsOn(due, facts())[0]?.no
+    const { cards } = no && "does" in no ? (no.does.input as PutOffInput) : { cards: [] }
+    expect(cardsOn("2026-12-30", facts(), cards)).toEqual([])
+    expect(cardsOn("2026-12-31", facts(), cards)).toMatchObject([
+      { yes: { opens: { date: "2026-12-31" } }, no: { label: "Not yet" } },
+    ])
+  })
+
+  it("is quiet for three days after a part, but on its day it asks for the rest", () => {
+    expect(cardsOn(due, facts({}, ["2026-12-27"]))).toHaveLength(1)
+    expect(cardsOn("2026-12-31", facts({}, ["2026-12-27", "2026-12-29"]))).toEqual([])
+    expect(cardsOn("2027-01-01", facts({}, ["2026-12-27", "2026-12-29"]))).toHaveLength(1)
+  })
+
+  it("asks whether a friend has paid, and can be skipped for good from a week on", () => {
+    const back = { accountId: "ravi", toAccountId: "bank", name: "Ravi pays back" }
+    expect(cardsOn(due, facts(back))).toMatchObject([
+      {
+        title: "Ravi pays back is due today",
+        text: "₹3,000 into Main bank. It counts once you say that it arrived.",
+        ...{ yes: { label: "It arrived" }, no: { label: "Not yet" } },
+      },
+    ])
+    expect(cardsOn("2027-01-04", facts(back))[0]?.no).toEqual({
+      label: "Skip this one",
+      does: {
+        ...{ contract: timelineContracts.endItem, input: { id: "plan", version: 4 } },
+        said: "Ravi pays back skipped",
+      },
+    })
+  })
+
+  it("asks nothing once nothing is left", () => {
+    expect(cardsOn(due, facts({ amount: 0 }))).toEqual([])
+  })
 })

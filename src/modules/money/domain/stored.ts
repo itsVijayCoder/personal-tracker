@@ -111,6 +111,11 @@ export interface StoredCorrection extends Stored {
 
 /** An entry as it is stored. */
 export interface StoredEntry extends Entry, Stored {
+  /**
+   * The moment from which it moves what is open with a person the way that it does. Null when nobody
+   * is in it, or when it is older than this column.
+   */
+  personSince: number | null
   /** Made on a device without a connection, so that it cannot be stored twice. */
   clientId: string | null
 }

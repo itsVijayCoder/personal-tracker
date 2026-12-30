@@ -28,6 +28,7 @@ import {
   missing,
   newDraft,
   reduceDraft,
+  tooMuchPlanned,
   withDebt,
   withGoal,
 } from "../../domain"
@@ -143,6 +144,7 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
   const asked = askedOf(draft, snapshot)
   const need =
     missing(draft, lists, today) ??
+    (unanswered === null ? tooMuchPlanned(draft, { lists, snapshot }, write) : null) ??
     (isDayOpen ? "Choose a day" : asked.isAsking ? "Say what it pays" : null) ??
     // Of what was sent, the last try has to be asked about first.
     (asked.answered !== null && asked.answered !== "stored" && unanswered === null

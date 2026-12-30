@@ -143,7 +143,7 @@ export function teller(app: MoneyApp) {
         ...input,
         ...(paysBill !== undefined && { paysBill }),
       })
-      const promised = withPaid(snapshot, { entry, before, match: null, paysBill, notFor: [] })
+      const promised = withPaid(snapshot, { entry, before, match: null, paysBill })
       return { changeId, promised: shown(promised), after: shown(await app.snapshot()) }
     }
     if (said === false) return store(own === undefined ? undefined : null)

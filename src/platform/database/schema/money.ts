@@ -223,7 +223,7 @@ export const items = sqliteTable(
     tracksUse: flag("tracks_use"),
     cancelUrl: text("cancel_url"),
     rateBps: integer("rate_bps"),
-    paysBack: integer("pays_back"),
+    since: integer("since"),
     goalId: text("goal_id").references(() => goals.id),
     status: text().$type<StoredItem["status"]>().notNull(),
     clientId: text("client_id").unique(),
@@ -272,6 +272,7 @@ export const transactions = sqliteTable(
     toBeforeCheck: flag("to_before_check"),
     nextBill: flag("next_bill"),
     notForBill: flag("not_for_bill").default(false),
+    personSince: integer("person_since"),
     clientId: text("client_id").unique(),
   },
   (table) => [
@@ -288,6 +289,10 @@ export const transactions = sqliteTable(
     index("transactions_goal")
       .on(table.goalId, table.kind, table.accountId, table.toAccountId, table.date, table.amount)
       .where(sql`${table.goalId} IS NOT NULL`),
+    // The few that were stored since the oldest plan with a person.
+    index("transactions_person")
+      .on(table.personSince)
+      .where(sql`${table.personSince} IS NOT NULL`),
     check("transactions_kind", sql`${table.kind} IN ('out', 'in', 'back', 'move')`),
     check("transactions_amount", sql`${table.amount} > 0`),
     check("transactions_move", sql`(${table.kind} = 'move') = (${table.toAccountId} IS NOT NULL)`),

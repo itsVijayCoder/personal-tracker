@@ -239,7 +239,7 @@ export function useSendEntry() {
             const { answered, match, paysBill } = askedOf(draft, home.snapshot)
             // Home has it already, or the server will refuse it.
             if (after === null || answered !== null || isAsBefore) return null
-            return { before: draft.editing, after, match, paysBill, notFor: draft.notFor }
+            return { before: draft.editing, after, match, paysBill }
           })
           const asker = asking(draft, {
             ...{ sent, words, update },
@@ -276,7 +276,7 @@ export function useSendEntry() {
             asking(draft, {
               ...{ sent, words: () => deleted },
               update: onHome(lists, bill, () => ({
-                ...{ before: editing, after: null, match: null, paysBill: undefined, notFor: [] },
+                ...{ before: editing, after: null, match: null, paysBill: undefined },
               })),
             }),
           )

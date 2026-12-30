@@ -115,9 +115,8 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
               transactionId === id && date >= addDays(today, -settledDays),
           ),
       ),
-      parts: past.filter(({ itemId }) =>
-        items.some(({ id, paysBack }) => id === itemId && paysBack !== null),
-      ),
+      // All there are, which is more than the database reads and must come to the same.
+      payments: past.filter(({ personSince }) => personSince !== null),
       uses: store
         .rows("usage")
         .sort((a, b) => b.weekOf.localeCompare(a.weekOf))

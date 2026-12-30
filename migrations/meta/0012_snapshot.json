@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "1318024b-0c41-4480-9fb0-a2fef1f90db1",
+  "id": "393cd501-f734-443f-9fa6-f30e51f026a7",
   "prevId": "5163bc3c-f85e-4878-af76-87f6902fa6d6",
   "tables": {
     "settings": {
@@ -1948,8 +1948,8 @@
           "notNull": false,
           "autoincrement": false
         },
-        "pays_back": {
-          "name": "pays_back",
+        "since": {
+          "name": "since",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,
@@ -2383,6 +2383,13 @@
           "autoincrement": false,
           "default": false
         },
+        "person_since": {
+          "name": "person_since",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "client_id": {
           "name": "client_id",
           "type": "text",
@@ -2473,6 +2480,14 @@
           ],
           "isUnique": false,
           "where": "\"transactions\".\"goal_id\" IS NOT NULL"
+        },
+        "transactions_person": {
+          "name": "transactions_person",
+          "columns": [
+            "person_since"
+          ],
+          "isUnique": false,
+          "where": "\"transactions\".\"person_since\" IS NOT NULL"
         }
       },
       "foreignKeys": {

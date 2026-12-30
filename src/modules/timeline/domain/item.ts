@@ -1,7 +1,6 @@
 import type { Stored } from "@/shared/commit"
 import type { DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
-import type { Entry } from "@/modules/money/domain"
 
 /**
  * How often an item happens, counted from its first day. `day` is the day of the month that is
@@ -33,11 +32,10 @@ export interface Item {
   /** Nothing is charged before this day. */
   trialEnds: DateKey | null
   /**
-   * What was planned with a person to bring to zero what was open then. Null for anything else.
-   * `amount` is what is still open of it, where the figures are worked out. It is nothing at the end.
-   * Nothing for one that is paid whatever is open, as somebody said that another payment was not it.
+   * Of what is planned once to pay back what is open with a person: the moment at which its amount
+   * was said. Null for anything else. Where the figures are worked out, `amount` is what is left of it.
    */
-  paysBack: Paise | null
+  since: number | null
 }
 
 /** What says on which days an item happens. */
@@ -45,7 +43,10 @@ export type Dated = Pick<Item, "rule" | "startsOn" | "endsOn" | "trialEnds">
 
 /** An item as it is stored. */
 export interface StoredItem extends Item, Stored {
-  /** An ended one was a payment of a loan that was closed, and no date of it is open any more. */
+  /**
+   * No date of an ended one is open any more: a payment of a loan that was closed, or what was planned
+   * with a person until somebody skipped it or said another amount.
+   */
   status: "active" | "ended"
   /** Whether to ask if a subscription is used. */
   tracksUse: boolean
@@ -93,9 +94,6 @@ export interface ItemDetails extends Pick<StoredItem, "version" | "tracksUse" | 
   uses: readonly WeekOfUse[]
 }
 
-/** An entry that was said to pay a planned one, or a part of it. */
-export type Part = Pick<Entry, "id" | "accountId" | "toAccountId" | "amount">
-
 export interface ItemState {
   item: Item
   settlements: readonly Settlement[]
@@ -104,6 +102,4 @@ export interface ItemState {
    * when the settlements are all there are.
    */
   openFrom?: DateKey
-  /** Of what pays somebody back: all that was planned, and what was said to pay it up to today. */
-  plan?: { amount: Paise; parts: readonly Part[] }
 }

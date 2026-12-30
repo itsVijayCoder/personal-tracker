@@ -59,11 +59,18 @@ function refuseTwins(rows: readonly Stored[], keys: readonly (readonly string[])
   }
 }
 
+/** The columns that point to a row of another table, which has to be there as in the database. */
+type Points<R> = {
+  [T in keyof R & string]?: Partial<Record<keyof R[T] & string, keyof R & string>>
+}
+
 /** Tables as plain objects, with the same `commit` as the database. Both pass the same tests. */
 export function memoryStore<R>(
   start: { [T in keyof R & string]: readonly (R[T] & Stored)[] },
   unique: Unique<R> = {},
+  points: Points<R> = {},
 ) {
+  const pointers = Object.entries<Partial<Record<string, string>> | undefined>(points)
   const keysOf = new Map(Object.entries<readonly (readonly string[])[] | undefined>(unique))
   const first = Object.entries<readonly Stored[]>(start)
   let tables = new Map<string, Table>(
@@ -104,6 +111,18 @@ export function memoryStore<R>(
     for (const change of list) apply(tableOf(change.table), change, context.now)
     for (const name of new Set(list.map(({ table }) => table))) {
       refuseTwins([...tableOf(name).values()], keysOf.get(name) ?? [])
+    }
+
+    const gone = new Set(
+      list.flatMap((one) => (one.op === "delete" ? [`${one.table} ${one.before.id}`] : [])),
+    )
+    for (const [name, columns = {}] of gone.size === 0 ? [] : pointers) {
+      for (const [column, to = ""] of Object.entries(columns)) {
+        const isLeft = [...tableOf(name).values()].some((row) =>
+          gone.has(`${to} ${String(new Map<string, unknown>(Object.entries(row)).get(column))}`),
+        )
+        if (isLeft) throw new BrokenConstraint(`${name} points to a row of ${to} that is gone`)
+      }
     }
 
     const changeId = undo && own.length > 0 ? newId() : null

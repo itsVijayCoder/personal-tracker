@@ -46,7 +46,7 @@ const paysBack = itemRow("Ravi pays back", {
     accountId: ravi,
     toAccountId: idOf("Main bank"),
   } as const),
-  ...{ amount: 1_000_00, rule: { repeats: "once" }, startsOn: "2027-01-05" },
+  ...{ amount: 1_000_00, rule: { repeats: "once" }, startsOn: "2027-01-05", since: 1 },
 })
 const between = (forRavi: number, items: (typeof paysBack)[] = []) => ({
   accounts: [accountRow("Main bank"), personRow("Ravi"), personRow("Meena")],
@@ -211,6 +211,96 @@ describe("the page of a person", () => {
   })
 })
 
+describe("what is planned to pay somebody back", () => {
+  const plan = sheet("Ravi pays back")
+  const late = { ...paysBack, startsOn: "2026-12-24" as const }
+  const openPlan = async () => {
+    await press(/Ravi pays back/)
+    await expect.element(plan).toBeVisible()
+  }
+  /** Another device was paid some of it in the meantime. */
+  const paidElsewhere = (amount: number) =>
+    behind.app.saveEntry({
+      ...{ id: idOf("since"), version: 0, kind: "move", accountId: ravi },
+      ...{ toAccountId: idOf("Main bank"), amount, date: "2026-12-25", note: "" },
+      ...{ categoryId: null, beforeCheck: false, toBeforeCheck: false },
+    })
+
+  it("is said before a part is stored, and is on the page after it", async () => {
+    await putBehind(between(1_370_00, [paysBack]))
+    showPerson()
+    await partSays("Planned", /₹1,000/)
+    await press("A part of it")
+    await type("400")
+    await says(effect(), /₹600 stays planned for Tue, 5 Jan\./)
+    await press("Save ₹400")
+    await gone()
+    await partSays("Planned", /5 Jan.*Ravi pays back.*₹600/)
+  })
+
+  it("shows the new amount when some was paid elsewhere, and stores that one", async () => {
+    showPerson()
+    await press("Paid back")
+    await amountIs("₹1,370")
+    await paidElsewhere(370_00)
+    await press("Save ₹1,370")
+    await amountIs("₹1,000")
+    expect(await balance("Ravi")).toBe(1_000_00)
+    await press("Save ₹1,000")
+    await gone()
+    expect(await balance("Ravi")).toBe(0)
+  })
+
+  it("cannot be more than is open, and keeps its amount when only its day changes", async () => {
+    await putBehind(between(1_370_00, [paysBack]))
+    showPerson()
+    await openPlan()
+    const typed = plan.getByRole("textbox", { name: "Amount", exact: true })
+    await userEvent.fill(typed, "2000")
+    await userEvent.click(plan.getByRole("button", { name: "Save changes" }))
+    await says(plan, /₹1,370 is open with Ravi\./)
+    expect(behind.server.asked(timelineContracts.saveItem)).toEqual([])
+    await userEvent.keyboard("{Escape}")
+    await gone("Ravi pays back")
+
+    await openPlan()
+    await userEvent.fill(plan.getByLabelText("Next on"), "2027-01-20")
+    await userEvent.click(plan.getByRole("button", { name: "Save changes" }))
+    await gone("Ravi pays back")
+    await partSays("Planned", /20 Jan.*Ravi pays back.*₹1,000/)
+    expect(behind.server.asked(timelineContracts.saveItem)).toHaveLength(1)
+    expect(behind.server.asked(timelineContracts.saveItem)[0]).not.toHaveProperty("amount")
+  })
+
+  it("is paid with one tap, as an entry like any other", async () => {
+    await putBehind(between(1_370_00, [late]))
+    showPerson()
+    await openPlan()
+    await says(plan, /due yesterday|due Thu, 24 Dec/)
+    expect(words(plan)).not.toMatch(/counts as paid/)
+    await userEvent.click(plan.getByRole("button", { name: "It is done" }))
+    await gone("Ravi pays back")
+    expect(message()).toBe("Ravi pays back is done")
+    expect(await balance("Ravi")).toBe(370_00)
+    expect(await behind.app.rows("settlements")).toEqual([])
+    await partSays("Planned", "No day to pay it back.")
+  })
+
+  it("is skipped for good, until Undo", async () => {
+    await putBehind(between(1_370_00, [late]))
+    showPerson()
+    await openPlan()
+    await userEvent.click(plan.getByRole("button", { name: "Skip this one" }))
+    await gone("Ravi pays back")
+    await partSays("Planned", "No day to pay it back.")
+    expect(message()).toBe("Ravi pays back skipped")
+    expect(await balance("Ravi")).toBe(1_370_00)
+    const { notice } = useNotice.getState()
+    if (notice?.kind === "stored") notice.onUndo?.()
+    await partSays("Planned", /Ravi pays back/)
+  })
+})
+
 describe("Call it even", () => {
   const callIt = async () => {
     await press("Call it even")
@@ -232,8 +322,8 @@ describe("Call it even", () => {
     expect(await behind.app.rows("transactions")).toMatchObject([
       { kind: "out", accountId: ravi, amount: 1_370_00, categoryId: categoryOf("Food").id },
     ])
-    expect(await behind.app.rows("items")).toEqual([])
     await pageSays("Nothing is open with Ravi.")
+    await partSays("Planned", "Nothing is planned between you.")
   })
 
   it("makes income of what you owe", async () => {

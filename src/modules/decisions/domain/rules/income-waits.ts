@@ -24,7 +24,7 @@ export const incomeWaits: DecisionRule = {
       return check && check.date > due ? today : due
     }
     return snapshot.items
-      .filter(({ item }) => mustBeConfirmed(item, sides))
+      .filter(({ item }) => item.since === null && mustBeConfirmed(item, sides))
       .flatMap((state) =>
         openOccurrences(state, today, today).map(({ due }) => ({ ...state, due })),
       )

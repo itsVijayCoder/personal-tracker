@@ -1,7 +1,7 @@
 import type { EntryInput, MoneyLists, PayBillInput } from "@/modules/money/domain"
 import type { MoneySnapshot, SaveItemInput, SettleInput } from "@/modules/timeline/domain"
 import { invariant } from "@/shared/invariant"
-import { type Draft, isAsExpected, toEntry } from "./draft"
+import { cardPaid, type Draft, isAsExpected, toEntry } from "./draft"
 import { askedOf } from "./offers"
 import { isPlanned, toItem } from "./planned"
 
@@ -30,7 +30,7 @@ export function sendingOf(draft: Draft, lists: MoneyLists, snapshot: MoneySnapsh
     return { as: "settle", input: { ...about, entry, ...expected } }
   }
   // An amount that was filled in is all that is left. One that was typed is what was paid.
-  const { paysOff } = draft
+  const paysOff = cardPaid(draft)
   return paysOff !== null && paysOff.statementDate === paysBill && typeof paysBill === "string"
     ? { as: "pay-bill", input: { cardId: paysOff.cardId, statementDate: paysBill, entry } }
     : { as: "entry", input: entry }

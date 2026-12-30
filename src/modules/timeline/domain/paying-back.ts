@@ -1,9 +1,207 @@
-import { changeOf, type Entry } from "@/modules/money/domain"
+import { changeOf, type Entry, movesAlike } from "@/modules/money/domain"
 import type { DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
-import type { Item, ItemState, Part, Settlement } from "./item"
-import { nextOpen, openOccurrences, type Sides } from "./open"
+import type { Item, ItemState } from "./item"
+import { nextOpen, openOccurrences } from "./open"
 import type { AccountState, MoneySnapshot } from "./snapshot"
+
+/*
+ * What is planned to pay back what is open with somebody. Only what was said is stored. What is left
+ * of it is worked out here each time, from what was paid between the two since, and nothing else says
+ * what a payment is for.
+ */
+
+/** Something that was planned once to pay somebody back, as it was said. */
+export interface Plan extends Pick<
+  Item,
+  "id" | "accountId" | "toAccountId" | "amount" | "startsOn"
+> {
+  /** The moment at which this amount was said. What was paid before it is not of it. */
+  since: number
+  /** When it ended, or another amount was said in its place. What was paid until then stays of it. */
+  until: number | null
+}
+
+/** An entry that moves what is open with somebody. */
+export interface Payment extends Pick<
+  Entry,
+  "id" | "kind" | "accountId" | "toAccountId" | "amount"
+> {
+  /** The moment from which it is one. */
+  since: number
+  /** The day of that moment. */
+  on: DateKey
+}
+
+interface Paid {
+  /** What was paid of it, whatever is open. */
+  paid: Paise
+  /** What is still to be paid of it. */
+  left: Paise
+  /** The day on which a part of it was paid last. */
+  lastPaid: DateKey | null
+}
+
+type Held = Pick<MoneySnapshot, "items" | "plans" | "payments"> & {
+  accounts: readonly Pick<AccountState, "account" | "balance">[]
+}
+type Transfer = Pick<Item, "id" | "entryKind" | "accountId" | "toAccountId" | "amount" | "rule">
+
+/** The person of a transfer between you, with what it does to what is open. Null for any other. */
+function withPerson(
+  { accounts }: Pick<Held, "accounts">,
+  { accountId, toAccountId }: Pick<Item, "accountId" | "toAccountId">,
+) {
+  const [one, other] = accounts.filter(
+    ({ account: { id, holder } }) =>
+      holder === "person" && (id === accountId || id === toAccountId),
+  )
+  if (one === undefined || other !== undefined) return null
+  return { ...one, way: one.account.id === toAccountId ? 1 : -1 }
+}
+
+/** By the day, and on one day what was said first. */
+const inOrder = (one: Plan, other: Plan) =>
+  one.startsOn.localeCompare(other.startsOn) ||
+  one.since - other.since ||
+  (one.id < other.id ? -1 : 1)
+
+/**
+ * What is left of each plan. Each payment, in the order in which they were stored, goes to the plan
+ * with the earliest day of those that were there by then, and what is over to the next one. All plans
+ * with one person never pay more than is open, and the latest gives way first.
+ */
+export function leftOfPlans({
+  plans,
+  payments,
+  accounts,
+}: Omit<Held, "items">): ReadonlyMap<string, Paid> {
+  const all = plans.toSorted(inOrder).flatMap((plan) => {
+    const between = withPerson({ accounts }, plan)
+    if (between === null) return []
+    const { account, way } = between
+    return [{ plan, person: account.id, way, paid: 0, lastPaid: null as DateKey | null }]
+  })
+  for (const payment of payments.toSorted((one, other) => one.since - other.since)) {
+    for (const person of new Set(all.map((one) => one.person))) {
+      const change = changeOf(payment, person)
+      let over = Math.abs(change)
+      for (const one of all) {
+        const { since, until, amount } = one.plan
+        const isThere = since < payment.since && (until === null || payment.since <= until)
+        const takes = Math.min(over, amount - one.paid)
+        if (one.person !== person || one.way !== Math.sign(change) || !isThere || takes === 0)
+          continue
+        one.paid += takes
+        one.lastPaid = payment.on
+        over -= takes
+      }
+    }
+  }
+  const open = new Map(accounts.map(({ account, balance }) => [account.id, balance]))
+  return new Map(
+    all.map(({ plan, person, way, paid, lastPaid }) => {
+      const balance = open.get(person) ?? 0
+      const rest = plan.until === null ? plan.amount - paid : 0
+      const left = Math.min(rest, Math.max(0, 0 - balance * way))
+      open.set(person, balance + way * left)
+      return [plan.id, { paid, left, lastPaid }]
+    }),
+  )
+}
+
+/** The same facts, where each plan has what is left of it as its amount. */
+export function withPlans<S extends Held>(facts: S): S {
+  if (facts.plans.length === 0) return facts
+  const all = leftOfPlans(facts)
+  return {
+    ...facts,
+    items: facts.items.map((state) => {
+      const amount = all.get(state.item.id)?.left
+      return amount === undefined ? state : { ...state, item: { ...state.item, amount } }
+    }),
+  }
+}
+
+/** What was paid between two people, once an entry comes, changes or goes. */
+export function paymentsAfter(
+  {
+    plans,
+    payments,
+    accounts,
+    today,
+  }: Pick<MoneySnapshot, "plans" | "payments" | "accounts" | "today">,
+  { before, after }: { before?: Entry | undefined; after?: Entry | undefined },
+): readonly Payment[] {
+  if (plans.length === 0) return payments
+  const others = payments.filter(({ id }) => id !== before?.id && id !== after?.id)
+  const isPerson = (id: string) =>
+    accounts.some(({ account }) => account.id === id && account.holder === "person")
+  if (after === undefined || after.date > today || !movesAlike(after, after, isPerson))
+    return others
+  if (before === undefined || !movesAlike(before, after, isPerson)) {
+    // The server stores it after everything that is there.
+    return [...others, { ...after, since: Number.MAX_SAFE_INTEGER, on: today }]
+  }
+  // One that is not known here is older than every plan.
+  const known = payments.find(({ id }) => id === before.id)
+  return known ? [...others, { ...after, since: known.since, on: known.on }] : others
+}
+
+/** How much a transfer can still pay back, and of what. */
+export interface Room {
+  name: string
+  open: Paise
+  most: Paise
+}
+
+/**
+ * How much of what is open with somebody has no plan yet. Null for a transfer that is no plan: it
+ * repeats, goes between two people, or does not bring what is open closer to nothing.
+ */
+export function roomFor(facts: Held, item: Transfer): Room | null {
+  if (item.entryKind !== "move" || item.rule.repeats !== "once") return null
+  const between = withPerson(facts, item)
+  if (between === null) return null
+  const { account, balance, way } = between
+  const open = 0 - balance * way
+  if (open <= 0) return null
+  const others = facts.items
+    .filter((state) => state.item.since !== null && state.item.id !== item.id)
+    .filter((state) => withPerson(facts, state.item)?.account.id === account.id)
+  const planned = others.reduce((sum, state) => sum + state.item.amount, 0)
+  return { name: account.name, open, most: open - planned }
+}
+
+/** Why it cannot be planned, in the words of the form. Null when it can. */
+export function tooMuchText(
+  facts: Held,
+  item: Transfer,
+  write: (amount: Paise) => string,
+): string | null {
+  const room = roomFor(facts, item)
+  if (room === null || item.amount <= room.most) return null
+  const { name, open, most } = room
+  if (most === open) return `${write(open)} is open with ${name}`
+  return most > 0
+    ? `${write(most)} with ${name} has no day yet`
+    : `All that is open with ${name} is planned`
+}
+
+/**
+ * Whether an entry is all of what it was filled in for: all that is open with a person, or what is
+ * left of a plan, by the id of either.
+ */
+export function isAllOf(facts: Held, id: string, entry: Entry): boolean {
+  const state = facts.accounts.find(({ account }) => account.id === id)
+  if (state !== undefined) return state.balance + changeOf(entry, id) === 0
+  const item = facts.items.find((one) => one.item.id === id)?.item
+  if (item === undefined || item.since === null || item.amount !== entry.amount) return false
+  return (
+    withPerson(facts, item)?.way === withPerson(facts, entry)?.way &&
+    withPerson(facts, item)?.account.id === withPerson(facts, entry)?.account.id
+  )
+}
 
 /** Something that is planned to pay back what is open with a person. */
 export interface PayingBack {
@@ -27,9 +225,9 @@ export const payingBack = (
   items
     .flatMap((state): PayingBack[] => {
       const { entryKind: kind, accountId, toAccountId, amount } = state.item
-      // One with nothing left stays among the facts until its day is over.
-      if (amount === 0) return []
-      const change = kind === "move" ? changeOf({ kind, accountId, toAccountId, amount }, id) : 0
+      // One with nothing left is over.
+      if (kind !== "move" || amount === 0) return []
+      const change = changeOf({ kind, accountId, toAccountId, amount }, id)
       if (change === 0 || Math.sign(change) === Math.sign(balance)) return []
       const waiting = openOccurrences(state, today, today).map(({ due }) => due)
       const next = nextOpen(state, today)
@@ -37,234 +235,6 @@ export const payingBack = (
       return due === null ? [] : [{ item: state.item, due, waiting, next }]
     })
     .toSorted((one, other) => one.due.localeCompare(other.due))
-
-type Held = Pick<MoneySnapshot, "items" | "today"> & {
-  accounts: readonly Pick<AccountState, "account" | "balance">[]
-}
-
-type Transfer = Pick<Item, "id" | "entryKind" | "accountId" | "toAccountId" | "amount" | "rule">
-
-/** The person of a transfer that happens once, with what it does to what is open with them. */
-function withPerson({ accounts }: Pick<Held, "accounts">, item: Transfer) {
-  const { entryKind: kind, accountId, toAccountId, amount, rule } = item
-  if (kind !== "move" || rule.repeats !== "once") return null
-  const [one, other] = accounts.filter(
-    ({ account }) =>
-      account.holder === "person" && (account.id === accountId || account.id === toAccountId),
-  )
-  // Between two people nobody can say for which of them it is.
-  if (one === undefined || other !== undefined) return null
-  const { id } = one.account
-  return {
-    id,
-    balance: one.balance,
-    change: changeOf({ kind, accountId, toAccountId, amount }, id),
-  }
-}
-
-type Plan = NonNullable<ItemState["plan"]>
-
-/** All that was planned to pay somebody back, with what was said to pay it. */
-const planOf = ({ item, plan }: ItemState): Plan => plan ?? { amount: item.amount, parts: [] }
-const asPlanned = (state: ItemState): ItemState =>
-  state.item.paysBack === null
-    ? state
-    : { ...state, item: { ...state.item, amount: planOf(state).amount } }
-
-type IsPerson = Sides["isPerson"]
-
-const personsIn = ({ accounts }: { accounts: readonly Pick<AccountState, "account">[] }) => {
-  const ids = new Set(
-    accounts.flatMap(({ account }) => (account.holder === "person" ? [account.id] : [])),
-  )
-  return (id: string) => ids.has(id)
-}
-
-/** What was paid of it. What came from or went to somebody else changes nothing between the two. */
-function paidOf(state: ItemState, isPerson: IsPerson): Paise {
-  const { accountId, toAccountId } = state.item
-  return planOf(state)
-    .parts.filter((part) =>
-      isPerson(accountId) ? part.accountId === accountId : part.toAccountId === toAccountId,
-    )
-    .reduce((sum, { amount }) => sum + amount, 0)
-}
-
-/** What nobody has paid of it yet, whatever is open with the person. */
-const restOf = (state: ItemState, isPerson: IsPerson): Paise =>
-  Math.max(0, planOf(state).amount - paidOf(state, isPerson))
-
-/** The one day of something that happens once. Null when that is settled. */
-const openDay = (state: ItemState, today: DateKey): DateKey | null =>
-  openOccurrences(state, today, today)[0]?.due ?? nextOpen(state, today)
-
-/**
- * What is planned to pay somebody back. What was said to pay one is taken from that one. All of them
- * together never pay more than is still open: what was paid beside them, or is owed no more, is taken
- * from them by their days. It is worked out from what was planned each time, so that an entry which is
- * changed or deleted brings it back.
- */
-export function withPaidBack<S extends Held>(snapshot: S): S {
-  const { items, accounts, today } = snapshot
-  if (items.every(({ item }) => item.paysBack === null)) return snapshot
-  const isPerson = personsIn(snapshot)
-  const open = new Map(accounts.map(({ account, balance }) => [account.id, balance]))
-  const pays = new Map<string, Paise>()
-  items
-    .filter(({ item }) => item.paysBack !== null)
-    .map(asPlanned)
-    .flatMap((state) => {
-      const due = openDay(state, today)
-      const rest = restOf(state, isPerson)
-      return due === null ? [] : [{ item: state.item, rest, order: `${due} ${state.item.id}` }]
-    })
-    .sort((one, other) => (one.order < other.order ? -1 : 1))
-    .forEach(({ item, rest }) => {
-      const about = withPerson(snapshot, item)
-      if (item.paysBack === 0 || about === null) {
-        pays.set(item.id, rest)
-        return
-      }
-      const { id, change } = about
-      const left = open.get(id) ?? 0
-      const isBack = Math.sign(left) === -Math.sign(change)
-      const amount = isBack ? Math.min(rest, Math.abs(left)) : 0
-      open.set(id, left + Math.sign(change) * amount)
-      pays.set(item.id, amount)
-    })
-  return {
-    ...snapshot,
-    items: items.map((state) => {
-      if (state.item.paysBack === null) return state
-      const plan = planOf(state)
-      const amount = pays.get(state.item.id) ?? plan.amount
-      return { ...state, item: { ...state.item, amount }, plan }
-    }),
-  }
-}
-
-/** What one entry changes of a plan: `was` before it came, changed or went, and `now` after that. */
-interface PlanStep {
-  was: ItemState
-  now: ItemState
-  /** The entry that pays it now, if there is one. */
-  by: Pick<Entry, "id" | "assumed"> | null
-  /** It takes the place of an assumed payment, and is not less. */
-  inFull?: boolean
-}
-
-/**
- * What is said of the day of a plan after that. It is paid once all of it is, or by time. Less than
- * was paid before opens it again, also when its day had passed with nothing left (`overBy`), but not
- * when somebody skipped it. Null when what was said of it holds: a part says nothing, as what is left
- * is worked out. One that has ended, or was moved to another day, has no day of its own.
- */
-export function dayOfPlan(
-  { was, now, by, inFull = false }: PlanStep,
-  isPerson: IsPerson,
-): Settlement | null {
-  const { id: itemId, startsOn: date, endsOn } = now.item
-  if (endsOn !== null && endsOn < date) return null
-  const known = now.settlements.find((one) => one.date === date)
-  const [before, rest] = [restOf(was, isPerson), restOf(now, isPerson)]
-  const reopened = { itemId, date, result: "reopened", transactionId: null } as const
-  const paidBy = ({ id }: Pick<Entry, "id">) =>
-    ({ itemId, date, result: "paid", transactionId: id }) as const
-  if (known === undefined || known.result === "reopened") {
-    return by && (rest === 0 || inFull || by.assumed) ? paidBy(by) : null
-  }
-  if (known.result === "skipped") return null
-  if (rest > before) return reopened
-  const { parts } = planOf(now)
-  if (parts.some(({ id }) => id === known.transactionId)) return null
-  // The entry that ended it is gone, and what the others pay is all of it still.
-  const payer = by ?? parts.at(-1)
-  return payer ? paidBy(payer) : reopened
-}
-
-/** A plan once `before` pays nothing of it any more, and `after` does. */
-export const withPart = (state: ItemState, before: Part | null, after: Part | null): ItemState => {
-  const plan = planOf(state)
-  const parts = plan.parts.filter(({ id }) => id !== before?.id && id !== after?.id)
-  return { ...state, plan: { ...plan, parts: after === null ? parts : [...parts, after] } }
-}
-
-/**
- * Some plans as they stood, for good: somebody said that another payment is something else. So they are
- * paid whatever is open, with what was still to pay.
- */
-export function asItStood(
-  { items, accounts }: Pick<Held, "items" | "accounts">,
-  { today, notFor }: { today: DateKey; notFor: readonly string[] },
-): ReadonlyMap<string, ItemState> {
-  const isPerson = personsIn({ accounts })
-  return new Map(
-    items
-      .filter(({ item }) => notFor.includes(item.id) && (item.paysBack ?? 0) > 0)
-      .filter((state) => state.item.amount > 0 && openDay(state, today) !== null)
-      .map((state) => {
-        const plan = { ...planOf(state), amount: state.item.amount + paidOf(state, isPerson) }
-        return [state.item.id, { ...state, item: { ...state.item, paysBack: 0 }, plan }]
-      }),
-  )
-}
-
-/**
- * What something new pays back: all of it, when that much is open and nothing else is planned to pay
- * it. More than that lends more, and what repeats may be for something else each time. Null for both,
- * so that never too little is taken as planned.
- */
-export function paysBackIn(snapshot: Held, item: Transfer): Paise | null {
-  const about = withPerson(snapshot, item)
-  if (about === null || Math.sign(about.balance) !== -Math.sign(about.change)) return null
-  const planned = snapshot.items
-    .filter((state) => (state.item.paysBack ?? 0) > 0 && state.item.id !== item.id)
-    .filter((state) => openDay(state, snapshot.today) !== null)
-    .filter((state) => withPerson(snapshot, state.item)?.id === about.id)
-    .reduce((sum, state) => sum + state.item.amount, 0)
-  return item.amount <= Math.abs(about.balance) - planned ? item.amount : null
-}
-
-/** What is still to be paid back with an item. Null when it is for something else, or not known. */
-export const leftToPayBack = ({ items }: Pick<Held, "items">, itemId: string): Paise | null =>
-  items.find(({ item }) => item.id === itemId && item.paysBack !== null)?.item.amount ?? null
-
-/** What was paid of one that is there, as far as that counts for what it is changed to. */
-export function paidOfPlan(
-  snapshot: Held,
-  change: Pick<Item, "id" | "accountId" | "toAccountId">,
-): Paise {
-  const state = snapshot.items.find(({ item }) => item.id === change.id && item.paysBack !== null)
-  return state === undefined
-    ? 0
-    : paidOf({ ...state, item: { ...state.item, ...change } }, personsIn(snapshot))
-}
-
-/** What was planned to pay somebody back and has nothing left to pay, with its day. */
-export const paidOff = ({ items, today }: Pick<Held, "items" | "today">) =>
-  items
-    .filter(({ item }) => item.paysBack !== null && item.amount === 0)
-    .map(asPlanned)
-    .map((state) => ({
-      ...{ item: state.item, plan: state.plan },
-      waiting: openOccurrences(state, today, today).map(({ due }) => due),
-      next: nextOpen(state, today),
-    }))
-
-/**
- * What is said of the day of a plan that passed with nothing left. Its last part has paid it, so that
- * it comes back when a part becomes less. Without one it is skipped, as when somebody says so.
- */
-export function overBy(
-  { parts = [] }: Partial<Pick<Plan, "parts">>,
-  settlements: readonly Pick<Settlement, "transactionId">[],
-): Pick<Settlement, "result" | "transactionId"> {
-  const pays = new Set(settlements.map(({ transactionId }) => transactionId))
-  const last = parts.findLast(({ id }) => !pays.has(id))
-  return last
-    ? { result: "paid", transactionId: last.id }
-    : { result: "skipped", transactionId: null }
-}
 
 /** Somebody with whom something is open. */
 export interface OpenPerson {

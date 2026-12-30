@@ -48,7 +48,7 @@ export function guessSteps(
 
 /** An entry that the rules of money made, as it is stored. */
 export const asRow = (entry: Entry, row: StoredEntry | null): StoredEntry => ({
-  ...(row ?? { ...newRow(entry.id), clientId: null }),
+  ...(row ?? { ...newRow(entry.id), clientId: null, personSince: null }),
   ...entry,
 })
 

@@ -5,10 +5,10 @@ import type { EntryInput, EntrySaved, SettlePersonInput } from "../domain"
 import { entryChange } from "./after"
 import { factsOf } from "./facts"
 import { accountStates } from "./listed"
-import { endWholly } from "./paying-back"
 import type { StoredLists } from "./ports"
 import { gone } from "./rows"
 import { entryToStore, type EntryPorts } from "./save-entry"
+import { endWholly } from "./settlements"
 import { nothingStored, storeMoney } from "./store"
 
 /** What is open with a person, in the lists as they are now. */
@@ -33,8 +33,8 @@ const asSeen = (ends: SettlePersonInput["ends"]): string =>
 
 /**
  * "Call it even": what a person owes you becomes an expense, and what you owe them income, so that
- * nothing is open. What was planned to pay it back would turn the balance round, so it ends in the
- * same change, and one Undo takes back both.
+ * nothing is open. It pays what was planned once. What repeats would turn the balance round, so it ends
+ * in the same change, and one Undo takes back both.
  */
 export const makeSettlePerson =
   ({ money, commit }: EntryPorts): UseCase<SettlePersonInput, EntrySaved> =>
@@ -51,7 +51,10 @@ export const makeSettlePerson =
     if (isStored) return nothingStored(stored, [personId], today)
     const now = planned.map(({ item, due }) => ({ itemId: item.id, due, amount: item.amount }))
     if (open !== balance || asSeen(now) !== asSeen(ends)) throw movedVersion()
-    const ended = planned.flatMap((one) => endWholly(stored, one, context))
+    const ended = planned.flatMap((one) => {
+      const row = stored.items.find((item) => item.id === one.item.id && item.since === null)
+      return row === undefined ? [] : endWholly(stored, row, one, context)
+    })
     const changes = [...ended, entryChange({ before, after })]
     return storeMoney({ commit }, stored, { changes, from, label: person.name }, context)
   }

@@ -1,4 +1,5 @@
 import type { ListedPerson, MoneyLists } from "@/modules/money/domain"
+import type { Item } from "@/modules/timeline/domain"
 import type { DateKey } from "@/shared/date"
 import { blankDraft, type Draft } from "./draft"
 import { keypadOf } from "./keypad"
@@ -16,6 +17,19 @@ export function draftToPayBack(
     ...blankDraft({ id, mode: "move", today, accountId: isOwed ? personId : bank }),
     accountChosen: true,
     toAccountId: isOwed ? bank : personId,
-    ...(how === "all" && { keypad: keypadOf(Math.abs(balance)), filled: true }),
+    ...(how === "all" && {
+      ...{ keypad: keypadOf(Math.abs(balance)), filled: true },
+      paysOff: { openId: personId, note: "" },
+    }),
   }
 }
+
+/** The same for what is left of something that was planned to pay somebody back. */
+export const draftForPlan = (
+  { id: openId, accountId, toAccountId, amount, name: note }: Item,
+  { id, today }: { id: string; today: DateKey },
+): Draft => ({
+  ...blankDraft({ id, mode: "move", today, accountId }),
+  ...{ accountChosen: true, toAccountId, keypad: keypadOf(amount), filled: true, note },
+  paysOff: { openId, note },
+})

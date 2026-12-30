@@ -230,7 +230,8 @@ export function afterCheck(
     } else if (row.happened) take({ do: "reopen-date", itemId: id, date })
     else {
       const entry = cappedBy(unchecked, row.entry)
-      if (entry.amount > 0) pay(entry, { beforeOther, settles: { itemId: id, date } })
+      const settles = entry.itemId === null ? null : { itemId: id, date }
+      if (entry.amount > 0) pay(entry, { beforeOther, settles })
     }
   }
   pinned({ before, believed, answered: unchecked }, said).forEach((act) => {

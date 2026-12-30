@@ -46,7 +46,7 @@ export const billWaits: DecisionRule = {
         return (account.id === accountId || account.id === toAccountId) && check.date >= due
       })
     const ofItems = items
-      .filter(({ item }) => !mustBeConfirmed(item, sides))
+      .filter(({ item }) => item.since === null && !mustBeConfirmed(item, sides))
       .flatMap((state) => {
         const { id: itemId, name, accountId: fromId } = state.item
         return openOccurrences(state, today, today)

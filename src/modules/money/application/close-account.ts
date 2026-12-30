@@ -16,7 +16,7 @@ import { settlementSteps } from "./after"
 import { askGoalsOf } from "./goals"
 import { toLists } from "./listed"
 import { endPayment, goOn, paymentsOf, resumePayment } from "./loan-payment"
-import { endPaidOff } from "./paying-back"
+import { endPlansOf } from "./plans"
 import type { MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
 import { seen } from "./rows"
 
@@ -112,7 +112,7 @@ export const makeCloseAccount =
       for (const item of paymentsOf(stored, id).filter(({ status }) => status === "active")) {
         changes.push(endPayment(stored, item, today))
       }
-      changes.push(...endPaidOff(stored, id, context))
+      changes.push(...endPlansOf(stored, id, context))
     } else {
       changes.push(...removeAll(stored, before, await money.statementsAbout(id)))
     }

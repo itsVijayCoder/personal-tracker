@@ -2,13 +2,16 @@ import { type MoneyLists, nameKey, shortName, transferName } from "@/modules/mon
 import {
   type Item,
   longestGap,
+  type MoneySnapshot,
   occurrences,
   type Rule,
   ruleFor,
   type SaveItemInput,
+  tooMuchText,
 } from "@/modules/timeline/domain"
 import { addDays, type DateKey } from "@/shared/date"
 import { invariant } from "@/shared/invariant"
+import type { Paise } from "@/shared/money"
 import { type Draft, isForSubscription, linkOf, toEntry } from "./draft"
 import { paysBackName, wayBack } from "./pay-back"
 
@@ -54,7 +57,11 @@ function comesBack(draft: Draft, lists: MoneyLists, today: DateKey) {
  * What is sent for something planned. One that repeats from a day that has come is an entry of that
  * day too, and so is one that comes back. Only for a draft that nothing is missing from.
  */
-export function toItem(draft: Draft, lists: MoneyLists, today: DateKey): SaveItemInput {
+export function toItem(
+  draft: Draft,
+  lists: MoneyLists,
+  today: DateKey,
+): SaveItemInput & Pick<Item, "amount"> {
   const entry = toEntry(draft)
   const { id, kind, accountId, toAccountId, goalId, amount, categoryId, date } = entry
   invariant(kind !== "back" && entry.version === 0, "a refund or an old entry that is planned")
@@ -77,3 +84,13 @@ export function toItem(draft: Draft, lists: MoneyLists, today: DateKey): SaveIte
     ...(!isAhead && { entry }),
   }
 }
+
+/** Why a day to pay somebody back cannot be planned like this. Null when it can. */
+export const tooMuchPlanned = (
+  draft: Draft,
+  { lists, snapshot }: { lists: MoneyLists; snapshot: MoneySnapshot },
+  write: (amount: Paise) => string,
+): string | null =>
+  draft.date > snapshot.today
+    ? tooMuchText(snapshot, toItem(draft, lists, snapshot.today), write)
+    : null

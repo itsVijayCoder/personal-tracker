@@ -110,7 +110,7 @@ export function newPayment(loanId: string, terms: Terms, after: DateKey): Stored
     endsOn: null,
     isMainIncome: false,
     trialEnds: null,
-    paysBack: null,
+    since: null,
     tracksUse: false,
     cancelUrl: null,
     status: "active",
@@ -221,7 +221,7 @@ export function endPayment({ settlements }: Settled, item: StoredItem, today: Da
  * `terms` what it costs from now on, where that is something else.
  */
 export function resumePayment(
-  stored: Pick<StoredLists, "items" | "settlements" | "parts">,
+  stored: Pick<StoredLists, "items" | "settlements">,
   payments: readonly [StoredItem, ...StoredItem[]],
   {
     today,

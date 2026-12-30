@@ -6,12 +6,12 @@ import { ChoicePills } from "@/components/patterns/choice-pills"
 import { FormField } from "@/components/patterns/form-field"
 import { SettingRow } from "@/components/patterns/setting-row"
 import { SheetForm } from "@/components/patterns/sheet-form"
+import { useWriteAmount } from "@/components/patterns/use-write-amount"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { mayPay } from "@/modules/entry/domain"
 import { mayHaveGoal, type MoneyLists } from "@/modules/money/domain"
-import type { DateKey } from "@/shared/date"
-import { lastDayAhead, type Repeating } from "../domain"
+import { lastDayAhead, type MoneySnapshot, type Repeating } from "../domain"
 import { CategoryChoice } from "./category-choice"
 import { CancelLink, HowOften } from "./how-often"
 import {
@@ -31,7 +31,7 @@ const accountLabels = { out: "Paid with", in: "Into", move: "From" } as const
 interface ItemFormProps {
   about: Repeating | NewKind
   lists: MoneyLists
-  today: DateKey
+  snapshot: MoneySnapshot
   hasMainIncome: boolean
   onDone: () => void
   /** What takes it away. */
@@ -39,14 +39,23 @@ interface ItemFormProps {
 }
 
 /** Everything about something that repeats, or that happens once on a day to come. */
-export function ItemForm({ about, lists, today, hasMainIncome, onDone, children }: ItemFormProps) {
+export function ItemForm({
+  about,
+  lists,
+  snapshot,
+  hasMainIncome,
+  onDone,
+  children,
+}: ItemFormProps) {
+  const { today } = snapshot
+  const write = useWriteAmount()
   const before = typeof about === "string" ? null : about
   const [draft, setDraft] = useState<ItemDraft>(() =>
     typeof about === "string" ? newItem(about, { lists, today, hasMainIncome }) : startItem(about),
   )
   const [tried, setTried] = useState(false)
   const save = useSaveItem()
-  const { problems: all, input } = checkItem(draft, { before, lists, today })
+  const { problems: all, input } = checkItem(draft, { before, lists, snapshot, write })
   const problems = tried ? all : {}
   const change = (part: Partial<ItemDraft>) => {
     setDraft((now) => ({ ...now, ...part }))

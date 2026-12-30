@@ -192,8 +192,6 @@ export function storedAfter(
   const touching = (ids: ReadonlySet<string>, rows: readonly StoredEntry[]) =>
     rowsAfter(rows, past).filter((entry) => sidesOf(entry).some((id) => ids.has(id)))
   const cardEntries = touching(cards, stored.cardEntries)
-  const items = rowsAfter(stored.items, itemSteps(changes))
-  const plans = new Set(items.flatMap(({ id, paysBack }) => (paysBack === null ? [] : [id])))
 
   const known = new Map([...stored.checks, ...stored.cardChecks].map((one) => [one.id, one]))
   const allChecks = rowsAfter([...known.values()], looks)
@@ -238,8 +236,8 @@ export function storedAfter(
     ...stored,
     ...{ accounts, checks, sums, cardEntries },
     statements: rowsAfter(stored.statements, statementSteps(changes)),
-    items,
-    parts: rowsAfter(stored.parts, past).filter(({ itemId }) => plans.has(itemId ?? "")),
+    items: rowsAfter(stored.items, itemSteps(changes)),
+    payments: rowsAfter(stored.payments, past),
     settlements: rowsAfter(stored.settlements, settlementSteps(changes)),
     goals: rowsAfter(stored.goals, goalSteps(changes)),
     goalSums: goalSumsAfter(stored.goalSums, moved),

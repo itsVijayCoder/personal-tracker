@@ -1,10 +1,4 @@
-import {
-  assumedPayments,
-  overBy,
-  paidOff,
-  type StoredItem,
-  withTimePassed,
-} from "@/modules/timeline/domain"
+import { assumedPayments, type StoredItem } from "@/modules/timeline/domain"
 import type { Change } from "@/shared/commit"
 import type { DateKey } from "@/shared/date"
 import { AppError } from "@/shared/errors"
@@ -16,10 +10,11 @@ import { cardsIn } from "./cards"
 import { reopenLeftOver } from "./close-account"
 import { factsOf } from "./facts"
 import { goalsKept } from "./goals"
+import { endPlan, plansOver } from "./plans"
 import type { MoneyPorts, MoneyRows } from "./ports"
 import { entryOfItem } from "./settle"
 import { settlementChange } from "./settlements"
-import { asGoalsGo, followersOf } from "./store"
+import { asItIsStored, followersOf } from "./store"
 
 /** So many at a time stay within the statements of one request. The next run takes the others. */
 const atOnce = 15
@@ -53,25 +48,20 @@ function openAgain(...given: Parameters<typeof reopenLeftOver>): Change<MoneyRow
  * assumed for the bills of cards to what the facts say. Income waits for a person, and so does what
  * somebody said is not paid yet. A transfer to a card whose bill is taken as paid may be for that
  * bill. So its date is opened for a person as well. A goal that more is taken out of than it holds
- * then holds nothing.
+ * then holds nothing. It pays nobody back, and only puts away what was paid back long ago.
  */
 export const makeAssumeBills =
   ({ money, commit }: MoneyPorts): UseCase<unknown, { settled: number }> =>
   async (_input, context) => {
     const { today, now } = context
     const stored = await money.lists(today)
-    const facts = factsOf(stored, today)
-    const due = assumedPayments(facts)
+    const due = assumedPayments(factsOf(stored, today))
       .slice(0, atOnce)
       .map(({ item, due: date, amount }) => ({
         ...{ item, date },
         payment: entryOfItem(item, { amount, date, assumed: true, now }),
       }))
-    // A day that passed with nothing left to pay back is over, or it would pay the next debt.
-    const over = paidOff(withTimePassed(facts, now, atOnce))
-      .flatMap(({ item, plan, waiting }) => waiting.map((date) => ({ item, plan, date })))
-      .filter(({ date }) => date < today)
-      .slice(0, atOnce - due.length)
+    const over = plansOver(stored, context).slice(0, atOnce - due.length)
     const all = due.map(({ payment }) => payment)
     const payments = withoutDoubtful(all, cardsIn(stored, today), today)
     const rowOf = (id: string): StoredItem => {
@@ -80,7 +70,7 @@ export const makeAssumeBills =
       return row
     }
     // One table after the other, as each change of table is a statement of its own.
-    const changes = asGoalsGo(stored, [
+    const given = [
       ...payments.map((after) => entryChange({ before: null, after })),
       ...due.map(({ item, date, payment }) => {
         const settled = payments.includes(payment)
@@ -88,14 +78,9 @@ export const makeAssumeBills =
           : ({ date, result: "reopened", transactionId: null } as const)
         return settlementChange(stored, rowOf(item.id), null, settled, context)
       }),
-      ...over.map(({ item, plan, date }) => {
-        const [before = null] = stored.settlements.filter(
-          (one) => one.itemId === item.id && one.date === date,
-        )
-        const settled = { date, ...overBy(plan ?? {}, stored.settlements) }
-        return settlementChange(stored, rowOf(item.id), before, settled, context)
-      }),
-    ])
+      ...over.map(endPlan),
+    ]
+    const changes = asItIsStored(stored, given, context)
     const { after, whole, following, guesses, balances } = followersOf(stored, changes, today)
     const opened = openAgain(after, { changes, balances }, today)
     // Nobody is there to say which goal it came from. Plan asks for as long as it is not said.

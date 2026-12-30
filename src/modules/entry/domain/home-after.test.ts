@@ -83,11 +83,7 @@ async function agrees(given: Draft, amount: number, ...actions: DraftAction[]) {
   const draft = { ...acted, keypad: keypadOf(amount) }
   const { match, paysBill } = askedOf(draft, home.snapshot)
   const after = entryIn(draft, home.snapshot)
-  const promised = homeAfter(
-    home,
-    { before: draft.editing, after, match, paysBill, notFor: draft.notFor },
-    lists,
-  )
+  const promised = homeAfter(home, { before: draft.editing, after, match, paysBill }, lists)
   const sent = sendingOf(draft, lists, home.snapshot)
   if (sent.as === "settle") await app.settle(sent.input)
   else await app.saveEntry(entrySent(sent as { as: "entry"; input: EntryInput }))
@@ -154,7 +150,7 @@ describe("Home once an entry is stored", () => {
     const before = await stored("new")
     const promised = homeAfter(
       home,
-      { before, after: null, match: null, paysBill: undefined, notFor: [] },
+      { before, after: null, match: null, paysBill: undefined },
       lists,
     )
     await app.removeEntry({ id: before.id, version: before.version })

@@ -43,7 +43,7 @@ export const item = (change: Partial<Item> = {}): Item => ({
   endsOn: null,
   isMainIncome: false,
   trialEnds: null,
-  paysBack: null,
+  since: null,
   ...change,
 })
 
@@ -145,6 +145,8 @@ export const snapshot = ({
 }: Given = {}): MoneySnapshot => ({
   ...{ today, accounts },
   items: [],
+  plans: [],
+  payments: [],
   details: {},
   cards: cardsOf(accounts, bills),
   assumed: [],
@@ -187,6 +189,8 @@ export function snapshotOf(history: History, isOver = overAt): MoneySnapshot {
     today,
     settings,
     items,
+    plans: [],
+    payments: [],
     details: {},
     mainIncome: mainIncomeOf(items, today),
     accounts: accounts.flatMap((account): AccountState[] => {

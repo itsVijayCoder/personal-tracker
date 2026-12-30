@@ -3,7 +3,7 @@ import {
   isLoanPayment,
   stillHappens,
   type StoredItem,
-  withPaidBack,
+  withPlans,
 } from "@/modules/timeline/domain"
 import { invariant } from "@/shared/invariant"
 import type { DateKey } from "@/shared/date"
@@ -28,7 +28,7 @@ import {
   withSums,
 } from "../domain"
 import { upToDate } from "./cards"
-import { stateOf } from "./items"
+import { plansIn, stateOf } from "./items"
 import { loanIn, paymentsOf } from "./loan-payment"
 import type { StoredLists } from "./ports"
 
@@ -148,7 +148,7 @@ export function toLists(rows: StoredLists, today: DateKey): MoneyLists {
   const planned = stored.items
     .filter(({ status }) => status === "active")
     .map((item) => stateOf(stored, item, today))
-  const open = withPaidBack({ today, items: planned, accounts: [...states.values()] })
+  const open = withPlans({ items: planned, accounts: [...states.values()], ...plansIn(stored) })
   const openIds = new Set(
     open.items.filter((state) => stillHappens(state, today)).map(({ item }) => item.id),
   )

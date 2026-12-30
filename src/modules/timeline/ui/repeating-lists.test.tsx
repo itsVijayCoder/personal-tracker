@@ -142,7 +142,11 @@ describe("a subscription", () => {
     await press("Save changes")
     await gone("Films")
     await expect.poll(message).toBe("Films saved")
-    expect(saved()).toMatchObject([{ tracksUse: false, amount: 649_00, startsOn: "2027-01-09" }])
+    // Nobody typed an amount, so the one that is stored stays.
+    expect(saved()).toMatchObject([{ tracksUse: false, startsOn: "2027-01-09" }])
+    expect(saved()[0]).not.toHaveProperty("amount")
+    const items = await behind.app.rows("items")
+    expect(items.filter(({ name }) => name === "Films")).toMatchObject([{ amount: 649_00 }])
     await userEvent.click(row(/Films/))
     await expect.element(sheet("Films")).toBeVisible()
     expect(button("Used it today").elements()).toEqual([])

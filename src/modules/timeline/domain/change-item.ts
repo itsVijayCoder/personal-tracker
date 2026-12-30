@@ -3,8 +3,12 @@ import type { Item, ItemState, StoredItem } from "./item"
 import { changeAhead, firstDate } from "./occurrences"
 import { nextOpen, openOccurrences } from "./open"
 
-/** The date from which a change holds: the first one that is open, today or later. */
+/**
+ * The date from which a change holds: the first one that is open, today or later. What pays somebody
+ * back has one day, and can be changed also once that is over.
+ */
 export const nextToChange = (state: ItemState, today: DateKey): DateKey | null =>
+  (state.item.since === null ? undefined : state.item.startsOn) ??
   openOccurrences(state, today, today).find(({ due }) => due === today)?.due ??
   nextOpen(state, today)
 

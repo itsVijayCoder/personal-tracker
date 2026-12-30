@@ -17,8 +17,9 @@ import { type Change, movedVersion, type Stored } from "@/shared/commit"
 import { addDays, type DateKey } from "@/shared/date"
 import { AppError } from "@/shared/errors"
 import { newId } from "@/shared/id"
+import { invariant } from "@/shared/invariant"
 import type { UseCase } from "@/shared/use-case"
-import type { EntrySaved } from "../domain"
+import { type EntrySaved, movesAlike } from "../domain"
 import { entryChange, storedAfter } from "./after"
 import { answered, toCard } from "./answers"
 import { refuseDoubts } from "./doubts"
@@ -27,10 +28,10 @@ import { itemOf, stateOf } from "./items"
 import { toLists } from "./listed"
 import { teach } from "./learned-words"
 import type { MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
-import { endWholly, isPaidPartly, paysElse, planBack, plansAfter } from "./paying-back"
-import { newRow, refuseProblems, rowToSave, seen } from "./rows"
+import { endPlan, leftOf, planChanges, promisedAt } from "./plans"
+import { isPersonIn, newRow, refuseProblems, rowToSave, seen } from "./rows"
 import { entryToStore } from "./save-entry"
-import { reopenedWith } from "./settlements"
+import { endWholly, reopenedWith } from "./settlements"
 import { nothingStored, storeMoney } from "./store"
 
 type Changes = Change<MoneyRows>[]
@@ -49,8 +50,8 @@ function refuseLoan(row: StoredItem): void {
   }
 }
 
-type Columns = Omit<ItemChange, "status" | "clientId" | "rateBps" | "paysBack">
-type Form = Omit<SaveItemInput, "entry" | "fromGoals">
+type Columns = Omit<ItemChange, "status" | "clientId" | "rateBps" | "since">
+type Form = Omit<SaveItemInput, "entry" | "fromGoals"> & Pick<StoredItem, "amount">
 
 /** The columns that a form fills. Only a subscription has a trial, its use and a link to cancel. */
 function columnsOf(stored: StoredLists, input: Form, before: StoredItem | null): Columns {
@@ -134,12 +135,14 @@ export const makeSaveItem =
     const nothing = () =>
       nothingStored(stored, [known?.row.accountId, known?.row.toAccountId], today)
     const { before, isRepeated } = rowToSave(stored.items, input)
-    const typedColumns = columnsOf(stored, input, before)
-    // Something new may pay back what the entry that comes with it lends.
-    const columns =
-      before === null
-        ? { ...typedColumns, paysBack: null }
-        : planBack(stored, typedColumns, before, context)
+    const isPlan = before !== null && before.since !== null
+    // What is left of a plan is known here, and may be another amount than a form still shows.
+    const left = isPlan ? leftOf(stored, before, context) : before?.amount
+    if (left === 0) throw new AppError("rule", "This is over. Add a new one instead.")
+    const amount = input.amount ?? left
+    invariant(amount !== undefined, "something new without an amount")
+    const form = { ...input, amount }
+    const columns = columnsOf(stored, form, before)
     if (isRepeated) {
       const row = stored.items.find(({ id }) => id === input.id)
       if (row?.startsOn === columns.startsOn && isSameAs(row, columns)) return nothing()
@@ -148,40 +151,67 @@ export const makeSaveItem =
         "This was saved already. Change it under Bills and subscriptions.",
       )
     }
+    const goes = (one: Pick<StoredItem, "entryKind" | "accountId" | "toAccountId" | "amount">) => ({
+      ...{ kind: one.entryKind, accountId: one.accountId },
+      ...{ toAccountId: one.toAccountId, amount: one.amount },
+    })
+    /** A plan that only its day, name or payer was changed of is what was said before. */
+    const isKept =
+      isPlan &&
+      amount === left &&
+      columns.rule.repeats === "once" &&
+      movesAlike(goes(before), goes(columns), isPersonIn(stored))
     if (before !== null) {
       refuseLoan(before)
       if (before.entryKind !== input.entryKind) {
         throw new AppError("rule", "It cannot become something else. End it and add another one.")
       }
+      const same = isKept ? { ...columns, amount: before.amount } : columns
       // Nothing was changed, or the answer to the change was lost.
       const isThere = stored.items.some(
         (one) =>
           one.seriesId === before.seriesId &&
           one.endsOn === null &&
+          one.status === "active" &&
+          (isKept || one.since === null) &&
           nextToChange(stateOf(stored, one, today), today) === input.startsOn &&
-          one.paysBack === columns.paysBack &&
-          isSameAs(one, columns),
+          isSameAs(one, same),
       )
       if (isThere) return nothing()
       if (stored.items.some(({ id, version }) => id === before.id && version !== before.version)) {
         throw movedVersion()
       }
     }
+    const since =
+      before === null
+        ? null
+        : isKept
+          ? before.since
+          : promisedAt(stored, { ...columns, id: before.id }, context)
     refuseProblems(
-      itemProblems(input, toLists(stored, today), { before: before && itemOf(before), today }),
+      itemProblems(form, toLists(stored, today), {
+        // What pays nobody back any more cannot stay on a day that is over.
+        before: before && { ...itemOf(before), since },
+        today,
+      }),
     )
 
     const seriesId = before?.seriesId ?? input.id
     /** What is stored of the item, once `first` is. */
     const itemAfter = (first: Changes): Changes => {
-      if (before !== null) return changesOf(stored, before, columns, today)
-      const then = storedAfter(stored, first, today)
-      const row: StoredItem = {
-        ...newRow(input.id),
-        ...{ seriesId, endsOn: null, rateBps: null, status: "active", clientId: null },
-        ...planBack(then, columns, null, context),
+      if (before === null) {
+        const row = {
+          ...{ ...newRow(input.id), ...columns, seriesId, endsOn: null, rateBps: null },
+          ...({ status: "active", clientId: null } as const),
+        }
+        const then = storedAfter(stored, first, today)
+        const promised = { ...row, since: promisedAt(then, row, context) }
+        return [{ op: "insert", table: "items", row: promised }]
       }
-      return [{ op: "insert", table: "items", row }]
+      const said = { ...columns, since, amount: isKept ? before.amount : amount }
+      return isPlan
+        ? planChanges(stored, { before, after: { ...before, ...said }, isNew: !isKept }, context)
+        : changesOf(stored, before, said, today)
     }
     const others = input.isMainIncome ? unmarkOthers(stored, seriesId, today) : []
     const typed = entry && entryToStore(stored, known, entry, context)
@@ -202,12 +232,7 @@ export const makeSaveItem =
     )
     const step = { before: was, after }
     refuseDoubts(stored, step, { today, notFor: entry?.notFor })
-    const first = [
-      ...plansAfter(stored, [step], context),
-      entryChange(step),
-      ...paysElse(stored, { notFor: entry?.notFor, gone: was ? [was] : [] }, context),
-      ...teach(stored, step.before, step.after),
-    ]
+    const first = [entryChange(step), ...teach(stored, step.before, step.after)]
     return storeMoney(
       { commit },
       stored,
@@ -217,8 +242,9 @@ export const makeSaveItem =
   }
 
 /**
- * Ends what repeats: nothing of it is due after today. What was due stays, and so does an open date
- * that has come, but not in a trial, where nothing is charged. One that has no past at all is deleted.
+ * Ends what was planned to pay somebody back for good, also when its day has come. Ends what repeats
+ * so that nothing of it is due after today: what was due stays, and so does an open date that has come,
+ * but not in a trial, where nothing is charged. One that has no past at all is deleted.
  */
 export const makeEndItem =
   ({
@@ -233,10 +259,14 @@ export const makeEndItem =
     const stored = await money.lists(today)
     const row = seen(stored.items, given)
     refuseLoan(row)
+    const about = { label: row.name, undo: true }
+    if (row.since !== null) {
+      const changes = row.status === "ended" ? [] : [endPlan(row)]
+      return { ...(await commit.commit(changes, about, context)), deleted: false }
+    }
     const state = stateOf(stored, row, today)
     const isAhead = neverHappened(state, today) && firstDate(state.item) > today
-    const about = { label: row.name, undo: true }
-    const isUsed = stored.uses.some(({ itemId }) => itemId === row.id) || isPaidPartly(stored, row)
+    const isUsed = stored.uses.some(({ itemId }) => itemId === row.id)
     if (isAhead && !isUsed) {
       const change = { op: "delete", table: "items", before: row } as const
       return { ...(await commit.commit([change], about, context)), deleted: true }
@@ -244,7 +274,7 @@ export const makeEndItem =
     const next = nextOpen(state, today)
     const waiting = openOccurrences(state, today, today).map(({ due }) => due)
     if (waiting.length > 0 && isInTrial(row, today)) {
-      const ended = endWholly(stored, { item: row, waiting, next }, context)
+      const ended = endWholly(stored, row, { waiting, next }, context)
       return { ...(await commit.commit(ended, about, context)), deleted: false }
     }
     if (next === null) return { changeId: null, deleted: false }

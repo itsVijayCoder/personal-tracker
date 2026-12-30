@@ -10,7 +10,7 @@ import { knownFrom, type MoneySnapshot, sidesIn, withEntry } from "@/modules/tim
 import type { DateKey } from "@/shared/date"
 import { invariant } from "@/shared/invariant"
 import { type BillOffer, billOffersFor, billPaid } from "./bill-offers"
-import { type Draft, mayNameGoal, toEntry } from "./draft"
+import { cardPaid, type Draft, mayNameGoal, toEntry } from "./draft"
 import { amountOf } from "./keypad"
 import { type Answered, type Match, matchesOf, matchOpened } from "./match-items"
 
@@ -35,12 +35,12 @@ export function entryIn(draft: Draft, snapshot: MoneySnapshot): Entry | null {
 }
 
 function answerOf({ id, asks, isOn }: Match, draft: Draft): Offer["answer"] {
-  const { pays, notFor, repeat, backOn, paysOff } = draft
+  const { pays, notFor, repeat, backOn } = draft
   if (pays === id) return "yes"
   if (notFor.includes(id) || !asks) return "no"
   // Something new that repeats or comes back, or everything that is owed, is not meant to be this
   // one.
-  return isOn && repeat === null && backOn === null && paysOff === null ? "yes" : null
+  return isOn && repeat === null && backOn === null && cardPaid(draft) === null ? "yes" : null
 }
 
 /**
@@ -130,8 +130,6 @@ export interface Paid extends Pick<Asked, "match" | "paysBill"> {
   /** Null shows the figures without it. */
   entry: Entry | null
   before: Entry | null
-  /** The items that it is not for, as somebody said. */
-  notFor: readonly string[]
 }
 
 /**
@@ -140,7 +138,7 @@ export interface Paid extends Pick<Asked, "match" | "paysBill"> {
  */
 export function withPaid(
   snapshot: MoneySnapshot,
-  { entry, before, match, paysBill, notFor }: Paid,
+  { entry, before, match, paysBill }: Paid,
 ): MoneySnapshot {
   const gone = replacedBy(before, match)
   const without = gone.reduce((all, one) => withEntry(all, { before: one }), snapshot)
@@ -161,12 +159,9 @@ export function withPaid(
       cards,
     },
   )
-  const replaced = (match?.replaces ?? []).reduce((sum, { amount }) => sum + amount, 0)
   return withEntry(open, {
     ...(before && { before }),
     after: { ...entry, notForBill, ...(match && { itemId: match.id }) },
     ...(match && { due: match.due }),
-    inFull: replaced > 0 && entry.amount >= replaced,
-    notFor,
   })
 }

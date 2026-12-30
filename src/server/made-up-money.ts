@@ -48,6 +48,7 @@ const entry = (id: string, change: Partial<StoredEntry>): StoredEntry => ({
     nextBill: false,
     notForBill: false,
     clientId: null,
+    personSince: null,
   },
   ...change,
 })
@@ -69,15 +70,15 @@ const rent: StoredItem = {
   ...{ toAccountId: null, name: "rent", amount: 100, categoryId: "house", goalId: null },
   ...{ rule: { repeats: "month", every: 1, day: 5 }, startsOn: "2026-01-05", endsOn: null },
   ...{ isMainIncome: false, trialEnds: null, status: "active", tracksUse: false },
-  ...{ cancelUrl: null, rateBps: null, clientId: null, paysBack: null },
+  ...{ cancelUrl: null, rateBps: null, clientId: null, since: null },
 }
 const toFriend = { kind: "move", toAccountId: "friend", categoryId: null } as const
 const back: StoredItem = {
   ...{ ...rent, ...row("back"), seriesId: "back", entryKind: "move", label: "move", name: "back" },
-  ...{ toAccountId: "friend", categoryId: null, paysBack: 100 },
+  ...{ toAccountId: "friend", categoryId: null, since: 1 },
   ...{ rule: { repeats: "once" }, startsOn: "2026-01-14" },
 }
-const partBack = entry("part back", { ...toFriend, amount: 10, itemId: back.id })
+const partBack = entry("part back", { ...toFriend, amount: 10, personSince: 2 })
 const settled: StoredSettlement = {
   ...{ ...row("settled"), itemId: "rent", date: "2026-01-05", result: "paid" },
   ...{ transactionId: paidRent.id, pastSettled: false },
@@ -130,7 +131,7 @@ const stored: StoredLists = {
   items: [rent, back],
   settlements: [settled],
   assumed: [paidRent],
-  parts: [partBack],
+  payments: [partBack],
   uses: [],
   spentToday: [typed],
   goals: [{ ...named("trip"), target: 100, monthly: null, opening: 0, status: "active" }],
@@ -213,20 +214,14 @@ export async function runMoney(
   await makeGetAccount(ports)({ id: "bank" }, context)
   await makeGetCategory(ports)({ id: "house" }, context)
   await makeSaveEntry(ports)(input({ ...toCard, paysBill: null }), context)
-  await makeSaveEntry(ports)(input({ amount: 90, note: "", notFor: ["rent", "back"] }), context)
+  await makeSaveEntry(ports)(input({ amount: 90, note: "", notFor: ["rent"] }), context)
   await makePayBill(ports)({ ...bill, entry: input(toCard) }, context)
   await makeSettle(ports)(
     { itemId: "rent", date: "2026-01-05", result: "paid", entry: input({}) },
     context,
   )
-  // A part of it, and not the rent.
-  await makeSettle(ports)(
-    {
-      ...{ itemId: "back", date: "2026-01-14", result: "paid" },
-      entry: input({ ...toFriend, amount: 50, notFor: ["rent"] }),
-    },
-    context,
-  )
+  // A part of what is planned with a friend.
+  await makeSaveEntry(ports)(input({ ...toFriend, amount: 50 }), context)
   await makeEndItem(ports)({ id: back.id, version: back.version }, context)
   await makeConfirmStatement(ports)(
     { accountId: "card", statementDate: bill.statementDate, amount: 90, nextBill: [] },

@@ -1,8 +1,9 @@
 "use client"
 
 import { useNotice } from "@/client/stores/notice"
-import { useChange } from "@/client/use-change"
+import { type Asker, useChange } from "@/client/use-change"
 import { dateText } from "@/components/text/day"
+import { moneyContracts } from "@/modules/money/domain"
 import type { DateKey } from "@/shared/date"
 import {
   cancelledText,
@@ -10,6 +11,7 @@ import {
   type ItemDetails,
   type MoneySnapshot,
   type Repeating,
+  type SettleInput,
   timelineContracts,
   usesIn,
 } from "../domain"
@@ -52,7 +54,7 @@ export function useEndItem({ item, details, next }: Repeating, today: DateKey) {
         ? cancelledText({ item, next }, today)
         : deleted
           ? `${name} deleted`
-          : `${name} ended${isDue ? ". What is due already stays" : ""}`,
+          : `${name} ended${isDue && item.since === null ? ". What is due already stays" : ""}`,
   })
   return () => {
     mutate(
@@ -68,15 +70,32 @@ export function useEndItem({ item, details, next }: Repeating, today: DateKey) {
 
 const came = { out: "is paid", in: "came in", move: "is done" } as const
 
-/** Says what became of a date that has come: paid today, at its price, or skipped. */
-export const useSettleItem = ({ next: { item, due } }: Repeating, today: DateKey) =>
-  useChange(timelineContracts.settle, {
+/**
+ * Says what became of a date that has come: paid today, at its price, or skipped. What pays somebody
+ * back is an entry like any other, and is over once it is skipped.
+ */
+export function useSettleItem(
+  { next: { item, due }, details: { version } }: Repeating,
+  today: DateKey,
+) {
+  const { id, name, since, entryKind } = item
+  const done = `${name} ${came[entryKind]}`
+  const { mutate: settle } = useChange(timelineContracts.settle, {
     update,
     message: (_, { result }) =>
-      result === "paid"
-        ? `${item.name} ${came[item.entryKind]}`
-        : `${item.name} skipped for ${dateText(due, today)}`,
-  }).mutate
+      result === "paid" ? done : `${name} skipped for ${dateText(due, today)}`,
+  })
+  const { mutate: payBack } = useChange(moneyContracts.saveEntry, { update, message: () => done })
+  const { mutate: end } = useChange(timelineContracts.endItem, {
+    update,
+    message: () => `${name} skipped`,
+  })
+  if (since === null) return settle
+  return ({ entry }: SettleInput, asker?: Asker) => {
+    if (entry === undefined) end({ id, version }, asker)
+    else payBack({ ...entry, fills: id }, asker)
+  }
+}
 
 export function useLogUse({ item, details }: Repeating, today: DateKey) {
   const { mutate } = useChange(timelineContracts.logUse, {

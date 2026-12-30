@@ -20,16 +20,15 @@ import {
   paysTheSame,
   type StoredEntry,
 } from "../domain"
-import { entryChange, type EntryStep } from "./after"
+import { entryChange } from "./after"
 import { answered, refuseTwice, toCard } from "./answers"
 import { asRow } from "./cards"
 import { itemOf } from "./items"
 import { accountStates } from "./listed"
-import { isPaidPartly, leftFor, paysElse, plansAfter } from "./paying-back"
 import type { MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
 import { gone, isPersonIn } from "./rows"
 import { entryToStore } from "./save-entry"
-import { paysOther, settlementChange, turned } from "./settlements"
+import { settlementChange, turned } from "./settlements"
 import { nothingStored, storeMoney } from "./store"
 
 /** The entry that a date makes by itself, with what is known of the item, as it is stored. */
@@ -75,8 +74,6 @@ function refuseOther(stored: StoredLists, item: StoredItem, entry: EntryInput): 
 const paidAlready = () =>
   new AppError("conflict", "This was paid already. You will find it under All entries.")
 
-const nothingOpen = () => new AppError("rule", "Nothing is open with them any more.")
-
 /**
  * Settles one date of an item: paid, with the entry for it, skipped, or not yet. A payment that
  * was only assumed gives way to the real one, and to both other answers. The entry and what is said
@@ -105,17 +102,12 @@ export const makeSettle =
     )
     const item = stored.items.find(({ id }) => id === itemId)
     if (item === undefined) throw gone()
+    if (item.since !== null) {
+      throw new AppError("rule", "This pays somebody back. Record what was paid as an entry.")
+    }
     const nothing = () => nothingStored(stored, [paidBy?.accountId, paidBy?.toAccountId], today)
     const settled = (transactionId: string | null) =>
       settlementChange(stored, item, settlement, { date, result, transactionId }, context)
-    /**
-     * All of a date is paid by one entry, but one that pays somebody back can be paid in parts. The
-     * entry may have paid a part of another one before, and `answered` is one that it ended.
-     */
-    const paidWith = (steps: readonly EntryStep[], id: string, answered: string | null = null) => [
-      ...(item.paysBack === null ? [settled(id)] : []),
-      ...plansAfter(stored, steps, context, answered),
-    ]
     const store = (
       changes: readonly Change<MoneyRows>[],
       about: { reopens?: readonly BillInput[]; label?: string } = {},
@@ -142,72 +134,46 @@ export const makeSettle =
     if (input === undefined) {
       if (paidBy !== null) return nothing()
       const on = date < today ? date : today
-      const left = leftFor(stored, item, { gone: [], settlement }, context)
-      // The answer to the same request may have been lost.
-      if (left === 0 && isPaidPartly(stored, item)) return nothing()
-      if (left === 0) throw nothingOpen()
-      const about = { amount: left ?? item.amount, date: on, assumed: false, now }
+      const about = { amount: item.amount, date: on, assumed: false, now }
       const planned = entryOfItem(itemOf(item), about)
       const row = { ...planned, amount: takenBy(planned, { stored }, today) }
       refuseTwice(stored, { after: row, oldBills }, today)
-      const step = { before: null, after: row }
-      return store([entryChange(step), ...paidWith([step], row.id)])
+      return store([entryChange({ before: null, after: row }), settled(row.id)])
     }
 
     const isItsOwn = known !== null && known.row.id === paidBy?.id
     const typed = entryToStore(stored, known, input, context, item)
-    const isPartOfIt = item.paysBack !== null && known?.row.itemId === itemId
-    if (typed.isStored && (isItsOwn || isPartOfIt)) return nothing()
-    const paidPart = known?.settlement === null && known.row.itemId !== null ? known.row : null
-    // A part of something else goes on paying that, unless it goes elsewhere now.
-    if (
-      paidPart &&
-      paidPart.itemId !== itemId &&
-      paysTheSame(paidPart, typed.after, isPersonIn(stored))
-    ) {
-      throw paysOther()
-    }
+    if (typed.isStored && isItsOwn) return nothing()
     refuseOther(stored, item, input)
     const opened = isItsOwn ? [] : turned(stored, known, input, context)
-    const ended = opened.length > 0 ? (known?.settlement?.itemId ?? null) : null
     if (paidBy !== null && !isItsOwn && !paidBy.assumed) {
       throw paidAlready()
     }
-    const replacedRows = [isItsOwn ? null : paidBy, known?.row ?? null].filter(
-      (row) => row !== null,
-    )
-    const left = leftFor(stored, item, { gone: replacedRows, settlement }, context)
-    // One that takes the place of an assumed payment pays what that did.
-    if (left === 0 && paidBy === null) throw nothingOpen()
     // One that was there already is among what the loan has.
     if (known === null) {
-      const asked = takenBy(typed.after, { stored, assumed: paidBy }, today)
-      const taken = paidBy === null ? Math.min(asked, left ?? asked) : asked
+      const taken = takenBy(typed.after, { stored, assumed: paidBy }, today)
       if (asExpected && taken < input.amount) {
         const words = "Less is owed on it now. Look at the amount and save it again."
         throw new AppError("conflict", words)
       }
     }
     const { before } = typed
-    const replaced: EntryStep[] =
-      isItsOwn || paidBy === null ? [] : [{ before: paidBy, after: null }]
+    const replaced = isItsOwn || paidBy === null ? [] : [paidBy]
     const { after, reopens } = answered(
       stored,
       {
-        before: [before, ...replaced.map((step) => step.before)].filter((row) => row !== null),
+        before: [before, ...replaced].filter((row) => row !== null),
         after: { ...typed.after, itemId, assumed: false },
         ...{ paysBill: input.paysBill, oldBills },
       },
       today,
     )
-    const step = { before, after }
     return store(
       [
         ...opened,
-        entryChange(step),
-        ...paidWith([...replaced, step], after.id, ended),
-        ...replaced.map(entryChange),
-        ...paysElse(stored, { notFor: input.notFor, gone: replacedRows }, context),
+        entryChange({ before, after }),
+        settled(after.id),
+        ...replaced.map((row) => entryChange({ before: row, after: null })),
       ],
       { reopens },
     )

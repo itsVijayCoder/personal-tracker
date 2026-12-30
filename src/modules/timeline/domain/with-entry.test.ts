@@ -232,33 +232,6 @@ describe("an entry that pays a bill", () => {
     )
   })
 
-  it("that is long settled opens nothing by the day of what it pays back now", () => {
-    const monthly = item({ id: "rent", rule: { repeats: "month", every: 1, day: 25 } })
-    const paid = { itemId: "rent", date: today, result: "paid", transactionId: "now" } as const
-    const rent: ItemState = { item: monthly, settlements: [paid], openFrom: today }
-    const sides = { entryKind: "move", accountId: "bank", toAccountId: "ravi" } as const
-    const back = once(today, { ...sides, id: "back", amount: 900_00, paysBack: 900_00 })
-    const checks = [checked("bank", 40_000_00), checked("ravi", -900_00)]
-    const states = [rent, ...open(back, salary())]
-    const from = snapshotOf(history({ accounts: [bank, ravi], checks, items: states }))
-    const old = entry({ id: "old", itemId: "rent", date: "2026-09-25", amount: 900_00 })
-    const { accountId, toAccountId } = sides
-    const after = {
-      ...old,
-      kind: "move",
-      accountId,
-      toAccountId,
-      date: today,
-      itemId: "back",
-    } as const
-    const said = withEntry(from, { before: old, after, due: today })
-    expect(said.items.map(({ settlements }) => settlements)).toEqual([
-      [paid],
-      [{ itemId: "back", date: today, result: "paid", transactionId: "old" }],
-      [],
-    ])
-  })
-
   it("takes the place of the payment that the app assumed", () => {
     const guess = { ...pays, id: "guess", assumed: true }
     const assumed = withEntry(due, { after: guess, due: today })

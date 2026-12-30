@@ -2,10 +2,12 @@ import * as z from "zod"
 import { dateKey, type DateKey } from "@/shared/date"
 import { id } from "@/shared/id"
 import type { BalanceCheck } from "./balance"
+import { changeOf } from "./effect"
 import type { Entry } from "./entry"
 import { asksGoals } from "./goal-input"
 import { amountInput } from "./limits"
 import type { ListedCategory, MoneyLists } from "./lists"
+import type { StoredEntry } from "./stored"
 
 const mostLetters = 120
 const note = z
@@ -38,6 +40,11 @@ export const entryInput = z
     toBeforeCheck: z.boolean(),
     /** Asked when an entry that paid a bill is of another kind now, or goes to another account. */
     bill: billAnswer.optional(),
+    /**
+     * The person or the plan whose whole amount this is, as the app filled it in and nobody typed
+     * another. When something else is open by now, it is refused.
+     */
+    fills: id.optional(),
     /** The items that somebody was asked about, and that it does not pay. */
     notFor: z.array(id).max(20).optional(),
     /**
@@ -140,6 +147,33 @@ export const paysTheSame = (
   before.toAccountId === after.toAccountId &&
   (before.accountId === after.accountId ||
     !(isPerson(before.accountId) || isPerson(after.accountId)))
+
+type Moves = Pick<Entry, "kind" | "accountId" | "toAccountId" | "amount">
+
+/** Whether an entry goes on moving what is open with a person the way that it did. */
+export const movesAlike = (
+  before: Moves,
+  after: Moves,
+  isPerson: (accountId: string) => boolean,
+): boolean =>
+  [after.accountId, after.toAccountId].some(
+    (id) =>
+      id !== null &&
+      isPerson(id) &&
+      Math.sign(changeOf(before, id)) === Math.sign(changeOf(after, id)),
+  )
+
+/** The moment from which an entry pays a person, or is paid by one. Null when it does neither. */
+export const personSince = (
+  before: (Moves & Pick<StoredEntry, "personSince">) | null,
+  after: Moves,
+  { isPerson, now }: { isPerson: (accountId: string) => boolean; now: number },
+): number | null =>
+  !movesAlike(after, after, isPerson)
+    ? null
+    : before !== null && movesAlike(before, after, isPerson)
+      ? before.personSince
+      : now
 
 type Lists = Pick<MoneyLists, "accounts" | "people" | "categories" | "goals">
 

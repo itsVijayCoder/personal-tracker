@@ -1,1 +1,0 @@
-ALTER TABLE `items` ADD `pays_back` integer;

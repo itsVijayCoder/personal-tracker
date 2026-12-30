@@ -15,6 +15,7 @@ import {
   goalRow,
   idOf,
   itemRow,
+  personRow,
   typeOf,
 } from "../../../../tests/fixtures/lists"
 import { runJob } from "../../../../tests/card-bills/play"
@@ -398,6 +399,32 @@ it("a bill that was still waiting goes out today, unless another day is chosen",
   await press("Save ₹8,000")
   await topIs("Nothing needs you")
   expect(await balance("Main bank")).toBe(42_000_00)
+})
+
+it("what is to be paid back asks once its day has come, and opens what is left of it", async () => {
+  const plan = itemRow("Pay Ravi back", {
+    ...({ entryKind: "move", label: "move" } as const),
+    ...{ accountId: idOf("Main bank"), toAccountId: idOf("Ravi"), amount: 3_000_00, since: 1 },
+    ...{ startsOn: "2026-12-24", rule: { repeats: "once" } },
+  })
+  await putBehind({
+    accounts: [accountRow("Main bank"), personRow("Ravi")],
+    balanceChecks: [
+      checkRow("Main bank", 50_000_00, { date: "2026-12-20" }),
+      checkRow("Ravi", -3_000_00, { date: "2026-12-20" }),
+    ],
+    items: [plan],
+  })
+  await show("Pay Ravi back was due yesterday")
+  await press("It has gone out")
+  await amountIs("₹3,000")
+  await press("Save ₹3,000")
+  await topIs("Nothing needs you")
+  expect(await balance("Ravi")).toBe(0)
+  expect(await behind.app.rows("transactions")).toMatchObject([
+    { date: "2026-12-24", amount: 3_000_00, note: "Pay Ravi back" },
+  ])
+  expect(await behind.app.rows("settlements")).toEqual([])
 })
 
 describe("a payment that nobody was asked about", () => {

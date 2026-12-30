@@ -10,479 +10,542 @@ import {
 } from "../../src/modules/money/domain"
 import {
   afterCheck,
+  type ItemInput,
   knownFrom,
   type MoneySnapshot,
-  openOccurrences,
   payingBack,
   repeatingIn,
   safeToSpend,
   settledDays,
   stillHappens,
+  type StoredItem,
+  withItem,
 } from "../../src/modules/timeline/domain"
 import { addDays, type DateKey } from "../../src/shared/date"
 import { AppError } from "../../src/shared/errors"
 import { newId } from "../../src/shared/id"
-import { accountRow, checkRow, formOf, idOf, itemRow, personRow } from "../fixtures/lists"
-import { categoryOf, startCategories, startTypes } from "../fixtures/lists"
+import { accountRow, categoryOf, checkRow, formOf, idOf, itemRow } from "../fixtures/lists"
+import { personRow, startCategories, startTypes } from "../fixtures/lists"
 import { settingsRow } from "../fixtures/settings"
 import { screensAgree } from "../goals/agree"
 import { checkFor, expectedOn, rowsFor } from "../helpers/check-balance"
 import { type MoneyApp, openMoney } from "../memory/money-app"
 import { cases, time } from "./check-rows"
+import { PlainBooks } from "./plain-repayments"
 
 /*
- * Anything between somebody and two friends, with what is planned to pay it back. What the screen says
- * before an entry is saved is what is stored, and no plan pays more than is open.
+ * Anything between somebody and two friends, with what is planned to pay it back, also from a second
+ * device that shows what was there before. After every step the screen, the server and books that are
+ * kept by hand say the same, and a preview says what is stored then.
  */
 
 const today: DateKey = "2026-12-25"
 const [bank, other] = [idOf("Main bank"), idOf("Other bank")]
-const people = [idOf("Ravi"), idOf("Meena")]
-const [ravi, meena] = people
-if (ravi === undefined || meena === undefined) throw new Error("nobody")
+const [ravi, meena] = [idOf("Ravi"), idOf("Meena")]
+const people = [ravi, meena]
 
 /** Few amounts and near days, so that they often meet. */
 const amount = fc.constantFrom(400_00, 1_000_00, 1_500_00, 2_600_00, 3_000_00)
+const maybe = <T>(one: fc.Arbitrary<T>) => fc.option(one, { nil: null })
+const rarely = <T>(one: fc.Arbitrary<T>) => fc.option(one, { nil: null, freq: 1 })
 /** To them, or from them. */
 const isTo = fc.boolean()
+/** The way that brings what is open to nothing, most of the time. */
+const isBack = fc.constantFrom(true, true, true, true, false)
 const who = fc.constantFrom(ravi, ravi, ravi, meena)
 /** One counts into safe to spend, and the other does not. */
 const mine = fc.constantFrom(bank, bank, other)
-/** What an entry may pay it mostly does, as only that makes parts. */
-const isFor = fc.constantFrom(true, true, true, false)
 const which = fc.nat(3)
-const steps = {
-  plan: fc.record({ do: fc.constant("plan" as const), amount, isTo, who, mine, in: fc.nat(6) }),
-  pay: fc.record({ do: fc.constant("pay" as const), amount, isTo, who, mine, isFor }),
-  edit: fc.record({ do: fc.constant("edit" as const), which, amount, isFor }),
-  /** It was somebody else, or another account of mine. */
-  turn: fc.record({
-    ...{ do: fc.constant("edit" as const), which, amount, isFor },
-    to: fc.constantFrom(ravi, meena, bank, other),
-  }),
-  remove: fc.record({ do: fc.constant("remove" as const), which }),
-  /** To another day, and maybe to another amount or account. */
-  move: fc.record({
-    ...{ do: fc.constant("move" as const), amount: fc.option(amount, { nil: null }), mine },
-    in: fc.integer({ min: 1, max: 9 }),
-  }),
-  /** Of what waits, or of what time has settled. */
-  say: fc.record({ do: fc.constantFrom("not yet" as const, "skip" as const, "settle" as const) }),
-  undo: fc.record({ do: fc.constant("undo" as const) }),
-  even: fc.record({ do: fc.constant("even" as const), who }),
-  end: fc.record({ do: fc.constant("end" as const) }),
-  /** The real figure of the bank, with one answer to all that is asked. */
-  check: fc.record({
-    ...{ do: fc.constant("check" as const), off: amount, isMore: isTo, isPaid: fc.boolean() },
-  }),
-  /** Now and then so long that nothing of today is recent any more. */
-  days: fc.record({
-    do: fc.constant("days" as const),
-    days: fc.oneof({ weight: 5, arbitrary: fc.integer({ min: 1, max: 6 }) }, fc.constant(70)),
-  }),
-}
+/** From a screen that was read before the last thing happened. */
+const isOld = fc.constantFrom(false, false, true)
+const days = fc.oneof(
+  { weight: 8, arbitrary: fc.integer({ min: 1, max: 6 }) },
+  { weight: 1, arbitrary: fc.constantFrom(70, 400) },
+)
+const as = <const T>(what: T) => fc.constant(what)
+const plan = fc.record({ do: as("plan"), amount, isBack, who, mine, in: fc.nat(6) })
 const step = fc.oneof(
-  { weight: 2, arbitrary: steps.plan },
-  { weight: 6, arbitrary: steps.pay },
-  { weight: 3, arbitrary: steps.edit },
-  { weight: 2, arbitrary: steps.turn },
-  { weight: 2, arbitrary: steps.remove },
-  { weight: 2, arbitrary: steps.move },
-  { weight: 5, arbitrary: steps.say },
-  { weight: 2, arbitrary: steps.undo },
-  { weight: 1, arbitrary: steps.even },
-  { weight: 1, arbitrary: steps.end },
-  { weight: 2, arbitrary: steps.check },
-  { weight: 4, arbitrary: steps.days },
+  { weight: 5, arbitrary: plan },
+  { weight: 1, arbitrary: fc.record({ do: as("lend"), amount, isTo, who, in: fc.nat(6) }) },
+  {
+    weight: 7,
+    arbitrary: fc.record({ do: as("pay"), amount, isBack, who, mine, isFor: fc.boolean() }),
+  },
+  /** All that is open, or what is left of a plan, as the app filled it in. */
+  { weight: 4, arbitrary: fc.record({ do: as("fill"), who, which, isAll: fc.boolean(), isOld }) },
+  /** An amount, or somebody else, or another account of mine. */
+  {
+    weight: 5,
+    arbitrary: fc.record({
+      ...{ do: as("edit"), which, amount: maybe(amount) },
+      to: maybe(fc.constantFrom(ravi, meena, bank, other)),
+    }),
+  },
+  /** Only another amount of what was paid last, so that a plan gets some of it back. */
+  {
+    weight: 3,
+    arbitrary: fc.record({ do: as("edit"), which: as(0), amount, to: as(null) }),
+  },
+  { weight: 2, arbitrary: fc.record({ do: as("remove"), which }) },
+  /** Another day, account, amount, person or direction, or it repeats, or does not any more. */
+  {
+    weight: 9,
+    arbitrary: fc.record({
+      ...{ do: as("change"), which, isOld, mine: maybe(mine), amount: rarely(amount) },
+      ...{ in: maybe(fc.nat(9)), who: rarely(who), isTurned: fc.constantFrom(false, false, true) },
+      repeats: fc.constantFrom(null, null, true, false, false),
+    }),
+  },
+  /** It repeats, or does not any more, and nothing else. */
+  {
+    weight: 3,
+    arbitrary: fc.record({
+      ...{ do: as("change"), which, isOld: as(false), mine: as(null), amount: as(null) },
+      ...{ in: maybe(fc.nat(9)), who: as(null), isTurned: as(false), repeats: as("other") },
+    }),
+  },
+  { weight: 2, arbitrary: fc.record({ do: as("skip"), which }) },
+  { weight: 4, arbitrary: fc.record({ do: as("undo"), back: fc.nat(9) }) },
+  { weight: 1, arbitrary: fc.record({ do: as("even"), who }) },
+  /** The real figure of the bank, with one answer to all that is asked. */
+  {
+    weight: 1,
+    arbitrary: fc.record({ do: as("check"), off: amount, isMore: isTo, isPaid: fc.boolean() }),
+  },
+  { weight: 4, arbitrary: fc.record({ do: as("days"), days }) },
 )
 
-const sides = (isOut: boolean, own = bank, person = ravi) => ({
-  ...{ accountId: isOut ? own : person, toAccountId: isOut ? person : own },
-})
-const openWith = ({ accounts }: MoneySnapshot, person: string) =>
-  accounts.find(({ account }) => account.id === person)?.balance ?? Number.NaN
-const openIn = (snapshot: MoneySnapshot) => people.map((person) => openWith(snapshot, person))
 interface Sides {
   accountId: string
   toAccountId: string | null
 }
-const personOf = ({ accountId, toAccountId }: Sides) =>
-  people.find((one) => one === accountId || one === toAccountId)
+const sides = (isOut: boolean, own = bank, person = ravi) => ({
+  ...{ accountId: isOut ? own : person, toAccountId: isOut ? person : own },
+})
+/** What an entry does to what is open with each friend, told once more by hand. */
+function changesOf({ kind, accountId, toAccountId, amount: by }: StoredEntry) {
+  const all: [string, number][] = [[accountId, kind === "in" || kind === "back" ? by : -by]]
+  if (toAccountId !== null) all.push([toAccountId, by])
+  return new Map(all.filter(([id]) => people.includes(id)))
+}
+const openIn = ({ accounts }: MoneySnapshot): ReadonlyMap<string, number> =>
+  new Map(
+    accounts.flatMap(({ account, balance }) =>
+      people.includes(account.id) ? [[account.id, balance] as const] : [],
+    ),
+  )
+const openWith = (snapshot: MoneySnapshot, person: string) => openIn(snapshot).get(person) ?? 0
+/** What is still to come of each plan. */
+const leftIn = ({ items, today: now }: MoneySnapshot): ReadonlyMap<string, number> =>
+  new Map(
+    items
+      .filter((state) => state.item.since !== null && stillHappens(state, now))
+      .map(({ item }) => [item.id, item.amount]),
+  )
+const sorted = (all: ReadonlyMap<string, number>) =>
+  [...all].sort(([one], [two]) => (one < two ? -1 : 1))
 const comingIn = ({ items, today: now }: MoneySnapshot) =>
   items
     .filter((state) => stillHappens(state, now))
-    .map(({ item }) => [item.id, item.amount, item.paysBack])
+    .map(({ item }) => `${item.id} ${item.startsOn} ${String(item.amount)}`)
+    .sort()
 
-/** What is still to come of each plan. */
-const leftIn = ({ items, today: now }: MoneySnapshot) =>
-  new Map(
-    items
-      .filter((state) => state.item.paysBack !== null && stillHappens(state, now))
-      .map(({ item }) => [item.id, item.amount]),
-  )
+/** What the screen said is what is there now. */
+function expectSame(said: MoneySnapshot, now: MoneySnapshot, what: string) {
+  expect(sorted(openIn(said)), `${what}: open`).toEqual(sorted(openIn(now)))
+  expect(comingIn(said), `${what}: to come`).toEqual(comingIn(now))
+  expect(safeToSpend(said), `${what}: safe`).toEqual(safeToSpend(now))
+}
 
-/** By their ids, all that time has settled in any case. One that somebody changes is no guess any more. */
-const byTime = new Set<string>()
-/** What was paid of those whose day passed with nothing left, which is as good as all of it. */
-const overAt = new Map<string, number>()
+/** The app with the books beside it. */
+class Story {
+  readonly books = new PlainBooks()
+  private known = new Map<string, StoredEntry>()
+  private readonly done: {
+    changeId: string
+    turns: ReturnType<PlainBooks["next"]>
+  }[] = []
+  /** What a second device still shows. */
+  before: MoneySnapshot | null = null
 
-/** What nobody has paid of each plan whose day is not settled, from what is stored. */
-async function restIn(app: MoneyApp) {
-  const [entries, settlements] = [await app.rows("transactions"), await app.rows("settlements")]
-  for (const { id, assumed } of entries) if (assumed) byTime.add(id)
-  const items = await app.rows("items")
-  return items
-    .filter(({ paysBack, startsOn, endsOn }) => {
-      // One that was moved has another one in its place.
-      return paysBack !== null && (endsOn === null || endsOn >= startsOn)
-    })
-    .flatMap((item) => {
-      const series = items.filter(({ seriesId }) => seriesId === item.seriesId)
-      const linked = entries.filter(({ itemId }) => series.some(({ id }) => id === itemId))
-      // What went to somebody else, or came from them, pays nothing of it.
-      const paid = linked
-        .filter((one) => personOf(one) === personOf(item))
-        .reduce((sum, one) => sum + one.amount, 0)
-      const said = settlements.find(({ itemId }) => itemId === item.id)
-      if (said?.result === "paid" && !byTime.has(said.transactionId ?? "")) {
-        // Once all of it was paid: a part never ends it before its day is over.
-        expect(paid).toBeGreaterThanOrEqual(Math.min(item.amount, overAt.get(item.id) ?? Infinity))
+  constructor(readonly app: MoneyApp) {}
+
+  /** What is stored of entries goes into the books. */
+  private async copy(isWritten: boolean) {
+    const now = new Map((await this.app.rows("transactions")).map((row) => [row.id, row]))
+    if (isWritten) {
+      for (const [id, row] of now) {
+        if (this.known.get(id)?.version !== row.version) this.books.payment(id, changesOf(row))
       }
-      if (said !== undefined && said.result !== "reopened") return []
-      return [{ item, rest: Math.max(0, item.amount - paid), isPaidPartly: linked.length > 0 }]
-    })
-}
-
-/** All that pays back in one direction is what is left of it, but never more than is open. */
-async function expectNoMoreThanOpen(app: MoneyApp) {
-  const snapshot = await app.snapshot()
-  const [left, rests] = [leftIn(snapshot), await restIn(app)]
-  for (const [person, way] of people.flatMap((one) => [[one, 1] as const, [one, -1] as const])) {
-    const open = openWith(snapshot, person)
-    const plans = rests.filter(({ item }) => {
-      return (way === 1 ? item.toAccountId : item.accountId) === person
-    })
-    // Somebody said that another payment was not it, so it is paid whatever is open.
-    for (const { item, rest } of plans.filter((one) => one.item.paysBack === 0)) {
-      expect(left.get(item.id) ?? 0).toBe(rest)
+      for (const id of this.known.keys()) if (!now.has(id)) this.books.payment(id, new Map())
     }
-    const capped = plans.filter(({ item }) => item.paysBack !== 0)
-    const sum = capped.reduce((all, { item }) => all + (left.get(item.id) ?? 0), 0)
-    const planned = capped.reduce((all, { rest }) => all + rest, 0)
-    expect(sum).toBe(Math.min(planned, Math.max(0, -open * way)))
+    this.known = now
   }
-}
 
-/** Every page that has something of it opens, and they say the same. */
-async function expectPagesToOpen(app: MoneyApp) {
-  await screensAgree(app, 1)
-  const home = await app.home()
-  const { snapshot } = home
-  findCards(home, String)
-  const listed = new Set(repeatingIn(snapshot).map(({ item }) => item.id))
-  for (const id of leftIn(snapshot).keys()) expect(listed).toContain(id)
-  for (const id of people) {
-    const planned = payingBack(snapshot, { id, balance: openWith(snapshot, id) })
-    for (const { item } of planned) expect(item.amount).toBeGreaterThan(0)
+  /** Does something, and says whether it was stored. `write` is what the books say of it then. */
+  async act(
+    run: () => Promise<{ changeId: string | null }>,
+    write?: () => void | Promise<void>,
+  ): Promise<boolean> {
+    this.books.next()
+    const answer = await run().catch((error: unknown) => {
+      if (error instanceof AppError) return null
+      throw error
+    })
+    if (answer?.changeId == null) return answer !== null
+    await write?.()
+    await this.copy(true)
+    this.done.push({ changeId: answer.changeId, turns: this.books.next() })
+    return true
   }
-}
 
-async function goOn(app: MoneyApp, days: number) {
-  app.clock.today = addDays(app.clock.today, days)
-  app.clock.now += days * 86_400_000
-  const before = await app.snapshot()
-  const waiting = (await restIn(app)).filter(({ isPaidPartly }) => isPaidPartly)
-  const known = (await app.rows("transactions")).length
-  const saidBefore = await app.rows("settlements")
-  await app.assumeBills()
-  // Nobody has said that the rest of one went out.
-  const taken = (await app.rows("transactions")).slice(known)
-  expect(taken.filter(({ itemId }) => waiting.some(({ item }) => item.id === itemId))).toEqual([])
-  // One that a part ended had nothing left: all that was open with the person was paid.
-  const after = await app.snapshot()
-  const entries = await app.rows("transactions")
-  for (const said of await app.rows("settlements")) {
-    const by = entries.slice(0, known).find(({ id }) => id === said.transactionId)
-    const isNew = saidBefore.every(({ id, version }) => id !== said.id || version !== said.version)
-    if (by === undefined || !isNew) continue
-    const item = (await app.rows("items")).find(({ id }) => id === said.itemId)
-    if (item === undefined) throw new Error("no such item")
-    const person = personOf(item) ?? ""
-    const way = item.toAccountId === person ? 1 : -1
-    expect(-openWith(after, person) * way).toBeLessThanOrEqual(0)
-    const series = (await app.rows("items")).filter(({ seriesId }) => seriesId === item.seriesId)
-    const parts = entries.filter(({ itemId }) => series.some(({ id }) => id === itemId))
-    overAt.set(
-      item.id,
-      parts.filter((one) => personOf(one) === person).reduce((sum, one) => sum + one.amount, 0),
+  async undo(back: number): Promise<boolean> {
+    const one = this.done.at(-1 - back)
+    if (one === undefined) return false
+    try {
+      await this.app.undo({ changeId: one.changeId })
+    } catch (error) {
+      if (error instanceof AppError) return false
+      throw error
+    }
+    this.done.splice(this.done.indexOf(one), 1)
+    this.books.takeBack(one.turns)
+    await this.copy(false)
+    return true
+  }
+
+  /** A night, or many. The job runs until it has nothing left to do. */
+  async sleep(nights: number) {
+    this.app.clock.today = addDays(this.app.clock.today, nights)
+    this.app.clock.now += nights * 86_400_000
+    for (;;) {
+      this.books.next()
+      const { settled } = await this.app.assumeBills()
+      await this.copy(true)
+      if (settled === 0) break
+      this.app.clock.now += 1000
+    }
+    // The job puts away what was paid back long ago.
+    this.books.next()
+    const left = this.books.left(openIn(await this.app.snapshot()))
+    const yearAgo = addDays(this.app.clock.today, -365)
+    for (const { id } of await this.app.rows("items")) {
+      const day = this.books.dayOf(id)
+      if (day !== undefined && day < yearAgo && !left.has(id)) this.books.end(id)
+    }
+  }
+
+  /** The screen, the server and the books. Gives what is there now. */
+  async expectAgreed() {
+    const { app, books } = this
+    const [snapshot, rows] = [await app.snapshot(), await app.rows("items")]
+    expect(sorted(leftIn(snapshot)), "what is left of each plan").toEqual(
+      sorted(books.left(openIn(snapshot))),
     )
+    const plans = rows.filter(({ since, status }) => since !== null && status === "active")
+    for (const { id, startsOn } of plans) expect(startsOn).toBe(books.dayOf(id))
+    expect(rows.filter(({ id }) => books.has(id)).map(({ id }) => id)).toEqual(
+      plans.map(({ id }) => id),
+    )
+    // Nothing is said of a date of a plan.
+    const settled = snapshot.items.filter((state) => state.settlements.length > 0)
+    expect(settled.filter(({ item }) => item.since !== null)).toEqual([])
+    await screensAgree(app, 1)
+    const home = await app.home()
+    expectSame(home.snapshot, snapshot, "Home")
+    findCards(home, String)
+    const listed = new Set(repeatingIn(snapshot).map(({ item }) => item.id))
+    for (const id of leftIn(snapshot).keys()) expect(listed).toContain(id)
+    return { snapshot, home }
   }
-  // One night after the other, and of one night first what is paid whatever is open.
-  const items = await app.rows("items")
-  const planOf = (id: string | null) => items.find((item) => item.id === id)?.paysBack ?? 0
-  const inOrder = taken.toSorted((one, other) => {
-    const byDay = one.date.localeCompare(other.date)
-    return byDay || Number(planOf(one.itemId) > 0) - Number(planOf(other.itemId) > 0)
+}
+
+const isMade = ({ since, rule, toAccountId, accountId }: StoredItem) =>
+  since !== null ||
+  (rule.repeats === "week" && (people.includes(accountId) || people.includes(toAccountId ?? "")))
+
+/** The most that can be planned to bring this to nothing, or null when it does something else. */
+function mostFor(story: Story, snapshot: MoneySnapshot, form: ItemInput): number | null {
+  const own = people.filter((id) => id === form.accountId || id === form.toAccountId)
+  const [person] = own
+  if (own.length !== 1 || person === undefined || form.rule.repeats !== "once") return null
+  const way = form.toAccountId === person ? 1 : -1
+  const open = -openWith(snapshot, person) * way
+  if (open <= 0) return null
+  const planned = [...story.books.left(openIn(snapshot))].filter(([id]) => {
+    const item = snapshot.items.find((state) => state.item.id === id)?.item
+    return id !== form.id && (item?.accountId === person || item?.toAccountId === person)
   })
-  for (const person of people) {
-    let open = openWith(before, person)
-    for (const { itemId, amount: paid } of inOrder.filter((one) => one.toAccountId === person)) {
-      if (planOf(itemId) > 0) expect(paid).toBeLessThanOrEqual(-open)
-      open += paid
-    }
-  }
+  return open - planned.reduce((sum, [, left]) => sum + left, 0)
 }
 
-/** Stores an entry as the form does, with one answer to every question, and holds both together. */
-async function save(app: MoneyApp, input: EntryInput, before: StoredEntry | null, isFor: boolean) {
-  const home = await app.home()
-  const { snapshot } = home
-  const typed = entryFrom(input, before, knownFrom(snapshot))
-  // One that goes elsewhere pays no more what it paid, as in the form.
-  const isTheSame = before !== null && paysTheSame(before, typed, (id) => people.includes(id))
-  const after = { ...typed, itemId: isTheSame ? typed.itemId : null }
-  // One that is for another amount is switched on by hand.
-  const match = isFor ? (matchesOf(after, before, snapshot)[0] ?? null) : null
-  const doubts = doubtsAbout(after, { before }, snapshot)
-  const notFor = isFor ? [] : doubts.map(({ id }) => id)
-  const change = { before, after, match, paysBill: undefined, notFor }
-  const said = homeAfter(home, change, await app.lists()).snapshot
-  const entry = { ...input, notFor }
-  const { changeId } =
-    match === null
-      ? await app.saveEntry(entry)
-      : await app.settle({ itemId: match.id, date: match.due, result: "paid", entry })
-  const now = await app.snapshot()
-  expect(openIn(said)).toEqual(openIn(now))
-  expect(comingIn(said)).toEqual(comingIn(now))
-  expect(safeToSpend(said)).toEqual(safeToSpend(now))
-  // One that takes the place of what time has settled settles it as well.
-  if (match?.replaces.some(({ id }) => byTime.has(id)) === true) byTime.add(after.id)
-  const [was, left] = [leftIn(snapshot), leftIn(now)]
-  const isBack = match !== null && was.has(match.id) && match.replaces.length === 0
-  if (before === null && isBack && after.amount <= (was.get(match.id) ?? 0)) {
-    const isAlone = snapshot.items.every(({ item }) => item.paysBack !== 0)
-    // It takes from the one that it was said to pay, and from no other.
-    if (isAlone) was.set(match.id, (was.get(match.id) ?? 0) - after.amount)
-    if (isAlone) expect(new Map([...was].filter(([, rest]) => rest > 0))).toEqual(left)
-  }
-  if (before === null) {
-    for (const id of notFor) if (was.has(id)) expect(left.get(id)).toBe(was.get(id))
-  }
-  return { changeId, isMatched: match !== null, isElse: notFor.length > 0 }
+const promiseOf = (form: ItemInput, amount: number) => {
+  const person = people.find((id) => id === form.accountId || id === form.toAccountId) ?? ""
+  const way = form.toAccountId === person ? (1 as const) : (-1 as const)
+  return { itemId: form.id, person, way, day: form.startsOn, amount }
 }
 
-it("what is planned to pay somebody back follows whatever is done", time, async ({ annotate }) => {
+it("what is planned to pay somebody back is what the books say", time, async ({ annotate }) => {
   const seen = new Map<string, number>()
   const count = (what: string, is = true) => is && seen.set(what, (seen.get(what) ?? 0) + 1)
-  /** What is open, and in how many days all of it is planned to be paid back. */
-  const opening = fc.record({
-    open: fc.constantFrom(-3_000_00, -3_000_00, 0, 3_000_00),
-    planned: fc.option(fc.integer({ min: 0, max: 5 }), { nil: null, freq: 8 }),
-  })
 
   await fc.assert(
     fc.property(
-      opening,
-      fc.array(step, { minLength: 2, maxLength: 9 }),
-      async ({ open, planned }, steps) => {
+      fc.constantFrom(-3_000_00, -3_000_00, 3_000_00, 0),
+      plan,
+      fc.array(step, { minLength: 3, maxLength: 14 }),
+      async (open, first, others) => {
         const app = await openMoney({
           settings: [settingsRow({ trackingSince: "2026-12-10" })],
           accountTypes: startTypes,
           accounts: [
-            accountRow("Main bank"),
-            accountRow("Other bank", { position: 1, counts: false }),
-            personRow("Ravi"),
-            personRow("Meena"),
+            ...[accountRow("Main bank"), accountRow("Other bank", { position: 1, counts: false })],
+            ...[personRow("Ravi"), personRow("Meena")],
           ],
           balanceChecks: [
-            checkRow("Main bank", 60_000_00),
-            checkRow("Other bank", 60_000_00),
-            checkRow("Ravi", open),
-            checkRow("Meena", -1_000_00),
+            ...[checkRow("Main bank", 60_000_00), checkRow("Other bank", 60_000_00)],
+            ...[checkRow("Ravi", open), checkRow("Meena", -1_000_00)],
           ],
           categories: startCategories,
-          items:
-            planned === null || open === 0
-              ? []
-              : [
-                  itemRow("Planned before", {
-                    ...({ entryKind: "move", label: "move", ...sides(open < 0) } as const),
-                    ...({ rule: { repeats: "once" }, startsOn: addDays(today, planned) } as const),
-                    ...{ amount: Math.abs(open), paysBack: Math.abs(open) },
-                  }),
-                ],
         })
         app.clock.today = today
-        const done: (string | null)[] = []
-        for (const one of steps) {
+        const story = new Story(app)
+        const { books } = story
+        let there = await story.expectAgreed()
+        for (const one of [first, ...others]) {
           app.clock.now += 60_000
+          const { snapshot: before, home } = there
+          const shown = "isOld" in one && one.isOld ? (story.before ?? before) : before
           const entries = await app.rows("transactions")
           const last = "which" in one ? entries.at(-1 - one.which) : undefined
-          // A bill that was paid long ago is not among the facts, whatever becomes of its payment.
-          const isOld = last?.itemId != null && last.date <= addDays(app.clock.today, -settledDays)
-          const isOfBill = (await app.rows("items")).some(({ id, paysBack }) => {
-            return id === last?.itemId && paysBack === null
-          })
-          if (isOld && isOfBill) continue
-          // The other side of it, unless it would go to where it came from.
-          const isMove = last?.kind === "move"
-          const isSwapped = isMove && "to" in one && one.to !== last.accountId
-          const goesTo = isSwapped ? one.to : (last?.toAccountId ?? null)
-          const isElsewhere = goesTo !== last?.toAccountId
-          const before = await app.snapshot()
-          if (one.do === "plan") {
-            const startsOn = addDays(app.clock.today, one.in + 1)
-            const plan = itemRow("Back", {
+          const made = (await app.rows("items")).filter(
+            (row) => isMade(row) && row.status === "active" && row.endsOn === null,
+          )
+          const row = "which" in one ? made.at(-1 - (one.which % 2)) : undefined
+
+          if (one.do === "plan" || one.do === "lend") {
+            const startsOn = addDays(before.today, one.in + 1)
+            const own = one.do === "plan" ? one.mine : bank
+            const isOut =
+              one.do === "plan" ? one.isBack === openWith(before, one.who) < 0 : one.isTo
+            const item = itemRow("Back", {
+              ...({ entryKind: "move", label: "move", ...sides(isOut, own, one.who) } as const),
               ...({
-                entryKind: "move",
-                label: "move",
-                ...sides(one.isTo, one.mine, one.who),
+                rule: { repeats: "once" },
+                startsOn,
+                amount: one.amount,
+                since: null,
               } as const),
-              ...({ rule: { repeats: "once" }, startsOn, amount: one.amount } as const),
             })
-            const { changeId } = await app.saveItem({
-              ...formOf(plan, startsOn),
-              ...{ id: newId(), version: 0 },
+            const form = { ...formOf(item, startsOn), id: newId(), version: 0 }
+            const entry: EntryInput = {
+              ...{ id: form.id, version: 0, kind: "move", ...sides(!isOut, own, one.who) },
+              ...{ amount: one.amount, date: before.today, note: "", categoryId: null },
+              ...{ beforeCheck: false, toBeforeCheck: false },
+            }
+            const typed = entryFrom(entry, null, knownFrom(before))
+            const change = { before: null, after: typed, match: null, paysBill: undefined }
+            if (one.do === "lend" && doubtsAbout(typed, { before: null }, before).length > 0)
+              continue
+            const then =
+              one.do === "plan" ? before : homeAfter(home, change, await app.lists()).snapshot
+            const most = mostFor(story, then, form)
+            const said = withItem(then, {
+              ...item,
+              id: form.id,
+              seriesId: form.id,
+              name: form.name,
             })
-            done.push(changeId)
-            const marked = (await app.rows("items")).at(-1)?.paysBack !== null
-            count(marked ? "pays back" : "lends more")
-          } else if (one.do === "pay" || (one.do === "edit" && last !== undefined)) {
-            const entry: EntryInput =
-              one.do === "pay"
-                ? {
-                    ...{ id: newId(), version: 0, kind: "move" },
-                    ...sides(one.isTo, one.mine, one.who),
-                    ...{ amount: one.amount, date: app.clock.today, note: "", categoryId: null },
-                    ...{ beforeCheck: false, toBeforeCheck: false },
-                  }
-                : {
-                    ...{ id: last?.id ?? "", version: last?.version ?? 0 },
-                    kind: last?.kind ?? "move",
-                    ...{
-                      accountId: last?.accountId ?? "",
-                      toAccountId: goesTo,
-                    },
-                    ...{ amount: one.amount, date: last?.date ?? today, note: last?.note ?? "" },
-                    categoryId: last?.categoryId ?? null,
-                    beforeCheck: last?.beforeCheck ?? false,
-                    toBeforeCheck: last?.toBeforeCheck ?? false,
-                    ...(isElsewhere && { bill: "reopened" }),
-                  }
-            const known = one.do === "edit" ? (last ?? null) : null
-            const { changeId, isMatched, isElse } = await save(app, entry, known, one.isFor)
-            if (changeId !== null) done.push(changeId)
-            count(one.do)
-            count("matched", isMatched)
-            count("something else", isElse)
-            const row = (await app.rows("transactions")).find(({ id }) => id === entry.id)
-            const isSettled = (await app.rows("settlements")).some(
-              ({ transactionId }) => transactionId === entry.id,
-            )
-            count("a part", isMatched && !isSettled)
-            count("less after all", known?.itemId != null && entry.amount < known.amount)
-            count("somebody else after all", known?.itemId != null && isElsewhere)
-            const paidBefore = isElsewhere ? null : (known?.itemId ?? null)
-            expect(row?.itemId ?? null).toBe(paidBefore ?? (isMatched ? row?.itemId : null))
-          } else if (one.do === "remove" && last !== undefined) {
-            const { id, version, itemId } = last
-            const [home, lists] = [await app.home(), await app.lists()]
-            const change = { before: last, after: null, match: null, paysBill: undefined }
-            const said = homeAfter(home, { ...change, notFor: [] }, lists).snapshot
-            const { changeId } = await app.removeEntry({ id, version, bill: "reopened" })
-            done.push(changeId)
-            const now = await app.snapshot()
-            expect(comingIn(said)).toEqual(comingIn(now))
-            expect(safeToSpend(said)).toEqual(safeToSpend(now))
-            count(itemId === null ? "remove" : "remove what paid it")
-          } else if (one.do === "move") {
-            const open = before.items.filter((state) => stillHappens(state, before.today))
-            const { item } = open.find(({ plan }) => plan !== undefined) ?? {}
-            const row = (await app.rows("items")).find(({ id }) => id === item?.id)
-            if (row === undefined || item === undefined || item.amount === 0) continue
-            // One that waits since a day that is over is paid or skipped first.
-            if (row.startsOn < before.today) continue
-            const isAlone = (await restIn(app)).length === 1
-            const startsOn = addDays(before.today, one.in)
-            const person = personOf(row) ?? ""
-            const isOut = row.toAccountId === person
-            const form = { ...formOf(row, startsOn), ...sides(isOut, one.mine, person) }
-            const left = one.amount ?? item.amount
-            done.push((await app.saveItem({ ...form, amount: left })).changeId)
-            const now = (await app.snapshot()).items.find((state) => {
-              return state.item.seriesId === item.seriesId && stillHappens(state, before.today)
-            })
-            // Beside another one that is due first now, it pays what that leaves.
-            if (isAlone) expect(now?.item).toMatchObject({ amount: left, startsOn })
-            count("move")
-          } else if (one.do === "undo") {
-            const changeId = done.pop()
-            if (changeId == null) continue
-            const isUndone = await app.undo({ changeId }).then(
-              () => true,
-              (error: unknown) => {
-                if (error instanceof AppError) return false
-                throw error
+            const isStored = await story.act(
+              () => app.saveItem(one.do === "plan" ? form : { ...form, entry }),
+              () => {
+                if (most !== null) books.promise(promiseOf(form, one.amount))
               },
             )
-            count("undo", isUndone)
-          } else if (one.do === "settle") {
-            const [due] = before.items.flatMap((state) =>
-              openOccurrences(state, before.today, before.today).map(({ due: date }) => ({
-                ...{ item: state.item, date },
-              })),
+            expect(isStored, `planned ${String(one.amount)} of ${String(most)}`).toBe(
+              most === null || one.amount <= most,
             )
-            if (due === undefined) continue
-            const about = { itemId: due.item.id, date: due.date, result: "paid" } as const
-            done.push((await app.settle(about)).changeId)
-            const person = personOf(due.item) ?? ""
-            const way = due.item.toAccountId === person ? 1 : -1
-            expect(openWith(await app.snapshot(), person)).toBe(
-              openWith(before, person) + way * due.item.amount,
+            if (isStored) expectSame(said, await app.snapshot(), "a plan")
+            count(!isStored ? "too much" : most === null ? "lends more" : "plan")
+            count("lend and plan", one.do === "lend" && isStored && most !== null)
+          } else if (one.do === "pay" || one.do === "fill" || one.do === "edit") {
+            const known = one.do === "edit" ? (last ?? null) : null
+            if (one.do === "edit" && known === null) continue
+            // The bill that an old entry paid is not among the facts any more.
+            const isLongAgo = (known?.date ?? before.today) <= addDays(before.today, -settledDays)
+            if (known !== null && known.itemId !== null && isLongAgo) continue
+            const filled = one.do === "fill" ? fillFrom(shown, one) : null
+            if (one.do === "fill" && filled === null) continue
+            const turnsTo = one.do === "edit" && known?.kind === "move" ? one.to : null
+            const goesTo =
+              turnsTo === null || turnsTo === known?.accountId ? known?.toAccountId : turnsTo
+            const input: EntryInput = {
+              ...{ id: known?.id ?? newId(), version: known?.version ?? 0 },
+              ...{ kind: known?.kind ?? "move", date: known?.date ?? before.today },
+              ...(known !== null
+                ? { accountId: known.accountId, toAccountId: goesTo ?? null }
+                : one.do === "pay"
+                  ? sides(one.isBack === openWith(before, one.who) < 0, one.mine, one.who)
+                  : { accountId: bank, toAccountId: null }),
+              ...{ amount: ("amount" in one ? one.amount : null) ?? known?.amount ?? 0 },
+              ...{ note: known?.note ?? "", categoryId: known?.categoryId ?? null },
+              beforeCheck: known?.beforeCheck ?? false,
+              toBeforeCheck: known?.toBeforeCheck ?? false,
+              ...filled,
+            }
+            const typed = entryFrom(input, known, knownFrom(before))
+            const isTheSame =
+              known !== null && paysTheSame(known, typed, (id) => people.includes(id))
+            const after = { ...typed, itemId: isTheSame ? typed.itemId : null }
+            const isFor = one.do === "pay" && one.isFor
+            const match = isFor ? (matchesOf(after, known, before)[0] ?? null) : null
+            const doubts = doubtsAbout(after, { before: known }, before)
+            for (const { item } of doubts) expect(item.since, "a plan is no match").toBeNull()
+            const entry = {
+              ...input,
+              ...(match === null && doubts.length > 0 && { notFor: doubts.map(({ id }) => id) }),
+              ...(known !== null && !isTheSame && { bill: "reopened" as const }),
+            }
+            const change = { before: known, after, match, paysBill: undefined }
+            const said = homeAfter(home, change, await app.lists()).snapshot
+            const isStored = await story.act(() =>
+              match === null
+                ? app.saveEntry(entry)
+                : app.settle({ itemId: match.id, date: match.due, result: "paid", entry }),
             )
-            count("settle")
-          } else if (one.do === "not yet" || one.do === "skip") {
-            // Of what waits, and of what time has settled.
-            const [due] = before.items.flatMap(({ item, settlements }) =>
-              openOccurrences({ item, settlements }, before.today, before.today)
-                .map(({ due: date }) => date)
-                .concat(
-                  settlements
-                    .filter(({ transactionId: by }) => before.assumed.some(({ id }) => id === by))
-                    .map(({ date }) => date),
-                )
-                .map((date) => ({ itemId: item.id, date })),
+            const now = await app.snapshot()
+            if (one.do === "fill") {
+              const isAsShown = isAll(before, input)
+              expect(isStored, "an amount that nobody typed").toBe(isAsShown)
+              count(isStored ? "filled" : "something else is left")
+              // Nobody's sign turns round without an amount that somebody typed.
+              for (const id of people) {
+                const [was, is] = [openWith(before, id), openWith(now, id)]
+                if (isStored) expect(Math.sign(was) * Math.sign(is)).toBeGreaterThanOrEqual(0)
+              }
+            } else {
+              expect(isStored).toBe(true)
+              count(one.do)
+            }
+            if (isStored) expectSame(said, now, "an entry")
+            const isLess = known !== null && input.amount < known.amount
+            count(
+              "less after all",
+              isLess && sorted(leftIn(now)).join() !== sorted(leftIn(before)).join(),
             )
-            if (due === undefined) continue
-            const result = one.do === "skip" ? "skipped" : "reopened"
-            done.push((await app.settle({ ...due, result })).changeId)
-            count(one.do)
+            count("somebody else after all", turnsTo !== null && isStored)
+            count("a part", leftIn(before).size > 0 && isPart(before, now))
+          } else if (one.do === "remove") {
+            if (last === undefined) continue
+            const { id, version } = last
+            const isBill = last.itemId !== null
+            if (isBill && last.date <= addDays(before.today, -settledDays)) continue
+            const change = { before: last, after: null, match: null, paysBill: undefined }
+            const said = homeAfter(home, change, await app.lists()).snapshot
+            const isStored = await story.act(() =>
+              app.removeEntry({ id, version, ...(isBill && { bill: "reopened" as const }) }),
+            )
+            expect(isStored).toBe(true)
+            expectSame(said, await app.snapshot(), "nothing any more")
+            count("remove")
+          } else if (one.do === "change") {
+            const about = shown.items.find((state) => state.item.id === row?.id)?.item
+            const isShown = repeatingIn(shown).some(({ item }) => item.id === about?.id)
+            if (row === undefined || about === undefined || !isShown) continue
+            const isPlan = row.since !== null
+            const isNow = row.rule.repeats === "once"
+            const isOnce =
+              one.repeats === null ? isNow : one.repeats === "other" ? !isNow : !one.repeats
+            const person = people.find((id) => id === about.accountId || id === about.toAccountId)
+            const isOut = (about.toAccountId === person) !== one.isTurned
+            const own =
+              isOut === (about.toAccountId === person) ? about.accountId : about.toAccountId
+            const mineNow = one.mine ?? (people.includes(own ?? "") ? bank : (own ?? bank))
+            // What waits keeps its day, unless somebody chooses another one.
+            const startsOn =
+              one.in !== null
+                ? addDays(before.today, one.in)
+                : isPlan
+                  ? about.startsOn
+                  : (repeatingIn(shown).find(({ item }) => item.id === about.id)?.changesOn ?? null)
+            if (startsOn === null || (!isPlan && !isOnce)) continue
+            const form: ItemInput = {
+              ...{
+                ...formOf({ ...row, ...about }, startsOn),
+                version: shown.details[row.id]?.version ?? 0,
+              },
+              ...sides(isOut, mineNow, one.who ?? person),
+              rule: isOnce ? { repeats: "once" } : { repeats: "week", every: 1 },
+              ...(one.amount !== null && { amount: one.amount }),
+            }
+            if (one.amount === null) delete form.amount
+            const left = isPlan ? (leftIn(before).get(row.id) ?? 0) : row.amount
+            const wanted = one.amount ?? left
+            const most = mostFor(story, before, form)
+            const isKept =
+              isPlan &&
+              isOnce &&
+              wanted === left &&
+              promiseOf(form, 0).person === person &&
+              promiseOf(form, 0).way === (row.toAccountId === person ? 1 : -1)
+            const isStale = form.version !== row.version
+            const isStored = await story.act(
+              () => app.saveItem(form),
+              async () => {
+                if (isKept) books.toDay(row.id, startsOn, openIn(before))
+                else if (most === null) books.end(row.id)
+                else {
+                  // What repeated has a past, so another row can take its place.
+                  const plans = (await app.rows("items")).filter(({ since }) => since !== null)
+                  const begun = plans.find(
+                    ({ id, status }) => status === "active" && !books.has(id),
+                  )
+                  books.promise({ ...promiseOf(form, wanted), itemId: begun?.id ?? row.id })
+                }
+              },
+            )
+            if (!isStale) {
+              const isRight = isKept || most === null || wanted <= most
+              const isLate = startsOn < before.today && most === null
+              if (isPlan) expect(isStored).toBe(left > 0 && isRight && !isLate)
+            }
+            count(isStored ? (isKept ? "move" : "say anew") : "not changed")
+            count("it repeats", isStored && isPlan && !isOnce)
+            count("it does not repeat", isStored && !isPlan && most !== null)
+          } else if (one.do === "skip") {
+            if (row === undefined || row.since === null) continue
+            const { id, version } = row
+            expect(
+              await story.act(
+                () => app.endItem({ id, version }),
+                () => {
+                  books.end(id)
+                },
+              ),
+            ).toBe(true)
+            expect(leftIn(await app.snapshot()).get(id)).toBeUndefined()
+            count("skip")
+          } else if (one.do === "undo") {
+            count("undo", await story.undo(one.back))
           } else if (one.do === "even") {
             const { who: personId } = one
             const balance = openWith(before, personId)
             if (balance === 0) continue
             const planned = payingBack(before, { id: personId, balance })
-            const { changeId } = await app.settlePerson({
-              ...{ id: newId(), personId, balance },
-              categoryId: categoryOf(balance > 0 ? "Other" : "Other income").id,
-              ends: planned.map(({ item, due }) => ({ itemId: item.id, due, amount: item.amount })),
-            })
-            done.push(changeId)
+            const isStored = await story.act(() =>
+              app.settlePerson({
+                ...{ id: newId(), personId, balance },
+                categoryId: categoryOf(balance > 0 ? "Other" : "Other income").id,
+                ends: planned.map(({ item, due }) => ({
+                  ...{ itemId: item.id, due, amount: item.amount },
+                })),
+              }),
+            )
+            expect(isStored).toBe(true)
             const now = await app.snapshot()
             expect(openWith(now, personId)).toBe(0)
-            const left = leftIn(now)
-            for (const { item } of planned) expect(left.get(item.id) ?? 0).toBe(0)
+            for (const { item } of planned) expect(leftIn(now).get(item.id)).toBeUndefined()
             count("even")
-          } else if (one.do === "end") {
-            const [plan] = [...leftIn(before).keys()]
-            const row = (await app.rows("items")).find(({ id }) => id === plan)
-            if (row === undefined) continue
-            const { changeId } = await app.endItem({ id: row.id, version: row.version })
-            if (changeId === null) continue
-            done.push(changeId)
-            expect(leftIn(await app.snapshot()).get(row.id)).toBeUndefined()
-            count("end")
           } else if (one.do === "check") {
             const figure = expectedOn(before, bank) + (one.isMore ? 1 : -1) * one.off
             const names = rowsFor(before, bank, figure).map(
@@ -492,31 +555,23 @@ it("what is planned to pay somebody back follows whatever is done", time, async 
             const input = checkFor(before, about, { answers: Object.fromEntries(names) })
             const said = afterCheck(before, input, { now: app.clock.now, idFor: () => newId() })
             if (typeof said === "string") throw new Error(said)
-            const entries = await app.rows("transactions")
-            done.push((await app.checkBalance(input)).changeId)
-            for (const { id } of await app.rows("transactions")) {
-              // What time had settled is stored with it.
-              if (entries.every((entry) => entry.id !== id)) byTime.add(id)
-            }
-            const now = await app.snapshot()
-            expect(openIn(said.snapshot)).toEqual(openIn(now))
-            expect(comingIn(said.snapshot)).toEqual(comingIn(now))
-            expect(safeToSpend(said.snapshot)).toEqual(safeToSpend(now))
+            expect(await story.act(() => app.checkBalance(input))).toBe(true)
+            expectSame(said.snapshot, await app.snapshot(), "a check")
             count("check")
-          } else if (one.do === "days") {
-            await goOn(app, one.days)
-            // Nothing that is over is there to pay what is lent later.
-            const { items, today: now } = await app.snapshot()
-            const over = items.filter((state) => {
-              const { paysBack, startsOn } = state.item
-              const isOpen = state.settlements.every(({ result }) => result === "reopened")
-              return paysBack !== null && state.item.amount === 0 && isOpen && startsOn < now
-            })
-            expect(over).toEqual([])
-            count("days")
+          } else {
+            const isOnlyPlans = before.items.every(({ item }) => item.since !== null)
+            await story.sleep(one.days)
+            const now = await app.snapshot()
+            // Time pays nothing of a plan, so the morning says what the evening said.
+            if (isOnlyPlans && one.days < 30) {
+              expect(safeToSpend(now).raw).toBe(safeToSpend(before).raw)
+              expect(sorted(leftIn(now))).toEqual(sorted(leftIn(before)))
+              count("same in the morning", leftIn(now).size > 0)
+            }
+            count(one.days === 400 ? "a long time" : "days")
           }
-          await expectNoMoreThanOpen(app)
-          await expectPagesToOpen(app)
+          story.before = before
+          there = await story.expectAgreed()
         }
       },
     ),
@@ -524,9 +579,51 @@ it("what is planned to pay somebody back follows whatever is done", time, async 
   )
   await annotate(JSON.stringify(Object.fromEntries(seen)))
   const often = [
-    ...["pays back", "lends more", "pay", "edit", "matched", "something else", "a part"],
-    ...["less after all", "remove", "remove what paid it", "move", "undo", "settle", "days"],
-    ...["somebody else after all", "not yet", "skip", "even", "end", "check"],
+    ...["plan", "too much", "lends more", "lend and plan", "pay", "a part", "filled"],
+    ...["something else is left", "edit", "less after all", "somebody else after all", "remove"],
+    ...["move", "say anew", "not changed", "it repeats", "it does not repeat", "skip", "undo"],
+    ...["even", "check", "days", "a long time", "same in the morning"],
   ]
   expect(often.filter((what) => !seen.has(what))).toEqual([])
 })
+
+/** "Paid back" or "It is done" on a screen, with what it shows. */
+function fillFrom(
+  shown: MoneySnapshot,
+  { who: person, which: nth, isAll: isWhole }: { who: string; which: number; isAll: boolean },
+): (Sides & { amount: number; fills: string }) | null {
+  if (isWhole) {
+    const balance = openWith(shown, person)
+    if (balance === 0) return null
+    return { ...sides(balance < 0, bank, person), amount: Math.abs(balance), fills: person }
+  }
+  const plans = [...leftIn(shown)]
+  const [id = "", amount = 0] = plans[nth % Math.max(1, plans.length)] ?? []
+  const item = shown.items.find((state) => state.item.id === id)?.item
+  if (item === undefined) return null
+  return { accountId: item.accountId, toAccountId: item.toAccountId, amount, fills: id }
+}
+
+/** Whether an amount that was filled in is still all of what it stands for. */
+function isAll(now: MoneySnapshot, entry: EntryInput): boolean {
+  const { fills = "", accountId, amount } = entry
+  if (people.includes(fills)) {
+    return openWith(now, fills) + (accountId === fills ? -amount : amount) === 0
+  }
+  const item = now.items.find((state) => state.item.id === fills)?.item
+  const person = people.find((id) => id === item?.accountId || id === item?.toAccountId)
+  return (
+    leftIn(now).get(fills) === amount &&
+    (item?.accountId === person) === (accountId === person) &&
+    (accountId === person || entry.toAccountId === person)
+  )
+}
+
+/** Whether something of a plan was paid, and not all of it. */
+function isPart(before: MoneySnapshot, now: MoneySnapshot): boolean {
+  const left = leftIn(now)
+  return [...leftIn(before)].some(([id, was]) => {
+    const is = left.get(id) ?? 0
+    return is > 0 && is < was
+  })
+}

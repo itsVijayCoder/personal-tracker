@@ -10,6 +10,7 @@ import {
   type EntrySaved,
   type FromGoal,
   letGoBy,
+  personSince,
   type StoredEntry,
 } from "../domain"
 import { checkSteps, entryChange, entrySteps, storedAfter } from "./after"
@@ -19,6 +20,7 @@ import { askGoals, withItsGoal } from "./goals"
 import { accountStates } from "./listed"
 import { type OldBillReader, replacedBy } from "./old-bills"
 import type { MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
+import { isPersonIn } from "./rows"
 
 type Changes = readonly Change<MoneyRows>[]
 
@@ -139,16 +141,29 @@ export interface ToStore {
   from?: readonly FromGoal[] | undefined
 }
 
-/** What is stored of an entry that a date of an item makes, or that somebody typed. */
-export const asGoalsGo = (stored: StoredLists, changes: Changes): Changes =>
-  changes.map((change): Change<MoneyRows> => {
+/**
+ * What is stored of an entry that a date of an item makes, or that somebody typed: with the moment
+ * from which it moves what is open with a person, and of no goal when it cannot have one.
+ */
+export function asItIsStored(
+  stored: StoredLists,
+  changes: Changes,
+  { now }: Pick<Context, "now">,
+): Changes {
+  const isPerson = isPersonIn(stored)
+  const rowFor = (before: StoredEntry | null, after: StoredEntry): StoredEntry => ({
+    ...withItsGoal(stored, after),
+    personSince: personSince(before, after, { isPerson, now }),
+  })
+  return changes.map((change): Change<MoneyRows> => {
     if (change.table !== "transactions" || change.op === "repoint" || change.op === "delete") {
       return change
     }
     return change.op === "insert"
-      ? { ...change, row: withItsGoal(stored, change.row) }
-      : { ...change, after: withItsGoal(stored, change.after) }
+      ? { ...change, row: rowFor(null, change.row) }
+      : { ...change, after: rowFor(change.before, change.after) }
   })
+}
 
 const takesEntry = ({ op, table }: Change<MoneyRows>) => op === "delete" && table === "transactions"
 
@@ -160,7 +175,7 @@ export async function storeMoney(
   context: Context,
 ): Promise<EntrySaved> {
   const { today } = context
-  const given = asGoalsGo(stored, asked)
+  const given = asItIsStored(stored, asked, context)
   const own = [...given, ...reopenedBy(stored, given, reopens, today)]
   const { after, whole, following, balances } = followersOf(stored, own, today)
   const leftOver = reopenLeftOver(after, { changes: own, balances }, today)

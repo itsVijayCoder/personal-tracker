@@ -125,12 +125,10 @@ const wordsOfCategory = rowsOf(
 )
 
 const ownItem = sql`${items}.${sql.identifier(items.id.name)}`
-const paysBack = sql`${items}.${sql.identifier(items.paysBack.name)}`
-/** What pays somebody back has one day only, and keeps what was said of it. */
-const settledFrom = sql`CASE WHEN ${paysBack} IS NOT NULL THEN '' ELSE min(
+const settledFrom = sql`min(
   coalesce((SELECT max(past.date) FROM ${settlements} AS past
     WHERE past.item_id = ${ownItem} AND past.past_settled = 1), ''),
-  date(${today}, ${`-${String(settledDays)} days`})) END`
+  date(${today}, ${`-${String(settledDays)} days`}))`
 /** What `settledState` of the rules keeps. A test holds the two together. */
 const settlementsOfItem = rowsOf(
   settlements,
@@ -148,11 +146,6 @@ const assumedForItem = rowsOf(
     WHERE known.item_id = ${ownItem} AND known.date >= date(${today}, ${`-${String(settledDays)} days`})
       AND one.id = known.transaction_id AND one.assumed`,
 )
-const partsOfItem = rowsOf(
-  transactions,
-  sql`${transactions} AS one
-    WHERE ${paysBack} IS NOT NULL AND one.item_id = ${ownItem} AND one.date <= ${today}`,
-)
 /** This week, the four before it, and one more. */
 const weeksOfUse = 6
 const usesOfItem = rowsOf(
@@ -164,6 +157,24 @@ const usesOfItem = rowsOf(
 )
 
 const listOf = <T>(json: string) => JSON.parse(json) as T[]
+/**
+ * What moved what is open with somebody since the oldest plan that goes on. One that ended after that
+ * plan began took its share of the payments before, so these are needed from its own beginning on.
+ */
+const ofPlans = {
+  payments: rowsOf(
+    transactions,
+    sql`${transactions} AS one WHERE one.date <= ${today} AND one.person_since > (
+      WITH RECURSIVE oldest(at) AS (
+        SELECT min(plan.since) FROM ${items} AS plan WHERE plan.status = 'active'
+        UNION
+        SELECT over.since FROM oldest INNER JOIN ${items} AS over
+          ON over.status = 'ended' AND over.since < oldest.at AND over.updated_at > oldest.at
+      )
+      SELECT min(at) FROM oldest
+    )`,
+  ),
+}
 /** Everything about goals, in the values of another row. */
 const ofGoals = {
   goals: rowsOf(goals, sql`${goals} AS one`),
@@ -416,7 +427,6 @@ const listReads = (database: Database) => {
         item: items,
         settlements: settlementsOfItem,
         assumed: assumedForItem,
-        parts: partsOfItem,
         uses: usesOfItem,
       })
       .from(items)
@@ -432,9 +442,9 @@ const listReads = (database: Database) => {
           sql`+${transactions.itemId} IS NULL`,
         ),
       ),
-    // The one row of settings brings the goals and what was asked for, so that these are no
-    // statements of their own.
-    database.select({ settings, ...askedRows, ...ofGoals }).from(settings),
+    // The one row of settings brings the goals, what was paid back and what was asked for, so that
+    // these are no statements of their own.
+    database.select({ settings, ...askedRows, ...ofGoals, ...ofPlans }).from(settings),
   ] as const
 }
 
@@ -827,7 +837,7 @@ function toStored([
     items: planned.map(({ item }) => item),
     settlements: planned.flatMap(({ settlements: some }) => some),
     assumed: planned.flatMap(({ assumed }) => assumed),
-    parts: planned.flatMap(({ parts }) => parts),
+    payments: row.payments,
     uses: planned.flatMap(({ uses }) => uses),
     spentToday,
     goals: row.goals.sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : 1)),
@@ -847,16 +857,10 @@ function toBalances(
   loanEntries: StoredEntry[],
 ): StoredLists {
   invariant(settings !== undefined, "a database without its first rows")
-  const payments = planned.map((item) => ({
-    item,
-    settlements: [],
-    assumed: [],
-    parts: [],
-    uses: [],
-  }))
+  const loanPayments = planned.map((item) => ({ item, settlements: [], assumed: [], uses: [] }))
   const noGoals = { goals: [], goalSums: [], goalsCorrected: [], usedGoalIds: [] }
-  const known = { settings, ...nothingFound, ...noGoals }
-  return toStored([types, own, [], looks, sums, loanEntries, payments, [], [known]])
+  const known = { settings, ...nothingFound, ...noGoals, payments: [] }
+  return toStored([types, own, [], looks, sums, loanEntries, loanPayments, [], [known]])
 }
 
 function toAsked(reads: Reads) {

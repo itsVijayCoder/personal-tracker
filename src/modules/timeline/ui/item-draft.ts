@@ -2,15 +2,17 @@ import { categoryMeant, mayPay } from "@/modules/entry/domain"
 import { isHidden, mayHaveGoal, type MoneyLists, shownCategories } from "@/modules/money/domain"
 import { addDays, addMonths, type DateKey, dateKey } from "@/shared/date"
 import { newId } from "@/shared/id"
-import { readAmount } from "@/shared/money"
+import { type Paise, readAmount } from "@/shared/money"
 import {
   type ItemInput,
   itemInput,
   itemProblems,
+  type MoneySnapshot,
   type Repeat,
   type Repeating,
   repeatOf,
   ruleFor,
+  tooMuchText,
 } from "../domain"
 
 /** What can be added on its own. A transfer that repeats begins on the Add screen. */
@@ -87,7 +89,8 @@ export type ItemProblems = Partial<Record<keyof ItemInput, string>>
 interface About {
   before: Repeating | null
   lists: MoneyLists
-  today: DateKey
+  snapshot: MoneySnapshot
+  write: (amount: Paise) => string
 }
 
 /** The category that will be stored: the picked one, or the one that its name stands for. */
@@ -104,20 +107,19 @@ export function categoryOfDraft(
 /** What the form would send, or what is wrong with it by field. */
 export function checkItem(
   draft: ItemDraft,
-  { before, lists, today }: About,
+  { before, lists, snapshot, write }: About,
 ): { problems: ItemProblems; input: ItemInput | null } {
   const { id, version, entryKind, label, name, toAccountId, repeat, tracksUse, isTrial } = draft
   const link = draft.cancelUrl.trim()
+  const { today } = snapshot
   const { data: startsOn } = dateKey.safeParse(draft.startsOn)
   const over = before !== null && !inTrial(before) ? before.item.trialEnds : null
   const input: ItemInput = {
     ...{ id, version, entryKind, label, name, toAccountId, tracksUse },
     accountId: draft.accountId ?? "",
     goalId: mayHaveGoal(draft, lists.accounts) ? draft.goalId : null,
-    amount:
-      draft.amount === undefined && before !== null
-        ? before.item.amount
-        : (readAmount(draft.amount ?? "") ?? Number.NaN),
+    // Nobody changed it, so it is what is stored by now.
+    ...(draft.amount !== undefined && { amount: readAmount(draft.amount) ?? Number.NaN }),
     categoryId: categoryOfDraft(draft, lists),
     startsOn: startsOn ?? today,
     rule: ruleFor(repeat, startsOn ?? today, before?.item.rule),
@@ -134,6 +136,11 @@ export function checkItem(
   for (const { path, message } of read.error?.issues ?? []) {
     const field = path[0] as keyof ItemInput
     problems[field] ??= message
+  }
+  const amount = input.amount ?? before?.item.amount
+  if (problems.amount === undefined && amount !== undefined) {
+    const tooMuch = tooMuchText(snapshot, { ...input, amount }, write)
+    if (tooMuch !== null) problems.amount = `${tooMuch}.`
   }
   const isRight = Object.keys(problems).length === 0
   return { problems, input: isRight && read.success ? read.data : null }

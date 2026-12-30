@@ -46,7 +46,8 @@ export const itemInput = z
     /** Where a transfer arrives. Null for everything else. */
     toAccountId: id.nullable(),
     name: nameInput,
-    amount: amountInput("Enter an amount."),
+    /** Left out, it stays what was said before, also when a part of it is paid by now. */
+    amount: amountInput("Enter an amount.").optional(),
     categoryId: id.nullable(),
     /** The goal that each of its entries is for. Left out, it stays what it was. */
     goalId: id.nullable().optional(),
@@ -75,6 +76,10 @@ export const itemInput = z
     (one) => !("day" in one.rule) || addMonths(one.startsOn, 0, one.rule.day) === one.startsOn,
     { path: ["startsOn"], error: "This is not one of its days." },
   )
+  .refine(({ version, amount }) => version > 0 || amount !== undefined, {
+    path: ["amount"],
+    error: "Enter an amount.",
+  })
 export type ItemInput = z.infer<typeof itemInput>
 
 /** The same, with the entry that it repeats, which is new like the item itself. */
@@ -109,7 +114,7 @@ export function itemProblems(
   })
   const problems = {
     startsOn:
-      startsOn < today
+      startsOn < today && (before?.since == null || startsOn !== before.startsOn)
         ? "This day is over. Choose today or a day to come."
         : startsOn > lastDayAhead(today)
           ? "Choose a day within the next ten years."

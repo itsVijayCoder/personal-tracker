@@ -37,9 +37,15 @@ export const openMemory = (start: Start): World & { memory: MemoryStore<Rows> } 
     decisions: [],
     ...start,
   }
-  const memory = memoryStore<Rows>(tables, {
-    settlements: [["itemId", "date"], ["transactionId"]],
-  })
+  const memory = memoryStore<Rows>(
+    tables,
+    { settlements: [["itemId", "date"], ["transactionId"]] },
+    {
+      settlements: { itemId: "items" },
+      transactions: { itemId: "items" },
+      usage: { itemId: "items" },
+    },
+  )
   return {
     memory,
     commit: memory,

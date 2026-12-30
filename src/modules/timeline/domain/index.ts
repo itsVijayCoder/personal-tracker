@@ -46,7 +46,6 @@ export {
   type Item,
   type ItemDetails,
   type ItemState,
-  type Part,
   type Rule,
   type Settlement,
   type StoredItem,
@@ -66,6 +65,7 @@ export {
 export { billsToCome, moneyMonthOf, salariesDue } from "./money-month"
 export { changeAhead, firstDate, longestGap, occurrences } from "./occurrences"
 export {
+  isFromPerson,
   mustBeConfirmed,
   nextOpen,
   type OpenOccurrence,
@@ -83,18 +83,17 @@ export {
   plannedUntil,
 } from "./movements"
 export {
-  asItStood,
-  dayOfPlan,
-  leftToPayBack,
+  isAllOf,
+  leftOfPlans,
   type OpenPerson,
   openPeople,
-  overBy,
-  paidOff,
-  paidOfPlan,
   type PayingBack,
   payingBack,
-  paysBackIn,
-  withPaidBack,
+  type Payment,
+  type Plan,
+  roomFor,
+  tooMuchText,
+  withPlans,
 } from "./paying-back"
 export { type PlanBar, planBar, type PlanPart } from "./plan-bar"
 export { type DayProjection, daysOnHorizon, project } from "./project"

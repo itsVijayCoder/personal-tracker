@@ -127,6 +127,7 @@ describe.each(moneyWorlds)("entries in %s", (_, open) => {
         nextBill: false,
         notForBill: false,
         clientId: null,
+        personSince: null,
       })
     })
 
