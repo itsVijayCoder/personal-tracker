@@ -42,10 +42,11 @@ function Known({ account, lists, snapshot }: KnownProps) {
   const loan = debtOf(snapshot).loans.find(({ id }) => id === account.id)
   if (loan === undefined)
     return <p className="py-3 text-muted-foreground">Its payments are not known yet.</p>
-  const { alone, payerId, rateKnown } = loan
+  const { alone, rateKnown } = loan
   const next = nextPayment(snapshot, account.id)
   const { text } = wordsOf(loan)
-  const payer = lists.accounts.find(({ id }) => id === payerId)?.name ?? "your bank"
+  // Another account may pay the later ones.
+  const payer = lists.accounts.find(({ id }) => id === next?.payerId)?.name ?? "your bank"
   return (
     <>
       {next !== null && (

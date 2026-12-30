@@ -158,16 +158,16 @@ describe("what leaves next for a loan", () => {
 
   it("is no more than what is owed", () => {
     expect(nextPayment(owing("2026-12-25", 600_00), "loan")).toEqual({
-      ...{ date: "2027-01-05", amount: 600_00 },
+      ...{ date: "2027-01-05", amount: 600_00, payerId: "bank" },
     })
     expect(nextPayment(owing("2026-12-25", 6_000_00), "loan")).toEqual({
-      ...{ date: "2027-01-05", amount: 3_000_00 },
+      ...{ date: "2027-01-05", amount: 3_000_00, payerId: "bank" },
     })
   })
 
   it("is today's while that is open", () => {
     expect(nextPayment(owing("2027-01-05", 600_00), "loan")).toEqual({
-      ...{ date: "2027-01-05", amount: 600_00 },
+      ...{ date: "2027-01-05", amount: 600_00, payerId: "bank" },
     })
   })
 

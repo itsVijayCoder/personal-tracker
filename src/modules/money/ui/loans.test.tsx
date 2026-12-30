@@ -88,6 +88,23 @@ describe("the page of a loan", () => {
     await partSays("Paying it off", /Leaves Main bank\s*₹1,502\.47/)
   })
 
+  it("names the account that pays the next one, though another pays those after it", async () => {
+    await putBehind({
+      ...{ ...inside, accounts: [...accounts, accountRow("Second bank", { position: 3 })] },
+      balanceChecks: [...balanceChecks, checkRow("Second bank", 30_000_00)],
+      items: [
+        { ...payment, endsOn: "2027-01-05" },
+        {
+          ...{ ...payment, id: idOf("Bike payment later"), startsOn: "2027-02-05" },
+          ...{ amount: 5_000_00, accountId: idOf("Second bank") },
+        },
+      ],
+    })
+    await show("Bike loan")
+    await partSays("Paying it off", /Next payment\s*5 Jan/)
+    await partSays("Paying it off", /Leaves Main bank\s*₹4,000/)
+  })
+
   it("says that it never clears, with the least that would", async () => {
     await putBehind({ ...inside, items: [{ ...payment, amount: 500_00 }] })
     await show("Bike loan")

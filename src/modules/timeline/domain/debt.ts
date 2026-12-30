@@ -94,11 +94,16 @@ export function debtOf(facts: Facts): Debt {
  * What leaves next for a loan, by the days that Home shows: today's while it is open, and at the end
  * only what is still owed. Null when nothing does.
  */
-export function nextPayment(facts: Facts, loanId: string): { date: DateKey; amount: Paise } | null {
+export function nextPayment(
+  facts: Facts,
+  loanId: string,
+): { date: DateKey; amount: Paise; payerId: string } | null {
   const next = plannedUntil(facts, addMonths(facts.today, 2)).find(
     ({ item, awaited }) => !awaited && isLoanPayment(item) && item.toAccountId === loanId,
   )
-  return next === undefined ? null : { date: next.on, amount: next.amount }
+  return next === undefined
+    ? null
+    : { date: next.on, amount: next.amount, payerId: next.item.accountId }
 }
 
 /** A loan on which nothing is owed any more, and that is still paid each month. */
