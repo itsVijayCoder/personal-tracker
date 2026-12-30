@@ -282,6 +282,20 @@ describe("what is planned to pay somebody back", () => {
     expect(behind.server.asked(timelineContracts.saveItem)[0]).not.toHaveProperty("amount")
   })
 
+  it("stays open when it is to repeat from a day that is over", async () => {
+    await putBehind(between(1_370_00, [late]))
+    showPerson()
+    await openPlan()
+    await userEvent.click(plan.getByText("Weekly", { exact: true }))
+    await userEvent.click(plan.getByRole("button", { name: "Save changes" }))
+    await says(plan, /This day is over\. Choose today or a day to come\./)
+    expect(behind.server.asked(timelineContracts.saveItem)).toEqual([])
+    await userEvent.fill(plan.getByLabelText("Next on"), "2026-12-28")
+    await userEvent.click(plan.getByRole("button", { name: "Save changes" }))
+    await gone("Ravi pays back")
+    expect(behind.server.asked(timelineContracts.saveItem)[0]).toMatchObject({ shown: 1_000_00 })
+  })
+
   it("is paid with one tap, as an entry like any other", async () => {
     await putBehind(between(1_370_00, [late]))
     showPerson()

@@ -6,6 +6,7 @@ import { type Paise, readAmount } from "@/shared/money"
 import {
   type ItemInput,
   itemInput,
+  roomFor,
   itemProblems,
   type MoneySnapshot,
   type Repeat,
@@ -130,8 +131,14 @@ export function checkItem(
     trialEnds: isTrial ? (startsOn ?? today) : over,
     cancelUrl: link === "" ? null : link,
   }
+  const amount = input.amount ?? old?.amount
+  const stays = amount !== undefined && roomFor(snapshot, { ...input, amount }) !== null
   const problems: ItemProblems = {
-    ...itemProblems(input, lists, { before: old, today }),
+    // What pays nobody back any more cannot stay on a day that is over.
+    ...itemProblems(input, lists, {
+      before: old && { ...old, since: stays ? old.since : null },
+      today,
+    }),
     ...(startsOn === undefined && { startsOn: "Choose a day." }),
     ...(draft.accountId === null && { accountId: "Add an account first." }),
   }
@@ -140,7 +147,6 @@ export function checkItem(
     const field = path[0] as keyof ItemInput
     problems[field] ??= message
   }
-  const amount = input.amount ?? old?.amount
   if (problems.amount === undefined && amount !== undefined) {
     const tooMuch = tooMuchText(snapshot, { ...input, amount }, write)
     if (tooMuch !== null) problems.amount = `${tooMuch}.`
