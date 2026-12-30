@@ -50,6 +50,7 @@ import { makeGetHome, makeGetMoneySnapshot } from "../../src/modules/timeline/ap
 import type { AnyRows, Committer } from "../../src/shared/commit"
 import type { UseCase } from "../../src/shared/use-case"
 import { contextOf } from "../helpers/context"
+import { inNoOrder } from "./in-no-order"
 import { memoryMoneyReader } from "./money"
 import { memoryChangeReader } from "./settings"
 import { memoryDecisionReader } from "./decisions"
@@ -148,12 +149,13 @@ export type MoneyApp = ReturnType<typeof appOn>
 
 export const openMoney = (start: Start): Promise<MoneyApp> => {
   const world = openMemory(start)
+  const memory = inNoOrder(world.memory)
   return Promise.resolve(
     appOn({
       ...world,
-      money: memoryMoneyReader(world.memory),
-      changes: memoryChangeReader(world.memory),
-      decisions: memoryDecisionReader(world.memory),
+      money: memoryMoneyReader(memory),
+      changes: memoryChangeReader(memory),
+      decisions: memoryDecisionReader(memory),
       undoCommit: world.memory,
     }),
   )
