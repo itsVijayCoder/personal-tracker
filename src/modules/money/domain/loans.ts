@@ -180,8 +180,7 @@ export function payoffTogether(all: readonly LoanState[]): Exclude<Payoff, { end
   const firstPayment = Math.min(...(owing[0] ? owing : toClear).map(({ paidFrom }) => paidFrom))
   const firstOthers = open.flatMap(({ others }) => others.slice(0, 1).map(({ on }) => monthOf(on)))
   const end = firstPayment + mostMonths
-  const owedOnAll = () => open.reduce((sum, { owed }) => sum + owed, 0)
-  let before = 0
+  const left: Paise[] = []
 
   let month = Math.min(firstPayment, ...firstOthers, ...open.map((loan) => loan.interestFrom))
   for (; month < end; month++) {
@@ -202,13 +201,12 @@ export function payoffTogether(all: readonly LoanState[]): Exclude<Payoff, { end
       const interest = open.reduce((sum, loan) => sum + loan.interest, 0)
       return { ends: "on", date, months, interest, rateKnown }
     }
-    if (month === end - lastMonths) before = owedOnAll()
+    left.push(open.reduce((sum, { owed }) => sum + owed, 0))
   }
-  return { ends: "too-late", goesDown: owedOnAll() < before, rateKnown }
+  // Some things come only once in some years, so each month is compared with that ten years before.
+  const goesDown = left.slice(-120).every((owed, index) => owed < (left.at(index - 240) ?? 0))
+  return { ends: "too-late", goesDown, rateKnown }
 }
-
-/** So many months at the end tell whether what is owed goes down. */
-const lastMonths = 120
 
 /** One month of all loans in the order of its days. The first in `open` is the next to be paid more. */
 function payInMonth(month: number, open: readonly LoanInMonths[]): void {

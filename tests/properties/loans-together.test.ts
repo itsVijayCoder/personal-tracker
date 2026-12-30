@@ -262,3 +262,51 @@ it("one loan is gone together with no other as it is alone", async () => {
     about,
   )
 })
+
+/** Whether a loan at a rate is ever paid off, counted month by month for 600 years. */
+function isPaidOff(
+  { owed, rateBps }: { owed: Paise; rateBps: number },
+  { payment, extra, every }: { payment: Paise; extra: Paise; every: number },
+): boolean {
+  let left = owed
+  for (let month = 0; month < 7_200 && left > 0 && left < owed * 1_000; month++) {
+    left = Math.max(0, left + Math.round((left * rateBps) / 120_000) - payment)
+    if (month % every === every - 1) left = Math.max(0, left - extra)
+  }
+  return left < owed
+}
+
+it(
+  "the least that is named for a loan clears it, and is the least where years are alike",
+  time,
+  async () => {
+    let named = 0
+    await fc.assert(
+      fc.property(
+        fc.record({ owed: rupees(1_000, 20_00_000), rateBps: fc.constantFrom(300, 600, 1200) }),
+        // In months. Those of seven and eleven never fall on the same months ten years later.
+        fc.constantFrom(1, 6, 12, 24, 60, 120, 7, 11, 84),
+        fc.integer({ min: 1, max: 40 }),
+        ({ owed, rateBps }, every, share) => {
+          // Never as much as the interest, or no payment would be needed.
+          const extra = Math.ceil((owed * rateBps * every * share) / (120_000 * 50))
+          const others = Array.from({ length: Math.floor(1_320 / every) }, (_, index) => ({
+            ...{ on: addMonths("2027-01-06", index * every + every - 1), change: extra },
+          }))
+          const terms = { rateBps, paymentDay: 5, since: null, earlier: [] }
+          const said = payoff({
+            ...{ id: "loan", terms, owed, others, payment: 1 },
+            ...{ addedUpTo: "2026-12-05", nextPayment: "2027-01-05" },
+          })
+          if (said.ends !== "never") return
+          named++
+          const clears = (payment: Paise) => isPaidOff({ owed, rateBps }, { payment, extra, every })
+          expect(clears(said.smallest)).toBe(true)
+          if (120 % every === 0) expect(clears(said.smallest - 1)).toBe(false)
+        },
+      ),
+      { numRuns: cases / 20 },
+    )
+    expect(named).toBeGreaterThan(cases / 40)
+  },
+)

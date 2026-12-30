@@ -45,10 +45,7 @@ export interface Debt {
   loans: readonly OwedLoan[]
   /** Those that nothing pays. No sum ahead can say when they are gone. */
   unplanned: readonly OwedLoan[]
-  /**
-   * The others as `payoffTogether` takes them, and those that are cleared while their payment goes
-   * on. These give it to the next one from the month after this one.
-   */
+  /** The others as `payoffTogether` takes them, and the cleared ones whose payment goes on. */
   states: readonly LoanState[]
 }
 
@@ -104,7 +101,8 @@ function othersIn({ accounts, items, today }: Facts, until: DateKey) {
 export function debtOf(facts: Facts): Debt {
   const { accounts, items, today } = facts
   const afterToday = owedAfterToday(facts)
-  const othersFor = othersIn(facts, addMonths(today, mostMonths))
+  // Followed for so long from the first payment, which is up to ten years ahead.
+  const othersFor = othersIn(facts, addMonths(today, mostMonths + 121))
   const states: LoanState[] = []
   const loans = accounts.flatMap(({ account, balance, check, closed }): OwedLoan[] => {
     if (!isLoan(account) || closed) return []

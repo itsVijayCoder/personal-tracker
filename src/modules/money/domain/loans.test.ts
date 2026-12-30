@@ -236,6 +236,16 @@ describe("when one loan ends", () => {
     })
   })
 
+  it("A63: says the least with which less is owed each year, where more is paid once a year", () => {
+    // ₹6,000 more each November. Counted by hand for 600 years, ₹4,511.16 never clears it.
+    const others = Array.from({ length: 100 }, (_, year) => ({
+      ...{ on: addMonths("2027-11-06", year * 12), change: 6_000_00, goesOn: year === 99 },
+    }))
+    const terms = { ...at12, rateBps: 600 }
+    const slow = small({ owed: 10_00_000_00, payment: 4_000_00, terms, others })
+    expect(payoff(slow)).toMatchObject({ ends: "never", smallest: 4_511_17 })
+  })
+
   it("says the least that would clear it with what else is planned", () => {
     // ₹1,000 at 12%. ₹5 a month never clears it, and ₹10 would not with ₹500 more borrowed.
     const slow = small({ payment: 5_00 })

@@ -292,6 +292,31 @@ describe("what else is planned for a loan", () => {
     })
   })
 
+  it.each([
+    ["2027-01-05", 4_513_61],
+    ["2032-01-05", 6_088_18],
+  ] as const)(
+    "A63: counts for as long as the loan is followed, paid from %s",
+    (startsOn, least) => {
+      // ₹10,00,000 at 6% with ₹6,000 more each December, counted by hand for 600 years.
+      const facts = snapshot({
+        today: "2026-12-05",
+        accounts: [
+          holds(bank, 38_400_00, "2026-12-05"),
+          holds(costs(600), -10_00_000_00, "2026-12-05"),
+        ],
+        items: [
+          { item: payment({ amount: 100_00, startsOn }), settlements: [] },
+          other({
+            ...{ amount: 6_000_00, startsOn: "2027-12-20" },
+            rule: { repeats: "year", every: 1, day: 20 },
+          }),
+        ],
+      })
+      expect(alone(facts)).toMatchObject({ ends: "never", smallest: least })
+    },
+  )
+
   it("can clear it before its first payment", () => {
     const extra = other({ amount: 5_000_00, startsOn: "2026-12-28", ...once })
     expect(alone(owing(2_000_00, 1_000_00, extra))).toMatchObject({
