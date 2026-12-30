@@ -71,7 +71,9 @@ const step = fc.oneof(
     does: fc.constantFrom("pays" as const, "borrows" as const),
     amount: rupees(1, 9_000),
   }),
-  fc.record({ does: fc.constantFrom("deletes" as const, "undoes" as const, "job" as const) }),
+  fc.record({
+    does: fc.constantFrom(...(["deletes", "undoes", "job", "skips", "settles"] as const)),
+  }),
 )
 const household = fc.record({
   owed: rupees(0, 12_000),
@@ -147,7 +149,11 @@ async function act(app: MoneyApp, does: { does: string; amount?: Paise }, ago: n
   const date = day > checked ? day : addDays(checked, 1)
   try {
     if (does.does === "job") await app.assumeBills()
-    else if (does.does === "deletes" || does.does === "undoes") {
+    else if (does.does === "skips" || does.does === "settles") {
+      // The first of what is planned that is still open.
+      const result = does.does === "skips" ? "skipped" : "paid"
+      await app.settle({ itemId: ago % 2 === 0 ? payment : extra, date: due, result })
+    } else if (does.does === "deletes" || does.does === "undoes") {
       const row = (await rowsOf(app)).find(({ assumed }) => !assumed)
       if (row === undefined) return
       const gone = await app.removeEntry({ id: row.id, version: 1, bill: "reopened" })
