@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import { findCards } from "../../src/modules/decisions/domain"
-import { draftOf, letsGo } from "../../src/modules/entry/domain"
+import { askedOf, draftOf, draftToSettle, letsGo } from "../../src/modules/entry/domain"
 import {
   type EntryChange,
   type MoneySnapshot,
@@ -1041,4 +1041,77 @@ it("something planned stays while an entry pays a part of it, also with Undo", a
   await app.settle({ itemId: id, date: day, result: "paid", entry })
   expect(await refusal(app.undo({ changeId: added.changeId ?? "" }))).not.toBe("stored")
   expect(await app.rows("items")).toHaveLength(1)
+})
+
+/* Ravi pays ₹1,000 back each month, and so could Meena. */
+describe.each(moneyWorlds)("what a person pays each month, in %s", (_, open) => {
+  const [bank, other, meena] = [idOf("Main bank"), idOf("Other bank"), idOf("Meena")]
+  const monthly = itemRow("Ravi each month", {
+    ...({ entryKind: "move", label: "move", accountId: ravi, toAccountId: bank } as const),
+    ...({ startsOn: "2026-12-05", amount: 1_000_00 } as const),
+  })
+  const date = monthly.startsOn
+  const back = (accountId: string) => ({
+    ...{ ...lent("2026-12-25"), amount: 1_000_00, categoryId: null },
+    ...{ id: idOf("came back"), accountId, toAccountId: bank },
+  })
+  const paidByRavi = async (item = monthly) => {
+    const app = await open({
+      accountTypes: startTypes,
+      accounts: [
+        accountRow("Main bank"),
+        accountRow("Other bank", { position: 1 }),
+        personRow("Ravi"),
+        personRow("Meena"),
+      ],
+      balanceChecks: [
+        ...[checkRow("Main bank", 33_000_00), checkRow("Other bank", 0)],
+        ...[checkRow("Ravi", 3_000_00), checkRow("Meena", 3_000_00)],
+      ],
+      categories: startCategories,
+      items: [item],
+    })
+    const entry = { ...back(item.accountId), toAccountId: item.toAccountId }
+    await app.settle({ itemId: item.id, date, result: "paid", entry })
+    return app
+  }
+
+  it("is not paid any more once it was somebody else who paid", async () => {
+    const app = await paidByRavi()
+    const [entry] = await app.rows("transactions")
+    if (entry === undefined) throw new Error("nothing came")
+    const draft = { ...draftOf(entry), accountId: meena }
+    expect(letsGo(draft, await app.snapshot(), { isDeleted: false })?.name).toBe(monthly.name)
+    const changed = { ...back(meena), version: 1 }
+    expect(await refusal(app.saveEntry(changed))).toBe(
+      "It paid Ravi each month. Say whether that has not gone out yet, or is skipped.",
+    )
+    await app.saveEntry({ ...changed, bill: "reopened" })
+    expect(await app.rows("settlements")).toMatchObject([{ date, result: "reopened" }])
+    expect(await app.rows("transactions")).toMatchObject([{ accountId: meena, itemId: null }])
+  })
+
+  it("cannot be paid by somebody else", async () => {
+    const app = await paidByRavi()
+    const [entry] = await app.rows("transactions")
+    await app.removeEntry({ id: entry?.id ?? "", version: 1, bill: "reopened" })
+    const about = { itemId: monthly.id, date, result: "paid" } as const
+    const other = { ...back(meena), id: newId() }
+    expect(await refusal(app.settle({ ...about, entry: other }))).toBe(
+      "This entry comes from somebody else than what it pays.",
+    )
+    const opened = draftToSettle(monthly, { id: newId(), due: date, date, amount: 1_000_00 })
+    const { match, answered } = askedOf({ ...opened, accountId: meena }, await app.snapshot())
+    expect([match, answered]).toEqual([null, null])
+  })
+
+  it("goes on being paid when it leaves another account of yours", async () => {
+    const app = await paidByRavi(
+      itemRow("To Ravi each month", { ...monthly, accountId: bank, toAccountId: ravi }),
+    )
+    const [entry] = await app.rows("transactions")
+    if (entry === undefined) throw new Error("nothing went")
+    await app.saveEntry({ ...back(other), version: 1, toAccountId: ravi })
+    expect(await app.rows("settlements")).toMatchObject([{ date, result: "paid" }])
+  })
 })

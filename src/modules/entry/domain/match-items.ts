@@ -1,7 +1,7 @@
 import type { DateKey } from "@/shared/date"
 import { addDays, daysBetween } from "@/shared/date"
 import type { Paise } from "@/shared/money"
-import { behaviourOf, type Entry } from "@/modules/money/domain"
+import { behaviourOf, type Entry, paysTheSame } from "@/modules/money/domain"
 import {
   amountDue,
   type Item,
@@ -11,6 +11,7 @@ import {
   openOccurrences,
   plannedUntil,
   settledDays,
+  sidesIn,
   withEntry,
 } from "@/modules/timeline/domain"
 import { wordsOf } from "./words"
@@ -169,7 +170,7 @@ export function matchItems(draft: MatchDraft, facts: MoneySnapshot): readonly Ma
 }
 
 /** One date of an item that somebody opened the screen for, and which way its money goes. */
-export interface Opened extends Pick<Entry, "kind" | "toAccountId"> {
+export interface Opened extends Pick<Entry, "kind" | "accountId" | "toAccountId"> {
   itemId: string
   due: DateKey
 }
@@ -187,9 +188,9 @@ export function matchOpened(
   opened: Opened,
   snapshot: MoneySnapshot,
 ): Match | Answered | null {
-  const { itemId, due, kind, toAccountId } = opened
+  const { itemId, due } = opened
   const { items, assumed, today } = snapshot
-  if (entry.kind !== kind || entry.toAccountId !== toAccountId || entry.date > today) return null
+  if (!paysTheSame(opened, entry, sidesIn(snapshot).isPerson) || entry.date > today) return null
   const state = items.find(({ item }) => item.id === itemId)
   if (state === undefined) return "gone"
 

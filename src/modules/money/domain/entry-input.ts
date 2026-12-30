@@ -125,11 +125,21 @@ export const isStoredAs = (
   (input.goalId === undefined || (stored.goalId ?? null) === input.goalId) &&
   sentFields.every((field) => stored[field] === input[field])
 
-/** Whether an entry can go on paying what it paid: it is of that kind still, and goes there. */
+type Way = Pick<Entry, "kind" | "accountId" | "toAccountId">
+
+/**
+ * Whether an entry can go on paying what it paid: it is of that kind still, and goes there. Any
+ * account of yours can pay a bill, but what one person owes nobody else pays.
+ */
 export const paysTheSame = (
-  before: Pick<Entry, "kind" | "toAccountId">,
-  after: Pick<Entry, "kind" | "toAccountId">,
-): boolean => before.kind === after.kind && before.toAccountId === after.toAccountId
+  before: Way,
+  after: Way,
+  isPerson: (accountId: string) => boolean,
+): boolean =>
+  before.kind === after.kind &&
+  before.toAccountId === after.toAccountId &&
+  (before.accountId === after.accountId ||
+    !(isPerson(before.accountId) || isPerson(after.accountId)))
 
 type Lists = Pick<MoneyLists, "accounts" | "people" | "categories" | "goals">
 

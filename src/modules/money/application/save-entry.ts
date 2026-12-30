@@ -22,7 +22,7 @@ import { putIntoGoal, withItsGoal } from "./goals"
 import { toLists } from "./listed"
 import { paysElse, plansAfter } from "./paying-back"
 import type { KnownEntry, MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
-import { gone, newRow, refuseProblems, rowToSave, seen } from "./rows"
+import { gone, isPersonIn, newRow, refuseProblems, rowToSave, seen } from "./rows"
 import { letGo } from "./settlements"
 import { nothingStored, storeMoney, type ToStore } from "./store"
 
@@ -105,7 +105,8 @@ export async function storeTyped(
   })
   if (isStored && input.version === 0) return nothing()
 
-  const isOther = typed.before !== null && !paysTheSame(typed.before, typed.after)
+  const isOther =
+    typed.before !== null && !paysTheSame(typed.before, typed.after, isPersonIn(stored))
   const opened = isOther ? letGo(stored, known, input.bill, context) : []
   const written = isOther ? { ...typed.after, itemId: null } : typed.after
   const { after, reopens } = answered(

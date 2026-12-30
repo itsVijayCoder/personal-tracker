@@ -6,7 +6,7 @@ import {
   paysTheSame,
   reopened,
 } from "@/modules/money/domain"
-import { knownFrom, type MoneySnapshot, withEntry } from "@/modules/timeline/domain"
+import { knownFrom, type MoneySnapshot, sidesIn, withEntry } from "@/modules/timeline/domain"
 import type { DateKey } from "@/shared/date"
 import { invariant } from "@/shared/invariant"
 import { type BillOffer, billOffersFor, billPaid } from "./bill-offers"
@@ -28,8 +28,9 @@ export function entryIn(draft: Draft, snapshot: MoneySnapshot): Entry | null {
   if (mode === "move" ? toAccountId === null : categoryId === null) return null
   if (mode === "out" && payer?.personId === null) return null
   const entry = entryFrom(toEntry(draft), editing, knownFrom(snapshot))
+  const { isPerson } = sidesIn(snapshot)
   // One that becomes something else pays no more what it paid.
-  const itemId = editing !== null && paysTheSame(editing, entry) ? entry.itemId : null
+  const itemId = editing !== null && paysTheSame(editing, entry, isPerson) ? entry.itemId : null
   return { ...entry, itemId }
 }
 

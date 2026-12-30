@@ -27,7 +27,7 @@ import { itemOf } from "./items"
 import { accountStates } from "./listed"
 import { isPaidPartly, leftFor, paysElse, plansAfter } from "./paying-back"
 import type { MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
-import { gone } from "./rows"
+import { gone, isPersonIn } from "./rows"
 import { entryToStore } from "./save-entry"
 import { paysOther, settlementChange, turned } from "./settlements"
 import { nothingStored, storeMoney } from "./store"
@@ -59,12 +59,15 @@ function takenBy(
 }
 
 /** Refuses an entry that cannot be what the item is about. */
-function refuseOther(item: StoredItem, entry: EntryInput): void {
+function refuseOther(stored: StoredLists, item: StoredItem, entry: EntryInput): void {
   if (entry.kind !== item.entryKind) {
     throw new AppError("rule", "This entry is not of the kind that it pays.")
   }
   if (entry.toAccountId !== item.toAccountId) {
     throw new AppError("rule", "This entry goes to another account than what it pays.")
+  }
+  if (!paysTheSame({ ...item, kind: item.entryKind }, entry, isPersonIn(stored))) {
+    throw new AppError("rule", "This entry comes from somebody else than what it pays.")
   }
 }
 
@@ -157,10 +160,14 @@ export const makeSettle =
     if (typed.isStored && (isItsOwn || isPartOfIt)) return nothing()
     const paidPart = known?.settlement === null && known.row.itemId !== null ? known.row : null
     // A part of something else goes on paying that, unless it goes elsewhere now.
-    if (paidPart && paidPart.itemId !== itemId && paysTheSame(paidPart, typed.after)) {
+    if (
+      paidPart &&
+      paidPart.itemId !== itemId &&
+      paysTheSame(paidPart, typed.after, isPersonIn(stored))
+    ) {
       throw paysOther()
     }
-    refuseOther(item, input)
+    refuseOther(stored, item, input)
     const opened = isItsOwn ? [] : turned(stored, known, input, context)
     const ended = opened.length > 0 ? (known?.settlement?.itemId ?? null) : null
     if (paidBy !== null && !isItsOwn && !paidBy.assumed) {

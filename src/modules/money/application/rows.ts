@@ -2,6 +2,7 @@ import type { Stored } from "@/shared/commit"
 import { AppError } from "@/shared/errors"
 import { newId } from "@/shared/id"
 import { nameKey, type SeenEntry, type StoredEntry } from "../domain"
+import type { StoredLists } from "./ports"
 
 /** What every new row starts with. */
 export const newRow = (id = newId()): Stored => ({ id, version: 0, updatedAt: 0 })
@@ -17,6 +18,12 @@ export function seenEntryOf(row: StoredEntry): SeenEntry {
     notForBill,
   }
 }
+
+/** Whether an account is somebody. */
+export const isPersonIn =
+  ({ accounts }: Pick<StoredLists, "accounts">) =>
+  (id: string): boolean =>
+    accounts.some((one) => one.id === id && one.holder === "person")
 
 export const named = (name: string) => ({ name, nameKey: nameKey(name) })
 

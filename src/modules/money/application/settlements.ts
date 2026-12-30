@@ -11,7 +11,7 @@ import type { Context } from "@/shared/use-case"
 import { type BillAnswer, type EntryInput, paysTheSame } from "../domain"
 import { stateOf } from "./items"
 import type { KnownEntry, MoneyRows, StoredLists } from "./ports"
-import { newRow } from "./rows"
+import { isPersonIn, newRow } from "./rows"
 
 type When = Pick<Context, "now" | "today">
 
@@ -82,10 +82,10 @@ export const paysOther = () => new AppError("rule", "This entry pays something e
 export function turned(
   stored: StoredLists,
   known: KnownEntry | null,
-  { bill, ...after }: Pick<EntryInput, "kind" | "toAccountId" | "bill">,
+  { bill, ...after }: Pick<EntryInput, "kind" | "accountId" | "toAccountId" | "bill">,
   when: When,
 ): Change<MoneyRows>[] {
-  if (known?.settlement && paysTheSame(known.row, after)) {
+  if (known?.settlement && paysTheSame(known.row, after, isPersonIn(stored))) {
     throw paysOther()
   }
   return letGo(stored, known, bill, when)

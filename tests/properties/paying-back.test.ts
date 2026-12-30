@@ -239,7 +239,7 @@ async function save(app: MoneyApp, input: EntryInput, before: StoredEntry | null
   const { snapshot } = home
   const typed = entryFrom(input, before, knownFrom(snapshot))
   // One that goes elsewhere pays no more what it paid, as in the form.
-  const isTheSame = before !== null && paysTheSame(before, typed)
+  const isTheSame = before !== null && paysTheSame(before, typed, (id) => people.includes(id))
   const after = { ...typed, itemId: isTheSame ? typed.itemId : null }
   // One that is for another amount is switched on by hand.
   const match = isFor ? (matchesOf(after, before, snapshot)[0] ?? null) : null
