@@ -27,6 +27,7 @@ export {
   type Draft,
   type DraftAction,
   isForSubscription,
+  isPlanned,
   draftOf,
   isWritten,
   linkOf,
@@ -42,7 +43,7 @@ export {
 export { answeredWords, effectText } from "./effect-text"
 export { homeAfter, type HomeChange } from "./home-after"
 export { deletedText, letsGo } from "./let-go"
-export { isPlanned, toItem, tooMuchPlanned } from "./planned"
+export { toItem, tooMuchPlanned } from "./planned"
 export { type BillOffer, billOffersFor, billPaid, type SaidOfBills, withSaid } from "./bill-offers"
 export { type Asked, askedOf, entryIn, type Offer, withGoal } from "./offers"
 export { entrySent, type Sending, sendingOf } from "./sending"

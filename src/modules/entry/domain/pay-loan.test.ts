@@ -124,6 +124,20 @@ describe("Pay on the page of a loan", () => {
     )
   })
 
+  it("is an amount like any other when it is planned, as less than ₹1 cannot be", async () => {
+    const { figures, pay, save, shown } = await owing(50, "2027-01-04")
+    const { lists } = await figures()
+    const draft = await shown(await pay())
+    for (const action of [
+      { do: "date", date: "2027-01-05" },
+      { do: "repeat", repeat: { unit: "month", every: 1 } },
+    ] as const) {
+      const planned = await shown(draft, action)
+      expect(missing(planned, lists, "2027-01-04")).toBe("Use ₹1 or more")
+    }
+    await save(draft)
+  })
+
   it("asks whether it is the payment that the app took as made, and is that amount then", async () => {
     // ₹5,000 of ₹9,500 were taken as paid on the 5th, so ₹4,500 are left on the 6th.
     const { app, figures, holds, pay, save, shown } = await owing(9_500_00, "2027-01-06")

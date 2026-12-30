@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import type { MoneyLists } from "@/modules/money/domain"
-import { type MoneySnapshot, safeToSpend } from "@/modules/timeline/domain"
+import { type MoneySnapshot, safeToSpend, settleInput } from "@/modules/timeline/domain"
 import type { DateKey } from "@/shared/date"
 import { formatAmount } from "@/shared/money"
 import {
@@ -30,6 +30,7 @@ import {
   isWritten,
   keypadOf,
   letsGo,
+  missing,
   newDraft,
   reduceDraft,
   savedText,
@@ -517,6 +518,33 @@ describe("a bill that the app took as paid", () => {
     expect(effect()).toBe(
       "Pays the bill due the 08.01. Safe to spend depends on what you say about Saving.",
     )
+  })
+
+  it("can lack less than anybody may type, also when a planned transfer pays it", async () => {
+    const few = itemRow("To the card", {
+      ...({ entryKind: "move", label: "move", toAccountId: card } as const),
+      ...{ amount: 1_000_00, startsOn: "2027-01-05", rule: { repeats: "once" } },
+    })
+    await openOn("2027-01-05", "move", [few])
+    act({ do: "account", accountId: bank }, toCard)
+    typed(2_999_50)
+    say(false)
+    sayOfBill(true)
+    await send()
+    await look()
+    const [bill] = billsToPay(facts)
+    if (bill === undefined) throw new Error("no bill")
+    now = draftToPay(bill, { id: idOf("rest"), today: facts.today })
+    say(true)
+    expect(asked()).toEqual([
+      [few.id, "yes"],
+      ["2026-12-20", "yes"],
+    ])
+    expect(missing(shown(), lists, facts.today)).toBeNull()
+    const sent = await send()
+    expect(sent).toMatchObject({ as: "settle", input: { asExpected: true, entry: { amount: 50 } } })
+    expect(settleInput.safeParse(sent.input).success).toBe(true)
+    expect(await held()).toEqual({ bank: 47_000_00, card: -400_00 })
   })
 
   it("is not asked about by something that lies ahead", () => {

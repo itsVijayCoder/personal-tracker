@@ -280,16 +280,18 @@ export const isAsExpected = ({
   toAccountId === openedFor.toAccountId &&
   !notFor.includes(openedFor.itemId)
 
+/** Whether nobody typed the amount: it is what the date takes, or what is left of a debt or a bill. */
+export const isFilledIn = (draft: Draft): boolean => {
+  const { filled, paysOff } = draft
+  const isOfDebt = paysOff !== null && ("openId" in paysOff || paysOff.statementDate !== null)
+  return isAsExpected(draft) || (filled && isOfDebt)
+}
+
 /** What the amount comes to. What is left of a debt can be less than anybody may type. */
 export function amountIn(draft: Draft): SumResult {
-  const { keypad, filled, paysOff, editing } = draft
-  const sum = amountOf(keypad)
+  const sum = amountOf(draft.keypad)
   // One that was so little when it was stored may stay so.
-  const isLeft =
-    sum.amount === editing?.amount ||
-    (paysOff === null
-      ? isAsExpected(draft)
-      : filled && ("openId" in paysOff || paysOff.statementDate !== null))
+  const isLeft = sum.amount === draft.editing?.amount || isFilledIn(draft)
   return isLeft && sum.problem === "too-little" && sum.amount > 0 ? { ...sum, problem: null } : sum
 }
 
@@ -650,11 +652,17 @@ export function isWritten(draft: Draft): boolean {
 /** Nobody knows a refund before it is there, and an entry that is stored has happened. */
 export const mayPlan = ({ mode, editing }: Draft): boolean => mode !== "back" && editing === null
 
+/** Whether it repeats, comes back or lies ahead, so that something of it is still to come. */
+export const isPlanned = ({ repeat, backOn, date }: Draft, today: DateKey): boolean =>
+  repeat !== null || backOn !== null || date > today
+
 /** What still has to be done before it can be saved, the first thing first. Null when it can be. */
 export function missing(draft: Draft, lists: MoneyLists, today: DateKey): string | null {
   const { mode, categoryId, accountId, toAccountId, payer, date, editing } = draft
   const { backOn } = draft
-  const { amount, problem } = amountIn(draft)
+  // What is planned is typed like any other amount, however little is owed now.
+  const isAhead = mayPlan(draft) && isPlanned(draft, today)
+  const { amount, problem } = isAhead ? amountOf(draft.keypad) : amountIn(draft)
   if (amount === 0) return "Enter an amount"
   if (problem !== null) return aboutAmount[problem]
   if (mode !== "move") {

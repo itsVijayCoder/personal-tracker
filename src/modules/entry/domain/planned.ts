@@ -15,10 +15,6 @@ import type { Paise } from "@/shared/money"
 import { type Draft, isForSubscription, linkOf, toEntry } from "./draft"
 import { paysBackName, wayBack } from "./pay-back"
 
-/** Whether it repeats, comes back or lies ahead, so that something of it is still to come. */
-export const isPlanned = ({ repeat, backOn, date }: Draft, today: DateKey): boolean =>
-  repeat !== null || backOn !== null || date > today
-
 /** The next time after its own day, today or later. */
 function nextAfter(date: DateKey, rule: Rule, today: DateKey): DateKey {
   const dated = { rule, startsOn: date, endsOn: null, trialEnds: null }

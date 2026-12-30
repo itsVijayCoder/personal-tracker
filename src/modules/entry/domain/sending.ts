@@ -1,9 +1,9 @@
 import type { EntryInput, MoneyLists, PayBillInput } from "@/modules/money/domain"
 import type { MoneySnapshot, SaveItemInput, SettleInput } from "@/modules/timeline/domain"
 import { invariant } from "@/shared/invariant"
-import { cardPaid, type Draft, isAsExpected, toEntry } from "./draft"
+import { cardPaid, type Draft, isFilledIn, isPlanned, toEntry } from "./draft"
 import { askedOf } from "./offers"
-import { isPlanned, toItem } from "./planned"
+import { toItem } from "./planned"
 
 /** What goes to the server for a draft: an entry, by itself or with what it plans or pays. */
 export type Sending =
@@ -25,7 +25,7 @@ export function sendingOf(draft: Draft, lists: MoneyLists, snapshot: MoneySnapsh
   invariant(answered === null, "something that is not open any more")
   const entry = { ...toEntry(draft), ...said }
   if (match !== null) {
-    const expected = isAsExpected(draft) && { asExpected: true as const }
+    const expected = isFilledIn(draft) && { asExpected: true as const }
     const about = { itemId: match.id, date: match.due, result: "paid" } as const
     return { as: "settle", input: { ...about, entry, ...expected } }
   }

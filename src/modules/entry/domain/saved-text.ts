@@ -3,9 +3,9 @@ import { everyText, type MoneySnapshot } from "@/modules/timeline/domain"
 import { invariant } from "@/shared/invariant"
 import { billAfter } from "./let-go"
 import { askedOf, entryIn, withPaid } from "./offers"
-import type { Draft } from "./draft"
+import { type Draft, isPlanned } from "./draft"
 import { amountOf } from "./keypad"
-import { isPlanned, toItem } from "./planned"
+import { toItem } from "./planned"
 import type { Say } from "./say"
 
 /** What became of an entry, once it is stored. */
