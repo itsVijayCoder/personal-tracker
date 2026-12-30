@@ -271,7 +271,7 @@ function actorFor(app: MoneyApp, from: DateKey) {
     const steps: Step[] = []
     for (const one of after.acts) {
       if (one.do === "reopen-bill") steps.push({ notOut: one.statementDate })
-      else if (one.do !== "reopen-date") {
+      else if (one.do !== "reopen-date" && one.do !== "skip-date") {
         const { amount: paid, date, beforeCheck, toBeforeCheck } = one.entry
         const name = names[++typed]
         if (name === undefined) return null

@@ -195,6 +195,16 @@ export function withReopened(
   return { ...snapshot, items, mainIncome: mainIncomeOf(items, snapshot.today) }
 }
 
+/** The snapshot once a date of an item is known to have come to nothing. */
+export function withSkipped(
+  snapshot: MoneySnapshot,
+  { itemId, date }: Pick<Settlement, "itemId" | "date">,
+): MoneySnapshot {
+  const skipped = { itemId, date, result: "skipped", transactionId: null } as const
+  const items = settle(snapshot.items, skipped)
+  return { ...snapshot, items, mainIncome: mainIncomeOf(items, snapshot.today) }
+}
+
 /** The same of a bill of a card. What was assumed for it is taken back. */
 export const withBillReopened = (
   snapshot: MoneySnapshot,

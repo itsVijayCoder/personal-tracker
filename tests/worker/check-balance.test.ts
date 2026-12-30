@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import { cardBills, openBill } from "../../src/modules/money/domain"
-import type { StoredItem, StoredSettlement } from "../../src/modules/timeline/domain"
+import {
+  safeToSpend,
+  type StoredItem,
+  type StoredSettlement,
+} from "../../src/modules/timeline/domain"
 import { addDays, type DateKey } from "../../src/shared/date"
 import { newId } from "../../src/shared/id"
 import {
@@ -447,6 +451,26 @@ describe.each(moneyWorlds)("the real figure of an account on %s", (_, open) => {
       // One after the other they take no more than there is.
       await check(bank, 18_700, { answers: { A: true, B: true } })
       expect([await holds(loan), await gap()]).toEqual([0, -300])
+      expect(await entries()).toHaveLength(1)
+    })
+
+    it("takes no payment of a day on which nothing was owed, after what is owed is looked at", async () => {
+      const items = [terms, loanPayment("Early payment", ago(20), 4_000)]
+      await start({
+        ...{ holds: { "Main bank": 20_000 }, checkedOn: { "Bike loan": ago(25) }, items },
+      })
+      await app.saveEntry({
+        ...{ id: newId(), version: 0, kind: "move", accountId: loan, toAccountId: bank },
+        ...{ amount: rupees(3_000), date: ago(15), note: "", categoryId: null },
+        ...{ beforeCheck: false, toBeforeCheck: false },
+      })
+      const before = await app.snapshot()
+      expect(await holds(loan)).toBe(-3_000)
+      const was = safeToSpend(before).raw
+      await check(loan, -3_000)
+      expect(safeToSpend(await app.snapshot()).raw).toBe(was)
+      await app.assumeBills()
+      expect([await holds(loan), await holds(bank)]).toEqual([-3_000, 20_000])
       expect(await entries()).toHaveLength(1)
     })
 

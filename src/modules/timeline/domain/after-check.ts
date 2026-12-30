@@ -18,13 +18,17 @@ import {
   timePassed,
 } from "./check-rows"
 import { type MoneySnapshot, waitKey } from "./snapshot"
-import { withBillReopened, withCheck, withEntry, withReopened } from "./with-entry"
+import { sidesIn } from "./movements"
+import { takenAsPaid } from "./open"
+import { withBillReopened, withCheck, withEntry, withReopened, withSkipped } from "./with-entry"
 
 /** What an answer stores, by the same means as anywhere else in the app. */
 export type CheckAct =
   /** A date of an item, a bill or a withdrawal, that had happened. */
   | { do: "pay"; entry: Entry; settles: { itemId: string; date: DateKey } | null }
   | { do: "reopen-date"; itemId: string; date: DateKey }
+  /** A payment of a loan on a day that is over, on which nothing was owed. */
+  | { do: "skip-date"; itemId: string; date: DateKey }
   | { do: "reopen-bill"; cardId: string; statementDate: DateKey }
   /** What was assumed for a bill is a payment like any other from now on, of just that much. */
   | { do: "keep"; cardId: string; entry: Entry }
@@ -94,6 +98,8 @@ function withAct(facts: MoneySnapshot, act: CheckAct): MoneySnapshot {
       })
     case "reopen-date":
       return withReopened(facts, act)
+    case "skip-date":
+      return withSkipped(facts, act)
     case "reopen-bill":
       return withBillReopened(facts, act)
     case "keep": {
@@ -200,6 +206,21 @@ export function afterCheck(
     }
     acts.push(act)
     stored = withAct(stored, act)
+  }
+
+  // What it left open took nothing, as nothing was owed then. From the new figure it would take that.
+  const isLoan = before.accounts.some(
+    ({ account }) => account.id === accountId && account.holder === "me" && account.loan !== null,
+  )
+  for (const state of isLoan ? before.items : []) {
+    const { id: itemId, toAccountId } = state.item
+    if (toAccountId !== accountId) continue
+    for (const date of takenAsPaid(state, sidesIn(before), today)) {
+      if (said.has(waitKey(itemId, date))) continue
+      const act: CheckAct = { do: "skip-date", itemId, date }
+      acts.push(act)
+      stored = withAct(stored, act)
+    }
   }
 
   for (const { row, beforeOther } of answered) {

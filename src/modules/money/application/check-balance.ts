@@ -1,4 +1,9 @@
-import { afterCheck, type CheckAct, type CheckProblem } from "@/modules/timeline/domain"
+import {
+  afterCheck,
+  type CheckAct,
+  type CheckProblem,
+  type Settlement,
+} from "@/modules/timeline/domain"
 import type { Change } from "@/shared/commit"
 import { AppError } from "@/shared/errors"
 import { newId } from "@/shared/id"
@@ -21,14 +26,18 @@ const words = {
 /** What one date of an item becomes, with what was known of it. */
 function settled(
   stored: StoredLists,
-  { itemId, date, paidBy }: { itemId: string; date: CheckInput["date"]; paidBy: string | null },
+  {
+    itemId,
+    date,
+    result,
+    paidBy = null,
+  }: Pick<Settlement, "itemId" | "date" | "result"> & { paidBy?: string | null },
   context: Context,
 ) {
   const item = stored.items.find(({ id }) => id === itemId)
   invariant(item !== undefined, "a date of an item that is not there")
   const before =
     stored.settlements.find((one) => one.itemId === itemId && one.date === date) ?? null
-  const result = paidBy === null ? "reopened" : "paid"
   const change = settlementChange(
     stored,
     item,
@@ -46,14 +55,18 @@ function changesFor(stored: StoredLists, act: CheckAct, context: Context): Chang
       const { entry, settles } = act
       return [
         entryChange({ before: null, after: asRow(entry, null) }),
-        ...(settles ? [settled(stored, { ...settles, paidBy: entry.id }, context).change] : []),
+        ...(settles
+          ? [settled(stored, { ...settles, result: "paid", paidBy: entry.id }, context).change]
+          : []),
       ]
     }
     case "reopen-date": {
-      const { before, change } = settled(stored, { ...act, paidBy: null }, context)
+      const { before, change } = settled(stored, { ...act, result: "reopened" }, context)
       const assumed = stored.assumed.find(({ id }) => id === before?.transactionId)
       return [change, ...(assumed ? [entryChange({ before: assumed, after: null })] : [])]
     }
+    case "skip-date":
+      return [settled(stored, { ...act, result: "skipped" }, context).change]
     case "reopen-bill":
       return []
     case "keep": {
