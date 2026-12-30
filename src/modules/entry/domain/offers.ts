@@ -10,8 +10,7 @@ import { knownFrom, type MoneySnapshot, sidesIn, withEntry } from "@/modules/tim
 import type { DateKey } from "@/shared/date"
 import { invariant } from "@/shared/invariant"
 import { type BillOffer, billOffersFor, billPaid } from "./bill-offers"
-import { cardPaid, type Draft, mayNameGoal, toEntry } from "./draft"
-import { amountOf } from "./keypad"
+import { amountIn, cardPaid, type Draft, mayNameGoal, toEntry } from "./draft"
 import { type Answered, type Match, matchesOf, matchOpened } from "./match-items"
 
 /** "This is your rent", with what stands as its answer. Null while somebody has to give one. */
@@ -22,8 +21,8 @@ export interface Offer {
 
 /** The entry that a draft will be, or null while something is missing. */
 export function entryIn(draft: Draft, snapshot: MoneySnapshot): Entry | null {
-  const { mode, keypad, categoryId, accountId, toAccountId, payer, editing } = draft
-  const { amount, problem } = amountOf(keypad)
+  const { mode, categoryId, accountId, toAccountId, payer, editing } = draft
+  const { amount, problem } = amountIn(draft)
   if (amount === null || problem !== null || accountId === null) return null
   if (mode === "move" ? toAccountId === null : categoryId === null) return null
   if (mode === "out" && payer?.personId === null) return null

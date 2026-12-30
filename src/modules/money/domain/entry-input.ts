@@ -5,7 +5,7 @@ import type { BalanceCheck } from "./balance"
 import { changeOf } from "./effect"
 import type { Entry } from "./entry"
 import { asksGoals } from "./goal-input"
-import { amountInput } from "./limits"
+import { amountAdvice, amountLeft, amountLimits } from "./limits"
 import type { ListedCategory, MoneyLists } from "./lists"
 import type { StoredEntry } from "./stored"
 
@@ -19,8 +19,8 @@ const note = z
 export const billAnswer = z.enum(["reopened", "skipped"])
 export type BillAnswer = z.infer<typeof billAnswer>
 
-/** An entry as a form sends it. A new one has version 0, and names its own id. */
-export const entryInput = z
+/** An entry of which nobody has to have typed the amount. A new one has version 0, and names its own id. */
+export const filledEntry = z
   .strictObject({
     id,
     version: z.int().min(0),
@@ -28,7 +28,7 @@ export const entryInput = z
     accountId: id,
     /** Where a transfer arrives. Null for everything else. */
     toAccountId: id.nullable(),
-    amount: amountInput("Enter an amount."),
+    amount: amountLeft("Enter an amount."),
     date: dateKey,
     note,
     categoryId: id.nullable(),
@@ -57,7 +57,18 @@ export const entryInput = z
     path: ["toAccountId"],
     error: "Only a transfer goes to another account.",
   })
-export type EntryInput = z.infer<typeof entryInput>
+export type EntryInput = z.infer<typeof filledEntry>
+
+/** Whether an amount is one that somebody may type. */
+export const isEnough = ({ amount }: Pick<EntryInput, "amount">): boolean =>
+  amount >= amountLimits.least
+export const notEnough = `${amountAdvice["too-little"]}.`
+
+/** The same as a form sends it. */
+export const entryInput = filledEntry.refine(
+  (entry) => entry.fills !== undefined || isEnough(entry),
+  { path: ["amount"], error: notEnough },
+)
 
 /** The same as it is sent by itself. */
 export const saveEntryInput = entryInput.safeExtend(asksGoals)

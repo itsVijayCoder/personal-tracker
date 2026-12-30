@@ -1,7 +1,7 @@
 import * as z from "zod"
 import { dateKey } from "@/shared/date"
 import { id } from "@/shared/id"
-import { entryInput } from "./entry-input"
+import { filledEntry } from "./entry-input"
 import { asksGoals } from "./goal-input"
 import { amountLimits, tooMuch } from "./limits"
 
@@ -10,7 +10,7 @@ export const billInput = z.strictObject({ cardId: id, statementDate: dateKey })
 export type BillInput = z.infer<typeof billInput>
 
 /** What went to the card for all that is left on a bill. It is refused when that has changed since. */
-export const payBillInput = billInput.extend({ entry: entryInput, ...asksGoals })
+export const payBillInput = billInput.extend({ entry: filledEntry, ...asksGoals })
 export type PayBillInput = z.infer<typeof payBillInput>
 
 /** Says that a bill has not gone out yet. */

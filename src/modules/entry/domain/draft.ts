@@ -274,6 +274,17 @@ export const isAsExpected = ({
   toAccountId === openedFor.toAccountId &&
   !notFor.includes(openedFor.itemId)
 
+/** What the amount comes to. What is left of a debt can be less than anybody may type. */
+export function amountIn(draft: Draft): SumResult {
+  const { keypad, filled, paysOff } = draft
+  const sum = amountOf(keypad)
+  const isLeft =
+    paysOff === null
+      ? isAsExpected(draft)
+      : filled && ("openId" in paysOff || paysOff.statementDate !== null)
+  return isLeft && sum.problem === "too-little" && sum.amount > 0 ? { ...sum, problem: null } : sum
+}
+
 function withDue(draft: Draft, snapshot: MoneySnapshot | undefined): Draft {
   const { openedFor } = draft
   if (openedFor === null || !snapshot || !isAsExpected(draft)) return draft
@@ -617,9 +628,9 @@ export const mayPlan = ({ mode, editing }: Draft): boolean => mode !== "back" &&
 
 /** What still has to be done before it can be saved, the first thing first. Null when it can be. */
 export function missing(draft: Draft, lists: MoneyLists, today: DateKey): string | null {
-  const { mode, keypad, categoryId, accountId, toAccountId, payer, date, editing } = draft
+  const { mode, categoryId, accountId, toAccountId, payer, date, editing } = draft
   const { backOn } = draft
-  const { amount, problem } = amountOf(keypad)
+  const { amount, problem } = amountIn(draft)
   if (amount === 0) return "Enter an amount"
   if (problem !== null) return aboutAmount[problem]
   if (mode !== "move") {

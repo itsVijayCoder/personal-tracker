@@ -392,6 +392,16 @@ describe("a planned transfer to a loan", () => {
     expect(await balance("Main bank")).toBe(39_000_00)
   })
 
+  it("takes the last paise, which are less than anybody may type", async () => {
+    await owing(50)
+    await show()
+    await userEvent.click(row(/Extra/))
+    await says(sheet("Extra"), "It is done means ₹0.50 today.")
+    await press("It is done")
+    await gone("Extra")
+    expect(await balance("Bike loan")).toBe(0)
+  })
+
   it("can only be skipped once nothing is owed any more", async () => {
     await owing(0)
     await show()

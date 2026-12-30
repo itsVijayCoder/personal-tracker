@@ -35,6 +35,11 @@ describe("what a request may say of an entry", () => {
     expect(problem({ amount })).toEqual([message])
   })
 
+  it("takes the last paise of a debt, which nobody types", () => {
+    expect(problem({ amount: 50, fills: id })).toBeUndefined()
+    expect(problem({ amount: 0, fills: id })).toEqual(["Use ₹1 or more."])
+  })
+
   it.each([
     ["half a paisa", { amount: 100.5 }],
     ["a day that does not exist", { date: "2026-02-30" }],
