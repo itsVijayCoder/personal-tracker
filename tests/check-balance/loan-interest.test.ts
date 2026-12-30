@@ -177,8 +177,8 @@ function paidByTime(
 }
 
 /**
- * What leaves today: what is due today, and what did not leave on its day. Of that a payment takes no
- * more than was owed at the end of its day and of each since, and no more than others leave of it.
+ * What leaves today: what is due today, and what did not leave on its day. Each takes what others
+ * leave of what is owed today, but nothing where the loan was cleared on its day or since.
  */
 function paidToday(
   start: Start,
@@ -197,8 +197,8 @@ function paidToday(
       paid.push({ id, due, amount: planned })
       continue
     }
-    const least = one.waits ? daysSince(due).map((day) => owed.get(day) ?? 0) : []
-    const amount = Math.max(0, Math.min(planned, left, ...least))
+    const wasCleared = one.waits && daysSince(due).some((day) => (owed.get(day) ?? 0) <= 0)
+    const amount = wasCleared ? 0 : Math.max(0, Math.min(planned, left))
     left -= amount
     if (amount > 0) paid.push({ id, due, amount })
   }

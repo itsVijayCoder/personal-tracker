@@ -189,6 +189,24 @@ describe("payments to a loan that did not leave yet", () => {
     expect(leavesToday(91_000_00, [payoff], paid)).toEqual([["payoff", 91_000_00]])
   })
 
+  it("take all that is owed today, whether or not something was paid since", () => {
+    const payoff = waits("payoff", 1_20_000_00, "2026-12-24")
+    expect(leavesToday(1_01_000_00, [payoff])).toEqual([["payoff", 1_01_000_00]])
+    const some = [made(500_00, "2026-12-25")]
+    expect(leavesToday(1_00_500_00, [payoff], some)).toEqual([["payoff", 1_00_500_00]])
+  })
+
+  it("take nothing when nothing was owed on their day, or on one since", () => {
+    const lent = { kind: "move", accountId: "loan", toAccountId: "bank" } as const
+    const again = {
+      ...entry({ id: "lent", ...lent }),
+      amount: 9_000_00,
+      date: "2026-12-26",
+    } as const
+    const paid = [made(1_01_000_00, "2026-12-25"), again]
+    expect(leavesToday(9_000_00, [waits("late", 5_000_00, "2026-12-24")], paid)).toEqual([])
+  })
+
   it("save each other no interest", () => {
     const both = [waits("a", 50_000_00, "2026-12-24"), waits("b", 60_000_00, "2026-12-26")]
     const all = [
