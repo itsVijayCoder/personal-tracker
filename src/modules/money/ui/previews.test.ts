@@ -12,6 +12,7 @@ import {
   startTypes,
   typeOf,
 } from "../../../../tests/fixtures/lists"
+import { newId } from "@/shared/id"
 import { settingsRow } from "../../../../tests/fixtures/settings"
 import { type MoneyApp, openMoney } from "../../../../tests/memory/money-app"
 import type { AccountInput, CategoryInput, MoneyLists, ReorderInput } from "../domain"
@@ -136,7 +137,7 @@ it("goals", async () => {
   const changed = withGoal(added, renamed)
   await check(changed)
 
-  const held = { goals: [{ goalId: trip.id, was: 1_000_00, now: 2_500_00 }] }
+  const held = { goals: [{ id: newId(), goalId: trip.id, was: 1_000_00, now: 2_500_00 }] }
   await app.correctGoals(held)
   const moved = withGoalsHeld(changed, held)
   await check(moved)

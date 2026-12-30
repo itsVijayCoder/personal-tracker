@@ -30,12 +30,15 @@ export const goalInput = z.strictObject({
 export type GoalInput = z.infer<typeof goalInput>
 
 const held = z.int().min(0).max(amountLimits.most, tooMuch)
-/** What goals hold, as somebody saw it, and what they are to hold. */
+/**
+ * What goals hold, as somebody saw it, and what they are to hold. `was` is below nothing for one that
+ * is short. Each names what it stores, so that the same request again never counts twice.
+ */
 export const correctGoalsInput = z.strictObject({
   /** How much was missing, for the answer to where it came from. It is no answer to another amount. */
   over: z.int().min(1).optional(),
   goals: z
-    .array(z.strictObject({ goalId: id, was: z.int().min(0), now: held }))
+    .array(z.strictObject({ id, goalId: id, was: z.int(), now: held }))
     .min(1)
     .max(mostGoals)
     .refine((all) => new Set(all.map(({ goalId }) => goalId)).size === all.length, {

@@ -1,4 +1,4 @@
-import type { Change, Stored } from "@/shared/commit"
+import { BrokenConstraint, type Change, type Stored } from "@/shared/commit"
 import { AppError } from "@/shared/errors"
 import type { Paise } from "@/shared/money"
 import type { UseCase } from "@/shared/use-case"
@@ -108,6 +108,9 @@ export const makeReopenGoal =
     return { changeId, emptied: kept.emptied }
   }
 
+const changedSince = () =>
+  new AppError("conflict", "What this goal holds has changed. Look at it again.")
+
 /**
  * Says what goals hold: more of what is free, less, or another part of the same. One that is short
  * can start again from nothing. Nobody is asked, as this is the answer. More than there is cannot be
@@ -122,18 +125,17 @@ export const makeCorrectGoals =
     const { today } = context
     const stored = await money.lists(today)
     const facts = goalFacts(upToDate(stored, today), today)
-    const all = asked.map(({ goalId, was, now }) => {
+    const all = asked.map(({ id: ownId, goalId, was, now }) => {
       const goal = stored.goals.find(({ id }) => id === goalId)
       if (goal === undefined) throw gone()
       if (goal.status === "ended") throw new AppError("rule", `${goal.name} has ended.`)
-      return { goal, was, now, ...heldIn(goal, facts) }
+      const { holds, short } = heldIn(goal, facts)
+      return { goal, ownId, was, now, holds, sum: holds - short }
     })
     const { free, over } = setAsideFor(facts)
     // The same request again, or it came to the same on another device.
-    if (all.every(({ holds, short, now }) => holds - short === now)) return { changeId: null, over }
-    if (all.some(({ holds, was }) => holds !== was)) {
-      throw new AppError("conflict", "What this goal holds has changed. Look at it again.")
-    }
+    if (all.every(({ sum, now }) => sum === now)) return { changeId: null, over }
+    if (all.some(({ sum, was }) => sum !== was)) throw changedSince()
     if (missing !== undefined) {
       if (missing !== over) {
         throw new AppError("conflict", "What your goals hold has changed. Look at it again.")
@@ -149,15 +151,20 @@ export const makeCorrectGoals =
       throw new AppError("rule", moreThanFree, { free: String(free) })
     }
     const changes = all
-      .filter(({ holds, short, now }) => holds - short !== now)
-      .map(({ goal, holds, short, now }): Change<MoneyRows> => {
+      .filter(({ sum, now }) => sum !== now)
+      .map(({ goal, ownId, sum, now }): Change<MoneyRows> => {
         // It covers what the goal was short of, so that it holds what somebody says from here on.
-        const about = { goalId: goal.id, amount: now - holds + short, date: today }
-        const row = { ...newRow(), ...about, balanceCheckId: null, keeps: false }
+        const about = { goalId: goal.id, amount: now - sum, date: today }
+        const row = { ...newRow(), id: ownId, ...about, balanceCheckId: null, keeps: false }
         return { op: "insert", table: "goalCorrections", row }
       })
     const [only, ...others] = all
     const label = only === undefined || others.length > 0 ? "Goals" : only.goal.name
-    const { changeId } = await commit.commit(changes, { label, undo: true }, context)
+    const { changeId } = await commit
+      .commit(changes, { label, undo: true }, context)
+      .catch((error: unknown) => {
+        // It was stored before, and what came since brought the goal back to what was seen then.
+        throw error instanceof BrokenConstraint ? changedSince() : error
+      })
     return { changeId, over: over === 0 ? 0 : Math.max(0, over + more) }
   }

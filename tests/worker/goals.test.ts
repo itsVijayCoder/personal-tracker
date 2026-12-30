@@ -150,7 +150,7 @@ const fill = async (app: MoneyApp) => {
   const [first] = goals
   if (first === undefined || setAside.free === 0) return
   const { id: goalId, holds: was } = first
-  await app.correctGoals({ goals: [{ goalId, was, now: was + setAside.free }] })
+  await app.correctGoals({ goals: [{ id: newId(), goalId, was, now: was + setAside.free }] })
 }
 /** Something that brings in money, all of which is then in a goal, and its Undo. */
 const undoOf =
@@ -474,7 +474,7 @@ describe.each(moneyWorlds)("goals in %s", (_, open) => {
     it("cannot both have the last of the savings", async () => {
       await begin(openings(5_000_00, 4_000_00))
       const give = (goalId: string, was: number) =>
-        app.correctGoals({ goals: [{ goalId, was, now: was + 1_000_00 }] })
+        app.correctGoals({ goals: [{ id: newId(), goalId, was, now: was + 1_000_00 }] })
       const both = await Promise.allSettled([give(bike, 5_000_00), give(trip, 4_000_00)])
       const refused = both.filter(({ status }) => status === "rejected")
       expect(refused).toMatchObject([{ reason: { code: "busy" } }])
@@ -494,7 +494,7 @@ describe.each(moneyWorlds)("goals in %s", (_, open) => {
         ],
       })
       const take = (goalId: string, was: number, over = 1_000_00) =>
-        app.correctGoals({ over, goals: [{ goalId, was, now: was - over }] })
+        app.correctGoals({ over, goals: [{ id: newId(), goalId, was, now: was - over }] })
       expect((await said(app)).over).toBe(1_000_00)
       const old = "What your goals hold has changed. Look at it again."
       expect(await refusal(take(bike, 6_000_00, 900_00))).toBe(old)
@@ -518,8 +518,8 @@ describe.each(moneyWorlds)("goals in %s", (_, open) => {
         app.correctGoals({
           over: 1_000_00,
           goals: [
-            { goalId: bike, was: 6_000_00, now: now[0] ?? 0 },
-            { goalId: trip, was: 4_000_00, now: now[1] ?? 0 },
+            { id: newId(), goalId: bike, was: 6_000_00, now: now[0] ?? 0 },
+            { id: newId(), goalId: trip, was: 4_000_00, now: now[1] ?? 0 },
           ],
         })
       const exactly = "Say where all of it came from, and no more than that."
@@ -543,7 +543,7 @@ describe.each(moneyWorlds)("goals in %s", (_, open) => {
         accounts: [...(start.accounts ?? []), accountRow("Fund", { position: 4, ...aside })],
       })
       const lower = (was: number, now: number) =>
-        app.correctGoals({ goals: [{ goalId: bike, was, now }] })
+        app.correctGoals({ goals: [{ id: newId(), goalId: bike, was, now }] })
       expect(await lower(6_000_00, 5_600_00)).toMatchObject({ over: 600_00 })
       expect(await lower(6_000_00, 5_600_00)).toEqual({ changeId: null, over: 600_00 })
       expect(await lower(5_600_00, 4_000_00)).toMatchObject({ over: 0 })
@@ -574,10 +574,12 @@ describe.each(moneyWorlds)("goals in %s", (_, open) => {
 
     it("store the same change once", async () => {
       await begin(openings(5_000_00))
-      const goals = [{ goalId: bike, was: 5_000_00, now: 6_000_00 }]
+      const goals = [{ id: newId(), goalId: bike, was: 5_000_00, now: 6_000_00 }]
       expect((await app.correctGoals({ goals })).changeId).not.toBeNull()
       expect(await app.correctGoals({ goals })).toEqual({ changeId: null, over: 0 })
-      const old = app.correctGoals({ goals: [{ goalId: bike, was: 5_000_00, now: 7_000_00 }] })
+      const old = app.correctGoals({
+        goals: [{ id: newId(), goalId: bike, was: 5_000_00, now: 7_000_00 }],
+      })
       await expect(old).rejects.toMatchObject({ code: "conflict" })
       expect((await said(app)).holds).toEqual({ Bike: 6_000_00 })
     })
@@ -790,8 +792,8 @@ describe.each(moneyWorlds)("goals in %s", (_, open) => {
       })
 
       describe("and of which somebody says what it holds", () => {
-        const say = (now: number, was = 0) =>
-          app.correctGoals({ goals: [{ goalId: bike, was, now }] })
+        const say = (now: number, { id = newId(), was = -500_00 } = {}) =>
+          app.correctGoals({ goals: [{ id, goalId: bike, was, now }] })
         const beShort = async () => {
           await begin(openings(1_000_00), { items: [] })
           await app.saveEntry(spend(1_500_00))
@@ -824,14 +826,28 @@ describe.each(moneyWorlds)("goals in %s", (_, open) => {
           expect(await bikeNow()).toBe(1_000_00)
         })
 
-        it("holds that, though it became shorter on another device meanwhile", async () => {
+        it("is looked at again when it became shorter on another device meanwhile", async () => {
           await beShort()
           await app.saveEntry(spend(400_00))
-          await say(300_00)
+          await expect(say(300_00)).rejects.toMatchObject({ code: "conflict" })
+          await say(300_00, { was: -900_00 })
           expect(await bikeNow()).toBe(300_00)
-          await later(() => app.saveEntry(newEntry({ goalId: bike })))
-          await expect(say(0)).rejects.toMatchObject({ code: "conflict" })
         })
+
+        it.for([250_00, 500_00])(
+          "starts again once, though its answer was lost and %d paise went since",
+          async (since) => {
+            await beShort()
+            const id = newId()
+            await say(0, { id })
+            await later(() => app.saveEntry(spend(since)))
+            // The very same again. After ₹500 the goal is as short as it was seen then.
+            await expect(say(0, { id })).rejects.toMatchObject({ code: "conflict" })
+            expect(await bikeNow()).toBe(-since)
+            await later(() => app.saveEntry(newEntry({ goalId: bike })))
+            expect(await bikeNow()).toBe(1_000_00 - since)
+          },
+        )
       })
     })
 
@@ -844,8 +860,8 @@ describe.each(moneyWorlds)("goals in %s", (_, open) => {
         over: 3_500_00,
       })
       const goals = [
-        { goalId: bike, was: 6_000_00, now: 5_000_00 },
-        { goalId: trip, was: 4_000_00, now: 2_000_00 },
+        { id: newId(), goalId: bike, was: 6_000_00, now: 5_000_00 },
+        { id: newId(), goalId: trip, was: 4_000_00, now: 2_000_00 },
       ]
       await app.correctGoals({ goals })
       expect(await said(app)).toMatchObject({ holds: { Bike: 5_000_00, Trip: 2_000_00 }, over: 0 })

@@ -216,7 +216,7 @@ interface HoldsFormProps {
 }
 
 function HoldsForm({ goal, free, over, open, onDone }: HoldsFormProps) {
-  const { id, name, holds: was } = goal
+  const { id: goalId, name, holds, short } = goal
   const [typed, setTyped] = useState<string>()
   const [tried, setTried] = useState(false)
   const write = useWriteAmount()
@@ -227,17 +227,17 @@ function HoldsForm({ goal, free, over, open, onDone }: HoldsFormProps) {
       return `${whyShort} Save ${write(0)} to start again from nothing${upTo}.`
     }
     if (free > 0) {
-      return `${write(free)} of your savings is in no goal, so it can hold up to ${write(was + free)}.`
+      return `${write(free)} of your savings is in no goal, so it can hold up to ${write(holds + free)}.`
     }
     return over > 0
       ? `Your goals hold ${write(over)} more than you have set aside.`
       : "All of your savings is in goals. Take some out of this one, and another can have it."
   }
   const held = useHeld<CorrectGoalsInput>({ mutate: useHoldInGoal(name), open, onStored: onDone })
-  const now = typed === undefined ? was : (amountIn(typed, 0) ?? 0)
+  const now = typed === undefined ? holds : (amountIn(typed, 0) ?? 0)
   const problem = Number.isNaN(now)
     ? "Enter an amount."
-    : now - was > free
+    : now - holds > free
       ? moreThanFree
       : undefined
   return (
@@ -254,8 +254,8 @@ function HoldsForm({ goal, free, over, open, onDone }: HoldsFormProps) {
         if (problem !== undefined) return
         // Nothing is said by a hidden amount that is left alone. One in sight says what it holds now.
         const isSaid = typed !== undefined || whyShort !== null
-        if (now === was && (goal.short === 0 || !isSaid)) onDone()
-        else held.send({ goals: [{ goalId: id, was, now }] })
+        if (now === holds && (short === 0 || !isSaid)) onDone()
+        else held.send({ goals: [{ id: newId(), goalId, was: holds - short, now }] })
       }}
     >
       <FormField
@@ -263,7 +263,7 @@ function HoldsForm({ goal, free, over, open, onDone }: HoldsFormProps) {
         note={held.isHeld ? undefined : note()}
         {...(tried && !held.isHeld && problem !== undefined && { error: problem })}
       >
-        <AmountInput typed={typed} stored={was} onType={setTyped} />
+        <AmountInput typed={typed} stored={holds} onType={setTyped} />
       </FormField>
       <HeldWords held={{ ...held, refusal: problem === undefined ? held.refusal : null }} />
     </SheetForm>

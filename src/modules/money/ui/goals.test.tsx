@@ -33,6 +33,7 @@ import {
 } from "../../../../tests/helpers/entry-screen"
 import { refuse } from "../../../../tests/helpers/fake-server"
 import { timelineContracts } from "@/modules/timeline/domain"
+import { newId } from "@/shared/id"
 import { moneyContracts } from "../domain"
 import { AccountList, AccountScreen, AskingGoals, Goals } from "."
 // Fetched before the first test, so that no test waits for them to be built.
@@ -169,7 +170,7 @@ describe("a new goal", () => {
     await userEvent.fill(field("How much"), "24000")
     await userEvent.fill(field("Saved for it already"), "1000")
     await behind.app.correctGoals({
-      goals: [{ goalId: bike.id, was: 4_000_00, now: 7_000_00 }],
+      goals: [{ id: newId(), goalId: bike.id, was: 4_000_00, now: 7_000_00 }],
     })
     await behind.client.invalidateQueries()
     await press("Save goal")
@@ -232,7 +233,7 @@ describe("a new goal", () => {
     await userEvent.fill(field("How much"), "24000")
     await userEvent.fill(field("Saved for it already"), "3000")
     await behind.app.correctGoals({
-      goals: [{ goalId: bike.id, was: 4_000_00, now: 6_000_00 }],
+      goals: [{ id: newId(), goalId: bike.id, was: 4_000_00, now: 6_000_00 }],
     })
     await press("Save goal")
     await expect
@@ -344,7 +345,7 @@ describe("a goal", () => {
     await userEvent.click(inSheet("Bike", /^Change what it holds/))
     await userEvent.fill(field("It holds"), "7000")
     await behind.app.correctGoals({
-      goals: [{ goalId: trip.id, was: 3_000_00, now: 5_000_00 }],
+      goals: [{ id: newId(), goalId: trip.id, was: 3_000_00, now: 5_000_00 }],
     })
     await userEvent.click(inSheet("What Bike holds", "Save"))
     await expect
@@ -362,7 +363,7 @@ describe("a goal", () => {
     await userEvent.click(inSheet("Bike", /^Change what it holds/))
     await userEvent.fill(field("It holds"), "6000")
     await behind.app.correctGoals({
-      goals: [{ goalId: bike.id, was: 4_000_00, now: 5_000_00 }],
+      goals: [{ id: newId(), goalId: bike.id, was: 4_000_00, now: 5_000_00 }],
     })
     await userEvent.click(inSheet("What Bike holds", "Save"))
     await expect
@@ -594,7 +595,7 @@ describe("goals that hold more than there is", () => {
     draw()
     await press("Say where it came from")
     await userEvent.fill(field("From Trip"), "1000")
-    const goals = [{ goalId: bike.id, was: 4_000_00, now: 3_000_00 }]
+    const goals = [{ id: newId(), goalId: bike.id, was: 4_000_00, now: 3_000_00 }]
     await behind.app.correctGoals({ over: 1_000_00, goals })
     await userEvent.click(comesOutOf.getByRole("button", { name: "Save", exact: true }))
     await expect.poll(message).toBe("What your goals hold has changed. Look at it again.")

@@ -462,10 +462,22 @@ export async function sendFor(
       const isSame = one.part === 1
       const goals = isShift
         ? [
-            { goalId: goal.id, was: goal.holds, now: 0 },
-            { goalId: other.id, was: other.holds, now: other.holds + goal.holds },
+            { id: newId(), goalId: goal.id, was: goal.holds - goal.short, now: 0 },
+            {
+              id: newId(),
+              goalId: other.id,
+              was: other.holds - other.short,
+              now: other.holds + goal.holds,
+            },
           ]
-        : [{ goalId: goal.id, was: goal.holds, now: goal.holds + (isSame ? 0 : more) }]
+        : [
+            {
+              id: newId(),
+              goalId: goal.id,
+              was: goal.holds - goal.short,
+              now: goal.holds + (isSame ? 0 : more),
+            },
+          ]
       const says = Object.fromEntries(goals.map(({ goalId, now }) => [goalId, now]))
       return { ...as(() => app.correctGoals({ goals })), says }
     }

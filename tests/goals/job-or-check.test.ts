@@ -200,8 +200,9 @@ it("goals hold the same, whenever the job ran", { timeout: 10_000 + runs * 100 }
           const goalId = goalIds[goal] ?? ""
           count(amount === 0 ? "nothing" : "some", goal)
           said[goal] = (said[goal] ?? 0) + amount * 100 - sumOf(goal)
-          const was = (goals[goal]?.holds ?? 0) * 100
-          const change = { goalId, was, now: amount * 10_000 }
+          const { holds = 0, short = 0 } = goals[goal] ?? {}
+          const was = (holds - short) * 100
+          const change = { id: newId(), goalId, was, now: amount * 10_000 }
           await twice(() => app.correctGoals({ goals: [change] }), says)
           continue
         }

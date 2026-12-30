@@ -2,6 +2,7 @@
 
 import { useChange } from "@/client/use-change"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
+import { newId } from "@/shared/id"
 import { type FromGoal, type GoalsQuestion, moneyContracts } from "../domain"
 import { withGoal, withGoalsHeld, withoutGoal } from "./previews"
 import { useListChange } from "./use-list-changes"
@@ -45,7 +46,7 @@ export function useTakeFromGoals() {
       over,
       goals: from.flatMap(({ goalId, amount }) => {
         const was = goals.find(({ id }) => id === goalId)?.holds
-        return was === undefined ? [] : [{ goalId, was, now: was - amount }]
+        return was === undefined ? [] : [{ id: newId(), goalId, was, now: was - amount }]
       }),
     })
   }
