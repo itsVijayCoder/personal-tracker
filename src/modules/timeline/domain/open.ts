@@ -1,9 +1,10 @@
 import { addDays, type DateKey, numberOf } from "@/shared/date"
+import type { Paise } from "@/shared/money"
 import type { Dated, Item, ItemState, Settlement } from "./item"
 import { firstDate, longestGap, occurrencesBut } from "./occurrences"
 
 /** An item with what became of its dates. */
-type DatedState = Omit<ItemState, "item"> & { item: Dated }
+type DatedState = Omit<ItemState, "item"> & { item: Dated & { amount?: Paise } }
 
 export interface OpenOccurrence {
   due: DateKey
@@ -13,12 +14,16 @@ export interface OpenOccurrence {
   reopened: boolean
 }
 
-/** What is not settled yet, oldest first, with everything that is overdue. */
+/**
+ * What is not settled yet, oldest first, with everything that is overdue. One that has nothing left
+ * to pay is not open.
+ */
 export function openOccurrences(
   { item, settlements, openFrom = item.startsOn }: DatedState,
   today: DateKey,
   to: DateKey,
 ): readonly OpenOccurrence[] {
+  if (item.amount === 0) return []
   const results = new Map<number, Settlement["result"]>()
   for (const { date, result } of settlements) results.set(numberOf(date), result)
   const isSettled = (day: number) => {

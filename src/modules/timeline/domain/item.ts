@@ -31,6 +31,11 @@ export interface Item {
   isMainIncome: boolean
   /** Nothing is charged before this day. */
   trialEnds: DateKey | null
+  /**
+   * What was planned with a person to bring to zero what was open then. Null for anything else.
+   * `amount` is what is still open of it, where the figures are worked out. It is nothing at the end.
+   */
+  paysBack: Paise | null
 }
 
 /** What says on which days an item happens. */

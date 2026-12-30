@@ -223,6 +223,7 @@ export const items = sqliteTable(
     tracksUse: flag("tracks_use"),
     cancelUrl: text("cancel_url"),
     rateBps: integer("rate_bps"),
+    paysBack: integer("pays_back"),
     goalId: text("goal_id").references(() => goals.id),
     status: text().$type<StoredItem["status"]>().notNull(),
     clientId: text("client_id").unique(),

@@ -19,7 +19,7 @@ import { AppError } from "@/shared/errors"
 import { newId } from "@/shared/id"
 import type { UseCase } from "@/shared/use-case"
 import type { EntrySaved } from "../domain"
-import { entryChange } from "./after"
+import { entryChange, storedAfter } from "./after"
 import { answered, toCard } from "./answers"
 import { refuseDoubts } from "./doubts"
 import { withItsGoal } from "./goals"
@@ -27,7 +27,7 @@ import { itemOf, stateOf } from "./items"
 import { toLists } from "./listed"
 import { teach } from "./learned-words"
 import type { MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
-import { endWholly } from "./paying-back"
+import { endWholly, openRest, paysElse, planBack } from "./paying-back"
 import { newRow, refuseProblems, rowToSave, seen } from "./rows"
 import { entryToStore } from "./save-entry"
 import { reopenedWith } from "./settlements"
@@ -49,7 +49,7 @@ function refuseLoan(row: StoredItem): void {
   }
 }
 
-type Columns = Omit<ItemChange, "status" | "clientId" | "rateBps">
+type Columns = Omit<ItemChange, "status" | "clientId" | "rateBps" | "paysBack">
 type Form = Omit<SaveItemInput, "entry" | "fromGoals">
 
 /** The columns that a form fills. Only a subscription has a trial, its use and a link to cancel. */
@@ -134,7 +134,12 @@ export const makeSaveItem =
     const nothing = () =>
       nothingStored(stored, [known?.row.accountId, known?.row.toAccountId], today)
     const { before, isRepeated } = rowToSave(stored.items, input)
-    const columns = columnsOf(stored, input, before)
+    const typedColumns = columnsOf(stored, input, before)
+    // Something new may pay back what the entry that comes with it lends.
+    const columns =
+      before === null
+        ? { ...typedColumns, paysBack: null }
+        : planBack(stored, typedColumns, before, context)
     if (isRepeated) {
       const row = stored.items.find(({ id }) => id === input.id)
       if (row?.startsOn === columns.startsOn && isSameAs(row, columns)) return nothing()
@@ -166,38 +171,47 @@ export const makeSaveItem =
     )
 
     const seriesId = before?.seriesId ?? input.id
-    const added: StoredItem = {
-      ...newRow(input.id),
-      ...{ seriesId, endsOn: null, rateBps: null, status: "active", clientId: null },
-      ...columns,
+    /** What is stored of the item, once `first` is. */
+    const itemAfter = (first: Changes): Changes => {
+      if (before !== null) return changesOf(stored, before, columns, today)
+      const then = storedAfter(stored, first, today)
+      const row: StoredItem = {
+        ...newRow(input.id),
+        ...{ seriesId, endsOn: null, rateBps: null, status: "active", clientId: null },
+        ...planBack(then, columns, null, context),
+      }
+      return [{ op: "insert", table: "items", row }]
     }
-    const own: Changes =
-      before === null
-        ? [{ op: "insert", table: "items", row: added }]
-        : changesOf(stored, before, columns, today)
     const others = input.isMainIncome ? unmarkOthers(stored, seriesId, today) : []
-    const changes = [...own, ...others]
     const typed = entry && entryToStore(stored, known, entry, context)
     if (typed === undefined || typed.isStored) {
+      const changes = [...itemAfter([]), ...others]
       const { changeId } = await commit.commit(changes, { label: input.name, undo: true }, context)
       return { ...nothing(), changeId }
     }
     const { before: was } = typed
+    const rest = openRest(stored, known, typed.after, context)
     const { after, reopens } = answered(
       stored,
       {
-        ...{ before: was ? [was] : [], after: typed.after },
+        before: was ? [was] : [],
+        after: rest.length > 0 ? { ...typed.after, itemId: null } : typed.after,
         ...{ paysBill: entry?.paysBill, oldBills },
       },
       today,
     )
     const step = { before: was, after }
-    refuseDoubts(stored, step, { today, notFor: entry?.notFor })
-    const first = [entryChange(step), ...teach(stored, step.before, step.after)]
+    if (rest.length === 0) refuseDoubts(stored, step, { today, notFor: entry?.notFor })
+    const first = [
+      ...rest,
+      entryChange(step),
+      ...paysElse(stored, entry?.notFor),
+      ...teach(stored, step.before, step.after),
+    ]
     return storeMoney(
       { commit },
       stored,
-      { changes: [...changes, ...first], reopens, from },
+      { changes: [...itemAfter(first), ...others, ...first], reopens, from },
       context,
     )
   }

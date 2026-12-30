@@ -68,7 +68,7 @@ const rent: StoredItem = {
   ...{ toAccountId: null, name: "rent", amount: 100, categoryId: "house", goalId: null },
   ...{ rule: { repeats: "month", every: 1, day: 5 }, startsOn: "2026-01-05", endsOn: null },
   ...{ isMainIncome: false, trialEnds: null, status: "active", tracksUse: false },
-  ...{ cancelUrl: null, rateBps: null, clientId: null },
+  ...{ cancelUrl: null, rateBps: null, clientId: null, paysBack: null },
 }
 const settled: StoredSettlement = {
   ...{ ...row("settled"), itemId: "rent", date: "2026-01-05", result: "paid" },

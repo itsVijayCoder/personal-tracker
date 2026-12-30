@@ -125,10 +125,12 @@ const replacedBy = (before: Entry | null, match: Match | null): readonly Entry[]
   ...(match?.replaces ?? []),
 ]
 
-interface Paid extends Pick<Asked, "match" | "paysBill"> {
+export interface Paid extends Pick<Asked, "match" | "paysBill"> {
   /** Null shows the figures without it. */
   entry: Entry | null
   before: Entry | null
+  /** The items that it is not for, as somebody said. */
+  notFor: readonly string[]
 }
 
 /**
@@ -137,7 +139,7 @@ interface Paid extends Pick<Asked, "match" | "paysBill"> {
  */
 export function withPaid(
   snapshot: MoneySnapshot,
-  { entry, before, match, paysBill }: Paid,
+  { entry, before, match, paysBill, notFor }: Paid,
 ): MoneySnapshot {
   const gone = replacedBy(before, match)
   const without = gone.reduce((all, one) => withEntry(all, { before: one }), snapshot)
@@ -162,5 +164,6 @@ export function withPaid(
     ...(before && { before }),
     after: { ...entry, notForBill, ...(match && { itemId: match.id }) },
     ...(match && { due: match.due }),
+    notFor,
   })
 }

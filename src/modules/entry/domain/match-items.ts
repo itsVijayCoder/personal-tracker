@@ -106,6 +106,10 @@ function missingIn(facts: MoneySnapshot, item: Item): (due: DateKey) => boolean 
   return (due) => due >= today || missed.has(due)
 }
 
+/** What was taken as paid of an item. To pay somebody back that may be less than was planned. */
+const amountTaken = ({ paysBack, amount }: Item, taken: Entry): Paise =>
+  paysBack === null ? amount : taken.amount
+
 function datesOf(state: ItemState, from: DateKey, facts: MoneySnapshot) {
   const { today, assumed } = facts
   const { item, settlements } = state
@@ -122,7 +126,9 @@ function datesOf(state: ItemState, from: DateKey, facts: MoneySnapshot) {
     ...settlements.flatMap(({ date: due, transactionId }) => {
       const replaces = assumed.filter(({ id }) => id === transactionId)
       const late = rule.repeats === "once" ? settledDays : Math.max(nearby, half)
-      return replaces.length > 0 ? [{ due, amount, replaces, reach: late }] : []
+      const [taken] = replaces
+      if (taken === undefined) return []
+      return [{ due, amount: amountTaken(item, taken), replaces, reach: late }]
     }),
   ]
 }
@@ -194,7 +200,8 @@ export function matchOpened(
   if (settled !== undefined && settled.result !== "reopened" && replaces.length === 0) {
     return settled.transactionId === entry.id ? "stored" : settled.result
   }
-  const amount = replaces.length > 0 ? item.amount : amountDue(snapshot, { itemId, due })
+  const [taken] = replaces
+  const amount = taken ? amountTaken(item, taken) : amountDue(snapshot, { itemId, due })
   if (amount === null) {
     const isOpen = openOccurrences(state, today, today).some((one) => one.due === due)
     return isOpen ? "cleared" : "gone"

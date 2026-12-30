@@ -100,7 +100,10 @@ const loanBack = ({ accounts }: MoneyLists, after: MoneySnapshot) =>
 
 /** The snapshot with what an item will do, as if nothing else came of it. */
 const withPlan = (snapshot: MoneySnapshot, item: SaveItemInput) =>
-  withItem(snapshot, { ...item, seriesId: item.id, goalId: item.goalId ?? null, endsOn: null })
+  withItem(snapshot, {
+    ...{ ...item, seriesId: item.id, goalId: item.goalId ?? null },
+    ...{ endsOn: null, paysBack: null },
+  })
 
 /**
  * What an entry will do, in a sentence or two, before it is saved: what it means, and what is safe
@@ -121,7 +124,7 @@ export function effectText(
   // One that was just made is not in the facts before it is stored.
   const known = new Set(snapshot.accounts.map(({ account }) => account.id))
   if ([entry.accountId, entry.toAccountId].some((id) => id !== null && !known.has(id))) return ""
-  const { editing, date, repeat } = draft
+  const { editing, date, repeat, notFor } = draft
   const isAhead = date > snapshot.today
   if (isAhead && !mayPlan(draft)) return ""
 
@@ -131,7 +134,9 @@ export function effectText(
   if (isAsking) return ""
 
   const item = isPlanned(draft, snapshot.today) ? toItem(draft, lists, snapshot.today) : null
-  const paid = isAhead ? snapshot : withPaid(snapshot, { entry, before: editing, match, paysBill })
+  const paid = isAhead
+    ? snapshot
+    : withPaid(snapshot, { entry, before: editing, match, paysBill, notFor })
   const after = item === null ? paid : withPlan(paid, item)
   const [before, now] = [safeToSpend(snapshot), safeToSpend(after)]
   const isForBill = bills.length > 0 && paysBill !== null

@@ -1,11 +1,20 @@
-import { paidSooner, type PayingBack } from "@/modules/timeline/domain"
+import {
+  leftToPayBack,
+  paidOff,
+  type PayingBack,
+  paysBackIn,
+  type StoredItem,
+  type StoredSettlement,
+} from "@/modules/timeline/domain"
 import type { Change } from "@/shared/commit"
 import { addDays } from "@/shared/date"
 import { invariant } from "@/shared/invariant"
+import type { Paise } from "@/shared/money"
 import type { Context } from "@/shared/use-case"
-import { stateOf } from "./items"
-import { accountStates } from "./listed"
-import type { MoneyRows, StoredLists } from "./ports"
+import type { StoredEntry } from "../domain"
+import { entryChange, storedAfter } from "./after"
+import { factsOf } from "./facts"
+import type { KnownEntry, MoneyRows, StoredLists } from "./ports"
 import { settlementChange } from "./settlements"
 
 type Changes = Change<MoneyRows>[]
@@ -40,29 +49,77 @@ export function endWholly(
   ]
 }
 
-/**
- * What was planned once to pay somebody back, once less is open with them: it goes down to what is
- * left, or ends. `after` is what is stored then, with the items.
- */
-export function paidBackSooner(stored: StoredLists, after: StoredLists, context: Context): Changes {
-  const { today } = context
-  const peopleIn = (lists: StoredLists) =>
-    accountStates(
-      { ...lists, accounts: lists.accounts.filter(({ holder }) => holder === "person") },
-      today,
-    )
-  const [before, now] = [peopleIn(stored), peopleIn(after)]
-  const held = new Map(now.map(({ account, balance }) => [account.id, balance]))
-  if (before.every(({ account, balance }) => held.get(account.id) === balance)) return []
-  const plannedIn = (lists: StoredLists) =>
-    lists.items.filter(({ status }) => status === "active").map((row) => stateOf(lists, row, today))
+/** What pays somebody back and has nothing left to pay ends, before its account is closed. */
+export const endPaidOff = (stored: StoredLists, accountId: string, context: Context): Changes =>
+  paidOff(factsOf(stored, context.today))
+    .filter(({ item }) => item.accountId === accountId || item.toAccountId === accountId)
+    .flatMap((one) => endWholly(stored, one, context))
 
-  return paidSooner(
-    { accounts: before, items: plannedIn(stored), today },
-    { accounts: now, items: plannedIn(after) },
-  ).flatMap((one): Changes => {
-    if (one.pays === 0) return endWholly(after, one, context)
-    const row = rowIn(after, one.item.id)
-    return [{ op: "update", table: "items", before: row, after: { ...row, amount: one.pays } }]
-  })
+/** A payment that somebody says is something else pays nobody back, so what was planned goes on. */
+export const paysElse = ({ items }: StoredLists, notFor: readonly string[] = []): Changes =>
+  items
+    .filter(({ id, paysBack }) => paysBack !== null && notFor.includes(id))
+    .map((before) => ({
+      op: "update",
+      table: "items",
+      before,
+      after: { ...before, paysBack: null },
+    }))
+
+/**
+ * What a date of an item is still to pay back, as if these entries were not there, and nothing was
+ * said of that date. Null when it pays nobody back.
+ */
+export function leftFor(
+  stored: StoredLists,
+  item: StoredItem,
+  { gone, settlement }: { gone: readonly StoredEntry[]; settlement: StoredSettlement | null },
+  { today }: Pick<Context, "today">,
+): Paise | null {
+  if (item.paysBack === null) return null
+  const changes: Changes = gone.map((before) => entryChange({ before, after: null }))
+  if (settlement !== null) {
+    const after = { ...settlement, result: "reopened", transactionId: null } as const
+    changes.push({ op: "update", table: "settlements", before: settlement, after })
+  }
+  return leftToPayBack(factsOf(storedAfter(stored, changes, today), today), item.id)
+}
+
+/**
+ * What becomes of the date that an entry paid, once it pays only a part of it: the rest is open.
+ * Nothing when it still pays all.
+ */
+export function openRest(
+  stored: StoredLists,
+  known: KnownEntry | null,
+  after: Pick<StoredEntry, "amount">,
+  context: Context,
+): Changes {
+  const settlement = known?.settlement ?? null
+  if (known === null || settlement === null) return []
+  const row = rowIn(stored, settlement.itemId)
+  const left = leftFor(stored, row, { gone: [known.row], settlement }, context)
+  if (left === null || after.amount >= left) return []
+  const reopened = { date: settlement.date, result: "reopened", transactionId: null } as const
+  return [settlementChange(stored, row, settlement, reopened, context)]
+}
+
+/** What a form plans with a person: all of what was planned before, unless that was changed. */
+export function planBack<
+  Plan extends Pick<StoredItem, "entryKind" | "accountId" | "toAccountId" | "amount" | "rule">,
+>(
+  stored: StoredLists,
+  plan: Plan,
+  before: StoredItem | null,
+  { today }: Pick<Context, "today">,
+): Plan & Pick<StoredItem, "paysBack"> {
+  if (plan.entryKind !== "move" || plan.rule.repeats !== "once") return { ...plan, paysBack: null }
+  const facts = factsOf(stored, today)
+  const isSame =
+    before !== null &&
+    before.accountId === plan.accountId &&
+    before.toAccountId === plan.toAccountId &&
+    leftToPayBack(facts, before.id) === plan.amount
+  if (isSame) return { ...plan, amount: before.amount, paysBack: before.paysBack }
+  return { ...plan, paysBack: paysBackIn(facts, { ...plan, id: before?.id ?? "" }) }
 }

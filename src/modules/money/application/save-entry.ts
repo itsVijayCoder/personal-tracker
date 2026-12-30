@@ -20,6 +20,7 @@ import { refuseDoubts } from "./doubts"
 import { teach } from "./learned-words"
 import { putIntoGoal, withItsGoal } from "./goals"
 import { toLists } from "./listed"
+import { openRest, paysElse } from "./paying-back"
 import type { KnownEntry, MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
 import { gone, newRow, refuseProblems, rowToSave, seen } from "./rows"
 import { letGo } from "./settlements"
@@ -105,7 +106,8 @@ export async function storeTyped(
   if (isStored && input.version === 0) return nothing()
 
   const isOther = typed.before !== null && !paysTheSame(typed.before, typed.after)
-  const opened = isOther ? letGo(stored, known, input.bill, context) : []
+  const rest = isOther ? [] : openRest(stored, known, typed.after, context)
+  const opened = isOther ? letGo(stored, known, input.bill, context) : rest
   const written = opened.length > 0 ? { ...typed.after, itemId: null } : typed.after
   const { after, reopens } = answered(
     stored,
@@ -118,8 +120,14 @@ export async function storeTyped(
   const step = { before: typed.before, after }
   const isSame = isStored && after.notForBill === step.before?.notForBill && reopens.length === 0
   if (isSame) return nothing()
-  refuseDoubts(stored, step, { today, notFor: input.notFor })
-  const changes = [...opened, entryChange(step), ...teach(stored, step.before, after)]
+  // One that pays a part from now on is for that still.
+  if (rest.length === 0) refuseDoubts(stored, step, { today, notFor: input.notFor })
+  const changes = [
+    ...opened,
+    entryChange(step),
+    ...paysElse(stored, input.notFor),
+    ...teach(stored, step.before, after),
+  ]
   return {
     ...(await storeMoney({ commit }, stored, { changes, reopens, from }, context)),
     forGoal: putIntoGoal(stored, after),

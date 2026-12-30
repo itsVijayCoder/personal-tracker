@@ -3,6 +3,7 @@ import {
   isLoanPayment,
   stillHappens,
   type StoredItem,
+  withPaidBack,
 } from "@/modules/timeline/domain"
 import { invariant } from "@/shared/invariant"
 import type { DateKey } from "@/shared/date"
@@ -44,16 +45,13 @@ function usesOf(
   stored: StoredLists,
   account: OwnAccount,
   balance: Paise,
-  today: DateKey,
-  spendable: ReadonlySet<string>,
+  { spendable, openIds }: Record<"spendable" | "openIds", ReadonlySet<string>>,
 ): AccountUses {
   const { id } = account
   const { accounts, cardEntries, items, settings, usedIds } = stored
   const own = paymentsOf(stored, id)
   const others = items.filter((item) => touches(item, id) && !own.includes(item))
-  const open = others.filter(
-    (item) => item.status === "active" && stillHappens(stateOf(stored, item, today), today),
-  )
+  const open = others.filter((item) => openIds.has(item.id))
   const paidBy = accounts.filter(({ paidFromId }) => paidFromId === id)
   const loans = new Set(open.filter(isLoanPayment).map(({ toAccountId }) => toAccountId))
   return {
@@ -147,6 +145,14 @@ export function toLists(rows: StoredLists, today: DateKey): MoneyLists {
       .map(({ id }) => id),
   )
 
+  const planned = stored.items
+    .filter(({ status }) => status === "active")
+    .map((item) => stateOf(stored, item, today))
+  const open = withPaidBack({ today, items: planned, accounts: [...states.values()] })
+  const openIds = new Set(
+    open.items.filter((state) => stillHappens(state, today)).map(({ item }) => item.id),
+  )
+
   const accounts: ListedAccount[] = []
   const people: ListedPerson[] = []
   for (const row of stored.accounts) {
@@ -160,7 +166,7 @@ export function toLists(rows: StoredLists, today: DateKey): MoneyLists {
     }
     const payment = paymentOf(stored, id)
     const closed = row.closedAt !== null
-    const uses = usesOf(stored, account, amount, today, spendable)
+    const uses = usesOf(stored, account, amount, { spendable, openIds })
     accounts.push({
       ...account,
       version,

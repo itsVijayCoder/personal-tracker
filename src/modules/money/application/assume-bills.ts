@@ -1,4 +1,9 @@
-import { assumedPayments, type StoredItem } from "@/modules/timeline/domain"
+import {
+  assumedPayments,
+  paidOff,
+  type StoredItem,
+  withTimePassed,
+} from "@/modules/timeline/domain"
 import type { Change } from "@/shared/commit"
 import type { DateKey } from "@/shared/date"
 import { AppError } from "@/shared/errors"
@@ -54,8 +59,14 @@ export const makeAssumeBills =
   async (_input, context) => {
     const { today, now } = context
     const stored = await money.lists(today)
-    const due = assumedPayments(factsOf(stored, today))
+    const facts = factsOf(stored, today)
+    // A day that passed with nothing left to pay back is over, or it would pay the next debt.
+    const over = paidOff(withTimePassed(facts, now))
+      .flatMap(({ item, waiting }) => waiting.map((date) => ({ item, date })))
+      .filter(({ date }) => date < today)
       .slice(0, atOnce)
+    const due = assumedPayments(facts)
+      .slice(0, atOnce - over.length)
       .map(({ item, due: date, amount }) => ({
         ...{ item, date },
         payment: entryOfItem(item, { amount, date, assumed: true, now }),
@@ -76,6 +87,13 @@ export const makeAssumeBills =
           : ({ date, result: "reopened", transactionId: null } as const)
         return settlementChange(stored, rowOf(item.id), null, settled, context)
       }),
+      ...over.map(({ item, date }) => {
+        const [before = null] = stored.settlements.filter(
+          (one) => one.itemId === item.id && one.date === date,
+        )
+        const skipped = { date, result: "skipped", transactionId: null } as const
+        return settlementChange(stored, rowOf(item.id), before, skipped, context)
+      }),
     ])
     const { after, whole, following, guesses, balances } = followersOf(stored, changes, today)
     const opened = openAgain(after, { changes, balances }, today)
@@ -83,5 +101,5 @@ export const makeAssumeBills =
     const kept = goalsKept(stored, { changes, after: whole }, { today })
     const label = { label: "Bills", undo: false }
     await commit.commit([...changes, ...following, ...opened, ...kept.changes], label, context)
-    return { settled: due.length + guesses.length }
+    return { settled: due.length + over.length + guesses.length }
   }

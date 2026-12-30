@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest"
-import { safeToSpend } from "../../src/modules/timeline/domain"
+import {
+  type EntryChange,
+  type MoneySnapshot,
+  safeToSpend,
+  stillHappens,
+  withEntry,
+} from "../../src/modules/timeline/domain"
 import { newId } from "../../src/shared/id"
 import {
   accountRow,
@@ -249,27 +255,39 @@ describe.each(moneyWorlds)("Call it even in %s", (_, open) => {
   })
 })
 
-/* I owe Ravi ₹3,000 and pay it back on 5 January, long before or in parts, with no date named. */
+/* I owe Ravi ₹3,000 and pay it back on 5 January, or before, in parts or not at all. */
 describe.each(moneyWorlds)("what is planned once with a person, in %s", (_, open) => {
   const bank = idOf("Main bank")
+  /** What was planned to pay back what was open then. Other plans name no `paysBack`. */
   const payBack = (name: string, amount: number, change: object = {}) =>
     itemRow(name, {
       ...({ entryKind: "move", label: "move", accountId: bank, toAccountId: ravi } as const),
-      ...({ rule: { repeats: "once" }, startsOn: "2027-01-05", amount, ...change } as const),
+      ...({ rule: { repeats: "once" }, startsOn: "2027-01-05", amount } as const),
+      ...{ paysBack: amount, ...change },
     })
   const owed = (balance: number, items: ReturnType<typeof itemRow>[]) =>
     open({
       accountTypes: startTypes,
-      accounts: [accountRow("Main bank"), personRow("Ravi")],
-      balanceChecks: [checkRow("Main bank", 33_000_00), checkRow("Ravi", balance)],
+      accounts: [
+        accountRow("Main bank"),
+        accountRow("Other bank", { position: 1, counts: false }),
+        personRow("Ravi"),
+      ],
+      balanceChecks: [
+        checkRow("Main bank", 33_000_00),
+        checkRow("Other bank", 0),
+        checkRow("Ravi", balance),
+      ],
       categories: startCategories,
       items,
     })
   const paid = (amount: number, change: object = {}) => ({
     ...{ ...lent("2026-12-25"), amount, categoryId: null, ...change },
   })
-  const planned = async (app: MoneyApp) =>
-    (await app.snapshot()).items.map(({ item }) => [item.name, item.amount])
+  /** What is still to come of it, or waits. */
+  const plannedIn = ({ items, today }: MoneySnapshot) =>
+    items.filter((state) => stillHappens(state, today)).map(({ item }) => [item.name, item.amount])
+  const planned = async (app: MoneyApp) => plannedIn(await app.snapshot())
   const safe = async (app: MoneyApp) => safeToSpend(await app.snapshot()).amount
 
   it("ends when everything is paid back before its day, and comes back with Undo", async () => {
@@ -339,17 +357,245 @@ describe.each(moneyWorlds)("what is planned once with a person, in %s", (_, open
   })
 
   it("stays when it was more than that before, as it lends then", async () => {
-    const app = await owed(-500_00, [payBack("Lend to Ravi", 2_000_00)])
+    const app = await owed(-500_00, [payBack("Lend to Ravi", 2_000_00, { paysBack: null })])
     await app.saveEntry(paid(500_00))
     expect(await planned(app)).toEqual([["Lend to Ravi", 2_000_00]])
   })
 
   it("stays when it repeats, as only a person can say what it is for then", async () => {
     const monthly = payBack("Each month", 1_000_00, {
-      rule: { repeats: "month", every: 1, day: 5 },
+      ...{ rule: { repeats: "month", every: 1, day: 5 }, paysBack: null },
     })
     const app = await owed(-3_000_00, [monthly])
     await app.saveEntry(paid(3_000_00))
     expect(await planned(app)).toEqual([["Each month", 1_000_00]])
+  })
+
+  /* In four days, near enough to be what an entry of today is for. */
+  const soon = "2026-12-29"
+  const back = payBack("Back to Ravi", 3_000_00, { startsOn: soon })
+  const settle = (app: MoneyApp, entry: ReturnType<typeof paid>, date = back.startsOn) =>
+    app.settle({ itemId: back.id, date, result: "paid", entry })
+  const goTo = (app: MoneyApp, day: `${number}-${number}-${number}`) => {
+    app.clock.today = day
+    app.clock.now = Date.parse(`${day}T06:00:00Z`)
+  }
+  const balances = async (app: MoneyApp) => [
+    (await app.account("Main bank")).balance,
+    (await app.lists()).people[0]?.balance,
+  ]
+  const stateIn = async (app: MoneyApp, id: string, version?: number) => {
+    const row = (await app.rows("transactions")).find((one) => one.id === id)
+    if (row === undefined) throw new Error("no such entry")
+    return { ...row, version: version ?? row.version }
+  }
+
+  it("still has the rest to come when a part of it is paid as this one", async () => {
+    const app = await owed(-3_000_00, [back])
+    const before = await app.snapshot()
+    const entry = paid(2_600_00)
+    await settle(app, entry)
+    expect(await planned(app)).toEqual([["Back to Ravi", 400_00]])
+    expect(await safe(app)).toBe(safeToSpend(before).amount)
+    const after = { ...(await stateIn(app, entry.id)), itemId: back.id }
+    const said = withEntry(before, { after, due: soon })
+    expect(await planned(app)).toEqual(plannedIn(said))
+    expect(safeToSpend(said)).toEqual(safeToSpend(await app.snapshot()))
+    // The rest is taken as paid on its day, and nothing more.
+    goTo(app, "2026-12-30")
+    await app.assumeBills()
+    expect(await balances(app)).toEqual([30_000_00, 0])
+  })
+
+  it("waits for a person with the rest once its day is here", async () => {
+    const today = payBack("Back to Ravi", 3_000_00, { startsOn: "2026-12-25" })
+    const app = await owed(-3_000_00, [today])
+    const before = await app.snapshot()
+    const entry = paid(2_600_00)
+    await settle(app, entry, "2026-12-25")
+    expect(await safe(app)).toBe(safeToSpend(before).amount)
+    const after = { ...(await stateIn(app, entry.id)), itemId: back.id }
+    const said = withEntry(before, { after, due: "2026-12-25" })
+    expect(await planned(app)).toEqual(plannedIn(said))
+    goTo(app, "2026-12-27")
+    await app.assumeBills()
+    expect(await balances(app)).toEqual([30_400_00, -400_00])
+    expect(await planned(app)).toEqual([["Back to Ravi", 400_00]])
+    const day = { itemId: back.id, date: "2026-12-25" } as const
+    await app.settle({ ...day, result: "paid" })
+    expect(await balances(app)).toEqual([30_000_00, 0])
+  })
+
+  it("stores a part once when the request comes twice", async () => {
+    const app = await owed(-3_000_00, [back])
+    const entry = paid(2_600_00)
+    await settle(app, entry)
+    expect((await settle(app, entry)).changeId).toBeNull()
+    expect(await app.rows("transactions")).toHaveLength(1)
+  })
+
+  it("comes back when what was paid early was less after all, or nothing", async () => {
+    const app = await owed(-3_000_00, [payBack("Back to Ravi", 3_000_00)])
+    const was = await safe(app)
+    const entry = paid(3_000_00)
+    await app.saveEntry(entry)
+    expect(await planned(app)).toEqual([])
+    await app.saveEntry({ ...entry, version: 1, amount: 1_000_00 })
+    expect(await planned(app)).toEqual([["Back to Ravi", 2_000_00]])
+    expect(await safe(app)).toBe(was)
+    await app.removeEntry({ id: entry.id, version: 2 })
+    expect(await planned(app)).toEqual([["Back to Ravi", 3_000_00]])
+    expect(await safe(app)).toBe(was)
+  })
+
+  it("comes back with the rest when the entry that paid it was less after all", async () => {
+    const app = await owed(-3_000_00, [back])
+    const was = await safe(app)
+    const entry = paid(3_000_00)
+    await settle(app, entry)
+    expect(await planned(app)).toEqual([])
+    const before = await app.snapshot()
+    const less = { ...entry, version: 1, amount: 1_000_00 }
+    const known = await stateIn(app, entry.id)
+    await app.saveEntry(less)
+    expect(await planned(app)).toEqual([["Back to Ravi", 2_000_00]])
+    expect(await safe(app)).toBe(was)
+    const change: EntryChange = { before: known, after: { ...known, amount: 1_000_00 } }
+    const said = withEntry(before, change)
+    expect(await planned(app)).toEqual(plannedIn(said))
+    expect(safeToSpend(said)).toEqual(safeToSpend(await app.snapshot()))
+  })
+
+  it("stays as a whole when somebody says that the other payment is something else", async () => {
+    const app = await owed(-3_000_00, [back])
+    const before = await app.snapshot()
+    const entry = paid(3_000_00)
+    expect(await refusal(app.saveEntry(entry))).toBe("This may be Back to Ravi. Say whether it is.")
+    const saved = await app.saveEntry({ ...entry, notFor: [back.id] })
+    expect(await planned(app)).toEqual([["Back to Ravi", 3_000_00]])
+    expect(await safe(app)).toBe(safeToSpend(before).amount - 3_000_00)
+    const said = withEntry(before, {
+      after: await stateIn(app, entry.id),
+      notFor: [back.id],
+    })
+    expect(safeToSpend(said)).toEqual(safeToSpend(await app.snapshot()))
+    await app.undo(saved)
+    expect((await app.snapshot()).items).toEqual(before.items)
+  })
+
+  it("is over when its day passes with nothing left, also for what is borrowed later", async () => {
+    const app = await owed(-3_000_00, [payBack("Back to Ravi", 3_000_00)])
+    await app.saveEntry(paid(3_000_00))
+    goTo(app, "2027-01-06")
+    await app.assumeBills()
+    await app.saveEntry({
+      ...paid(500_00, { id: newId(), date: "2027-01-06" }),
+      ...{ accountId: ravi, toAccountId: bank },
+    })
+    expect(await planned(app)).not.toContainEqual(["Back to Ravi", 500_00])
+    await app.assumeBills()
+    expect(await balances(app)).toEqual([30_500_00, -500_00])
+  })
+
+  it("is over in the same night in which another payment brings all of it to nothing", async () => {
+    const each = payBack("Each week", 1_500_00, { startsOn: "2026-12-26", paysBack: null })
+    const today = payBack("Back to Ravi", 3_000_00, { startsOn: "2026-12-25" })
+    const app = await owed(-3_000_00, [today, each])
+    await settle(app, paid(1_500_00), "2026-12-25")
+    goTo(app, "2026-12-27")
+    await app.assumeBills()
+    expect(await balances(app)).toEqual([30_000_00, 0])
+    const done = (await app.rows("settlements")).find(({ itemId }) => itemId === today.id)
+    expect(done).toMatchObject({ result: "skipped", version: 2 })
+  })
+
+  it("asks nothing of an entry that pays less of it than before, also beside another plan", async () => {
+    const app = await owed(-3_000_00, [
+      back,
+      payBack("Lend to Ravi", 1_000_00, { startsOn: "2026-12-26", paysBack: null }),
+    ])
+    const entry = paid(3_000_00)
+    await settle(app, entry)
+    await app.saveEntry({ ...entry, version: 1, amount: 1_000_00 })
+    expect(await planned(app)).toEqual(
+      expect.arrayContaining([
+        ["Back to Ravi", 2_000_00],
+        ["Lend to Ravi", 1_000_00],
+      ]),
+    )
+  })
+
+  it("gives way to what was paid instead, also once something else has paid it back", async () => {
+    const app = await owed(-3_000_00, [
+      payBack("Back to Ravi", 3_000_00, { startsOn: "2026-12-26" }),
+    ])
+    goTo(app, "2026-12-27")
+    await app.assumeBills()
+    const other = { id: newId(), date: "2026-12-27", notFor: [idOf("Back to Ravi")] }
+    await app.saveEntry(paid(3_000_00, other))
+    expect(await balances(app)).toEqual([27_000_00, 3_000_00])
+    await settle(app, paid(400_00, { date: "2026-12-27" }), "2026-12-26")
+    expect(await balances(app)).toEqual([29_600_00, 400_00])
+    expect(await planned(app)).toEqual([])
+  })
+
+  it("takes no payment once nothing is left of it", async () => {
+    const app = await owed(-3_000_00, [payBack("Back to Ravi", 3_000_00)])
+    await app.saveEntry(paid(3_000_00, { id: newId() }))
+    const day = { itemId: back.id, date: "2027-01-05" } as const
+    const words = "Nothing is open with them any more."
+    expect(await refusal(app.settle({ ...day, result: "paid" }))).toBe(words)
+    expect(await refusal(settle(app, paid(3_000_00), day.date))).toBe(words)
+  })
+
+  it("refuses an amount that nobody typed when less is open now", async () => {
+    const app = await owed(-3_000_00, [back])
+    await app.saveEntry(paid(1_000_00, { id: newId() }))
+    const said = { itemId: back.id, date: back.startsOn, result: "paid", asExpected: true } as const
+    expect(await refusal(app.settle({ ...said, entry: paid(3_000_00) }))).toBe(
+      "Less is owed on it now. Look at the amount and save it again.",
+    )
+  })
+
+  it("is what the form said it is, when it is added together with what was lent", async () => {
+    const app = await owed(0, [])
+    const entry = paid(800_00)
+    const plan = payBack("Ravi pays back", 800_00, { accountId: ravi, toAccountId: bank })
+    const form = { ...formOf(plan, "2027-01-05"), id: newId(), version: 0 }
+    await app.saveItem({ ...form, entry })
+    await app.saveEntry({ ...entry, version: 1, amount: 500_00 })
+    expect(await planned(app)).toEqual([["Ravi pays back", 500_00]])
+  })
+
+  it("keeps what was planned when only its name or day changes, and not a new amount", async () => {
+    const app = await owed(-3_000_00, [payBack("Back to Ravi", 3_000_00)])
+    const part = paid(1_000_00)
+    await app.saveEntry(part)
+    const [row] = await app.rows("items")
+    if (row === undefined) throw new Error("no such item")
+    const form = { ...formOf(row, "2027-01-07"), amount: 2_000_00, name: "Ravi again" }
+    await app.saveItem(form)
+    expect(await planned(app)).toEqual([["Ravi again", 2_000_00]])
+    await app.removeEntry({ id: part.id, version: 1 })
+    expect(await planned(app)).toEqual([["Ravi again", 3_000_00]])
+    const now = (await app.rows("items")).find(({ endsOn }) => endsOn === null)
+    if (now === undefined) throw new Error("no such item")
+    await app.saveItem({ ...formOf(now, "2027-01-07"), amount: 1_500_00 })
+    expect(await planned(app)).toEqual([["Ravi again", 1_500_00]])
+  })
+
+  it("does not keep its account from being closed once nothing is left of it", async () => {
+    const app = await owed(-3_000_00, [payBack("Back to Ravi", 3_000_00)])
+    await app.saveEntry(paid(3_000_00))
+    await app.saveEntry(paid(30_000_00, { id: newId(), toAccountId: idOf("Other bank") }))
+    const { id, version, stops } = await app.account("Main bank")
+    expect(stops.filter(({ kind }) => kind === "open-item")).toEqual([])
+    await app.closeAccount({ id, version, insteadId: idOf("Other bank") })
+    // What is borrowed later is not paid from an account that is closed.
+    await app.saveEntry({
+      ...paid(500_00, { id: newId() }),
+      ...{ accountId: ravi, toAccountId: idOf("Other bank") },
+    })
+    expect(await planned(app)).toEqual([])
   })
 })

@@ -11,7 +11,7 @@ import {
   withChange,
 } from "@/modules/money/domain"
 import type { Item, ItemState, Settlement } from "./item"
-import { paidSooner } from "./paying-back"
+import { leftToPayBack, paysBackIn, withPaidBack } from "./paying-back"
 import type { AccountState, MoneySnapshot } from "./snapshot"
 import { withSpending } from "./spent-today"
 import { mainIncomeOf } from "./window"
@@ -116,14 +116,21 @@ function itemsAfter(
   return settle(reopened, { itemId, date, result: "paid", transactionId })
 }
 
-/** What was planned once to pay somebody back is not paid twice. */
-function withoutPaid(before: MoneySnapshot, now: MoneySnapshot): readonly ItemState[] {
-  const sooner = new Map(paidSooner(before, now).map(({ item, pays }) => [item.id, pays]))
-  if (sooner.size === 0) return now.items
-  return now.items.flatMap((state) => {
-    const pays = sooner.get(state.item.id) ?? state.item.amount
-    return pays === 0 ? [] : [{ ...state, item: { ...state.item, amount: pays } }]
-  })
+/**
+ * A payment that is only a part of what is to be paid back does not settle its day. The rest is still
+ * to come then, and once the day is here only a person can say when.
+ */
+function asPart(snapshot: MoneySnapshot, change: EntryChange): MoneySnapshot | null {
+  const { before, after, due } = change
+  if (!after?.itemId || after.date > snapshot.today) return null
+  const { itemId } = after
+  const without = before === undefined ? snapshot : withEntry(snapshot, { before })
+  if (after.amount >= (leftToPayBack(without, itemId) ?? 0)) return null
+  const day = due ?? (before && paidDate(snapshot.items, before))
+  const then = withEntry(without, { after: { ...after, itemId: null } })
+  if (day === undefined || day > snapshot.today) return then
+  const reopened = { itemId, date: day, result: "reopened", transactionId: null } as const
+  return withPaidBack({ ...then, items: settle(then.items, reopened) })
 }
 
 export interface EntryChange {
@@ -134,7 +141,17 @@ export interface EntryChange {
    * left out when both pay the same one, or the snapshot has it.
    */
   due?: DateKey
+  /** The items of which somebody said that `after` is not for them. */
+  notFor?: readonly string[]
 }
+
+/** What somebody said is something else goes on as any other transfer, whatever is open. */
+const isElse = (items: readonly ItemState[], notFor: readonly string[]): readonly ItemState[] =>
+  items.map((state) => {
+    const { paysBack, id } = state.item
+    if (paysBack === null || !notFor.includes(id)) return state
+    return { ...state, item: { ...state.item, amount: paysBack, paysBack: null } }
+  })
 
 /**
  * The snapshot as it will be once an entry is added, changed or deleted: `before` is taken out and
@@ -144,14 +161,23 @@ export interface EntryChange {
  */
 export function withEntry(snapshot: MoneySnapshot, change: EntryChange): MoneySnapshot {
   const { today } = snapshot
+  const { notFor = [] } = change
+  if (notFor.length > 0) {
+    return withEntry(
+      { ...snapshot, items: isElse(snapshot.items, notFor) },
+      { ...change, notFor: [] },
+    )
+  }
+  const part = asPart(snapshot, change)
+  if (part !== null) return part
   const now = followed({
     ...applied(snapshot, change),
     cards: snapshot.cards.map((facts) => withChange(facts, change, today)),
     everydayToday: spentAfter(snapshot, change),
   })
-  const items = withoutPaid(snapshot, { ...now, items: itemsAfter(snapshot, change) })
-  if (items === snapshot.items) return now
-  return { ...now, items, mainIncome: mainIncomeOf(items, snapshot.today) }
+  const items = itemsAfter(snapshot, change)
+  if (items === snapshot.items) return withPaidBack(now)
+  return withPaidBack({ ...now, items, mainIncome: mainIncomeOf(items, snapshot.today) })
 }
 
 /** The snapshot once somebody has said of a date of an item that it has not happened yet. */
@@ -199,6 +225,7 @@ export function withCheck(snapshot: MoneySnapshot, check: BalanceCheck): MoneySn
 
 /** The snapshot as it will be once something new repeats or lies ahead. */
 export function withItem(snapshot: MoneySnapshot, item: Item): MoneySnapshot {
-  const items = [...snapshot.items, { item, settlements: [] }]
-  return { ...snapshot, items, mainIncome: mainIncomeOf(items, snapshot.today) }
+  const added = { ...item, paysBack: paysBackIn(snapshot, item) }
+  const items = [...snapshot.items, { item: added, settlements: [] }]
+  return withPaidBack({ ...snapshot, items, mainIncome: mainIncomeOf(items, snapshot.today) })
 }

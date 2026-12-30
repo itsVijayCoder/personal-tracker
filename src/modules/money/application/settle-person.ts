@@ -3,7 +3,7 @@ import { movedVersion } from "@/shared/commit"
 import type { Context, UseCase } from "@/shared/use-case"
 import type { EntryInput, EntrySaved, SettlePersonInput } from "../domain"
 import { entryChange } from "./after"
-import { stateOf } from "./items"
+import { factsOf } from "./facts"
 import { accountStates } from "./listed"
 import { endWholly } from "./paying-back"
 import type { StoredLists } from "./ports"
@@ -15,9 +15,7 @@ import { nothingStored, storeMoney } from "./store"
 function openWith(stored: StoredLists, personId: string, { today }: Pick<Context, "today">) {
   const found = accountStates(stored, today).find(({ account }) => account.id === personId)
   if (found?.account.holder !== "person") throw gone()
-  const items = stored.items
-    .filter(({ status }) => status === "active")
-    .map((row) => stateOf(stored, row, today))
+  const { items } = factsOf(stored, today)
   const { account, balance } = found
   return {
     person: account,

@@ -6,6 +6,7 @@ import {
   startSettings,
   stillHappens,
   waitKey,
+  withPaidBack,
 } from "@/modules/timeline/domain"
 import { addDays, type DateKey, todayIn } from "@/shared/date"
 import { cardsIn, upToDate } from "./cards"
@@ -59,7 +60,7 @@ export function factsOf(rows: StoredLists, today: DateKey): MoneySnapshot {
     )
   // Those of card bills are among the entries of the cards.
   const ofBills = stored.cardEntries.filter(({ assumed, itemId }) => assumed && itemId === null)
-  return {
+  return withPaidBack({
     today,
     accounts,
     items,
@@ -70,5 +71,5 @@ export function factsOf(rows: StoredLists, today: DateKey): MoneySnapshot {
     everydayToday: spentToday(stored.spentToday, today),
     waitsSince: waitsSince(stored),
     mainIncome: mainIncomeOf(items, today),
-  }
+  })
 }

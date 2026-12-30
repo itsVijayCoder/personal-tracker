@@ -15,9 +15,9 @@ export function savedText(
   { amount, day, snapshot }: Say & { snapshot: MoneySnapshot },
 ): string {
   if (draft.editing !== null) {
-    const { editing: before } = draft
+    const { editing: before, notFor } = draft
     const entry = entryIn(draft, snapshot)
-    const after = withPaid(snapshot, { ...askedOf(draft, snapshot), entry, before })
+    const after = withPaid(snapshot, { ...askedOf(draft, snapshot), entry, before, notFor })
     const bill = billAfter([snapshot, after], before, { day })
     return bill === "" ? "Entry changed" : `Entry changed. ${bill}`
   }

@@ -43,6 +43,7 @@ export const item = (change: Partial<Item> = {}): Item => ({
   endsOn: null,
   isMainIncome: false,
   trialEnds: null,
+  paysBack: null,
   ...change,
 })
 
