@@ -282,12 +282,14 @@ export const isAsExpected = ({
 
 /** What the amount comes to. What is left of a debt can be less than anybody may type. */
 export function amountIn(draft: Draft): SumResult {
-  const { keypad, filled, paysOff } = draft
+  const { keypad, filled, paysOff, editing } = draft
   const sum = amountOf(keypad)
+  // One that was so little when it was stored may stay so.
   const isLeft =
-    paysOff === null
+    sum.amount === editing?.amount ||
+    (paysOff === null
       ? isAsExpected(draft)
-      : filled && ("openId" in paysOff || paysOff.statementDate !== null)
+      : filled && ("openId" in paysOff || paysOff.statementDate !== null))
   return isLeft && sum.problem === "too-little" && sum.amount > 0 ? { ...sum, problem: null } : sum
 }
 

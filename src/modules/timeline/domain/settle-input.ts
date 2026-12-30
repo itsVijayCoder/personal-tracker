@@ -1,5 +1,5 @@
 import * as z from "zod"
-import { asksGoals, filledEntry, isEnough, notEnough } from "@/modules/money/domain"
+import { asksGoals, filledEntry, mayBeSent, notEnough } from "@/modules/money/domain"
 import { dateKey } from "@/shared/date"
 import { id } from "@/shared/id"
 
@@ -21,7 +21,7 @@ export const settleInput = z
     path: ["entry"],
     error: "Only what is paid has an entry.",
   })
-  .refine(({ entry, asExpected }) => entry === undefined || asExpected || isEnough(entry), {
+  .refine(({ entry, asExpected }) => entry === undefined || asExpected || mayBeSent(entry), {
     path: ["entry", "amount"],
     error: notEnough,
   })

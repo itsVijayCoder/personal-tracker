@@ -64,11 +64,12 @@ export const isEnough = ({ amount }: Pick<EntryInput, "amount">): boolean =>
   amount >= amountLimits.least
 export const notEnough = `${amountAdvice["too-little"]}.`
 
+/** Whether nobody can have typed too little. One that is changed may be stored with that, and keep it. */
+export const mayBeSent = (entry: EntryInput): boolean =>
+  entry.fills !== undefined || entry.version > 0 || isEnough(entry)
+
 /** The same as a form sends it. */
-export const entryInput = filledEntry.refine(
-  (entry) => entry.fills !== undefined || isEnough(entry),
-  { path: ["amount"], error: notEnough },
-)
+export const entryInput = filledEntry.refine(mayBeSent, { path: ["amount"], error: notEnough })
 
 /** The same as it is sent by itself. */
 export const saveEntryInput = entryInput.safeExtend(asksGoals)

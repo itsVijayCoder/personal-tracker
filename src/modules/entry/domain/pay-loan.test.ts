@@ -17,6 +17,7 @@ import {
   askedOf,
   type Draft,
   type DraftAction,
+  draftOf,
   draftToPayLoan,
   missing,
   reduceDraft,
@@ -104,10 +105,22 @@ describe("Pay on the page of a loan", () => {
     expect(toEntry(typed).fills).toBeUndefined()
   })
 
-  it("can be less than anybody may type", async () => {
-    const { holds, pay, save, shown } = await owing(50, "2027-01-05")
+  it("can be less than anybody may type, and stays so when only its note changes", async () => {
+    const { app, figures, holds, pay, save, shown } = await owing(50, "2027-01-05")
     await save(await shown(await pay()))
     expect(await holds()).toMatchObject({ bike: 0 })
+    const { entry: stored } = await app.entry({ id: idOf("pays") })
+    if (stored === null) throw new Error("no entry")
+    const { lists } = await figures()
+    const noted = reduceDraft(draftOf(stored), { do: "note", note: "The last one" }, lists)
+    await save(noted)
+    expect(await holds()).toMatchObject({ bike: 0 })
+    // Another amount is typed, by whatever way it comes.
+    const less = reduceDraft(noted, { do: "key", key: "0", afresh: true }, lists)
+    expect(missing(less, lists, "2027-01-05")).toBe("Enter an amount")
+    await expect(app.saveEntry({ ...toEntry(noted), version: 2, amount: 30 })).rejects.toThrow(
+      "Use ₹1 or more.",
+    )
   })
 
   it("asks whether it is the payment that the app took as made, and is that amount then", async () => {

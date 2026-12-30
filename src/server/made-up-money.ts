@@ -224,7 +224,7 @@ export async function runMoney(
   await makeGetAccount(ports)({ id: "bank" }, context)
   await makeGetCategory(ports)({ id: "house" }, context)
   await makeSaveEntry(ports)(input({ ...toCard, paysBill: null }), context)
-  await makeSaveEntry(ports)(input({ amount: 90, note: "", notFor: ["rent"] }), context)
+  await makeSaveEntry(ports)(input({ amount: 110, note: "", notFor: ["rent"] }), context)
   await makePayBill(ports)({ ...bill, entry: input(toCard) }, context)
   await makeSettle(ports)(
     { itemId: "rent", date: "2026-01-05", result: "paid", entry: input({}) },

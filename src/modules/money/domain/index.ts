@@ -145,6 +145,7 @@ export {
   entryInput,
   filledEntry,
   isEnough,
+  mayBeSent,
   notEnough,
   type SaveEntryInput,
   entryProblems,

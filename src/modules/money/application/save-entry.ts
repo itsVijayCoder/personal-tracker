@@ -9,6 +9,8 @@ import {
   type EntryInput,
   entryProblems,
   type EntrySaved,
+  isEnough,
+  notEnough,
   type SaveEntryInput,
   isStoredAs,
   paysTheSame,
@@ -78,6 +80,8 @@ export function entryToStore(
   )
   const after = rowFor(before)
   if (before === null) refuseOld(stored, after, typed.fills, { today, paid: after })
+  else if (before.amount !== after.amount && !isEnough(after))
+    throw new AppError("rule", notEnough, { amount: notEnough })
   return { before, after, isStored: false }
 }
 
