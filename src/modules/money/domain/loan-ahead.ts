@@ -41,25 +41,52 @@ export interface LoanMove {
   change: Paise
 }
 
-/**
- * The least that was owed on a loan at the end of any day since `since`, with everything that moved
- * after its check. A payment that was missed on that day takes no more than this, as what was paid
- * since came in its place.
- */
-export function leastOwed(
+const byDay = (a: LoanMove, b: LoanMove) => (a.on < b.on ? -1 : a.on > b.on ? 1 : 0)
+
+/** What a loan holds on a day, with the interest and everything that moved after its check. */
+export function loanHolds(
   loan: Loan,
   check: Pick<BalanceCheck, "amount" | "date">,
-  moves: readonly LoanMove[],
-  since: DateKey,
+  { moves, today }: { moves: readonly LoanMove[]; today: DateKey },
 ): Paise {
-  let now: Standing = { balance: check.amount, from: check.date }
-  let least = Number.POSITIVE_INFINITY
-  // The day itself is looked at, also when nothing moved on it.
-  const all = [...moves, { on: since, change: 0 }].toSorted((a, b) => (a.on < b.on ? -1 : 1))
-  all.forEach(({ on, change }, index) => {
-    const { balance, from } = grownTo(loan, now, on)
-    now = { balance: balance + change, from }
-    if (on >= since && all[index + 1]?.on !== on) least = Math.min(least, -now.balance)
-  })
-  return Math.max(0, least)
+  const last = moves.toSorted(byDay).reduce<Standing>(
+    (now, { on, change }) => {
+      const { balance, from } = grownTo(loan, now, on)
+      return { balance: balance + change, from }
+    },
+    { balance: check.amount, from: check.date },
+  )
+  return grownTo(loan, last, today).balance
+}
+
+/**
+ * How much of a payment a loan takes: never so much that more is paid than is owed at the end of its
+ * day, or of a day since, with the interest and with everything that moved after its check. What was
+ * paid since came in its place, and what was borrowed later is not paid by it. An earlier day saves
+ * interest.
+ */
+export function mostTaken(
+  loan: Loan,
+  check: Pick<BalanceCheck, "amount" | "date">,
+  { moves, payment }: { moves: readonly LoanMove[]; payment: LoanMove },
+): Paise {
+  const all = [...moves, { ...payment, change: 0 }].toSorted(byDay)
+  const own = all.findIndex(({ on, change }) => on === payment.on && change === 0)
+  const isTooMuch = (amount: Paise): boolean => {
+    let now: Standing = { balance: check.amount, from: check.date }
+    return all.some(({ on, change }, index) => {
+      const { balance, from } = grownTo(loan, now, on)
+      now = { balance: balance + (index === own ? amount : change), from }
+      // Only what moves can leave less owed than the day before.
+      return on >= payment.on && all[index + 1]?.on !== on && now.balance > 0
+    })
+  }
+  if (!isTooMuch(payment.change)) return payment.change
+  let [most, tooMuch] = [0, payment.change]
+  while (tooMuch - most > 1) {
+    const half = Math.floor((most + tooMuch) / 2)
+    if (isTooMuch(half)) tooMuch = half
+    else most = half
+  }
+  return most
 }

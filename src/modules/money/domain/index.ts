@@ -105,7 +105,7 @@ export {
 } from "./entry-page"
 export { digitsOf, isFound, searchFor, type SearchWord } from "./entry-search"
 export { interestAddedUpTo } from "./interest"
-export { followLoan, leastOwed, type LoanMove } from "./loan-ahead"
+export { followLoan, loanHolds, type LoanMove, mostTaken } from "./loan-ahead"
 export { amountAdvice, amountInput, amountLimits, zeroOrMore } from "./limits"
 export {
   type MoveToLoanInput,

@@ -83,12 +83,8 @@ function appShown(snapshot: MoneySnapshot, paid: (id: string | null) => number |
   }
 }
 
-/** What time has settled, all of it or no more than so many dates. */
-function settledIn(snapshot: MoneySnapshot, now: number, most?: number): Shown {
-  // Each is planned once, so this many runs are enough, and one with nothing left changes nothing.
-  const facts = snapshot.items.reduce((some) => withTimePassed(some, now, most), snapshot)
-  return appShown(facts, (id) => facts.assumed.find((entry) => entry.id === id)?.amount)
-}
+const settledIn = (facts: MoneySnapshot): Shown =>
+  appShown(facts, (id) => facts.assumed.find((entry) => entry.id === id)?.amount)
 
 const stored = async (app: MoneyApp): Promise<Shown> => {
   const entries = await app.rows("transactions")
@@ -168,8 +164,13 @@ describe("the real figure of an account, in any household", () => {
           if (jobRan) await runJob(app)
           // The job settles so many at a time. One by one it comes to the same as all at once.
           const start = await app.snapshot()
-          expect(settledIn(start, app.clock.now, 1), "one by one").toEqual(
-            settledIn(start, app.clock.now),
+          // Each is planned once, so there are no more runs than plans that settle anything.
+          const oneByOne = start.items.reduce(
+            (facts) => withTimePassed(facts, app.clock.now, 1),
+            start,
+          )
+          expect(settledIn(oneByOne), "one by one").toEqual(
+            settledIn(withTimePassed(start, app.clock.now)),
           )
           let world = jobRan ? timePassed(first) : first
           const isAllStored = jobRan

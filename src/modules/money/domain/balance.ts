@@ -5,6 +5,7 @@ import type { Account } from "./account"
 import { changeOf } from "./effect"
 import type { Entry } from "./entry"
 import { interestBetween, nextInterest } from "./interest"
+import { mostTaken } from "./loan-ahead"
 import { movedPast } from "./next-bill"
 
 /** The real figure of an account, as somebody read it. */
@@ -100,31 +101,19 @@ export const balanceOf = (
   today: DateKey,
 ): Paise => balanceFrom(account, check, entries)(today)
 
-/**
- * How much of a payment a loan takes: never so much that more is paid than is owed on its day, or
- * on a day since, with the interest and the payments since. What was borrowed later is not paid
- * by it. An earlier day saves interest.
- */
+/** How much of a payment a loan takes, see `mostTaken`, with what is stored up to a day. */
 export function loanTakes(
   { account, check, entries }: { account: Account; check: BalanceCheck; entries: readonly Entry[] },
   payment: Entry,
   today: DateKey,
 ): Paise {
+  const loan = account.holder === "me" ? account.loan : null
   // The last check has it already.
-  if (!countsAfter(check, payment)) return payment.amount
-  // Only an entry can leave less owed than the day before.
-  const since = entries.map(({ date }) => date).filter((on) => on > payment.date && on <= today)
-  const days = [...new Set([payment.date, ...since])]
-  const isTooMuch = (amount: Paise) => {
-    const all = [...entries, { ...payment, amount }]
-    return days.some((day) => balanceOf(account, check, all, day) > 0)
-  }
-  if (!isTooMuch(payment.amount)) return payment.amount
-  let [most, tooMuch] = [0, payment.amount]
-  while (tooMuch - most > 1) {
-    const half = Math.floor((most + tooMuch) / 2)
-    if (isTooMuch(half)) tooMuch = half
-    else most = half
-  }
-  return most
+  if (loan === null || !countsAfter(check, payment)) return payment.amount
+  return mostTaken(loan, check, {
+    moves: entries
+      .filter((entry) => entry.date <= today && countsAfter(check, entry))
+      .map((entry) => ({ on: entry.date, change: changeOf(entry, account.id) })),
+    payment: { on: payment.date, change: payment.amount },
+  })
 }

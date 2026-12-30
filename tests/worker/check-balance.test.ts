@@ -599,6 +599,20 @@ describe.each(moneyWorlds)("the real figure of an account on %s", (_, open) => {
         expect(await allHold()).toEqual([20_000, 0, 8_500, -1_000])
       })
 
+      it("a payment of a loan takes no more than is left with the interest that it saves", async () => {
+        const rule = { repeats: "month", every: 1, day: 25 } as const
+        const monthly = { rule, startsOn: today, amount: rupees(800), rateBps: 1_200 }
+        await start({
+          holds: { "Main bank": 20_000, Savings: 9_000, "Bike loan": -1_000 },
+          checkedOn: { ...checkedOn, "Bike loan": "2026-11-25" },
+          items: [{ ...terms, ...monthly }, move("From savings", savings, loan, ago(1), 500)],
+        })
+        await app.settle({ itemId: terms.id, date: today, result: "paid" })
+        if (ran) await app.assumeBills()
+        await check(bank, 19_200)
+        expect(await allHold()).toEqual([19_200, 0, 9_000 - 207.92, 0])
+      })
+
       it("a payment that found nothing to pay takes nothing, as the one before was not made", async () => {
         await startAt({
           holds: { "Main bank": 20_000, Savings: 9_000, "Bike loan": -1_000 },

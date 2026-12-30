@@ -12,8 +12,9 @@ import {
   followLoan,
   interestAddedUpTo,
   isCounted,
-  leastOwed,
+  loanHolds,
   type LoanMove,
+  mostTaken,
 } from "@/modules/money/domain"
 import type { Item } from "./item"
 import { entryFor } from "./item-entry"
@@ -73,7 +74,8 @@ const followLoans = (accounts: readonly AccountState[], today: DateKey) =>
     accounts.flatMap(({ account, balance, check, entries }) => {
       const terms = account.holder === "me" ? account.loan : null
       if (terms === null) return []
-      const take = followLoan(terms, balance, interestAddedUpTo(terms, check.date, today))
+      const addedUpTo = interestAddedUpTo(terms, check.date, today)
+      let take = followLoan(terms, balance, addedUpTo)
       const moves: LoanMove[] = entries
         .filter((entry) => entry.date <= today && countsAfter(check, entry))
         .map((entry) => ({ on: entry.date, change: changeOf(entry, account.id) }))
@@ -84,10 +86,13 @@ const followLoans = (accounts: readonly AccountState[], today: DateKey) =>
       ): Paise => {
         // The last look had all of the days before it, so one of those changes nothing for the next.
         if (due < check.date && !waits) return Math.min(change, Math.max(0, -balance))
-        const isLate = due < today && due >= check.date
-        const most = isLate && change > 0 ? leastOwed(terms, check, moves, due) : change
-        const taken = take(on, Math.min(change, most))
-        if (isLate) moves.push({ on: due, change: taken })
+        if (due >= today || due < check.date) return take(on, change)
+        const payment = { on: due, change }
+        const most = change > 0 ? mostTaken(terms, check, { moves, payment }) : change
+        const taken = waits ? take(on, most) : most
+        moves.push({ on: due, change: taken })
+        // It has saved interest since its own day, or cost some, but not while it still waits.
+        if (!waits) take = followLoan(terms, loanHolds(terms, check, { moves, today }), addedUpTo)
         return taken
       }
       return [[account.id, takes] as const]

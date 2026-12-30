@@ -6,7 +6,7 @@ import { runJob } from "../card-bills/play"
 import { billRow, cardRow, checkRow, idOf, itemRow } from "../fixtures/lists"
 import { type MoneyApp, openMoney } from "../memory/money-app"
 import type { Start } from "../memory/world"
-import { billsOut, type PlainWorld } from "./plain-check"
+import { billsOut, type PlainWorld, timePassed } from "./plain-check"
 import { anyWorld, momentOf, names, startOfWorld, today } from "./random-world"
 
 /* Households that nobody touches for ten weeks, and what the app itself makes of them each night. */
@@ -92,10 +92,16 @@ function householdOf(draw: Drawn): Household {
     const date = addMonths(today, day.month, day.on === "due" ? dueDay : statementDay)
     return date > today ? date : addMonths(date, 1)
   }
-  // A payment of a day that is over may have found nothing to pay, and take it once the loan grows.
-  const isLatePayment = ({ to, due }: PlainPlan) => to === names.loan && due < today
-  const mayGrow = ({ due }: PlainPlan) =>
-    !base.plans.some((one) => isLatePayment(one) && one.due < due)
+  // A payment of a day that is over and that found nothing to pay takes it once the loan grows.
+  const isToLoan = ({ to }: PlainPlan) => to === names.loan
+  const { plans: settled } = timePassed({
+    ...base,
+    plans: base.plans.map((plan) => (isToLoan(plan) ? { ...plan, is: "open" as const } : plan)),
+  })
+  const foundNothing = settled.filter((plan) => {
+    return isToLoan(plan) && plan.is === "open" && plan.due < today
+  })
+  const mayGrow = ({ due }: PlainPlan) => !foundNothing.some((one) => one.due < due)
   const cardOf = (to: number) => (to === 0 ? other : names.card)
   const plans: PlainPlan[] = [
     ...base.plans
