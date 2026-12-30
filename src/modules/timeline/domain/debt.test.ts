@@ -207,6 +207,24 @@ describe("payments to a loan that did not leave yet", () => {
     expect(leavesToday(9_000_00, [waits("late", 5_000_00, "2026-12-24")], paid)).toEqual([])
   })
 
+  it("take nothing when it was cleared after a check that was later than their day", () => {
+    // Marked as not paid in the check of the 27th, cleared on the 28th, borrowed again on the 29th.
+    const held = holds(costs, -500_00, "2026-12-27")
+    const lent = { kind: "move", accountId: "loan", toAccountId: "bank" } as const
+    const on = (entries: Entry[], balance: number) =>
+      plannedUntil(
+        snapshot({
+          today: "2026-12-30",
+          accounts: [holds(bank, 39_000_00, "2026-12-27"), { ...held, balance: -balance, entries }],
+          items: [waits("late", 500_00, "2026-12-26")],
+        }),
+        "2026-12-30",
+      ).map(({ amount }) => amount)
+    const again = { ...entry({ id: "lent", ...lent }), amount: 500_00, date: "2026-12-29" } as const
+    expect(on([], 500_00)).toEqual([500_00])
+    expect(on([made(500_00, "2026-12-28"), again], 500_00)).toEqual([])
+  })
+
   it("save each other no interest", () => {
     const both = [waits("a", 50_000_00, "2026-12-24"), waits("b", 60_000_00, "2026-12-26")]
     const all = [

@@ -93,11 +93,12 @@ const followLoans = (accounts: readonly AccountState[], today: DateKey) =>
         { due, on, waits }: Pick<PlannedMove, "due" | "on" | "waits">,
         change: Paise,
       ): Paise => {
-        // The last look had all of the days before it, so one of those changes nothing for the next.
-        if (due < check.date && !waits) return Math.min(change, Math.max(0, -balance))
-        if (due >= today || due < check.date) return take(on, change)
+        if (due >= today) return take(on, change)
+        const seen = due < check.date ? check.date : due
         // It leaves today, so it takes what is owed today, with the interest that was added since.
-        if (waits) return change > 0 && wasCleared(due) ? 0 : take(on, change)
+        if (waits) return change > 0 && wasCleared(seen) ? 0 : take(on, change)
+        // The last look had all of the days before it, so one of those changes nothing for the next.
+        if (due < check.date) return Math.min(change, Math.max(0, -balance))
         const payment = { on: due, change }
         const taken = change > 0 ? mostTaken(terms, check, { moves, payment }) : change
         moves.push({ on: due, change: taken })
