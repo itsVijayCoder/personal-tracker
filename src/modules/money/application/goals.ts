@@ -11,7 +11,7 @@ import {
   type StoredEntry,
   touchesAside,
 } from "../domain"
-import { checkSteps, entrySteps, goalAmounts, storedAfter } from "./after"
+import { checkSteps, goalAmounts, storedAfter } from "./after"
 import { upToDate } from "./cards"
 import { asideIn, goalFacts } from "./listed"
 import type { MoneyRows, StoredLists } from "./ports"
@@ -45,23 +45,19 @@ export interface Kept {
 export function goalsKept(
   stored: StoredLists,
   { changes, after }: { changes: Changes; after: StoredLists },
-  {
-    today,
-    from,
-    isUndo = false,
-  }: Pick<Context, "today"> & { from?: readonly FromGoal[] | undefined; isUndo?: boolean },
+  { today, from }: Pick<Context, "today"> & { from?: readonly FromGoal[] | undefined },
 ): Kept {
   if (after.goals.length === 0) return { changes: [], emptied: [], asks: null }
   const { steps, emptied, asks } = keepGoals(
     goalFacts(upToDate(stored, today), today),
     goalFacts(after, today),
-    { corrections: goalAmounts(changes), entries: entrySteps(changes), today, isUndo, from },
+    { kept: goalAmounts(changes).filter(({ keeps }) => keeps), from },
   )
   const balanceCheckId = checkSteps(changes).find(({ after }) => after !== null)?.after?.id ?? null
   return {
     changes: steps.map((step) => ({
       ...{ op: "insert", table: "goalCorrections" },
-      row: { ...newRow(), ...step, balanceCheckId },
+      row: { ...newRow(), ...step, date: today, balanceCheckId },
     })),
     ...{ emptied, asks },
   }

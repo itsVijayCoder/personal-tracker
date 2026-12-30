@@ -122,10 +122,10 @@ export const asideIn = ({ accounts }: Pick<StoredLists, "accounts">): StoredAcco
 
 /** What the goals rest on. Gets what is stored with what is assumed, as every figure does. */
 export function goalFacts(stored: StoredLists, today: DateKey): GoalFacts {
-  const { goals, goalSums: sums, goalsCorrected: corrected, goalsShort: short } = stored
+  const { goals, goalSums: sums, goalsCorrected: corrected } = stored
   const states = accountStates({ ...stored, accounts: asideIn(stored) }, today)
   const aside = states.map(({ account: { id }, balance }) => ({ id, balance }))
-  return { goals, sums, corrected, short, aside }
+  return { goals, sums, corrected, aside }
 }
 
 /** What the screens get, on a given day. */

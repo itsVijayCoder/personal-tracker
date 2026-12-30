@@ -190,8 +190,6 @@ export const goalCorrections = sqliteTable(
     date: date("date").notNull(),
     balanceCheckId: text("balance_check_id").references(() => balanceChecks.id),
     keeps: flag("keeps"),
-    /** No reference, as what is given back for an entry that is deleted stays with its id. */
-    transactionId: text("transaction_id"),
   },
   (table) => [
     index("goal_corrections_goal").on(table.goalId),

@@ -138,7 +138,6 @@ const stored: StoredLists = {
   goals: [{ ...named("trip"), target: 100, monthly: null, opening: 0, status: "active" }],
   goalSums: [{ ...typed, goalId: "trip" }],
   goalsCorrected: [{ goalId: "trip", amount: 0 }],
-  goalsShort: [],
   usedGoalIds: ["trip"],
   words: [],
   settings: {

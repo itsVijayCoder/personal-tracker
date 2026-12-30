@@ -13,7 +13,6 @@ import {
   manyUses,
   type MonthEntry,
   mostBiggest,
-  shortWith,
   spentIn,
 } from "../../src/modules/money/domain"
 import {
@@ -130,7 +129,6 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
       goals: store.rows("goals").sort(byPosition),
       goalSums: past.flatMap(({ goalId, ...row }) => (goalId === null ? [] : [{ ...row, goalId }])),
       goalsCorrected: store.rows("goalCorrections"),
-      goalsShort: shortWith([], store.rows("goalCorrections")),
       usedGoalIds: store
         .rows("goals")
         .map(({ id }) => id)

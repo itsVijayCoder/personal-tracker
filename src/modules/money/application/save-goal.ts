@@ -151,13 +151,7 @@ export const makeCorrectGoals =
       .filter(({ holds, now }) => holds !== now)
       .map(({ goal, holds, now }): Change<MoneyRows> => {
         const about = { goalId: goal.id, amount: now - holds, date: today }
-        const row = {
-          ...newRow(),
-          ...about,
-          balanceCheckId: null,
-          keeps: false,
-          transactionId: null,
-        }
+        const row = { ...newRow(), ...about, balanceCheckId: null, keeps: false }
         return { op: "insert", table: "goalCorrections", row }
       })
     const [only, ...others] = all
