@@ -5,9 +5,10 @@ import {
   answers,
   type Goal,
   type GoalFacts,
-  goalHolds,
+  heldIn,
   inOneYear,
   keepGoals,
+  leftToSave,
   monthsToGoal,
   setAsideFor,
 } from "./goals"
@@ -33,7 +34,7 @@ describe("what a goal holds", () => {
   it("is its opening, its entries and its corrections", () => {
     const sums = [sum({ amount: 4_000_00 }), taken, sum({ goalId: "trip", amount: 9_00 })]
     const corrected = [{ goalId: "bike", amount: -500_00 }]
-    expect(goalHolds(bike, facts({ sums, corrected }))).toBe(7_500_00)
+    expect(heldIn(bike, facts({ sums, corrected }))).toEqual({ holds: 7_500_00, short: 0 })
   })
 
   it.each([
@@ -43,13 +44,22 @@ describe("what a goal holds", () => {
     ["between two that are not", { toAccountId: "cash" }, 0],
   ])("counts an entry %s as the accounts do", (_, change, times) => {
     const aside = ["savings", "deposit"].map((id) => ({ id, balance: 5_000_00 }))
-    const holds = goalHolds(bike, facts({ sums: [sum(change)], aside }))
+    const { holds } = heldIn(bike, facts({ sums: [sum(change)], aside }))
     expect(holds).toBe(5_000_00 + times * 1_000_00)
   })
 
-  it("is never less than nothing, and nothing once it has ended", () => {
-    expect(goalHolds(bike, facts({ sums: [{ ...taken, amount: 6_000_00 }] }))).toBe(0)
-    expect(goalHolds({ ...bike, status: "ended" }, facts())).toBe(0)
+  it("is never less than nothing, and says how much more was taken out", () => {
+    const sums = [{ ...taken, amount: 6_000_00 }]
+    expect(heldIn(bike, facts({ sums }))).toEqual({ holds: 0, short: 1_000_00 })
+    const covered = [...sums, sum({ amount: 1_200_00 })]
+    expect(heldIn(bike, facts({ sums: covered }))).toEqual({ holds: 200_00, short: 0 })
+  })
+
+  it("is nothing once it has ended, and it is short of nothing", () => {
+    const ended: Goal = { ...bike, status: "ended" }
+    expect(heldIn(ended, facts())).toEqual({ holds: 0, short: 0 })
+    const sums = [{ ...taken, amount: 6_000_00 }]
+    expect(heldIn(ended, facts({ sums }))).toEqual({ holds: 0, short: 0 })
   })
 })
 
@@ -137,14 +147,31 @@ describe("a change", () => {
     expect(keepGoals(less, worse, nothing).asks?.over).toBe(2_000_00)
   })
 
-  it("brings a goal to nothing before it asks", () => {
-    const after = facts({
-      sums: [{ ...taken, amount: 6_000_00 }],
-      aside: [{ id: "savings", balance: 4_000_00 }],
+  describe("that takes more out of a goal than it holds", () => {
+    const spent = (amount: number, balance: number) =>
+      facts({ sums: [{ ...taken, amount }], aside: [{ id: "savings", balance }] })
+
+    it("stores nothing for it, and names the goal", () => {
+      const kept = keepGoals(facts(), spent(6_000_00, 4_000_00), nothing)
+      expect(kept).toEqual({ steps: [], emptied: ["Bike"], asks: null })
     })
-    expect(keepGoals(facts(), after, nothing)).toEqual({
-      steps: [{ goalId: "bike", amount: 1_000_00, keeps: false }],
-      ...{ emptied: ["Bike"], asks: null },
+
+    it("asks only about the others, and their answer covers nothing of it", () => {
+      const after = spent(6_000_00, 2_500_00)
+      const { asks } = keepGoals(facts(), after, nothing)
+      expect(asks).toEqual({ over: 500_00, goals: [{ id: "trip", name: "Trip", holds: 3_000_00 }] })
+      const from = [{ goalId: "trip", amount: 500_00 }]
+      expect(keepGoals(facts(), after, { kept: [], from }).steps).toEqual([
+        { goalId: "trip", amount: -500_00, keeps: false },
+      ])
+    })
+
+    it("names it again only when it is shorter than before", () => {
+      const before = spent(6_000_00, 4_000_00)
+      const emptied = (after: GoalFacts) => keepGoals(before, after, nothing).emptied
+      expect(emptied(spent(6_100_00, 3_900_00))).toEqual(["Bike"])
+      expect(emptied(before)).toEqual([])
+      expect(emptied(spent(5_500_00, 4_500_00))).toEqual([])
     })
   })
 
@@ -186,11 +213,17 @@ describe("the time that a goal takes", () => {
     [1_00_000_00, 0],
     [1_20_000_00, 0],
   ])("is counted in whole months from %i on", (holds, months) => {
-    expect(monthsToGoal(bike, holds)).toBe(months)
+    expect(monthsToGoal({ ...bike, holds, short: 0 })).toBe(months)
   })
 
   it("is not known when nobody said how much a month", () => {
-    expect(monthsToGoal({ ...bike, monthly: null }, 0)).toBeNull()
+    expect(monthsToGoal({ ...bike, monthly: null, holds: 0, short: 0 })).toBeNull()
+  })
+
+  it("covers first what the goal is short of", () => {
+    const short = { ...bike, holds: 0, short: 2_000_00 }
+    expect(leftToSave(short)).toBe(1_02_000_00)
+    expect([25, 26]).toEqual([monthsToGoal({ ...short, short: 0 }), monthsToGoal(short)])
   })
 
   it("is a year with an amount in whole hundreds", () => {
@@ -201,7 +234,7 @@ describe("the time that a goal takes", () => {
 describe("the form of a goal", () => {
   const listed = {
     ...{ id: "bike", name: "Bike", target: 1_00, monthly: null, version: 1 },
-    ...{ holds: 0, ended: false, used: false },
+    ...{ holds: 0, short: 0, ended: false, used: false },
   }
   const lists = { goals: [listed], setAside: { total: 9_00, free: 5_00, over: 0 } }
   const input = { id: "new", version: 0, name: "Trip", target: 1_00, monthly: null }

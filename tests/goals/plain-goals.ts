@@ -15,6 +15,7 @@ interface PlainGoal {
   sum: number
   /** What a person is told. */
   holds: number
+  short: number
 }
 export interface PlainGoals {
   goals: Record<string, PlainGoal>
@@ -77,7 +78,8 @@ export function plainGoals(rows: Start, day: DateKey): PlainGoals {
       for (const account of aside) sum += putInto(account, entry)
     }
     for (const one of goalCorrections) if (one.goalId === id) sum += one.amount
-    return [id, { sum, holds: status === "active" && sum > 0 ? sum : 0 }]
+    const isOpen = status === "active"
+    return [id, { sum, holds: isOpen && sum > 0 ? sum : 0, short: isOpen && sum < 0 ? 0 - sum : 0 }]
   })
   const balances = Object.fromEntries(aside.map((id) => [id, balanceOf(id, rows, today)]))
   const added = Object.values(balances).reduce((all, one) => all + one, 0)

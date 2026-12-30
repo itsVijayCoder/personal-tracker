@@ -76,9 +76,20 @@ const entriesOf = (goalId: string, sums: readonly GoalSum[], accounts: Accounts)
 const putInto = ({ id, opening }: Goal, { sums, corrected, ...accounts }: GoalFacts): Paise =>
   opening + entriesOf(id, sums, accounts) + sumFor(id, corrected)
 
-/** What a goal holds: its opening, its entries and its corrections. Never less than nothing. */
-export const goalHolds = (goal: Goal, facts: GoalFacts): Paise =>
-  goal.status === "ended" ? 0 : Math.max(0, putInto(goal, facts))
+export interface Held {
+  /** Never less than nothing. */
+  holds: Paise
+  /** How much more was taken out than was ever put in. What is put by next covers that first. */
+  short: Paise
+}
+/**
+ * What a goal holds: its opening, its entries and its corrections, added up. The sum may be below
+ * nothing, and nothing is stored for that. So no order of days, of typing or of rows matters.
+ */
+export function heldIn(goal: Goal, facts: GoalFacts): Held {
+  const sum = goal.status === "ended" ? 0 : putInto(goal, facts)
+  return { holds: Math.max(0, sum), short: Math.max(0, 0 - sum) }
+}
 
 export interface SetAside {
   /** All that is set aside. */
@@ -100,7 +111,7 @@ export function setAside(held: Paise, { aside }: Accounts): SetAside {
 
 export const setAsideFor = (facts: GoalFacts): SetAside =>
   setAside(
-    facts.goals.reduce((sum, goal) => sum + goalHolds(goal, facts), 0),
+    facts.goals.reduce((sum, goal) => sum + heldIn(goal, facts).holds, 0),
     facts,
   )
 
@@ -132,7 +143,7 @@ interface GoalStep extends OfGoal {
 export interface GoalsKept {
   /** What has to be stored with the change. */
   steps: readonly GoalStep[]
-  /** The goals that more was taken out of than they held, by name. They hold nothing now. */
+  /** The goals that are short by it, or by more than they were, by name. They hold nothing now. */
   emptied: readonly string[]
   /** Asked before anything is stored. Null when there is nothing to ask. */
   asks: GoalsQuestion | null
@@ -155,8 +166,11 @@ export function keepGoals(
     const { id, name } = goal
     const meant = entriesOf(id, before.sums, before) - entriesOf(id, before.sums, after)
     const keeps = meant - sumFor(id, kept)
-    const sum = goal.status === "ended" ? 0 : putInto(goal, after) + keeps
-    return { id, name, keeps, holds: Math.max(0, sum), missing: Math.max(0, -sum) }
+    const corrected = [...after.corrected, { goalId: id, amount: keeps }]
+    const was = before.goals.find((one) => one.id === id)
+    const wasShort = was === undefined ? 0 : heldIn(was, before).short
+    const { holds, short } = heldIn(goal, { ...after, corrected })
+    return { id, name, keeps, holds, isEmptied: short > wasShort }
   })
   const { over } = setAside(
     all.reduce((sum, { holds }) => sum + holds, 0),
@@ -171,25 +185,26 @@ export function keepGoals(
         }
       : null
   const isAnswered = question !== null && from !== undefined && answers(question, from)
-  const steps = all.flatMap(({ id: goalId, keeps, missing }): GoalStep[] => {
-    const taken = isAnswered ? (from.find((one) => one.goalId === goalId)?.amount ?? 0) : 0
-    return [
-      { goalId, amount: keeps, keeps: true },
-      { goalId, amount: missing - taken, keeps: false },
-    ]
-  })
+  const steps = [
+    ...all.map(({ id: goalId, keeps }) => ({ goalId, amount: keeps, keeps: true })),
+    ...(isAnswered ? from : []).map(({ goalId, amount }) => ({
+      ...{ goalId, amount: -amount, keeps: false },
+    })),
+  ]
   return {
     steps: steps.filter(({ amount }) => amount !== 0),
-    emptied: all.filter(({ missing }) => missing > 0).map(({ name }) => name),
+    emptied: all.filter(({ isEmptied }) => isEmptied).map(({ name }) => name),
     asks: isAnswered ? null : question,
   }
 }
 
+/** What is to be put by until it is reached, with what only covers that it is short. */
+export const leftToSave = ({ target, holds, short }: Pick<Goal, "target"> & Held): Paise =>
+  Math.max(0, target - holds + short)
+
 /** The months that it takes from here. Null when nobody said how much a month. */
-export const monthsToGoal = (
-  { target, monthly }: Pick<Goal, "target" | "monthly">,
-  holds: Paise,
-): number | null => (monthly === null ? null : Math.ceil(Math.max(0, target - holds) / monthly))
+export const monthsToGoal = (goal: Pick<Goal, "target" | "monthly"> & Held): number | null =>
+  goal.monthly === null ? null : Math.ceil(leftToSave(goal) / goal.monthly)
 
 const wholeHundred = 100_00
 /** What gets there in a year, in whole hundreds. */

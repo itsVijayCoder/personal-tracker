@@ -17,7 +17,7 @@ import { newId } from "@/shared/id"
 import { formatAmount } from "@/shared/money"
 import { isCounted, type ListedGoal, type MoneyLists } from "../domain"
 import { GoalFormSheet, HoldsSheet } from "./goal-forms"
-import { useGoalWords } from "./goal-words"
+import { useGoalWords, useShortWords } from "./goal-words"
 import { useEndGoal, useReopenGoal, useSaveTowards } from "./use-goal-changes"
 import { WhileRead } from "./not-read"
 import { useLists } from "./use-lists"
@@ -69,6 +69,7 @@ interface GoalProps {
 function Goal({ goal, lists, isUnsure, onDone }: GoalProps) {
   const { id, name, holds, target, version, used } = goal
   const words = useGoalWords(isUnsure)
+  const whyShort = useShortWords()(goal)
   const end = useEndGoal(name)
   const reopen = useReopenGoal(name)
   const form = useSheet<ListedGoal | null>()
@@ -92,6 +93,11 @@ function Goal({ goal, lists, isUnsure, onDone }: GoalProps) {
           <Meter label={`Saved for ${name}`} value={holds} max={target} />
           <p className="text-sm text-muted-foreground">{words(goal)}</p>
         </div>
+      )}
+      {whyShort !== null && (
+        <p className="text-sm text-muted-foreground">
+          {whyShort} What you put by next covers that first.
+        </p>
       )}
       <AddTo {...{ goal, lists, onDone }} />
       <div className="divide-y divide-border">

@@ -5,7 +5,6 @@ import type { Context } from "@/shared/use-case"
 import {
   asideChange,
   type FromGoal,
-  type GoalsQuestion,
   keepGoals,
   questionAsked,
   type StoredEntry,
@@ -35,51 +34,47 @@ export interface Kept {
   changes: Changes
   /** The goals that hold nothing now, as more was taken out of them than they held. */
   emptied: readonly string[]
-  asks: GoalsQuestion | null
 }
 
 /**
- * What some changes make of the goals. Every use case that can move what is set aside or what goals
- * hold asks here, and nowhere else. `after` has the changes and everything that follows from them.
+ * What some changes make of the goals. It refuses them while somebody has to say which goal it came
+ * from. Every use case that can move what is set aside or what goals hold asks here, and nowhere
+ * else. `after` has the changes and everything that follows from them.
  */
-export function goalsKept(
+export function askGoals(
   stored: StoredLists,
   { changes, after }: { changes: Changes; after: StoredLists },
   { today, from }: Pick<Context, "today"> & { from?: readonly FromGoal[] | undefined },
 ): Kept {
-  if (after.goals.length === 0) return { changes: [], emptied: [], asks: null }
+  if (after.goals.length === 0) return { changes: [], emptied: [] }
   const { steps, emptied, asks } = keepGoals(
     goalFacts(upToDate(stored, today), today),
     goalFacts(after, today),
     { kept: goalAmounts(changes).filter(({ keeps }) => keeps), from },
   )
+  if (asks !== null) {
+    throw new AppError(
+      "goals",
+      "Your goals would hold more than you have set aside. Say which one it came from.",
+      questionAsked(asks),
+    )
+  }
   const balanceCheckId = checkSteps(changes).find(({ after }) => after !== null)?.after?.id ?? null
   return {
     changes: steps.map((step) => ({
       ...{ op: "insert", table: "goalCorrections" },
       row: { ...newRow(), ...step, date: today, balanceCheckId },
     })),
-    ...{ emptied, asks },
+    emptied,
   }
-}
-
-/** The same, and refuses the change while somebody has to say which goal it came from. */
-export function askGoals(...given: Parameters<typeof goalsKept>): Omit<Kept, "asks"> {
-  const { asks, ...kept } = goalsKept(...given)
-  if (asks === null) return kept
-  throw new AppError(
-    "goals",
-    "Your goals would hold more than you have set aside. Say which one it came from.",
-    questionAsked(asks),
-  )
 }
 
 /** For what is stored by itself, with nothing else that follows from it. */
 export const askGoalsOf = (
   stored: StoredLists,
   changes: Changes,
-  about: Parameters<typeof goalsKept>[2],
-): Omit<Kept, "asks"> => {
+  about: Parameters<typeof askGoals>[2],
+): Kept => {
   const after = upToDate(storedAfter(stored, changes, about.today), about.today)
   return askGoals(stored, { changes, after }, about)
 }

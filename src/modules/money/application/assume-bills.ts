@@ -8,7 +8,6 @@ import { entryChange, storedAfter } from "./after"
 import { asRow } from "./cards"
 import { reopenLeftOver } from "./close-account"
 import { factsOf } from "./facts"
-import { goalsKept } from "./goals"
 import { endPlan, plansOver } from "./plans"
 import type { MoneyPorts, MoneyRows } from "./ports"
 import { settlementChange } from "./settlements"
@@ -31,8 +30,8 @@ function openAgain(...given: Parameters<typeof reopenLeftOver>): Change<MoneyRow
  * Takes the bills as paid whose day has passed, each on the day it was due, and brings what is
  * assumed for the bills of cards to what the facts say. Income waits for a person, and so does what
  * somebody said is not paid yet. A transfer to a card whose bill is taken as paid may be for that
- * bill. So its date is opened for a person as well. A goal that more is taken out of than it holds
- * then holds nothing. It pays nobody back, and only puts away what was paid back long ago.
+ * bill. So its date is opened for a person as well. When the goals then hold more than there is, Plan
+ * asks which one it came from. It pays nobody back, and only puts away what was paid back long ago.
  */
 export const makeAssumeBills =
   ({ money, commit }: MoneyPorts): UseCase<unknown, { settled: number }> =>
@@ -66,11 +65,9 @@ export const makeAssumeBills =
     // What is paid now can open something again that is to be paid back.
     const over = plansOver(storedAfter(stored, paid, today), context).slice(0, atOnce - due.length)
     const changes = asItIsStored(stored, [...paid, ...over.map(endPlan)], context)
-    const { after, whole, following, guesses, balances } = followersOf(stored, changes, today)
+    const { after, following, guesses, balances } = followersOf(stored, changes, today)
     const opened = openAgain(after, { changes, balances }, today)
-    // Nobody is there to say which goal it came from. Plan asks for as long as it is not said.
-    const kept = goalsKept(stored, { changes, after: whole }, { today })
     const label = { label: "Bills", undo: false }
-    await commit.commit([...changes, ...following, ...opened, ...kept.changes], label, context)
+    await commit.commit([...changes, ...following, ...opened], label, context)
     return { settled: due.length + over.length + guesses.length }
   }

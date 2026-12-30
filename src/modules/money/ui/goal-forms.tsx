@@ -23,7 +23,7 @@ import {
   monthsToGoal,
   moreThanFree,
 } from "../domain"
-import { monthsText } from "./goal-words"
+import { monthsText, useShortWords } from "./goal-words"
 import { HeldWords, saveWords } from "./held-words"
 import { WhileRead } from "./not-read"
 import { useHoldInGoal, useSaveGoal } from "./use-goal-changes"
@@ -105,13 +105,13 @@ function GoalForm({ goal, lists, open, onDone }: GoalFormProps) {
   const errorOf = (field: keyof GoalInput) =>
     tried && !held.isHeld && problems[field] !== undefined ? { error: problems[field] } : {}
 
-  const holds = goal?.holds ?? input.opening ?? 0
+  const { holds, short } = goal ?? { holds: input.opening ?? 0, short: 0 }
   const isEach = each !== null && goalInput.shape.monthly.safeParse(each).success
   // While the goals hold more than there is, nobody knows what this one has.
   const isUnsure = goal !== null && over > 0
   const months =
     isTarget && isEach && !isUnsure && !Number.isNaN(holds)
-      ? monthsToGoal({ target: input.target, monthly: each }, holds)
+      ? monthsToGoal({ target: input.target, monthly: each, holds, short })
       : null
   return (
     <SheetForm
@@ -215,10 +215,24 @@ interface HoldsFormProps {
   onDone: () => void
 }
 
-function HoldsForm({ goal: { id, name, holds: was }, free, over, open, onDone }: HoldsFormProps) {
+function HoldsForm({ goal, free, over, open, onDone }: HoldsFormProps) {
+  const { id, name, holds: was } = goal
   const [typed, setTyped] = useState<string>()
   const [tried, setTried] = useState(false)
   const write = useWriteAmount()
+  const whyShort = useShortWords()(goal)
+  const note = () => {
+    if (whyShort !== null) {
+      const upTo = free > 0 ? `, or up to ${write(free)} from what is in no goal` : ""
+      return `${whyShort} Save ${write(0)} to start again from nothing${upTo}.`
+    }
+    if (free > 0) {
+      return `${write(free)} of your savings is in no goal, so it can hold up to ${write(was + free)}.`
+    }
+    return over > 0
+      ? `Your goals hold ${write(over)} more than you have set aside.`
+      : "All of your savings is in goals. Take some out of this one, and another can have it."
+  }
   const held = useHeld<CorrectGoalsInput>({ mutate: useHoldInGoal(name), open, onStored: onDone })
   const now = typed === undefined ? was : (amountIn(typed, 0) ?? 0)
   const problem = Number.isNaN(now)
@@ -238,21 +252,15 @@ function HoldsForm({ goal: { id, name, holds: was }, free, over, open, onDone }:
         setTried(true)
         held.forget()
         if (problem !== undefined) return
-        if (now === was) onDone()
+        // Nothing is said by a hidden amount that is left alone. One in sight says what it holds now.
+        const isSaid = typed !== undefined || whyShort !== null
+        if (now === was && (goal.short === 0 || !isSaid)) onDone()
         else held.send({ goals: [{ goalId: id, was, now }] })
       }}
     >
       <FormField
         label="It holds"
-        note={
-          held.isHeld
-            ? undefined
-            : free > 0
-              ? `${write(free)} of your savings is in no goal, so it can hold up to ${write(was + free)}.`
-              : over > 0
-                ? `Your goals hold ${write(over)} more than you have set aside.`
-                : "All of your savings is in goals. Take some out of this one, and another can have it."
-        }
+        note={held.isHeld ? undefined : note()}
         {...(tried && !held.isHeld && problem !== undefined && { error: problem })}
       >
         <AmountInput typed={typed} stored={was} onType={setTyped} />

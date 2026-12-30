@@ -12,7 +12,8 @@
 
 ```ts
 // tables: goals, goal_corrections. New columns that point to them: transactions.goalId, items.goalId
-export const goalHolds: (goal, facts) => Paise
+// One plain sum: opening, entries and corrections. Below nothing the goal holds nothing and is `short`.
+export const heldIn: (goal, facts) => { holds: Paise; short: Paise }
 export const setAsideFor: (facts) => { free: Paise; over: Paise }
 // The one check, on the state after the whole change: what is stored with it, or the question.
 export const keepGoals: (before: GoalFacts, after: GoalFacts, answer) => { steps; emptied; asks: GoalsQuestion | null }

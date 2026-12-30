@@ -194,7 +194,7 @@ export function withGoal(lists: MoneyLists, input: GoalInput): MoneyLists {
   const { id, version, name, target, monthly, opening = 0 } = input
   const before = lists.goals.find((one) => one.id === id)
   const goal = {
-    ...(before ?? { holds: opening, ended: false, used: false }),
+    ...(before ?? { holds: opening, short: 0, ended: false, used: false }),
     ...{ id, version: version + 1, name, target, monthly },
   }
   return withFree({ ...lists, goals: withRow(lists.goals, goal) })
@@ -203,7 +203,9 @@ export function withGoal(lists: MoneyLists, input: GoalInput): MoneyLists {
 export function withoutGoal(lists: MoneyLists, { id }: Seen): MoneyLists {
   const goals = lists.goals.flatMap((goal) => {
     if (goal.id !== id) return [goal]
-    return goal.used ? [{ ...goal, version: goal.version + 1, holds: 0, ended: true }] : []
+    return goal.used
+      ? [{ ...goal, version: goal.version + 1, holds: 0, short: 0, ended: true }]
+      : []
   })
   return withFree({ ...lists, goals })
 }
@@ -213,7 +215,7 @@ export const withGoalsHeld = (lists: MoneyLists, { goals }: CorrectGoalsInput): 
     ...lists,
     goals: lists.goals.map((goal) => {
       const now = goals.find(({ goalId }) => goalId === goal.id)?.now
-      return now === undefined ? goal : { ...goal, holds: now, used: true }
+      return now === undefined ? goal : { ...goal, holds: now, short: 0, used: true }
     }),
   })
 

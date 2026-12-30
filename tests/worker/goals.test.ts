@@ -91,12 +91,18 @@ const asked = (running: Promise<unknown>): Promise<GoalsQuestion | null> =>
   )
 const holds = async (app: MoneyApp) =>
   Object.fromEntries((await app.lists()).goals.map((goal) => [goal.name, goal.holds]))
+const shortOf = async (app: MoneyApp) =>
+  Object.fromEntries((await app.lists()).goals.map((goal) => [goal.name, goal.short]))
 /** What the screens say, and that the slow version says the same. */
 async function said(app: MoneyApp) {
   const { goals, setAside } = await app.lists()
   const plain = plainGoals(await rowsIn(app), app.clock.today)
   expect(setAside).toEqual({ total: plain.total, free: plain.free, over: plain.over })
-  for (const { id, holds: own } of goals) expect(own).toBe(plain.goals[id]?.holds)
+  for (const { id, holds: own, short } of goals) {
+    expect({ holds: own, short }).toMatchObject({
+      ...{ holds: plain.goals[id]?.holds, short: plain.goals[id]?.short },
+    })
+  }
   return { holds: await holds(app), ...setAside }
 }
 
@@ -290,7 +296,7 @@ describe.each(moneyWorlds)("goals in %s", (_, open) => {
     )
     expect(emptied).toEqual(["Bike"])
     expect((await said(app)).holds).toEqual({ Bike: 0, Trip: 2_000_00 })
-    expect(await app.rows("goalCorrections")).toMatchObject([{ goalId: bike, amount: 100_00 }])
+    expect(await app.rows("goalCorrections")).toEqual([])
     await app.undo({ changeId })
     expect((await said(app)).holds).toEqual({ Bike: 1_000_00, Trip: 2_000_00 })
   })
@@ -597,9 +603,236 @@ describe.each(moneyWorlds)("goals in %s", (_, open) => {
       await begin(openings(1_000_00, 4_000_00), { items: [due("Rent", { goalId: bike })] })
       await runJob(app)
       expect(await said(app)).toMatchObject({ holds: { Bike: 0, Trip: 4_000_00 }, over: 0 })
-      expect(await app.rows("goalCorrections")).toMatchObject([{ goalId: bike, amount: 3_000_00 }])
+      expect(await shortOf(app)).toEqual({ Bike: 3_000_00, Trip: 0 })
+      expect(await app.rows("goalCorrections")).toEqual([])
       const [entry] = (await app.rows("transactions")).filter(({ itemId }) => itemId !== null)
       expect(entry).toMatchObject({ goalId: bike, assumed: true })
+    })
+
+    describe("a payment that took more than its goal held", () => {
+      const settledRent = async () => {
+        await begin(openings(1_000_00, 4_000_00), { items: [due("Rent", { goalId: bike })] })
+        await runJob(app)
+        const [entry] = (await app.rows("transactions")).filter(({ itemId }) => itemId !== null)
+        if (entry === undefined) throw new Error("the job took nothing")
+        return entry
+      }
+      const removed = ({ id, version }: { id: string; version: number }) =>
+        app.removeEntry({ id, version, bill: "skipped" })
+
+      it("gives back only what the goal had, once it is deleted", async () => {
+        const { changeId } = await removed(await settledRent())
+        expect(await said(app)).toMatchObject({ holds: { Bike: 1_000_00, Trip: 4_000_00 } })
+        await app.undo({ changeId })
+        expect(await said(app)).toMatchObject({ holds: { Bike: 0, Trip: 4_000_00 } })
+      })
+
+      it("takes less from what the goal had, once it is smaller", async () => {
+        const row = await settledRent()
+        const { id, version, kind, accountId, toAccountId, categoryId, date, note, goalId } = row
+        const input = { id, version, kind, accountId, toAccountId, categoryId, date, note, goalId }
+        const held = { beforeCheck: false, toBeforeCheck: false, bill: "skipped" as const }
+        await app.saveEntry({ ...input, ...held, amount: 3_500_00 })
+        expect((await said(app)).holds).toMatchObject({ Bike: 0 })
+        const [again] = (await app.rows("transactions")).filter((one) => one.id === id)
+        await app.saveEntry({ ...input, ...held, version: again?.version ?? 0, amount: 600_00 })
+        expect((await said(app)).holds).toMatchObject({ Bike: 400_00 })
+        // On another day it is the same payment, also once it is gone.
+        const [then] = (await app.rows("transactions")).filter((one) => one.id === id)
+        const later = { ...input, ...held, version: then?.version ?? 0, amount: 4_000_00 }
+        await app.saveEntry({ ...later, date: today })
+        const [last] = (await app.rows("transactions")).filter((one) => one.id === id)
+        if (last === undefined) throw new Error("the entry is gone")
+        await removed(last)
+        expect((await said(app)).holds).toMatchObject({ Bike: 1_000_00 })
+      })
+
+      it("is covered by what is put by next, and leaves that to the goal once it is gone", async () => {
+        const row = await settledRent()
+        app.clock.now += 60_000
+        await app.saveEntry(newEntry({ amount: 500_00, goalId: bike }))
+        expect((await said(app)).holds).toMatchObject({ Bike: 0 })
+        expect(await shortOf(app)).toMatchObject({ Bike: 2_500_00 })
+        await removed(row)
+        expect((await said(app)).holds).toMatchObject({ Bike: 1_500_00 })
+      })
+
+      it("is paid by one that is deleted, when it came after that one", async () => {
+        await begin(openings(1_000_00, 4_000_00), {})
+        const first = newEntry({ ...back, amount: 800_00, goalId: bike })
+        await app.saveEntry(first)
+        app.clock.now += 60_000
+        await app.saveEntry(newEntry({ ...back, amount: 500_00, goalId: bike }))
+        expect((await said(app)).holds).toMatchObject({ Bike: 0 })
+        await removed({ id: first.id, version: 1 })
+        expect((await said(app)).holds).toMatchObject({ Bike: 500_00 })
+      })
+    })
+
+    describe("a goal that more was taken out of than was put by", () => {
+      const once = { rule: { repeats: "once" } } as const
+      const spend = (amount: number, change: Partial<EntryInput> = {}) =>
+        newEntry({ ...back, goalId: bike, amount, ...change })
+      const later = <T>(does: () => Promise<T>) => {
+        app.clock.now += 60_000
+        return does()
+      }
+      const version = async (id: string) =>
+        (await app.rows("transactions")).find((row) => row.id === id)?.version ?? 0
+      const bikeNow = async () => {
+        await said(app)
+        const { holds: own = 0, short = 0 } = (await app.lists()).goals[0] ?? {}
+        return own - short
+      }
+
+      it.each([true, false])("counts what happened, in any order; the job ran: %s", async (ran) => {
+        const items = ["2026-12-22", "2026-12-23", "2026-12-24"].map((startsOn, index) =>
+          due(`Part ${String(index)}`, { ...once, startsOn, goalId: bike, amount: 1_000_00 }),
+        )
+        await begin(openings(1_000_00), { items })
+        if (ran) await runJob(app)
+        const about = { accountId: savings, amount: 9_000_00 }
+        const answers = { "Part 0": false, "Part 1": true, "Part 2": false }
+        await app.checkBalance(checkFor(await app.snapshot(), about, { answers }))
+        expect(await bikeNow()).toBe(0)
+      })
+
+      it("holds after Undo what it did, though others came after the entry that changed", async () => {
+        await begin(openings(1_000_00), { items: [] })
+        const first = spend(1_000_00)
+        await app.saveEntry(first)
+        await later(() => app.saveEntry(spend(500_00)))
+        await later(() => app.saveEntry(newEntry({ goalId: bike, amount: 700_00 })))
+        expect(await bikeNow()).toBe(200_00)
+        const { changeId } = await later(() =>
+          app.saveEntry({ ...first, version: 1, amount: 1_500_00 }),
+        )
+        expect(await bikeNow()).toBe(-300_00)
+        await app.undo({ changeId })
+        expect(await bikeNow()).toBe(200_00)
+      })
+
+      it("holds the same, whatever day an entry is said to be of", async () => {
+        await begin(openings(1_000_00), { items: [] })
+        const first = spend(1_000_00, { date: "2026-12-23" })
+        await app.saveEntry(first)
+        await later(() => app.saveEntry(spend(500_00, { date: "2026-12-24" })))
+        const moved = { ...first, date: "2026-12-22" } as const
+        await later(() => app.saveEntry({ ...moved, version: 1 }))
+        expect(await bikeNow()).toBe(-500_00)
+        const less = { ...moved, amount: 200_00 }
+        await later(async () => app.saveEntry({ ...less, version: await version(first.id) }))
+        expect(await bikeNow()).toBe(300_00)
+      })
+
+      it("holds what it did once it is open again, as the payment was not made", async () => {
+        await begin(openings(1_000_00), { items: [due("Rent", { ...once, goalId: bike })] })
+        const seen = async () => ({ id: bike, version: (await app.lists()).goals[0]?.version ?? 0 })
+        await app.endGoal(await seen())
+        await runJob(app)
+        expect(await app.reopenGoal(await seen())).toMatchObject({ emptied: ["Bike"] })
+        expect(await bikeNow()).toBe(-3_000_00)
+        const about = { accountId: savings, amount: 10_000_00 }
+        const answers = { Rent: false }
+        await app.checkBalance(checkFor(await app.snapshot(), about, { answers }))
+        expect(await bikeNow()).toBe(1_000_00)
+      })
+
+      it.each([
+        ["less", 600_00, 1_400_00],
+        ["the same", 4_000_00, -2_000_00],
+      ])(
+        "holds what is right once %s was really paid, and after Undo",
+        async (_what, amount, then) => {
+          await begin(openings(1_000_00), { items: [due("Rent", { ...once, goalId: bike })] })
+          await runJob(app)
+          await later(() => app.saveEntry(newEntry({ goalId: bike })))
+          expect(await bikeNow()).toBe(-2_000_00)
+          const paid = {
+            kind: "out",
+            accountId: savings,
+            toAccountId: null,
+            categoryId: food,
+          } as const
+          const entry = newEntry({ ...paid, amount, goalId: bike, date: "2026-12-24" })
+          const about = { itemId: idOf("Rent"), date: "2026-12-24", result: "paid", entry } as const
+          const { changeId } = await later(() => app.settle(about))
+          expect(await bikeNow()).toBe(then)
+          await app.undo({ changeId })
+          expect(await bikeNow()).toBe(-2_000_00)
+        },
+      )
+
+      it("is named when a change makes it short or shorter, and by no other change", async () => {
+        await begin(openings(1_000_00, 2_000_00), { items: [] })
+        const named = async (input: EntryInput) => (await app.saveEntry(input)).emptied
+        expect(await named(spend(1_000_00))).toEqual([])
+        const more = spend(500_00)
+        expect(await named(more)).toEqual(["Bike"])
+        expect(await named(spend(100_00))).toEqual(["Bike"])
+        expect(await named(spend(100_00, { goalId: trip }))).toEqual([])
+        expect(await named(newEntry({ goalId: bike, amount: 200_00 }))).toEqual([])
+        expect(await named({ ...more, version: 1, amount: 400_00 })).toEqual([])
+        expect(await bikeNow()).toBe(-300_00)
+      })
+
+      it("stays as short as it was when an account becomes something else", async () => {
+        await begin(openings(1_000_00), {
+          items: [],
+          accounts: [...(start.accounts ?? []), accountRow("Fund", { position: 4, ...aside })],
+          balanceChecks: [...(start.balanceChecks ?? []), checkRow("Fund", 9_000_00)],
+        })
+        await app.saveEntry(spend(1_500_00))
+        const { changeId } = await (await typeNow(app, "Savings", "Wallet"))()
+        expect(await bikeNow()).toBe(-500_00)
+        await app.undo({ changeId })
+        expect(await bikeNow()).toBe(-500_00)
+      })
+
+      describe("and of which somebody says what it holds", () => {
+        const say = (now: number, was = 0) =>
+          app.correctGoals({ goals: [{ goalId: bike, was, now }] })
+        const beShort = async () => {
+          await begin(openings(1_000_00), { items: [] })
+          await app.saveEntry(spend(1_500_00))
+          expect(await said(app)).toMatchObject({ holds: { Bike: 0 }, free: 8_500_00 })
+        }
+
+        it("holds that, and takes no more than that from what is free", async () => {
+          await beShort()
+          const refused = say(8_500_01)
+          await expect(refused).rejects.toMatchObject({ code: "rule", detail: { free: "850000" } })
+          const { changeId } = await say(300_00)
+          expect(await said(app)).toMatchObject({ holds: { Bike: 300_00 }, free: 8_200_00 })
+          expect(await shortOf(app)).toEqual({ Bike: 0 })
+          // The same request again, and what is put by from here on counts whole.
+          expect(await say(300_00)).toEqual({ changeId: null, over: 0 })
+          await later(() => app.saveEntry(newEntry({ goalId: bike })))
+          expect(await bikeNow()).toBe(1_300_00)
+          await app.undo({ changeId: changeId ?? "" })
+          expect(await bikeNow()).toBe(500_00)
+        })
+
+        it("starts again from nothing", async () => {
+          await beShort()
+          const { changeId } = await say(0)
+          expect(changeId).not.toBeNull()
+          expect(await bikeNow()).toBe(0)
+          expect((await said(app)).free).toBe(8_500_00)
+          expect(await say(0)).toEqual({ changeId: null, over: 0 })
+          await later(() => app.saveEntry(newEntry({ goalId: bike })))
+          expect(await bikeNow()).toBe(1_000_00)
+        })
+
+        it("holds that, though it became shorter on another device meanwhile", async () => {
+          await beShort()
+          await app.saveEntry(spend(400_00))
+          await say(300_00)
+          expect(await bikeNow()).toBe(300_00)
+          await later(() => app.saveEntry(newEntry({ goalId: bike })))
+          await expect(say(0)).rejects.toMatchObject({ code: "conflict" })
+        })
+      })
     })
 
     it("holds up nothing that makes it no worse, and asks about all of it where it does", async () => {

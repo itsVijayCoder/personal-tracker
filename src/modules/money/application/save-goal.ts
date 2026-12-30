@@ -7,8 +7,8 @@ import {
   type CorrectGoalsInput,
   type FromGoal,
   type GoalInput,
-  goalHolds,
   goalProblems,
+  heldIn,
   moreThanFree,
   setAsideFor,
   type StoredGoal,
@@ -75,7 +75,7 @@ export const makeEndGoal =
       ? { op: "delete", table: "goals", before }
       : { op: "update", table: "goals", before, after: { ...before, status: "ended" } }
     const facts = goalFacts(upToDate(stored, context.today), context.today)
-    const freed = Math.max(0, goalHolds(before, facts) - setAsideFor(facts).over)
+    const freed = Math.max(0, heldIn(before, facts).holds - setAsideFor(facts).over)
     const about = { label: before.name, undo: true }
     return { ...(await commit.commit([change], about, context)), deleted, freed }
   }
@@ -109,8 +109,9 @@ export const makeReopenGoal =
   }
 
 /**
- * Says what goals hold: more of what is free, less, or another part of the same. Nobody is asked, as
- * this is the answer. More than there is cannot be given. `over` is what is still missing then.
+ * Says what goals hold: more of what is free, less, or another part of the same. One that is short
+ * can start again from nothing. Nobody is asked, as this is the answer. More than there is cannot be
+ * given. `over` is what is still missing then.
  */
 export const makeCorrectGoals =
   ({
@@ -125,11 +126,11 @@ export const makeCorrectGoals =
       const goal = stored.goals.find(({ id }) => id === goalId)
       if (goal === undefined) throw gone()
       if (goal.status === "ended") throw new AppError("rule", `${goal.name} has ended.`)
-      return { goal, was, now, holds: goalHolds(goal, facts) }
+      return { goal, was, now, ...heldIn(goal, facts) }
     })
     const { free, over } = setAsideFor(facts)
     // The same request again, or it came to the same on another device.
-    if (all.every(({ holds, now }) => holds === now)) return { changeId: null, over }
+    if (all.every(({ holds, short, now }) => holds - short === now)) return { changeId: null, over }
     if (all.some(({ holds, was }) => holds !== was)) {
       throw new AppError("conflict", "What this goal holds has changed. Look at it again.")
     }
@@ -148,9 +149,10 @@ export const makeCorrectGoals =
       throw new AppError("rule", moreThanFree, { free: String(free) })
     }
     const changes = all
-      .filter(({ holds, now }) => holds !== now)
-      .map(({ goal, holds, now }): Change<MoneyRows> => {
-        const about = { goalId: goal.id, amount: now - holds, date: today }
+      .filter(({ holds, short, now }) => holds - short !== now)
+      .map(({ goal, holds, short, now }): Change<MoneyRows> => {
+        // It covers what the goal was short of, so that it holds what somebody says from here on.
+        const about = { goalId: goal.id, amount: now - holds + short, date: today }
         const row = { ...newRow(), ...about, balanceCheckId: null, keeps: false }
         return { op: "insert", table: "goalCorrections", row }
       })

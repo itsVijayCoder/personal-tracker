@@ -49,12 +49,15 @@ const often = [
     "goal",
     "end",
     "give",
+    "real",
+    "too much",
     "even",
     "plan",
     "loan",
     "undo",
   ],
   ...["asked", "asked about several", "a wrong answer", "not answered", "undone", "emptied"],
+  "short",
   ...["two at once", "too much by itself", "a goal keeps what it holds"],
   ...["pay off", "stop", "move the payment", "answer", "a card came back"],
   "ends what was planned",
@@ -75,21 +78,18 @@ const taken = (sums: Record<string, number>, answer: FromGoals) =>
     ]),
   )
 
-/** The lists say what the plain version does, and no goal holds less than nothing. */
+/** The lists say what the plain version does: also of a goal that is short, and by how much. */
 async function agree(app: MoneyApp): Promise<PlainGoals> {
   const plain = await plainOf(app)
   const { goals, setAside, accounts } = await app.lists()
-  expect(Object.fromEntries(goals.map(({ id, holds }) => [id, holds])), "what goals hold").toEqual(
-    Object.fromEntries(Object.entries(plain.goals).map(([id, { holds }]) => [id, holds])),
-  )
+  const said = goals.map(({ id, holds, short }) => [id, { holds, short }])
+  const right = Object.entries(plain.goals).map(([id, { holds, short }]) => [id, { holds, short }])
+  expect(Object.fromEntries(said), "what goals hold").toEqual(Object.fromEntries(right))
   expect(setAside, "what is set aside").toEqual({
     ...{ total: plain.total, free: plain.free, over: plain.over },
   })
   for (const [id, balance] of Object.entries(plain.balances)) {
     expect(accounts.find((one) => one.id === id)?.balance, "a balance").toBe(balance)
-  }
-  for (const { id, ended } of goals) {
-    if (!ended) expect(plain.goals[id]?.sum, "below nothing").toBeGreaterThanOrEqual(0)
   }
   return plain
 }
@@ -113,6 +113,12 @@ async function isEven(app: MoneyApp, before: Figures) {
 
 const cardsOf = async (app: MoneyApp) => findCards(await app.home(), String).map(({ key }) => key)
 
+/** What was corrected so far, but for what a new type of an account did. */
+const corrections = async (app: MoneyApp) =>
+  (await app.rows("goalCorrections"))
+    .filter(({ keeps }) => !keeps)
+    .map(({ id, goalId, amount }) => ({ id, goalId, amount }))
+
 /** Every figure that Undo has to give back. */
 async function figures(app: MoneyApp) {
   const { goals, setAside, accounts, people } = await app.lists()
@@ -120,7 +126,9 @@ async function figures(app: MoneyApp) {
     Object.fromEntries(all.map(({ id, balance }) => [id, balance]))
   const { safe } = await safeBothWays(app)
   return {
-    goals: goals.map(({ id, holds, ended, target }) => ({ id, holds, ended, target })),
+    goals: goals.map(({ id, holds, short, ended, target }) => {
+      return { id, holds, short, ended, target }
+    }),
     ...{ setAside, balances: held([...accounts, ...people]), safe: safe.amount },
     ...{ sums: sumsOf(await plainOf(app)), month: (await app.month({})).totals },
     ...{ owed: await planned(app, 1), owing: await planned(app, -1) },
@@ -142,6 +150,7 @@ export function tryHouseholds() {
       about: string,
     ): Promise<{ changeId: string | null } | null> {
       const before = await agree(app)
+      const known = new Set((await corrections(app)).map(({ id }) => id))
       const revision = await app.revision()
       const goes = (fromGoals?: FromGoals) =>
         send(fromGoals).then(
@@ -198,6 +207,15 @@ export function tryHouseholds() {
         const now = Object.fromEntries(asks.goals.map(({ id }) => [id, after.goals[id]?.holds]))
         expect(now, "what each goal holds then").toEqual(taken(said, result.answer))
       } else expect(after.over, "nobody was asked").toBeLessThanOrEqual(before.over)
+      if (about !== "undo" && about !== "give") {
+        const own = (await corrections(app)).filter(({ id }) => !known.has(id))
+        const answer = result.answer.map(({ goalId, amount }) => ({ goalId, amount: -amount }))
+        expect(
+          own.map(({ goalId, amount }) => ({ goalId, amount })),
+          "corrected, and nobody said so",
+        ).toEqual(expect.arrayContaining(answer))
+        expect(own.length, "corrected, and nobody said so").toBe(answer.length)
+      }
       if (about === "type" && (await app.revision()) !== revision) {
         count("a goal keeps what it holds", Object.keys(after.goals).length > 0)
         expect(sumsOf(after), "another type").toEqual(taken(sumsOf(before), result.answer))
@@ -247,11 +265,23 @@ export function tryHouseholds() {
             }
             const { changeId } = result
             done.push(changeId)
+            if (one.says !== undefined) {
+              expect(sumsOf(await plainOf(app)), "what somebody said").toMatchObject(one.says)
+            }
             const [was, now] = [before, await figures(app)]
-            const corrected = (await app.rows("goalCorrections")).filter(({ goalId, amount }) => {
-              return amount > 0 && now.goals.some(({ id, holds }) => id === goalId && holds === 0)
-            })
-            count("emptied", corrected.length > 0)
+            const shortIn = ({ goals }: Figures) => goals.filter(({ short }) => short > 0)
+            count(
+              "emptied",
+              shortIn(now).some(({ id }) => !shortIn(was).some((it) => it.id === id)),
+            )
+            count("short", shortIn(was).length > 0)
+            if (one.about === "give") {
+              for (const { id } of shortIn(was)) {
+                const then = now.goals.find((goal) => goal.id === id)
+                count("short and starts from nothing", then?.short === 0 && then.holds === 0)
+                count("short and is given some", (then?.holds ?? 0) > 0)
+              }
+            }
             if (!undone) continue
             done.pop()
             app.clock.now += 1_000

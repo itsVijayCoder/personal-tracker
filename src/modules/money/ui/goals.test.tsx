@@ -473,6 +473,94 @@ describe("a goal", () => {
   })
 })
 
+describe("a goal that more was taken out of than was put by", () => {
+  /** ₹1,000 more than the ₹4,000 of the bike was paid for it, and ₹2,000 is in no goal. */
+  const short = {
+    ...behindIt,
+    transactions: [
+      entryRow("Frame", {
+        ...{ kind: "out", accountId: idOf("Savings"), amount: 5_000_00, goalId: bike.id },
+        ...{ categoryId: categoryOf("House").id, date: "2026-12-22" },
+      }),
+    ],
+  }
+  const why = "₹1,000 more was spent on this than you had put by."
+
+  it("says so, and counts it among what is left to save", async () => {
+    await putBehind({ ...short, goals: [{ ...bike, target: 9_000_00 }, trip] })
+    draw()
+    await says(/Bike ?0% ?₹5,000 a month gets there in 2 months/)
+    await userEvent.click(part.getByRole("button", { name: /^Bike/ }))
+    await expect.element(sheet("Bike")).toHaveAccessibleDescription("₹0 of ₹9,000")
+    await expect
+      .poll(() => words(sheet("Bike")))
+      .toMatch(`${why} What you put by next covers that first.`)
+    await userEvent.click(inSheet("Bike", /^Change it/))
+    await expect
+      .element(field("Each month"))
+      .toHaveAccessibleDescription("₹5,000 a month gets there in 2 months.")
+    await userEvent.fill(field("Each month"), "")
+    await press("Save goal")
+    await expect.poll(() => words(sheet("Bike"))).toMatch("₹10,000 left to save")
+  })
+
+  it("says it no more once that is covered", async () => {
+    await putBehind(short)
+    await showGoal("Bike")
+    await userEvent.click(inSheet("Bike", "₹2,000"))
+    await expect.poll(message).toBe("₹2,000 saved towards Bike")
+    await userEvent.click(part.getByRole("button", { name: /^Bike/ }))
+    await expect.element(sheet("Bike")).toHaveAccessibleDescription("₹1,000 of ₹50,000")
+    expect(words(sheet("Bike"))).not.toMatch("more was spent")
+  })
+
+  it("starts again from nothing when somebody saves that it holds nothing", async () => {
+    await putBehind(short)
+    await showGoal("Bike")
+    await userEvent.click(inSheet("Bike", /^Change what it holds/))
+    await expect
+      .element(field("It holds"))
+      .toHaveAccessibleDescription(
+        `${why} Save ₹0 to start again from nothing, or up to ₹2,000 from what is in no goal.`,
+      )
+    await userEvent.click(inSheet("What Bike holds", "Save"))
+    await expect.poll(message).toBe("Bike holds ₹0 now")
+    await expect.poll(() => words(sheet("Bike"))).not.toMatch("more was spent")
+    expect(await held()).toEqual({ Bike: 0, Trip: 3_000_00, free: 2_000_00 })
+    undo()
+    await expect.poll(() => words(sheet("Bike"))).toMatch(why)
+  })
+
+  it("holds what somebody says", async () => {
+    await putBehind(short)
+    await showGoal("Bike")
+    await userEvent.click(inSheet("Bike", /^Change what it holds/))
+    await userEvent.fill(field("It holds"), "300")
+    await userEvent.click(inSheet("What Bike holds", "Save"))
+    await expect.poll(message).toBe("Bike holds ₹300 now")
+    expect(await held()).toEqual({ Bike: 300_00, Trip: 3_000_00, free: 1_700_00 })
+  })
+
+  it("says nothing of it while amounts are hidden, and forgets it only when told to", async () => {
+    await putBehind(short)
+    setPreferences({ hidden: true })
+    await showGoal("Bike")
+    await expect.element(inSheet("Bike", "Another amount")).toBeVisible()
+    expect(words(sheet("Bike"))).not.toMatch(/\d|more was spent/)
+    await userEvent.click(inSheet("Bike", /^Change what it holds/))
+    await expect.element(field("It holds")).toHaveValue("")
+    expect(words(sheet("What Bike holds"))).not.toMatch(/\d|more was spent/)
+    await userEvent.click(inSheet("What Bike holds", "Save"))
+    await gone("What Bike holds")
+    expect(behind.server.asked(moneyContracts.correctGoals)).toEqual([])
+    await userEvent.click(inSheet("Bike", /^Change what it holds/))
+    await userEvent.fill(field("It holds"), "0")
+    await userEvent.click(inSheet("What Bike holds", "Save"))
+    await gone("What Bike holds")
+    expect((await behind.app.lists()).goals[0]).toMatchObject({ holds: 0, short: 0 })
+  })
+})
+
 describe("goals that hold more than there is", () => {
   // ₹1,000 less than the goals have, as after the job stored a payment.
   const less = { ...behindIt, ...saving(6_000_00) }

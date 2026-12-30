@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { cardBills, openBill } from "../../src/modules/money/domain"
+import { cardBills, openBill, type StoredGoal } from "../../src/modules/money/domain"
 import {
   safeToSpend,
   type StoredItem,
@@ -15,6 +15,7 @@ import {
   categoryOf,
   checkRow,
   entryRow,
+  goalRow,
   idOf,
   itemRow,
   personRow,
@@ -61,6 +62,7 @@ interface Given {
   settlements?: StoredSettlement[]
   /** A bill of ₹3,000 of 10 December. */
   billDue?: DateKey
+  goals?: StoredGoal[]
 }
 
 /** What an account opens with so that it holds what is asked for today. */
@@ -71,7 +73,7 @@ function startWith({
   assumed = [],
   ...rest
 }: Given): Start {
-  const { settlements = [], billDue } = rest
+  const { settlements = [], billDue, goals = [] } = rest
   const taken = items.filter(({ name }) => assumed.includes(name))
   const guess = billDue !== undefined && billDue < today ? 3_000 : 0
   const before = (name: string) =>
@@ -107,6 +109,7 @@ function startWith({
             }),
           ],
     items,
+    goals,
     transactions: taken.map(({ id: itemId, name, entryKind: kind, ...item }) =>
       entryRow(`${name} paid ${item.startsOn}`, {
         ...{ itemId, kind, accountId: item.accountId, toAccountId: item.toAccountId },
@@ -611,6 +614,60 @@ describe.each(moneyWorlds)("the real figure of an account on %s", (_, open) => {
         if (ran) await app.assumeBills()
         await check(bank, 19_200)
         expect(await allHold()).toEqual([19_200, 0, 9_000 - 207.92, 0])
+      })
+
+      describe("a goal that more was taken out of than it held", () => {
+        const [bike] = [idOf("Bike")]
+        const goals = [goalRow("Bike", { opening: rupees(1_000) })]
+        const forBike = (name: string, day: DateKey, amount: number) =>
+          once(name, day, amount, { accountId: savings, goalId: bike })
+        const byBike = (name: string, day: DateKey, amount: number) => ({
+          ...move(name, bank, savings, day, amount),
+          goalId: bike,
+        })
+        const inGoals = async () => {
+          await app.assumeBills()
+          const { goals, setAside } = await app.lists()
+          return [goals[0]?.holds, setAside.free, setAside.over].map((one) => (one ?? 0) / 100)
+        }
+        const holds = { "Main bank": 20_000, Savings: 9_000 }
+
+        it("holds what it held, as the payment was not made", async () => {
+          await startAt({ holds, goals, items: [forBike("Helmet", ago(2), 4_000)] })
+          const { changeId } = await check(savings, 9_000, { answers: { Helmet: false } })
+          expect(await inGoals()).toEqual([1_000, 8_000, 0])
+          await app.undo({ changeId })
+          expect(await inGoals()).toEqual([0, 5_000, 0])
+        })
+
+        it("pays for the next one, as the first was not made", async () => {
+          const items = [forBike("Helmet", ago(3), 4_000), forBike("Lock", ago(2), 700)]
+          await startAt({ holds, goals, items })
+          const { changeId } = await check(savings, 8_300, {
+            answers: { Helmet: false, Lock: true },
+          })
+          expect(await inGoals()).toEqual([300, 8_000, 0])
+          await app.undo({ changeId })
+          expect(await inGoals()).toEqual([0, 4_300, 0])
+        })
+
+        it("holds what was put by since as well, as the payment was not made", async () => {
+          const items = [forBike("Helmet", ago(3), 4_000), byBike("Put by", ago(1), 2_000)]
+          await startAt({ holds, goals, items })
+          await check(savings, 11_000, { answers: { Helmet: false } })
+          expect(await inGoals()).toEqual([3_000, 8_000, 0])
+        })
+
+        it("is still short, as what somebody says was put by covers that first", async () => {
+          const items = [
+            forBike("Helmet", ago(1), 4_000),
+            { ...once("Gift", ago(2), 2_000, { ...income, accountId: savings }), goalId: bike },
+          ]
+          await startAt({ holds, goals, items })
+          await check(savings, 7_000, { answers: { Gift: true, Helmet: true } })
+          expect(await inGoals()).toEqual([0, 7_000, 0])
+          expect((await app.lists()).goals).toMatchObject([{ short: rupees(1_000) }])
+        })
       })
 
       it("a payment that found nothing to pay takes nothing, as the one before was not made", async () => {

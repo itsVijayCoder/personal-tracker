@@ -2,7 +2,7 @@ import type { Paise } from "@/shared/money"
 import type { OwnAccount, Person } from "./account"
 import type { Obstacle } from "./closing"
 import type { AccountColour } from "./colours"
-import type { Goal, SetAside } from "./goals"
+import type { Goal, Held, SetAside } from "./goals"
 import type { AccountType, Category, StoredWords } from "./stored"
 
 /* The lists as every screen gets them. The order is the owner's. */
@@ -47,9 +47,8 @@ export interface ListedPerson extends Person {
 }
 
 /** A goal with what it holds now. */
-export interface ListedGoal extends Pick<Goal, "id" | "name" | "target" | "monthly"> {
+export interface ListedGoal extends Pick<Goal, "id" | "name" | "target" | "monthly">, Held {
   version: number
-  holds: Paise
   ended: boolean
   /** One that was never used is deleted instead of ended. */
   used: boolean

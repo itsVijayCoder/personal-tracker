@@ -16,7 +16,7 @@ import {
   behaviourOf,
   changeOf,
   type GoalFacts,
-  goalHolds,
+  heldIn,
   isSetAside,
   type ListedAccount,
   type ListedPerson,
@@ -219,7 +219,7 @@ export function toLists(rows: StoredLists, today: DateKey): MoneyLists {
     goals: stored.goals.map((goal) => {
       const { id, version, name, target, monthly, status } = goal
       return {
-        ...{ id, version, name, target, monthly, holds: goalHolds(goal, facts) },
+        ...{ id, version, name, target, monthly, ...heldIn(goal, facts) },
         ...{ ended: status === "ended", used: stored.usedGoalIds.includes(id) },
       }
     }),

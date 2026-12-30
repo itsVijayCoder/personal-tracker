@@ -83,6 +83,18 @@ const act = fc.oneof(
   },
   { weight: 2, arbitrary: fc.record({ do: fc.constant("settle"), which: place, how: fc.nat(3) }) },
   {
+    weight: 4,
+    arbitrary: fc.record({ do: fc.constant("real"), which: place, amount: some, back: fc.nat(3) }),
+  },
+  {
+    weight: 5,
+    arbitrary: fc.record({
+      do: fc.constant("too much"),
+      which: place,
+      more: fc.integer({ min: 1, max: 300 }),
+    }),
+  },
+  {
     weight: 3,
     arbitrary: fc.record({
       do: fc.constant("type"),
@@ -96,8 +108,12 @@ const act = fc.oneof(
   },
   { weight: 3, arbitrary: fc.record({ do: fc.constant("end"), which: place }) },
   {
-    weight: 3,
-    arbitrary: fc.record({ do: fc.constant("give"), which: place, part: fc.nat(120), to: place }),
+    weight: 5,
+    arbitrary: fc.record({
+      ...{ do: fc.constant("give"), which: place, to: place },
+      // Often what it holds already, which says something of a goal that is short.
+      part: fc.oneof({ weight: 3, arbitrary: fc.nat(120) }, fc.constant(1)),
+    }),
   },
   { weight: 3, arbitrary: fc.record({ do: fc.constant("even") }) },
   { weight: 2, arbitrary: fc.record({ do: fc.constant("plan"), extra: some }) },
@@ -147,7 +163,7 @@ const drawn = fc.record({
   }),
   goals: fc.array(fc.record({ part: fc.nat(100), ended: fc.nat(5) }), { maxLength: 4 }),
   plans: fc.array(
-    fc.record({ way: ways, amount: some, in: fc.integer({ min: 0, max: 12 }), goal: place }),
+    fc.record({ way: ways, amount: some, in: fc.integer({ min: 0, max: 12 }), goal: fc.nat(3) }),
     { maxLength: 4 },
   ),
   loan: fc.record({
@@ -295,12 +311,20 @@ export async function untilStored(send: Send, shares: readonly number[]): Promis
   throw new Error("it never came to an end")
 }
 
+interface Doing {
+  send: Send
+  about: string
+  /** The card on Home that it answers. */
+  answered?: string
+  /** What somebody says that goals hold, by their ids. */
+  says?: Record<string, number>
+}
 /** What a screen would send for something, or null when there is nothing to do it with. */
 export async function sendFor(
   app: MoneyApp,
   one: Act,
   done: readonly string[],
-): Promise<{ send: Send; about: string; answered?: string } | null> {
+): Promise<Doing | null> {
   const as = (send: Send) => ({ send, about: one.do })
   const lists = await app.lists()
   const open = lists.goals.filter(({ ended }) => !ended)
@@ -358,6 +382,34 @@ export async function sendFor(
         app.settle({ itemId: item.id, date, result, ...(fromGoals && { fromGoals }) }),
       )
     }
+    // More is paid for a goal than it holds.
+    case "too much": {
+      const goal = pick(open, one.which)
+      if (goal === undefined) return null
+      const input = {
+        ...{ id: newId(), version: 0, ...sides([savings, null]), note: "", goalId: goal.id },
+        ...{ amount: goal.holds + one.more * 100, date: app.clock.today },
+        ...{ beforeCheck: false, toBeforeCheck: false },
+      }
+      return as((fromGoals) => app.saveEntry({ ...input, ...(fromGoals && { fromGoals }) }))
+    }
+    // Somebody enters what was really paid, for something that was only assumed.
+    case "real": {
+      const row = pick(
+        entries.filter(({ assumed, itemId }) => assumed && itemId !== null),
+        one.which,
+      )
+      const settled = (await app.rows("settlements")).find((it) => it.transactionId === row?.id)
+      if (row === undefined || settled === undefined) return null
+      const { kind, accountId, toAccountId, categoryId, goalId } = row
+      const entry = {
+        ...{ id: newId(), version: 0, kind, accountId, toAccountId, categoryId, goalId },
+        ...{ amount: one.amount * 100, date: day(one.back), note: "" },
+        ...{ beforeCheck: false, toBeforeCheck: false },
+      }
+      const input = { itemId: settled.itemId, date: settled.date, result: "paid" as const, entry }
+      return as((fromGoals) => app.settle({ ...input, ...(fromGoals && { fromGoals }) }))
+    }
     case "type": {
       const account = lists.accounts.find(({ id }) => id === one.who)
       if (account === undefined) return null
@@ -401,18 +453,21 @@ export async function sendFor(
       )
     }
     case "give": {
-      const goal = pick(open, one.which)
+      const short = open.filter((goal) => goal.short > 0)
+      const goal = pick(short.length > 0 && one.which % 3 > 0 ? short : open, one.which)
       if (goal === undefined) return null
       const other = pick(open, one.to)
       const more = Math.floor((lists.setAside.free * one.part) / 100)
       const isShift = other !== undefined && other !== goal && one.part % 2 === 0
+      const isSame = one.part === 1
       const goals = isShift
         ? [
             { goalId: goal.id, was: goal.holds, now: 0 },
             { goalId: other.id, was: other.holds, now: other.holds + goal.holds },
           ]
-        : [{ goalId: goal.id, was: goal.holds, now: goal.holds + more }]
-      return as(() => app.correctGoals({ goals }))
+        : [{ goalId: goal.id, was: goal.holds, now: goal.holds + (isSame ? 0 : more) }]
+      const says = Object.fromEntries(goals.map(({ goalId, now }) => [goalId, now]))
+      return { ...as(() => app.correctGoals({ goals })), says }
     }
     case "even": {
       const snapshot = await app.snapshot()
