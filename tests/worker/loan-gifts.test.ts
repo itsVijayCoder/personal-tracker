@@ -372,11 +372,14 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
     expect(now.after).toBeGreaterThanOrEqual(before.after)
   })
 
-  it("N56: is the same when what came into the loan becomes what it gives", async () => {
+  it.each([
+    ["income", "in", "Salary"],
+    ["a refund", "back", "House"],
+  ] as const)("N56: is the same when %s of the loan becomes what it gives", async (_, kind, of) => {
     const app = await openedOn(open, startOf("Main bank", "2027-06-05"))
     await app.assumeBills()
     const rebate = given({
-      ...{ kind: "in", toAccountId: null, categoryId: categoryOf("Salary").id, amount: 100_00 },
+      ...{ kind, toAccountId: null, categoryId: categoryOf(of).id, amount: 100_00 },
       ...{ date: "2026-12-21", beforeCheck: false },
     })
     await app.saveEntry(rebate)

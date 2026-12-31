@@ -3,6 +3,7 @@ import type { Paise } from "@/shared/money"
 import {
   type BalanceCheck,
   behaviourOf,
+  changeOf,
   type CheckInput,
   type Entry,
   isGuess,
@@ -183,11 +184,11 @@ export function beforeGiven(
   { now, idFor }: { now: number; idFor: Naming },
 ): { acts: readonly CheckAct[]; snapshot: MoneySnapshot } {
   const nothing = { acts: [], snapshot }
-  // What the loan has given already was looked at. What came into it was not.
-  if (after === null || (before?.kind !== "in" && before?.accountId === after.accountId))
-    return nothing
+  if (after === null) return nothing
   const { accountId: loanId } = after
-  if (after.kind === "in" || !isOwnLoan(snapshot, loanId)) return nothing
+  const isGiven = (entry: Entry | null) => entry !== null && changeOf(entry, loanId) < 0
+  // What the loan has given already was looked at.
+  if (isGiven(before) || !isGiven(after) || !isOwnLoan(snapshot, loanId)) return nothing
   const { facts, passed } = timePassed(snapshot, now)
   if (!wasToCome(facts, { entry: after, pays })) return nothing
   const acts = [
