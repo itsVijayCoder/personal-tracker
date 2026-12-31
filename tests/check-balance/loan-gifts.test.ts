@@ -26,6 +26,7 @@ import {
   typeOf,
 } from "../fixtures/lists"
 import { checkFor, expectedOn, rowsFor } from "../helpers/check-balance"
+import { everyPageOpens } from "../helpers/every-page"
 import { type MoneyApp, openMoney } from "../memory/money-app"
 import type { Start } from "../memory/world"
 import { cases, time } from "../properties/check-rows"
@@ -275,6 +276,7 @@ it("leaves no day with less once somebody says that a loan gave something", time
       app.clock.today = today
       app.clock.now = Date.parse(`${today}T06:30:00Z`)
       if (draw.hasJobRun) await runJob(app)
+      await everyPageOpens(app)
       for (const [index, gift] of draw.gifts.entries()) {
         const { due, answer } = gift
         app.clock.now += 60_000
@@ -288,6 +290,7 @@ it("leaves no day with less once somebody says that a loan gave something", time
           // What nobody planned is new, and lowers what comes after it.
           if (!isRecorded(gift)) expect(least, what).toBeGreaterThanOrEqual(0)
           isInNoCredit(now, what)
+          await everyPageOpens(app)
         }
         const answered = async () => {
           if (isRecorded(gift)) return record(app, gift)

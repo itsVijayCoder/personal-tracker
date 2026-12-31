@@ -4,6 +4,7 @@ import { addDays, type DateKey } from "../../src/shared/date"
 import { runJob } from "../card-bills/play"
 import { categoryOf, itemRow } from "../fixtures/lists"
 import { settingsRow } from "../fixtures/settings"
+import { everyPageOpens } from "../helpers/every-page"
 import { openMoney } from "../memory/money-app"
 import { cases } from "../properties/check-rows"
 import { nobodyActs, screensAgree } from "./agree"
@@ -50,7 +51,10 @@ it.for(parts)(
           ],
         })
         app.clock.today = today
-        const agree = () => screensAgree(app, day)
+        const agree = async () => {
+          await screensAgree(app, day)
+          await everyPageOpens(app)
+        }
         await runJob(app)
         await agree()
         const done: string[] = []

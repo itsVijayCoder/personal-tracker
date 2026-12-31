@@ -17,6 +17,7 @@ import {
   startTypes,
   typeOf,
 } from "../fixtures/lists"
+import { everyPageOpens } from "../helpers/every-page"
 import { type MoneyApp, openMoney } from "../memory/money-app"
 import type { Start } from "../memory/world"
 import { cases, time } from "../properties/check-rows"
@@ -167,6 +168,7 @@ async function live(start: Start, now: number, manner: Manner) {
       if (next === undefined) break
       const answer = manner.each?.[given.length] ?? manner.answer
       given.push(await give(app, next, { ...manner, answer }))
+      await everyPageOpens(app)
     }
     if (given.length > before) await runJob(app)
   }
