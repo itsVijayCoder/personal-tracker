@@ -57,11 +57,19 @@ export interface PlannedRow extends CheckRow {
 const stateOf = ({ accounts }: MoneySnapshot, id: string | null) =>
   accounts.find(({ account }) => account.id === id)
 
-/** What an entry really is, as a loan takes no more than is owed on it. */
-export function cappedBy(snapshot: MoneySnapshot, entry: Entry): Entry {
-  const to = stateOf(snapshot, entry.toAccountId)
+/**
+ * What an entry really is, as a loan takes no more than is owed on it. The one that it stands
+ * `instead` of is not among what the loan has then.
+ */
+export function cappedBy(
+  { accounts, today }: Pick<MoneySnapshot, "accounts" | "today">,
+  entry: Entry,
+  instead?: Entry | null,
+): Entry {
+  const to = accounts.find(({ account }) => account.id === entry.toAccountId)
   if (to?.account.holder !== "me" || to.account.loan === null) return entry
-  return { ...entry, amount: loanTakes(to, entry, snapshot.today) }
+  const entries = to.entries.filter(({ id }) => id !== instead?.id)
+  return { ...entry, amount: loanTakes({ ...to, entries }, entry, today) }
 }
 
 /**

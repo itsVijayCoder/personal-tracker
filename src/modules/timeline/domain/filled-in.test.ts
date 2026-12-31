@@ -14,17 +14,21 @@ import { openMoney } from "../../../../tests/memory/money-app"
 import { type Filled, filledIn, type MoneySnapshot } from "."
 
 const today = "2027-01-04"
-const [bank, savings, card, loan, ravi, meena] = [
-  ...["Main bank", "Savings", "Everyday card", "Bike loan", "Ravi", "Meena"].map(idOf),
-] as [string, string, string, string, string, string]
+const [bank, savings, card, loan, laptop, ravi, meena] = [
+  ...["Main bank", "Savings", "Everyday card", "Bike loan", "Laptop loan"].map(idOf),
+  ...["Ravi", "Meena"].map(idOf),
+] as [string, string, string, string, string, string, string]
 const once = { rule: { repeats: "once" }, startsOn: today, amount: 600_00 } as const
 const move = { entryKind: "move", label: "move" } as const
-const [monthly, extra, saved, weekly, back] = [
-  itemRow("Bike loan payment", {
-    ...{ entryKind: "move", label: "loan", accountId: bank, toAccountId: loan, seriesId: loan },
+const monthly = [loan, laptop].map((id) =>
+  itemRow(`Payment of ${id}`, {
+    ...{ entryKind: "move", label: "loan", accountId: bank, toAccountId: id, seriesId: id },
     ...{ rateBps: 0, amount: 500_00, startsOn: "2027-01-05" },
   }),
+)
+const [extra, last, saved, weekly, back] = [
   itemRow("Something extra", { ...move, ...once, accountId: bank, toAccountId: loan }),
+  itemRow("The last of it", { ...move, ...once, accountId: bank, toAccountId: laptop }),
   itemRow("Set aside", { ...move, ...once, accountId: bank, toAccountId: savings }),
   itemRow("To Ravi", { ...move, ...once, accountId: bank, toAccountId: ravi }),
   itemRow("Ravi pays back", { ...move, ...once, accountId: ravi, toAccountId: bank, since: 1 }),
@@ -38,15 +42,17 @@ beforeAll(async () => {
     accountTypes: startTypes,
     accounts: [
       ...[accountRow("Main bank"), accountRow("Savings"), cardRow("Everyday card")],
-      ...[accountRow("Bike loan", { typeId: typeOf("Loan").id })],
+      ...["Bike loan", "Laptop loan"].map((name) =>
+        accountRow(name, { typeId: typeOf("Loan").id }),
+      ),
       ...[personRow("Ravi"), personRow("Meena")],
     ],
     balanceChecks: [
       ...[checkRow("Main bank", 40_000_00), checkRow("Savings", 0)],
       ...[checkRow("Everyday card", -200_00), checkRow("Bike loan", -9_000_00)],
-      ...[checkRow("Ravi", 700_00), checkRow("Meena", 0)],
+      ...[checkRow("Laptop loan", -100_00), checkRow("Ravi", 700_00), checkRow("Meena", 0)],
     ],
-    items: [monthly, extra, saved, weekly, back, rent, pay],
+    items: [...monthly, extra, last, saved, weekly, back, rent, pay],
   })
   app.clock.today = today
   facts = await app.snapshot()
@@ -110,5 +116,15 @@ describe("an amount that the app fills in", () => {
     ["what is not there", { fills: "gone" }, moved(bank, loan)],
   ])("is none for %s", (_, filled, way) => {
     expect(filledIn(facts, entryOf(way), filled)).toBeNull()
+  })
+
+  it.each<[string, Filled, Way, number, number]>([
+    ["a transfer", { fills: last.id }, moved(bank, laptop), 100_00, 100_00],
+    ["a transfer, by a friend", { fills: last.id }, moved(ravi, laptop), 100_00, 100_00],
+    ["a plan, as it was said", { fills: back.id }, moved(ravi, laptop), 100_00, 600_00],
+    ["all that is open, as it is", { fills: ravi }, moved(ravi, laptop), 100_00, 700_00],
+  ])("N39: is what a loan can take, today and ahead, for %s", (_, filled, way, now, ahead) => {
+    expect(filledIn(facts, entryOf(way), filled)).toBe(now)
+    expect(filledIn(facts, { ...entryOf(way), date: "2027-01-07" }, filled)).toBe(ahead)
   })
 })

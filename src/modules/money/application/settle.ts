@@ -1,4 +1,5 @@
 import {
+  cappedBy,
   entryFor,
   type Item,
   occurrences,
@@ -16,7 +17,6 @@ import {
   type EntryInput,
   type EntrySaved,
   type Entry,
-  loanTakes,
   paysTheSame,
   type StoredEntry,
 } from "../domain"
@@ -37,23 +37,16 @@ const entryOfItem = (
   known: { amount: Paise; date: DateKey; assumed: boolean; now: number },
 ): StoredEntry => asRow(entryFor(item, { ...known, id: newId() }), null)
 
-/**
- * What a payment really takes: of a loan no more than is owed on it, on the day of the payment.
- * `assumed` is the payment that gives way to it, and is not among what the loan has then.
- */
+/** What a payment really takes, where `assumed` is the one that gives way to it. */
 function takenBy(
   payment: Entry,
   { stored, assumed = null }: { stored: StoredLists; assumed?: StoredEntry | null },
   today: DateKey,
 ): Paise {
-  const loan = accountStates(stored, today).find(
-    ({ account }) => account.id === payment.toAccountId,
-  )
-  if (loan?.account.holder !== "me" || loan.account.loan === null) return payment.amount
-  const entries = loan.entries.filter(({ id }) => id !== assumed?.id)
-  const taken = loanTakes({ ...loan, entries }, payment, today)
-  if (taken === 0) throw new AppError("rule", "Nothing is owed on it any more.")
-  return taken
+  const accounts = accountStates(stored, today)
+  const { amount } = cappedBy({ accounts, today }, payment, assumed)
+  if (amount === 0) throw new AppError("rule", "Nothing is owed on it any more.")
+  return amount
 }
 
 /** Refuses an entry that cannot be what the item is about. */

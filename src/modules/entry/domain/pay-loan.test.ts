@@ -376,6 +376,29 @@ describe("an amount that the app filled in for a loan", () => {
     expect(missing(await shown(ahead), before.lists, "2027-01-05")).toBe("Enter an amount")
   })
 
+  it("N39: is what the loan can take where something extra is moved ahead", async () => {
+    const extra = itemRow("Something extra", {
+      ...{ entryKind: "move", label: "move", accountId: bank, toAccountId: bike },
+      ...{ seriesId: idOf("extra"), amount: 6_000_00, startsOn: "2027-01-04" },
+      rule: { repeats: "once" },
+    })
+    const { app, elsewhere, figures, settle, shown } = await owing(3_000_00, "2027-01-04", [extra])
+    const ahead = { do: "date", date: "2027-01-07" } as const
+    const draft = await shown(await settle("2027-01-04", 6_000_00, extra.id), ahead)
+    expect(amountOf(draft)).toBe(3_000_00)
+    await elsewhere(2_000_00, "2027-01-04")
+    const { lists, snapshot } = await figures()
+    const sent = sendingOf(draft, lists, snapshot)
+    if (sent.as !== "plan") throw new Error(sent.as)
+    await expect(app.saveItem(sent.input)).rejects.toThrow(old)
+    const now = await shown(draft)
+    expect(amountOf(now)).toBe(1_000_00)
+    const again = sendingOf(now, lists, snapshot)
+    if (again.as !== "plan") throw new Error(again.as)
+    await app.saveItem(again.input)
+    expect((await app.rows("items")).some(({ amount }) => amount === 1_000_00)).toBe(true)
+  })
+
   it("N38: can be less than ₹1 where somebody else pays what was planned besides", async () => {
     const extra = itemRow("Something extra", {
       ...{ entryKind: "move", label: "move", accountId: bank, toAccountId: bike },
