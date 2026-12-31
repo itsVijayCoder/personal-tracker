@@ -460,6 +460,48 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
     expect(items.some(({ item }) => item.name === "Payment B")).toBe(true)
   })
 
+  it.each(["reopened", "skipped"] as const)(
+    "takes an entry that paid this loan and is what it gives now, whose old date is %s",
+    async (bill) => {
+      // By a look at it since, more was paid to the loan than was owed, so its old date finds nothing.
+      const other = idOf("Car loan")
+      const start = startOf("Main bank", "2027-06-05")
+      const app = await openedOn(open, {
+        ...start,
+        accounts: [
+          ...(start.accounts ?? []),
+          accountRow("Car loan", { position: 5, typeId: typeOf("Loan").id }),
+        ],
+        balanceChecks: [
+          ...(start.balanceChecks ?? []),
+          checkRow("Car loan", -1_000_00, { date: "2026-12-20", checkedAt: 1 }),
+        ],
+        items: [
+          ...(start.items ?? []).filter(({ id }) => id !== all.id && id !== gift.id),
+          { ...gift, toAccountId: other },
+          itemRow("Car payment", {
+            ...{ entryKind: "move", label: "loan", rateBps: 0, startsOn: "2027-06-15" },
+            ...{ accountId: bank, toAccountId: other, amount: 500_00 },
+          }),
+        ],
+        settlements: [settlementRow("From the loan", day, { result: "reopened" })],
+      })
+      const entry = given({ accountId: bank, toAccountId: loan })
+      const paid = idOf("Payment B")
+      await app.settle({ itemId: paid, date: day, result: "paid", entry })
+      const answers = { "From the loan": false }
+      const about = { accountId: loan, amount: 500_00 }
+      await app.checkBalance(checkFor(await app.snapshot(), about, { answers }))
+      await answer(app, { ...entry, version: 1, accountId: loan, toAccountId: other, bill })
+      const { accounts, items } = await app.snapshot()
+      const held = (id: string) => accounts.find(({ account }) => account.id === id)?.balance
+      expect([held(loan), held(other)]).toEqual([500_00, -800_00])
+      const known = items.find(({ item }) => item.id === paid)?.settlements
+      if (bill === "reopened") expect(known).toMatchObject([{ result: "reopened" }])
+      else expect(known?.some(({ result }) => result === "paid") ?? false).toBe(false)
+    },
+  )
+
   it("is shown as it is stored when an older entry becomes it, before the job has run", async () => {
     // Entered yesterday morning, before somebody looked at the loan and before what was due then.
     const start = startOf("Main bank", "2027-06-05")

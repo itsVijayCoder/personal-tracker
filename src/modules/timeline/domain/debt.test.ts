@@ -394,6 +394,12 @@ describe("what else is planned for a loan", () => {
     const facts = { ...owing(0, 1_000_00, waits), today: "2027-01-05" as const }
     expect(nextPayment(facts, borrowed)).toMatchObject({ date: "2027-01-05", amount: 200_00 })
     expect(clearedLoans(facts)).toEqual([])
+    // Money that comes into it takes nothing.
+    const rebate = {
+      ...waits,
+      item: { ...waits.item, entryKind: "in", toAccountId: null },
+    } as const
+    expect(clearedLoans({ ...facts, items: [...facts.items.slice(0, 1), rebate] })).toHaveLength(1)
     // Once it is said not to come, it is.
     const items = facts.items.map((state): ItemState => {
       const { id: itemId } = state.item
