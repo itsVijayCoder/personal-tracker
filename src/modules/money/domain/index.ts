@@ -134,7 +134,6 @@ export {
   accountProblems,
   canPay,
   fieldsOf,
-  isBetweenLoans,
   namesakeIn,
   signedOpening,
 } from "./account-input"
@@ -218,7 +217,7 @@ export {
 } from "./category-input"
 export { nextOn } from "./month-day"
 export { daysLate } from "./next-bill"
-export { mayBeUsual, usualIn } from "./usual"
+export { isBetweenLoans, mayBeUsual, usualIn } from "./usual"
 export { type OftenBought, oftenDays, oftenIn } from "./often-bought"
 export type {
   LearnedWords,

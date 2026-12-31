@@ -82,19 +82,6 @@ export const fieldsOf = (behaviour: Behaviour, isNew: boolean): readonly Account
 export const canPay = (account: ListedAccount): boolean =>
   !account.closed && !behaviourOf(account.behaviour).owes
 
-/**
- * Whether money goes from one loan to another. That is recorded on the day it moves and never
- * planned, so on the days ahead each loan is followed for itself.
- */
-export function isBetweenLoans(
-  { accountId, toAccountId }: { accountId: string | null; toAccountId: string | null },
-  accounts: readonly Pick<ListedAccount, "id" | "behaviour">[],
-): boolean {
-  const isLoan = (id: string | null) =>
-    accounts.some((one) => one.id === id && behaviourOf(one.behaviour).addsInterest)
-  return isLoan(accountId) && isLoan(toAccountId)
-}
-
 const isNameTaken = (
   others: readonly { id: string; name: string }[],
   { id: own, name }: { id: string; name: string },

@@ -1,6 +1,6 @@
 import type { OwnAccount } from "./account"
 import { behaviourOf } from "./behaviours"
-import type { MoneyLists } from "./lists"
+import type { ListedAccount, MoneyLists } from "./lists"
 
 /** Whether it can be what is usually paid with: money to spend, or a card. */
 export const mayBeUsual = ({
@@ -9,6 +9,19 @@ export const mayBeUsual = ({
 }: Pick<OwnAccount, "behaviour"> & { closed: boolean }): boolean => {
   const { addsInterest, mayCount, owes } = behaviourOf(behaviour)
   return !closed && !addsInterest && (mayCount || owes)
+}
+
+/**
+ * Whether money goes from one loan to another. That is recorded on the day it moves and never
+ * planned, so on the days ahead each loan is followed for itself.
+ */
+export function isBetweenLoans(
+  { accountId, toAccountId }: { accountId: string | null; toAccountId: string | null },
+  accounts: readonly Pick<ListedAccount, "id" | "behaviour">[],
+): boolean {
+  const isLoan = (id: string | null) =>
+    accounts.some((one) => one.id === id && behaviourOf(one.behaviour).addsInterest)
+  return isLoan(accountId) && isLoan(toAccountId)
 }
 
 type Usual = Pick<MoneyLists, "payAccountId" | "incomeAccountId">
