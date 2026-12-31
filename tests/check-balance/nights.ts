@@ -144,6 +144,12 @@ function householdOf(draw: Drawn): Household {
       billRow(names.card, { statementDate, dueDate, endsOn, amount: 0, confirmed: false }),
     )
   const [older, since] = [idOf(payers[0]), idOf(payers[1])]
+  // Until a bill is due it goes to the account that pays the card now, so nobody else is stored for it.
+  const cardStatements = [...known, ...last].map((one) => ({
+    ...one,
+    paidFromId: one.dueDate < today ? older : null,
+  }))
+  const isOlderLeft = cardStatements.some(({ paidFromId }) => paidFromId !== null)
   const looks = world.card.reads.at(-1)
   const start: Start = {
     ...rows,
@@ -168,7 +174,7 @@ function householdOf(draw: Drawn): Household {
           ]
         : []),
     ],
-    cardStatements: [...known, ...last].map((one) => ({ ...one, paidFromId: older })),
+    cardStatements,
     items: [...(rows.items ?? []), ...(standing === null ? [] : [standingRow(standing)])],
   }
 
@@ -203,7 +209,7 @@ function householdOf(draw: Drawn): Household {
     .map(({ from, to, due: on, amount }) => ({
       ...{ from: idOf(from ?? ""), to: to === null ? null : idOf(to), on, amount: amount * 100 },
     }))
-  return { world, start, payers: [older, since], payments, waiting, mornings }
+  return { world, start, payers: [isOlderLeft ? older : since, since], payments, waiting, mornings }
 }
 
 /** The days of a transfer that comes again and again. */
