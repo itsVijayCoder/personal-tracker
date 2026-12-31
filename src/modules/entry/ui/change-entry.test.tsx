@@ -361,12 +361,8 @@ describe("an entry of long ago", () => {
   const says = (amount: string) =>
     expect.poll(() => page.getByTestId("safe").query()?.textContent).toBe(amount)
 
-  it("is shown as the server says, which knows the date that it paid", async () => {
-    const { promise: held, resolve: answer } = Promise.withResolvers<undefined>()
-    behind.server.on(routes.saveEntry, async (input) => {
-      await held
-      return behind.app.saveEntry(input)
-    })
+  /** Says that the loan gave it, not the bank. */
+  const correct = async () => {
     open(
       <SearchParamsContext value={new URLSearchParams()}>
         <Safe />
@@ -379,7 +375,56 @@ describe("an entry of long ago", () => {
     await press(/^From /)
     const from = page.getByRole("group", { name: "From", exact: true })
     await userEvent.click(from.getByRole("button", { name: /^Bike loan/ }).first())
+    await userEvent.fill(field("Note"), "Lent by the loan")
     await press("Save changes")
+  }
+  const isStoredAsLent = async () =>
+    (await behind.app.rows("transactions")).find(({ id }) => id === lent.id)
+
+  it.each([
+    ["before it was stored", false, "6100"],
+    ["after it was stored", true, "6500"],
+  ] as const)(
+    "stays on the screen when the hosting stops the request %s, and is stored once",
+    async (_, isStored, safe) => {
+      const before = await behind.app.revision()
+      behind.server.on(routes.saveEntry, async (input) => {
+        if (isStored) await behind.app.saveEntry(input)
+        const headers = { "content-type": "text/html" }
+        return new Response("<h1>Worker exceeded resource limits</h1>", { status: 503, headers })
+      })
+      await correct()
+      await expect
+        .element(page.getByRole("alert").first())
+        .toHaveTextContent("The app cannot be reached. Check the connection and try again.")
+      await expect.element(change).toBeVisible()
+      await expect.element(field("Note")).toHaveValue("Lent by the loan")
+      await expect.element(button(/^From Bike loan/)).toBeVisible()
+      await amountIs("₹900")
+      expect(message()).toBeUndefined()
+      // What is stored, and nothing of what was typed unless it was.
+      await says(safe)
+      expect(safeOf(await behind.app.snapshot())).toBe(safe)
+      const accountId = isStored ? loan : bank
+      expect(await isStoredAsLent()).toMatchObject({ accountId, version: isStored ? 2 : 1 })
+      expect(await behind.app.revision()).toBe(before + Number(isStored))
+
+      behind.server = moneyServer(behind.app)
+      await press("Save changes")
+      await gone("Change entry")
+      await says("6500")
+      expect(await isStoredAsLent()).toMatchObject({ accountId: loan, version: 2 })
+      expect(await behind.app.revision()).toBe(before + 1)
+    },
+  )
+
+  it("is shown as the server says, which knows the date that it paid", async () => {
+    const { promise: held, resolve: answer } = Promise.withResolvers<undefined>()
+    behind.server.on(routes.saveEntry, async (input) => {
+      await held
+      return behind.app.saveEntry(input)
+    })
+    await correct()
     // Until the answer the ₹500 are taken as over.
     await says("7000")
     answer(undefined)
