@@ -730,6 +730,104 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
     expect(waits?.settlements).toMatchObject([{ result: "reopened" }])
   })
 
+  describe("A78: once an entry changes that paid a plan of long ago", () => {
+    /*
+     * ₹100 went to Savings from the loan in October, as planned, and the payments of October and
+     * November took ₹200 each. The rest was cleared on the 23rd of December, so its payment of the 24th
+     * found nothing to pay. A plan that is over is among the facts for 62 days, up to October 24th.
+     */
+    const plans = [
+      ["the loan", "Bike loan", "2026-10-23"],
+      ["the loan", "Bike loan", "2026-10-24"],
+      ["the bank", "Main bank", "2026-10-23"],
+      ["the bank", "Main bank", "2026-10-24"],
+    ] as const
+    const lived = async (from: string, due: DateKey) => {
+      const look = { date: "2026-10-20", checkedAt: 1 } as const
+      const plan = transfer("Planned", from, "Savings", 100_00, due)
+      const start = startOf("Main bank", "2026-10-24")
+      const app = await open({
+        ...start,
+        items: [
+          plan,
+          ...(start.items ?? [])
+            .filter(({ label }) => label === "loan")
+            .map((one) => ({ ...one, amount: 200_00 })),
+        ],
+        balanceChecks: start.balanceChecks?.map((one) => ({ ...one, ...look })) ?? [],
+      })
+      const goTo = (date: DateKey) => {
+        app.clock.today = date
+        app.clock.now = Date.parse(`${date}T06:30:00Z`)
+      }
+      const made = given({ toAccountId: savings, amount: 100_00, date: "2026-10-23" })
+      const settles = { itemId: plan.id, date: due, result: "paid" } as const
+      goTo("2026-10-23")
+      await app.settle({ ...settles, entry: made })
+      for (const date of ["2026-10-25", "2026-11-25"] as const) {
+        goTo(date)
+        await app.assumeBills()
+      }
+      goTo("2026-12-23")
+      await app.saveEntry({
+        ...given({ accountId: bank, toAccountId: loan, amount: 700_00, date: "2026-12-23" }),
+        notFor: [idOf("Loan payment")],
+      })
+      goTo(today)
+      await app.assumeBills()
+      return { app, made, settles }
+    }
+
+    it.each(plans)(
+      "is as if it was entered anew, planned from %s (%s) for %s",
+      async (_, from, due) => {
+        const ends = async (how: "changed" | "answered" | "deleted") => {
+          const { app, made, settles } = await lived(from, due)
+          const more = { ...made, amount: 200_00 }
+          if (how === "changed") await app.saveEntry({ ...more, version: 1 })
+          else if (how === "answered")
+            await app.settle({ ...settles, entry: { ...more, version: 1 } })
+          else {
+            await app.removeEntry({ id: made.id, version: 1, bill: "reopened" })
+            await app.assumeBills()
+            await app.settle({ ...settles, entry: { ...more, id: newId() } })
+          }
+          await app.assumeBills()
+          return says(app)
+        }
+        const deleted = await ends("deleted")
+        expect(await ends("changed")).toEqual(deleted)
+        expect(await ends("answered")).toEqual(deleted)
+      },
+    )
+
+    it.each(plans.slice(0, 2))(
+      "is shown as it is stored, planned from %s (%s) for %s",
+      async (_, from, due) => {
+        const { app, made, settles } = await lived(from, due)
+        const before: Entry = { ...typed(app, made), itemId: settles.itemId }
+        const entry = { ...before, amount: 200_00 }
+        const shown = withPaid(await app.snapshot(), {
+          ...{ entry, before, match: null, paysBill: undefined },
+        })
+        await app.saveEntry({ ...made, amount: 200_00, version: 1 })
+        expect(await says(app)).toEqual(said(shown))
+      },
+    )
+
+    it.each(plans)(
+      "has all as it was after Undo, planned from %s (%s) for %s",
+      async (_, from, due) => {
+        const { app, made } = await lived(from, due)
+        const before = await says(app)
+        const saved = await app.saveEntry({ ...made, amount: 200_00, version: 1 })
+        await app.undo(saved)
+        await app.assumeBills()
+        expect(await says(app)).toEqual(before)
+      },
+    )
+  })
+
   describe("A75: once an entry changes that went to Ravi from the loan", () => {
     /*
      * ₹200 are planned from the loan to Ravi, and ₹100 went there on the 21st, before that was said or

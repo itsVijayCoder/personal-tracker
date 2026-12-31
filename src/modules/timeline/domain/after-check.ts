@@ -165,6 +165,8 @@ interface Given {
   after: Entry | null
   /** The date of an item that it pays. */
   pays: ItemDate | null
+  /** The account of the item that it paid already. One that is long over is not among the facts. */
+  paidFrom?: string | undefined
 }
 
 /** What was paid of all that an account is to give to pay somebody back. */
@@ -196,7 +198,7 @@ const balanceIn = ({ accounts }: MoneySnapshot, id: string): Paise =>
  */
 export function beforeGiven(
   snapshot: MoneySnapshot,
-  { before, after, pays }: Given,
+  { before, after, pays, paidFrom = before?.accountId }: Given,
   { now, idFor }: { now: number; idFor: Naming },
 ): { acts: readonly CheckAct[]; snapshot: MoneySnapshot } {
   const nothing = { acts: [], snapshot }
@@ -215,9 +217,11 @@ export function beforeGiven(
   )
   const change = { ...(before && { before }), after }
   const withIt = { ...facts, payments: paymentsAfter(is.facts, change) }
-  const wasToCome = planned
-    ? planned.item.accountId === loanId && !isSettled
-    : paidBack(withIt, loanId) > paidBack(facts, loanId)
+  const from = planned?.item.accountId ?? (before?.itemId === itemId ? paidFrom : undefined)
+  const wasToCome =
+    itemId === null
+      ? paidBack(withIt, loanId) > paidBack(facts, loanId)
+      : from === loanId && !isSettled
   if (!wasToCome) return nothing
 
   const then = { ...facts, accounts: accountsAfter(facts.accounts, { after }, facts.today) }

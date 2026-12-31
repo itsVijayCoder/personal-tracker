@@ -87,7 +87,8 @@ export function beforeEntry(
   const pays = settlementSteps(changes).find(
     ({ after }) => after?.transactionId === step.after?.id,
   )?.after
-  const given = { ...step, pays: pays ?? null }
+  const paid = stored.items.find(({ id }) => id === step.before?.itemId)
+  const given = { ...step, pays: pays ?? null, paidFrom: paid?.accountId }
   const { acts } = beforeGiven(factsOf(stored, context.today), given, known)
   return changesOf(stored, acts, context)
 }
