@@ -389,6 +389,10 @@ const wrong = fc.record({
   ...{ amount: hundreds(6), beforeCheck: fc.boolean(), onItsDay: fc.boolean() },
   /** Whether it was said to be the first planned payment of the loan, which is then not made. */
   isPayment: fc.boolean(),
+  /** Or the payment that the loan has each month, when one of its days is over. */
+  isMonthly: fc.boolean(),
+  /** What was planned for one of the next days has gone already. */
+  isEarly: fc.constantFrom(false, false, true),
   /** What somebody says of that one then. */
   bill: fc.constantFrom("reopened" as const, "skipped" as const),
   /** The app took it as made. Without that answer nothing is left to pay her, so a gift is new. */
@@ -398,9 +402,12 @@ const wrong = fc.record({
 
 it("changes an entry into a gift as if it was deleted and the gift entered", time, async () => {
   await fc.assert(
-    fc.property(drawn, wrong, async (draw, { way: [from, to], onItsDay, ...typed }) => {
-      const index = draw.gifts.findIndex((one) => !isRecorded(one))
-      const gift = draw.gifts[index]
+    fc.property(drawn, wrong, async (all, { way: [from, to], onItsDay, ...typed }) => {
+      const index = all.gifts.findIndex((one) => !isRecorded(one))
+      const due = typed.isEarly ? "2026-12-27" : all.gifts[index]?.due
+      const gifts = all.gifts.map((one, at) => (at === index && due ? { ...one, due } : one))
+      const draw = { ...all, gifts }
+      const gift = gifts[index]
       fc.pre(gift?.from === "Bike loan")
       const isToMeena =
         gift.to === "Meena" && draw.gifts.findIndex(({ to }) => to === "Meena") === index
@@ -417,7 +424,13 @@ it("changes an entry into a gift as if it was deleted and the gift entered", tim
         const { item } = planned
         const { input } = typedOn(app, typed.date)
         const [payment] = draw.others
-        const pays = typed.isPayment && payment?.from !== "Ravi" ? payment : undefined
+        const monthly =
+          typed.isMonthly && draw.costs
+            ? { name: "Loan payment", from: "Main bank", due: draw.costs.startsOn }
+            : undefined
+        const one =
+          payment?.from === "Ravi" ? undefined : payment && { ...payment, name: "Payment 0" }
+        const pays = typed.isPayment ? (monthly ?? one) : undefined
         const sides = pays
           ? { accountId: idOf(pays.from), toAccountId: loan }
           : { accountId: idOf(from), toAccountId: idOf(to) }
@@ -429,7 +442,7 @@ it("changes an entry into a gift as if it was deleted and the gift entered", tim
         const { cards } = await app.snapshot()
         const entry = {
           ...{ ...input, accountId: item.accountId, toAccountId: item.toAccountId },
-          ...{ amount: gift.amount, date: onItsDay ? gift.due : today },
+          ...{ amount: gift.amount, date: onItsDay && !typed.isEarly ? gift.due : today },
         }
         const card = cards.find(({ accountId }) => accountId === item.toAccountId)
         const { now } = typedOn(app, entry.date)
@@ -438,7 +451,7 @@ it("changes an entry into a gift as if it was deleted and the gift entered", tim
         const given = { ...entry, ...(isAsked && { paysBill: null }) }
         try {
           if (pays) {
-            const settles = { itemId: idOf("Payment 0"), date: pays.due, result: "paid" } as const
+            const settles = { itemId: idOf(pays.name), date: pays.due, result: "paid" } as const
             await app.settle({ ...settles, entry: old })
           } else await app.saveEntry({ ...old, notFor: items.map((one) => one.item.id) })
         } catch (error) {

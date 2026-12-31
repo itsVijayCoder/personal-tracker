@@ -790,6 +790,57 @@ it.each(parts)(
   },
 )
 
+it("names the next payment of a loan that the days ahead have, whatever else moves", async () => {
+  const rupees = (max: number) => fc.integer({ min: 1, max }).map((one) => one * 100_00)
+  await fc.assert(
+    fc.property(
+      fc.record({
+        ...{ owed: fc.integer({ min: 0, max: 10 }), pays: rupees(8) },
+        ...{ rateBps: fc.constantFrom(0, 1200), day: fc.integer({ min: 1, max: 28 }) },
+        moves: fc.array(
+          fc.record({
+            ...{ amount: rupees(20), id: fc.uuid() },
+            // Most of them before the next payment or the one after it.
+            ahead: fc.oneof(fc.integer({ min: 0, max: 40 }), fc.integer({ min: 0, max: 250 })),
+            ...{ isPaid: fc.boolean(), isMonthly: fc.boolean() },
+          }),
+          { maxLength: 4 },
+        ),
+      }),
+      ({ owed, pays, rateBps, day, moves }) => {
+        const own = { ...loan, loan: { rateBps, paymentDay: day, since: null, earlier: [] } }
+        const monthly = { repeats: "month", every: 1 } as const
+        const startsOn = `2026-06-${String(day).padStart(2, "0")}` as DateKey
+        const facts = snapshot({
+          accounts: [holds(bank, 0), holds(savings, 0), holds(own, -owed * 100_00)],
+          items: [
+            settled(payment({ amount: pays, startsOn, rule: { ...monthly, day } }), "2026-12-26"),
+            ...moves.map(({ id, amount, ahead, isPaid, isMonthly }) => {
+              const from = addDays("2026-12-25", ahead)
+              const rule = isMonthly
+                ? { ...monthly, day: Number(from.slice(8)) }
+                : ({ repeats: "once" } as const)
+              const [accountId, toAccountId] = isPaid ? ["savings", "loan"] : ["loan", "savings"]
+              const about = { id, seriesId: id, label: "move", startsOn: from } as const
+              return {
+                item: payment({ ...about, amount, rule, accountId, toAccountId }),
+                settlements: [],
+              }
+            }),
+          ],
+        })
+        const first = plannedUntil(facts, "2027-12-25").find(
+          ({ item: { id } }) => id === "pays-loan",
+        )
+        const named = nextPayment(facts, "loan")
+        if (first) expect(named).toMatchObject({ date: first.on, amount: first.amount })
+        else expect(named === null || named.date > "2027-12-25").toBe(true)
+      },
+    ),
+    { numRuns: 3_000 },
+  )
+})
+
 it.each(parts)("costs the same on the slider as on the horizon, %s of 8", async () => {
   const rupees = (min: number, max: number) => fc.integer({ min, max }).map((one) => one * 100)
   const own = [loan, secondLoan, { ...loan, id: "third-loan" }]
