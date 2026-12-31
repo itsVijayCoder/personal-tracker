@@ -1,0 +1,231 @@
+import { describe, expect, it } from "vitest"
+import { withPaid } from "../../src/modules/entry/domain/offers"
+import { billsAsked, billOn, type Entry, type EntryInput } from "../../src/modules/money/domain"
+import { type MoneySnapshot, project, safeToSpend } from "../../src/modules/timeline/domain"
+import type { DateKey } from "../../src/shared/date"
+import { newId } from "../../src/shared/id"
+import {
+  accountRow,
+  cardRow,
+  checkRow,
+  idOf,
+  itemRow,
+  personRow,
+  settlementRow,
+  startCategories,
+  startTypes,
+  typeOf,
+} from "../fixtures/lists"
+import { checkFor } from "../helpers/check-balance"
+import type { MoneyApp } from "../memory/money-app"
+import type { Start } from "../memory/world"
+import { moneyWorlds } from "./money-worlds"
+
+/*
+ * Christmas Day 2026. On the 24th ₹1,000 paid all of a loan, and ₹300 more found nothing to pay. For
+ * the same day ₹200 were planned from the loan to a card, and the app asks about them, as the last
+ * bill of the card was just taken as paid. The days ahead have the ₹300 as over, and the next payment
+ * of the loan as what pays the ₹200 back. An answer changes nothing about that, whatever day it says.
+ */
+
+const [bank, savings, loan, card] = ["Main bank", "Savings", "Bike loan", "Everyday card"].map(
+  idOf,
+) as [string, string, string, string]
+const day: DateKey = "2026-12-24"
+const today: DateKey = "2026-12-25"
+const transfer = (name: string, from: string, to: string, amount: number, startsOn = day) =>
+  itemRow(name, {
+    ...{ entryKind: "move", label: "move", accountId: idOf(from), toAccountId: idOf(to) },
+    ...{ amount, startsOn, rule: { repeats: "once" } },
+  })
+const gift = transfer("From the loan", "Bike loan", "Everyday card", 200_00)
+const all = transfer("Payment A", "Main bank", "Bike loan", 1_000_00)
+const more = (from: string) => transfer("Payment B", from, "Bike loan", 300_00)
+
+const startOf = (from: string, next: DateKey, others: Start["items"] = []): Start => {
+  const look = { date: "2026-12-20", checkedAt: 1 } as const
+  return {
+    ...{ accountTypes: startTypes, categories: startCategories },
+    accounts: [
+      accountRow("Main bank"),
+      accountRow("Savings", { position: 1, typeId: typeOf("Savings").id }),
+      accountRow("Bike loan", { position: 2, typeId: typeOf("Loan").id }),
+      cardRow("Everyday card", { position: 3, statementDay: 1, dueDay: 18, paidFromId: savings }),
+      personRow("Ravi"),
+    ],
+    balanceChecks: [
+      checkRow("Main bank", 9_000_00, look),
+      checkRow("Savings", 9_000_00, look),
+      checkRow("Bike loan", -1_000_00, look),
+      checkRow("Everyday card", -200_00, { date: "2026-11-15", checkedAt: 1 }),
+      checkRow("Ravi", 300_00, look),
+    ],
+    items: [
+      ...[all, gift, more(from), ...others],
+      itemRow("Loan payment", {
+        ...{ entryKind: "move", label: "loan", rateBps: 0, startsOn: next },
+        ...{ accountId: bank, toAccountId: loan, amount: 500_00 },
+      }),
+    ],
+  }
+}
+
+/** Safe to spend with payday before the next payment of the loan and after it, and the days ahead. */
+const said = (snapshot: MoneySnapshot) => {
+  const safe = (payday: DateKey) =>
+    safeToSpend({ ...snapshot, mainIncome: { payday, late: null } }).raw
+  return {
+    ...{ tomorrow: safe("2026-12-26"), before: safe("2027-01-02"), after: safe("2027-01-20") },
+    days: project(snapshot, 60).map(({ balance }) => balance),
+  }
+}
+const says = async (app: MoneyApp) => said(await app.snapshot())
+
+/** What the Add screen sends when the transfer was made, before it says which bill it pays. */
+const given = (change: Partial<EntryInput> = {}): EntryInput => ({
+  ...{ id: newId(), version: 0, kind: "move", accountId: loan, toAccountId: card },
+  ...{ amount: 200_00, date: day, note: "", categoryId: null },
+  ...{ beforeCheck: false, toBeforeCheck: false, ...change },
+})
+const typed = (app: MoneyApp, input: EntryInput): Entry => ({
+  ...{ ...input, enteredAt: app.clock.now, itemId: null, goalId: null },
+  ...{ assumed: false, nextBill: false, notForBill: false },
+})
+const answer = (app: MoneyApp, entry: EntryInput) =>
+  app.settle({ itemId: gift.id, date: day, result: "paid", entry })
+
+const openedOn = async (open: (start: Start) => Promise<MoneyApp>, start: Start) => {
+  const app = await open(start)
+  app.clock.today = today
+  app.clock.now = Date.parse(`${today}T06:30:00Z`)
+  return app
+}
+
+describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_, open) => {
+  const cases = ["Savings", "Main bank"].flatMap((from) =>
+    (["2027-01-05", "2027-06-05"] as const).flatMap((next) =>
+      [day, today].flatMap((on) =>
+        ["this bill", "not for the bill"].map((bill) => ({ from, next, on, bill })),
+      ),
+    ),
+  )
+  it.each(cases)(
+    "leaves all figures as they were: ₹300 from $from, the next payment on $next, made on $on, $bill",
+    async ({ from, next, on, bill }) => {
+      const app = await openedOn(open, startOf(from, next))
+      await app.assumeBills()
+      const snapshot = await app.snapshot()
+      const before = said(snapshot)
+      const facts = snapshot.cards.find(({ accountId }) => accountId === card)
+      if (facts === undefined) throw new Error("no card")
+      const input = given({ date: on })
+      const asked = billsAsked(facts, typed(app, input), today)
+      const own = bill === "this bill" ? billOn(facts.bills, on)?.statementDate : null
+      const saved = await answer(app, { ...input, ...(asked.length > 0 && { paysBill: own }) })
+      expect(await says(app)).toEqual(before)
+      await app.assumeBills()
+      expect(await says(app)).toEqual(before)
+      await app.undo(saved)
+      expect(await says(app)).toEqual(before)
+      // Said not to have been made, it can only leave more.
+      await app.settle({ itemId: gift.id, date: day, result: "skipped" })
+      const skipped = await says(app)
+      expect(skipped.after).toBeGreaterThanOrEqual(before.after)
+      expect(skipped.days.every((one, at) => one >= (before.days[at] ?? 0))).toBe(true)
+    },
+  )
+
+  it("is the same before the job has run, also for a payment that took a part", async () => {
+    // Of the ₹1,500 the loan took ₹1,000.
+    const part = { ...all, amount: 1_500_00 }
+    const start = startOf("Main bank", "2027-06-05")
+    const items = start.items?.map((one) => (one.id === all.id ? part : one)) ?? []
+    const waits = settlementRow("From the loan", day, { result: "reopened" })
+    const app = await openedOn(open, { ...start, items, settlements: [waits] })
+    const before = await says(app)
+    const saved = await answer(app, given({ paysBill: "2026-12-01" }))
+    expect(await says(app)).toEqual(before)
+    await app.assumeBills()
+    expect(await says(app)).toEqual(before)
+    await app.undo(saved)
+    await app.assumeBills()
+    expect(await says(app)).toEqual(before)
+  })
+
+  it("wakes no payment that somebody had opened again", async () => {
+    const waits = settlementRow("Payment B", day, { result: "reopened" })
+    const start = startOf("Main bank", "2027-06-05")
+    const app = await openedOn(open, { ...start, settlements: [waits] })
+    await app.assumeBills()
+    const before = await says(app)
+    await answer(app, given({ paysBill: "2026-12-01" }))
+    expect(await says(app)).toEqual(before)
+  })
+
+  it("is the same in a balance check of the account that has it", async () => {
+    const start = startOf("Main bank", "2027-06-05")
+    const toSavings = { ...gift, toAccountId: savings }
+    const items = start.items?.map((one) => (one.id === gift.id ? toSavings : one)) ?? []
+    const settlements = ["From the loan", "Payment B"].map((name) =>
+      settlementRow(name, day, { result: "reopened" }),
+    )
+    const app = await openedOn(open, { ...start, items, settlements })
+    await app.assumeBills()
+    const snapshot = await app.snapshot()
+    const amount = 9_200_00
+    const answers = { "From the loan": true, "Everyday card": true }
+    await app.checkBalance(checkFor(snapshot, { accountId: savings, amount }, { answers }))
+    expect(await says(app)).toEqual(said(snapshot))
+  })
+
+  it("stays so once the entry has another day, or is deleted", async () => {
+    const app = await openedOn(open, startOf("Main bank", "2027-06-05"))
+    await app.assumeBills()
+    const before = await says(app)
+    const entry = given({ paysBill: "2026-12-01", date: today })
+    await answer(app, entry)
+    await answer(app, { ...entry, version: 1, date: day })
+    expect(await says(app)).toEqual(before)
+    await app.removeEntry({ id: entry.id, version: 2, bill: "reopened" })
+    expect(await says(app)).toEqual(before)
+  })
+
+  it("does not store a payment that another device still shows, once it was closed", async () => {
+    const app = await openedOn(open, startOf("Main bank", "2027-06-05"))
+    await app.assumeBills()
+    await answer(app, given({ paysBill: "2026-12-01" }))
+    const before = await says(app)
+    const late = app.settle({ itemId: idOf("Payment B"), date: day, result: "paid" })
+    await expect(late).rejects.toThrow("This one was skipped, so it does not come back.")
+    expect(await says(app)).toEqual(before)
+  })
+
+  it("leaves it open what a friend is to pay to the loan", async () => {
+    const start = startOf("Main bank", "2027-06-05", [
+      transfer("Ravi pays", "Ravi", "Bike loan", 300_00),
+    ])
+    const app = await openedOn(open, start)
+    await app.assumeBills()
+    await answer(app, given({ paysBill: "2026-12-01" }))
+    const { items } = await app.snapshot()
+    expect(items.find(({ item }) => item.name === "Ravi pays")?.settlements).toEqual([])
+    expect(items.some(({ item }) => item.name === "Payment B")).toBe(true)
+  })
+
+  it("is shown in Add as it is stored", async () => {
+    const app = await openedOn(open, startOf("Main bank", "2027-06-05"))
+    await app.assumeBills()
+    const snapshot = await app.snapshot()
+    const state = snapshot.items.find(({ item }) => item.id === gift.id)
+    if (state === undefined) throw new Error("not planned")
+    const input = given({ paysBill: "2026-12-01" })
+    const entry = typed(app, input)
+    const match = {
+      ...{ id: gift.id, item: state.item, due: day, amount: 200_00, replaces: [] },
+      ...{ asks: true, isOn: true, isAlike: true },
+    }
+    const shown = withPaid(snapshot, { entry, before: null, match, paysBill: input.paysBill })
+    await answer(app, input)
+    expect(said(shown)).toEqual(await says(app))
+  })
+})

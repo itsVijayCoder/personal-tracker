@@ -6,7 +6,13 @@ import {
   paysTheSame,
   reopened,
 } from "@/modules/money/domain"
-import { knownFrom, type MoneySnapshot, sidesIn, withEntry } from "@/modules/timeline/domain"
+import {
+  beforeGiven,
+  knownFrom,
+  type MoneySnapshot,
+  sidesIn,
+  withEntry,
+} from "@/modules/timeline/domain"
 import type { DateKey } from "@/shared/date"
 import { invariant } from "@/shared/invariant"
 import { type BillOffer, billOffersFor, billPaid } from "./bill-offers"
@@ -141,9 +147,13 @@ export interface Paid extends Pick<Asked, "match" | "paysBill"> {
  * the date of an item is settled.
  */
 export function withPaid(
-  snapshot: MoneySnapshot,
+  known: MoneySnapshot,
   { entry, before, match, paysBill }: Paid,
 ): MoneySnapshot {
+  const snapshot =
+    match && entry
+      ? beforeGiven(known, entry.accountId, { now: entry.enteredAt, idFor: (key) => key }).snapshot
+      : known
   const gone = replacedBy(before, match)
   const without = gone.reduce((all, one) => withEntry(all, { before: one }), snapshot)
   if (entry === null) return without

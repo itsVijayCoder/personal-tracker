@@ -49,7 +49,11 @@ function settled(
 }
 
 /** What is stored for one answer. What a bill becomes is said apart, as the store follows it. */
-function changesFor(stored: StoredLists, act: CheckAct, context: Context): Change<MoneyRows>[] {
+export function changesFor(
+  stored: StoredLists,
+  act: CheckAct,
+  context: Context,
+): Change<MoneyRows>[] {
   switch (act.do) {
     case "pay": {
       const { entry, settles } = act

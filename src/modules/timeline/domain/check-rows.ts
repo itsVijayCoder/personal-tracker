@@ -83,7 +83,7 @@ function waitsForMore(entry: Entry, { cards, today }: MoneySnapshot): boolean {
 }
 
 /** A date of an item that time has settled, with the entry that the next run of the job stores. */
-interface PassedDate {
+export interface PassedDate {
   itemId: string
   due: DateKey
   entry: Entry

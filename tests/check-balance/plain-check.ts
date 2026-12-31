@@ -341,9 +341,9 @@ function answered(
     if (isOpen && plan.is !== "open") now = withPlan(now, plan, plan.is, before_.paid[plan.name])
   }
   // A payment of a loan that found nothing to pay by then is not missing from the new figure.
-  const others = rows
-    .filter((row) => (happened[nameOf(row)] ?? row.happened) !== row.happened)
-    .map(({ from, to }) => (from === name ? to : from))
+  const spoken = rows.filter((row) => (happened[nameOf(row)] ?? row.happened) !== row.happened)
+  const others = spoken.map(({ from, to }) => (from === name ? to : from))
+  const gave = spoken.filter((row) => !row.happened).map(({ from }) => from)
   const isTouched = (one: string | null) => one !== null && (one === name || others.includes(one))
   const isSaid = ({ name: plan, due }: Plan) =>
     rows.some((row) => {
@@ -353,8 +353,9 @@ function answered(
   for (const plan of before_.plans) {
     const isOver = plan.due < world.today && (plan.is === "open" || plan.is === "waits")
     if (!isOver || !isTouched(plan.to)) continue
-    // Time does nothing about what waits. Only a new figure of the loan itself has it already.
-    if (plan.is === "waits" && plan.to !== name) continue
+    // Time does nothing about what waits. Only a new figure of the loan itself has it already, and
+    // what the loan gave was never to be paid back by it.
+    if (plan.is === "waits" && plan.to !== name && !gave.includes(plan.to ?? "")) continue
     if (taken(before_, plan, plan.due) === 0 && !isSaid(plan)) now = withPlan(now, plan, "skipped")
   }
   const both = (change: (one: PlainWorld) => PlainWorld) => {
