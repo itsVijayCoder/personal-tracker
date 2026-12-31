@@ -84,11 +84,11 @@ export function beforeEntry(
   const from = stored.accounts.find(({ id }) => id === step.after?.accountId)
   if (!from?.behaviour || !behaviourOf(from.behaviour).addsInterest) return []
   const known = { now: context.now, idFor: () => newId() }
-  const pays = settlementSteps(changes).find(
-    ({ after }) => after?.transactionId === step.after?.id,
-  )?.after
+  const dates = settlementSteps(changes).flatMap(({ after }) => after ?? [])
+  const pays = dates.find(({ transactionId }) => transactionId === step.after?.id) ?? null
   const paid = stored.items.find(({ id }) => id === step.before?.itemId)
-  const given = { ...step, pays: pays ?? null, paidFrom: paid?.accountId }
+  const skips = dates.find(({ itemId, result }) => result === "skipped" && itemId === paid?.id)
+  const given = { ...step, pays, skips, paidFrom: paid?.accountId }
   const { acts } = beforeGiven(factsOf(stored, context.today), given, known)
   return changesOf(stored, acts, context)
 }

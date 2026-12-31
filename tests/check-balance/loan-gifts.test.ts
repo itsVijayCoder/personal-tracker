@@ -389,6 +389,8 @@ const wrong = fc.record({
   ...{ amount: hundreds(6), beforeCheck: fc.boolean(), onItsDay: fc.boolean() },
   /** Whether it was said to be the first planned payment of the loan, which is then not made. */
   isPayment: fc.boolean(),
+  /** What somebody says of that one then. */
+  bill: fc.constantFrom("reopened" as const, "skipped" as const),
   /** The app took it as made. Without that answer nothing is left to pay her, so a gift is new. */
   isRegularTaken: fc.boolean(),
   date: fc.integer({ min: 0, max: 8 }).map((ago) => addDays(today, -ago)),
@@ -444,7 +446,7 @@ it("changes an entry into a gift as if it was deleted and the gift entered", tim
           if (error instanceof AppError) return null
           throw error
         }
-        const bill = pays && ("reopened" as const)
+        const bill = pays && typed.bill
         await runJob(app)
         const before = said(await app.snapshot())
         const answers = isRegular ? idOf(regularName) : item.id
