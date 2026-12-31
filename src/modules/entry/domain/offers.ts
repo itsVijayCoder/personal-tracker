@@ -152,7 +152,7 @@ export function withPaid(
 ): MoneySnapshot {
   const { snapshot } = beforeGiven(
     known,
-    { before, after: entry, pays: match && { itemId: match.id, date: match.due } },
+    { after: entry, pays: match && { itemId: match.id, date: match.due } },
     { now: knownFrom(known).now, idFor: (key) => key },
   )
   const gone = replacedBy(before, match)

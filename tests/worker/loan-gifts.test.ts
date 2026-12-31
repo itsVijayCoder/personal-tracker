@@ -39,6 +39,7 @@ import { moneyWorlds } from "./money-worlds"
 const [bank, savings, loan, card] = ["Main bank", "Savings", "Bike loan", "Everyday card"].map(
   idOf,
 ) as [string, string, string, string]
+const ravi = idOf("Ravi")
 const day: DateKey = "2026-12-24"
 const today: DateKey = "2026-12-25"
 const transfer = (name: string, from: string, to: string, amount: number, startsOn = day) =>
@@ -387,6 +388,141 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
     const { items } = await app.snapshot()
     const closed = items.find(({ item }) => item.name === "Payment B")
     expect(closed?.settlements).toMatchObject([{ result: "skipped" }])
+  })
+
+  describe("by the kind of the entry, and the side on which the loan is", () => {
+    const [house, salary] = [categoryOf("House").id, categoryOf("Salary").id]
+    const other = { categoryId: null, toAccountId: null }
+    const out = { ...other, kind: "out", categoryId: house } as const
+    const income = { ...other, kind: "in", categoryId: salary } as const
+    const refund = { ...other, kind: "back", categoryId: house } as const
+    const move = { ...other, kind: "move" } as const
+    const kinds = [
+      ["spending from the loan", { ...out, accountId: loan }],
+      ["income of the loan", { ...income, accountId: loan }],
+      ["a refund to the loan", { ...refund, accountId: loan }],
+      ["a transfer from the loan", { ...move, accountId: loan, toAccountId: bank }],
+      ["a transfer to the loan", { ...move, accountId: savings, toAccountId: loan }],
+      ["a part of it from the loan to Ravi", { ...move, accountId: loan, toAccountId: ravi }],
+      ["a part of it from the bank to Ravi", { ...move, accountId: bank, toAccountId: ravi }],
+      ["spending from the bank", { ...out, accountId: bank }],
+      ["income of the bank", { ...income, accountId: bank }],
+      ["a refund to the bank", { ...refund, accountId: bank }],
+      ["a transfer from the bank", { ...move, accountId: bank, toAccountId: savings }],
+      ["a transfer to the bank", { ...move, accountId: savings, toAccountId: bank }],
+    ] as const
+    /** What is planned for yesterday, which a person has to say: the loan gives it, or takes it. */
+    const plans = [
+      ["a bill that the loan pays", { ...out, accountId: loan }],
+      ["a transfer from the loan", { ...move, accountId: loan, toAccountId: savings }],
+      ["what pays Ravi back", { ...move, accountId: loan, toAccountId: ravi }],
+      ["a transfer to the loan", { ...move, accountId: savings, toAccountId: loan }],
+      ["income of the loan", { ...income, accountId: loan }],
+    ] as const
+    const isBack = ({ toAccountId }: { toAccountId: string | null }) => toAccountId === ravi
+    /** What pays Ravi back is told by what is open, and all else by its date. */
+    const made = (app: MoneyApp, plan: (typeof plans)[number][1], entry: EntryInput) =>
+      isBack(plan) ? app.saveEntry(entry) : answer(app, entry)
+    const planned = ({ kind, ...sides }: (typeof plans)[number][1]) =>
+      itemRow("From the loan", {
+        ...(isBack(sides) && { since: 1 }),
+        ...{ ...sides, entryKind: kind, amount: 200_00, startsOn: day, rule: { repeats: "once" } },
+        label: kind === "out" ? "bill" : kind === "in" ? "income" : "move",
+      })
+    const opened = async (plan: (typeof plans)[number][1]) => {
+      const start = startOf("Main bank", "2027-06-05")
+      return openedOn(open, {
+        ...start,
+        items: start.items?.map((one) => (one.id === gift.id ? planned(plan) : one)) ?? [],
+        settlements: isBack(plan)
+          ? []
+          : [settlementRow("From the loan", day, { result: "reopened" })],
+        balanceChecks: (start.balanceChecks ?? []).map((one) =>
+          one.accountId === ravi ? { ...one, amount: -500_00 } : one,
+        ),
+      })
+    }
+    const least = (now: ReturnType<typeof said>, before: ReturnType<typeof said>) =>
+      Math.min(
+        ...[now.tomorrow - before.tomorrow, now.before - before.before, now.after - before.after],
+        ...now.days.map((one, at) => one - (before.days[at] ?? 0)),
+      )
+
+    it.each(plans)("lowers no figure once %s was made", async (_, plan) => {
+      const app = await opened(plan)
+      await app.assumeBills()
+      const before = await says(app)
+      const asked = made(app, plan, given({ ...plan, date: day }))
+      // The loan was paid already on that day.
+      if (plan.toAccountId === loan) return expect(asked).rejects.toThrow("Nothing is owed on it")
+      await asked
+      expect(least(await says(app), before)).toBeGreaterThanOrEqual(0)
+      await app.assumeBills()
+      expect(least(await says(app), before)).toBeGreaterThanOrEqual(0)
+    })
+
+    const changes = plans
+      .slice(0, 3)
+      .flatMap(([what, plan]) =>
+        kinds.flatMap(([was, old]) =>
+          ([100_00, 300_00] as const).map((amount) => ({ what, plan, was, old, amount })),
+        ),
+      )
+    it.each(changes)(
+      "lowers no figure once $was of $amount becomes $what, before the job has run or after",
+      async ({ plan, old, amount }) => {
+        const entry = given({ ...old, amount, date: "2026-12-21" })
+        const notFor = [all, gift, more("Main bank")].map(({ id }) => id)
+        const entered = async (hasRun: boolean) => {
+          const app = await opened(plan)
+          await app.assumeBills()
+          await app.saveEntry({ ...entry, notFor })
+          if (hasRun) await app.assumeBills()
+          return app
+        }
+        const changed = async (hasRun: boolean) => {
+          const app = await entered(hasRun)
+          const kept = await says(app)
+          await made(app, plan, { ...given({ ...plan }), id: entry.id, version: 1 })
+          const now = await says(app)
+          await app.assumeBills()
+          expect(await says(app)).toEqual(now)
+          return { kept, now }
+        }
+        const deleted = await entered(true)
+        await deleted.removeEntry({ id: entry.id, version: 1 })
+        const without = await says(deleted)
+
+        // Neither less than with the old entry nor than without any, whichever is less.
+        const { kept, now } = await changed(true)
+        const lower = {
+          tomorrow: Math.min(kept.tomorrow, without.tomorrow),
+          before: Math.min(kept.before, without.before),
+          after: Math.min(kept.after, without.after),
+          days: kept.days.map((one, at) => Math.min(one, without.days[at] ?? 0)),
+        }
+        expect(least(now, lower)).toBeGreaterThanOrEqual(0)
+        expect((await changed(false)).now).toEqual(now)
+      },
+    )
+  })
+
+  it("leaves a payment that waits, once a check of Savings says that Savings paid the loan", async () => {
+    const start = startOf("Main bank", "2027-06-05", [
+      transfer("From Savings", "Savings", "Bike loan", 200_00),
+    ])
+    const names = ["From Savings", "Payment B"]
+    const app = await openedOn(open, {
+      ...start,
+      items: start.items?.filter(({ id }) => id !== gift.id && id !== all.id) ?? [],
+      settlements: names.map((name) => settlementRow(name, day, { result: "reopened" })),
+    })
+    const about = { accountId: savings, amount: 8_800_00 }
+    const answers = { "From Savings": true }
+    await app.checkBalance(checkFor(await app.snapshot(), about, { answers }))
+    const { items } = await app.snapshot()
+    const waits = items.find(({ item }) => item.name === "Payment B")
+    expect(waits?.settlements).toMatchObject([{ result: "reopened" }])
   })
 
   it("counts what money for the bank costs, before it is there", async () => {

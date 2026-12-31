@@ -180,15 +180,13 @@ const isOwnLoan = ({ accounts }: Pick<MoneySnapshot, "accounts">, id: string): b
  */
 export function beforeGiven(
   snapshot: MoneySnapshot,
-  { before, after, pays }: Record<"before" | "after", Entry | null> & { pays: ItemDate | null },
+  { after, pays }: { after: Entry | null; pays: ItemDate | null },
   { now, idFor }: { now: number; idFor: Naming },
 ): { acts: readonly CheckAct[]; snapshot: MoneySnapshot } {
   const nothing = { acts: [], snapshot }
   if (after === null) return nothing
   const { accountId: loanId } = after
-  const isGiven = (entry: Entry | null) => entry !== null && changeOf(entry, loanId) < 0
-  // What the loan has given already was looked at.
-  if (isGiven(before) || !isGiven(after) || !isOwnLoan(snapshot, loanId)) return nothing
+  if (changeOf(after, loanId) >= 0 || !isOwnLoan(snapshot, loanId)) return nothing
   const { facts, passed } = timePassed(snapshot, now)
   if (!wasToCome(facts, { entry: after, pays })) return nothing
   const acts = [
