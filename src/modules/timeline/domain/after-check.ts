@@ -21,7 +21,7 @@ import {
 } from "./check-rows"
 import { leftOfPlans, paymentsAfter } from "./paying-back"
 import { type MoneySnapshot, waitKey } from "./snapshot"
-import { plannedUntil, sidesIn, takenBy } from "./movements"
+import { owedAfterToday, plannedUntil, sidesIn, takenBy } from "./movements"
 import { isFromPerson, openOccurrences } from "./open"
 import {
   paidDate,
@@ -185,14 +185,27 @@ function paidBack(
   )
 }
 
-/** Whether something that time settles takes more by `then` than it does `now`. */
-const takesMore = (now: readonly PassedDate[], then: readonly PassedDate[]): boolean =>
-  now.some((is) =>
-    then.some(
-      ({ itemId, due, entry }) =>
-        itemId === is.itemId && due === is.due && entry.amount > is.entry.amount,
-    ),
+type TimePassed = ReturnType<typeof timePassed>
+
+/**
+ * Whether a payment takes more by `then` than by `now`: one that time has settled, one that is due by
+ * today, or one of the days ahead, which take what is owed on the loan after those.
+ */
+function takesMore(now: TimePassed, then: TimePassed, loanId: string): boolean {
+  const taken = ({ passed, facts }: TimePassed) =>
+    new Map([
+      ...passed.map(({ itemId, due, entry }) => [waitKey(itemId, due), entry.amount] as const),
+      ...plannedUntil(facts, facts.today).map(
+        ({ item, due, amount }) => [waitKey(item.id, due), amount] as const,
+      ),
+    ])
+  const owed = ({ facts }: TimePassed) => Math.max(0, owedAfterToday(facts).get(loanId) ?? 0)
+  const before = taken(now)
+  return (
+    [...taken(then)].some(([key, amount]) => amount > (before.get(key) ?? 0)) ||
+    owed(then) > owed(now)
   )
+}
 
 const isOwnLoan = ({ accounts }: Pick<MoneySnapshot, "accounts">, id: string): boolean => {
   const own = accounts.find(({ account }) => account.id === id)?.account
@@ -274,7 +287,8 @@ export function beforeGiven(
     const answered = withEntry(isStored ? withEntry(snapshot, { before: assumed }) : snapshot, {
       ...{ after: { ...after, itemId: pays.itemId }, due: pays.date },
     })
-    if (!takesMore(is.passed, timePassed(answered, now).passed)) return nothing
+    const stored = { passed: is.passed, facts: then }
+    if (!takesMore(stored, timePassed(answered, now), loanId)) return nothing
   }
   const acts = [
     ...[...is.passed, ...undone.passed]
