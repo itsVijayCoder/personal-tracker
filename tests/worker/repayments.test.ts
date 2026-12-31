@@ -297,19 +297,22 @@ describe.each(moneyWorlds)("what is planned once to pay somebody back, in %s", (
     expect(await inBank(app)).toBe(30_000_00)
   })
 
-  it("refuses an old form for a plan that was turned round on another device", async () => {
-    const { app, form } = await startPlanned(today)
-    await change(app, form.id, { accountId: ravi, toAccountId: bank })
-    expect(await planned(app)).toEqual([["Back to Ravi", 3_000_00]])
-    const before = await app.rows("transactions")
-    expect(await refusal(pay(app, 3_000_00, { fills: form.id }))).toBe(changed)
-    expect(await refusal(plan(app, "Again", 3_000_00, { fills: form.id }))).toBe(changed)
-    expect(await app.rows("transactions")).toEqual(before)
-    // The form of now goes the way of the plan.
-    const now = { accountId: ravi, toAccountId: bank, fills: form.id }
-    await pay(app, 3_000_00, { ...now, notFor: [form.id] })
-    expect(await inBank(app)).toBe(36_000_00)
-  })
+  it.each([
+    ["turned round", { accountId: ravi, toAccountId: bank }],
+    ["made to repeat", { rule: { repeats: "week", every: 1 } }],
+  ] as const)(
+    "refuses an old form for a plan that was %s on another device",
+    async (_name, then) => {
+      const { app, form } = await startPlanned(today)
+      await change(app, form.id, then)
+      expect(await planned(app)).toEqual([["Back to Ravi", 3_000_00]])
+      const all = { fills: form.id, notFor: [form.id] }
+      expect(await refusal(pay(app, 3_000_00, all))).toBe(changed)
+      expect(await refusal(plan(app, "Again", 3_000_00, { fills: form.id }))).toBe(changed)
+      expect(await app.rows("transactions")).toEqual([])
+      expect(await inBank(app)).toBe(33_000_00)
+    },
+  )
 
   it.each([
     ["It is done", (id: string) => id],

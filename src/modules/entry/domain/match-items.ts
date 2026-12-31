@@ -70,7 +70,7 @@ const isOwed = ({ accounts }: MoneySnapshot, id: string | null) =>
       account.id === id && account.holder === "me" && behaviourOf(account.behaviour).owes,
   )
 
-const loanIn = ({ accounts }: MoneySnapshot, id: string | null) =>
+export const loanIn = ({ accounts }: Pick<MoneySnapshot, "accounts">, id: string | null) =>
   accounts.find(({ account }) => account.id === id && account.holder === "me" && account.loan)
 
 function isAbout(draft: MatchDraft, item: Item, facts: MoneySnapshot): boolean {

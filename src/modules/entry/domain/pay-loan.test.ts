@@ -101,7 +101,7 @@ async function owing(owed: number, today: DateKey, more: StoredItem[] = []) {
     const { snapshot } = await figures()
     const item = snapshot.items.find((one) => one.item.id === id)?.item
     if (item === undefined) throw new Error("no payment")
-    return draftToSettle(item, { id: idOf("pays"), due, date: today, amount })
+    return draftToSettle(item, { id: idOf("pays"), due, date: today, amount }, snapshot)
   }
   return { app, holds, elsewhere, figures, shown, pay, save, settle }
 }

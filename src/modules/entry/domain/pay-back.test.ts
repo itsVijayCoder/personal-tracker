@@ -213,13 +213,15 @@ describe("what was filled in to pay somebody back", () => {
     expect(toEntry(withDebt(plan, now))).toMatchObject({ amount: 600_00, fills: planned.id })
   })
 
-  it("is nothing once the plan was turned round on another device", async () => {
+  it.each([
+    ["turned round", { accountId: bank, toAccountId: ravi }],
+    ["made to repeat", { rule: { repeats: "week", every: 1 } }],
+  ] as const)("is nothing once the plan was %s on another device", async (_, change) => {
     const { app, lists: there, snapshot: before } = await factsOf()
     const plan = draftForPlan(itemIn(before), { id: idOf("plan"), today })
-    const turned = { accountId: bank, toAccountId: ravi }
-    await app.saveItem({ ...formOf(planned, planned.startsOn), ...turned })
+    await app.saveItem({ ...formOf(planned, planned.startsOn), ...change })
     const now = { lists: await app.lists(), snapshot: await app.snapshot() }
-    expect(itemIn(now.snapshot)).toMatchObject({ ...turned, amount: 1_000_00, since: null })
+    expect(itemIn(now.snapshot)).toMatchObject({ ...change, amount: 1_000_00, since: null })
     expect(missing(withDebt(plan, now), there, today)).toBe("Enter an amount")
   })
 

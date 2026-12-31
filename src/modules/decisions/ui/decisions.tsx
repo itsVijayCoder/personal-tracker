@@ -54,7 +54,7 @@ export function Decisions({ home }: { home: Home }) {
   const open = (key: string, opening: Opening) => {
     if (opening.sheet === "settle") {
       const { item, due, date, amount } = opening
-      openEntryWith(draftToSettle(item, { id: newId(), due, date, amount }))
+      openEntryWith(draftToSettle(item, { id: newId(), due, date, amount }, home.snapshot))
     } else if (opening.sheet === "pay-back") {
       openEntryWith(draftForPlan(opening.item, { id: newId(), today: opening.date }))
     } else if (opening.sheet === "pay-bill") {

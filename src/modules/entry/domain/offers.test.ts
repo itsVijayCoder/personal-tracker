@@ -635,7 +635,7 @@ describe("opened for a payment of a loan", () => {
     const item = facts.items.find((one) => one.item.id === last.id)?.item
     if (item === undefined) throw new Error("no item")
     const about = { due: "2027-01-05", date: facts.today, amount: 500_00 } as const
-    now = draftToSettle(item, { id: idOf("new"), ...about })
+    now = draftToSettle(item, { id: idOf("new"), ...about }, facts)
     expect(asked()).toEqual([[last.id, "yes"]])
   }
   const correct = async (amount: number) => {
@@ -673,7 +673,7 @@ describe("opened for a payment of a loan", () => {
     const item = facts.items.find((one) => one.item.id === last.id)?.item
     if (item === undefined) throw new Error("no item")
     const about = { due: "2027-01-05", date: facts.today, amount: 500_00 } as const
-    now = draftToSettle(item, { id: idOf("new"), ...about })
+    now = draftToSettle(item, { id: idOf("new"), ...about }, facts)
     expect(amountOf(shown().keypad).amount).toBe(500_00)
     act({ do: "beforeCheck", side: "to", is: true })
     expect(amountOf(shown().keypad).amount).toBe(2_000_00)
@@ -693,7 +693,7 @@ describe("opened for a payment of a loan", () => {
     const about = { due: "2027-01-05", date: "2027-01-05", amount: 505_00 } as const
     await app.settle({ itemId: last.id, date: "2027-01-05", result: "reopened" })
     await look()
-    now = draftToSettle(item, { id: idOf("new"), ...about })
+    now = draftToSettle(item, { id: idOf("new"), ...about }, facts)
     expect(amountOf(shown().keypad).amount).toBe(505_00)
     act({ do: "date", date: "2027-01-04" })
     expect(amountOf(shown().keypad).amount).toBe(500_00)
@@ -748,7 +748,7 @@ describe("opened for a date of an item", () => {
     await openOn("2027-01-04", "in", [pay])
     const item = facts.items[0]?.item
     if (item === undefined) throw new Error("no item")
-    now = draftToSettle(item, { id: idOf("new"), due, date: due, amount: item.amount })
+    now = draftToSettle(item, { id: idOf("new"), due, date: due, amount: item.amount }, facts)
   }
 
   it("settles that date, with another amount and on another day too", async () => {
@@ -808,7 +808,7 @@ describe("opened for a date of an item", () => {
     const item = facts.items[0]?.item
     if (item === undefined) throw new Error("no item")
     const about = { due: gift.startsOn, date: facts.today, amount: item.amount }
-    now = draftToSettle(item, { id: idOf("new"), ...about })
+    now = draftToSettle(item, { id: idOf("new"), ...about }, facts)
     act({ do: "category", categoryId: categoryOf("Salary").id })
     expect(asked()).toEqual([[gift.id, "yes"]])
     await app.settle({ itemId: gift.id, date: gift.startsOn, result: "paid" })

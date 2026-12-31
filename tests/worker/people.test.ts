@@ -305,8 +305,9 @@ describe.each(moneyWorlds)("what a person pays each month, in %s", (_, open) => 
     expect(await refusal(app.settle({ ...about, entry: other }))).toBe(
       "This entry comes from somebody else than what it pays.",
     )
-    const opened = draftToSettle(monthly, { id: newId(), due: date, date, amount: 1_000_00 })
-    const { match, answered } = askedOf({ ...opened, accountId: meena }, await app.snapshot())
+    const facts = await app.snapshot()
+    const opened = draftToSettle(monthly, { id: newId(), due: date, date, amount: 1_000_00 }, facts)
+    const { match, answered } = askedOf({ ...opened, accountId: meena }, facts)
     expect([match, answered]).toEqual([null, null])
   })
 
