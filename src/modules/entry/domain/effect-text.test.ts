@@ -70,6 +70,17 @@ describe("the effect of a new entry", () => {
     expect(says(draft(570, { accountId: null }))).toBe("")
   })
 
+  it("is nothing for a plan between two loans, which cannot be saved", () => {
+    const other = { ...loan, id: "other-loan" }
+    const from = facts({ accounts: [holds(loan, -5_000_00), holds(other, -5_000_00)] })
+    const both = { ...lists, accounts: [loan, other] } as unknown as MoneyLists
+    const said = (change: Partial<Draft>) =>
+      effectText(from, { ...move(500, loan, other), ...change }, both, say)
+    expect(said({ date: "2027-01-05" })).toBe("")
+    expect(said({ repeat: { unit: "month", every: 1 } })).toBe("")
+    expect(said({})).not.toBe("")
+  })
+
   it("is nothing for an account that the facts do not know yet", () => {
     expect(says(draft(570, { accountId: "just made" }))).toBe("")
   })

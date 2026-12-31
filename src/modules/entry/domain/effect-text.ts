@@ -2,6 +2,7 @@ import {
   behaviourOf,
   billOfDay,
   type Entry,
+  isBetweenLoans,
   type MoneyLists,
   movesAlike,
 } from "@/modules/money/domain"
@@ -144,6 +145,7 @@ export function effectText(
   const { editing, date, repeat } = draft
   const isAhead = date > snapshot.today
   if (isAhead && !mayPlan(draft)) return ""
+  if (isPlanned(draft, snapshot.today) && isBetweenLoans(draft, lists.accounts)) return ""
 
   const { isAsking, match, paysBill, bills, answered } = askedOf(draft, snapshot)
   if (answered !== null) return answeredWords[answered]
