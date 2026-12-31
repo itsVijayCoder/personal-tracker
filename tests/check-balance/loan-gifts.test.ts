@@ -457,8 +457,11 @@ function planOfOld({
   return { item, entry, settlements, isKept }
 }
 
-/** Households in which it matters what becomes of a date of long ago that an entry had paid. */
-function longAgoHouseholds(): [Drawn, Wrong][] {
+/**
+ * Households that are drawn too seldom: in most it matters what becomes of a date of long ago that an
+ * entry had paid.
+ */
+function rareHouseholds(): [Drawn, Wrong][] {
   const answer = {
     ...{ onItsDay: false, isForBill: false, isRegular: false, isUndone: false, isSeen: false },
   }
@@ -480,7 +483,18 @@ function longAgoHouseholds(): [Drawn, Wrong][] {
     ...{ amount: 100_00, onItsDay: false, isKept: false, isLastOpen: false },
     due: "2026-10-05",
   }
+  const given: Drawn["gifts"][number] = {
+    ...{ ...waiting("2026-12-24"), to: "Savings", waits: false },
+  }
   return [
+    // It takes the place of what the app took as given, and another loan is to be paid by the job.
+    [
+      {
+        ...{ ...one, gifts: [given], hasJobRun: false },
+        other: { owed: 100_00, paid: 100_00, due: "2026-12-24" },
+      },
+      { ...entry, way: ["Bike loan", "Savings"] },
+    ],
     [
       {
         ...{
@@ -595,6 +609,11 @@ it("changes an entry into a gift as if it was deleted and the gift entered", tim
         })
         const before = await all()
         const answers = isRegular ? idOf(regularName) : item.id
+        // The app took the gift as given, and the entry paid nothing that was planned.
+        const isTaken =
+          !past &&
+          !pays &&
+          (await app.rows("transactions")).some((one) => one.assumed && one.itemId === answers)
         const settles = { itemId: answers, date: gift.due, result: "paid" } as const
         const notFor = items.map((one) => one.item.id)
         const keep = (entry: EntryInput) => {
@@ -647,13 +666,23 @@ it("changes an entry into a gift as if it was deleted and the gift entered", tim
         app.clock.today = addDays(today, 1)
         app.clock.now += 86_400_000
         await runJob(app)
-        return { then, soon, next: await all() }
+        return { then, soon, next: await all(), isTaken }
       }
       const [changed, deleted] = [await ends("changed"), await ends("deleted")]
       if (changed === null || deleted === null) return
-      expect(changed).toEqual(deleted)
+      const { isTaken } = deleted
+      if (!draw.hasJobRun && isTaken) {
+        // What takes the place of what the app took as given is an ordinary change. It leaves what is due
+        // for other accounts to the job, which has run in between when it is done by hand.
+        const [rows, byHand] = [changed.then.rows, deleted.then.rows]
+        const isLeft = (row: string) => !rows.includes(row) && changed.soon.rows.includes(row)
+        const left = byHand.filter(isLeft)
+        for (const row of left) expect(row, "left to the job").not.toContain(loan)
+        deleted.then.rows = byHand.filter((row) => !isLeft(row))
+      }
+      expect({ ...changed, isTaken }).toEqual(deleted)
     }),
-    { numRuns: Math.ceil(cases / 20), examples: longAgoHouseholds() },
+    { numRuns: Math.ceil(cases / 20), examples: rareHouseholds() },
   )
 })
 
