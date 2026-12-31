@@ -153,7 +153,7 @@ export function withPaid(
   const { snapshot } = beforeGiven(
     known,
     { before, after: entry, pays: match && { itemId: match.id, date: match.due } },
-    { now: entry?.enteredAt ?? 0, idFor: (key) => key },
+    { now: knownFrom(known).now, idFor: (key) => key },
   )
   const gone = replacedBy(before, match)
   const without = gone.reduce((all, one) => withEntry(all, { before: one }), snapshot)

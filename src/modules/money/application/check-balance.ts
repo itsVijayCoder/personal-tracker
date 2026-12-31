@@ -1,12 +1,11 @@
 import { afterCheck, type CheckProblem } from "@/modules/timeline/domain"
-import type { Change } from "@/shared/commit"
 import { AppError } from "@/shared/errors"
 import { newId } from "@/shared/id"
 import type { UseCase } from "@/shared/use-case"
 import type { BillInput, CheckInput, EntrySaved } from "../domain"
-import { changesFor } from "./acts"
+import { changesOf } from "./acts"
 import { factsOf } from "./facts"
-import type { MoneyPorts, MoneyRows } from "./ports"
+import type { MoneyPorts } from "./ports"
 import { newRow } from "./rows"
 import { nothingStored, storeMoney } from "./store"
 
@@ -39,16 +38,12 @@ export const makeCheckBalance =
     const after = afterCheck(factsOf(stored, today), input, { now, idFor: () => newId() })
     if (typeof after === "string") throw new AppError("conflict", words[after])
     const { acts, check } = after
-    const changes = acts.flatMap((act) => changesFor(stored, act, context))
-    const isEntry = ({ table }: Change<MoneyRows>) => table === "transactions"
     return storeMoney(
       { commit },
       stored,
       {
         changes: [
-          // One table after the other, as each change of table is a statement of its own.
-          ...changes.filter(isEntry),
-          ...changes.filter((change) => !isEntry(change)),
+          ...changesOf(stored, acts, context),
           { op: "insert", table: "balanceChecks", row: { ...newRow(input.id), ...check } },
         ],
         reopens: acts.flatMap((act): BillInput[] =>

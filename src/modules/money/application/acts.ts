@@ -36,11 +36,7 @@ function settled(
 }
 
 /** What is stored for one answer. What a bill becomes is said apart, as the store follows it. */
-export function changesFor(
-  stored: StoredLists,
-  act: CheckAct,
-  context: Context,
-): Change<MoneyRows>[] {
+function changesFor(stored: StoredLists, act: CheckAct, context: Context): Change<MoneyRows>[] {
   switch (act.do) {
     case "pay": {
       const { entry, settles } = act
@@ -68,6 +64,17 @@ export function changesFor(
   }
 }
 
+/** What is stored for some answers, one table after the other, as each run of a table is a statement. */
+export function changesOf(
+  stored: StoredLists,
+  acts: readonly CheckAct[],
+  context: Context,
+): Change<MoneyRows>[] {
+  const changes = acts.flatMap((act) => changesFor(stored, act, context))
+  const isEntry = ({ table }: Change<MoneyRows>) => table === "transactions"
+  return [...changes.filter(isEntry), ...changes.filter((change) => !isEntry(change))]
+}
+
 /** What is stored before an entry of some changes, when a loan gives it. */
 export function beforeEntry(
   stored: StoredLists,
@@ -82,5 +89,5 @@ export function beforeEntry(
   )?.after
   const given = { ...step, pays: pays ?? null }
   const { acts } = beforeGiven(factsOf(stored, context.today), given, known)
-  return acts.flatMap((act) => changesFor(stored, act, context))
+  return changesOf(stored, acts, context)
 }

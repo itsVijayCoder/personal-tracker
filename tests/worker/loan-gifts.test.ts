@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest"
+import { env } from "cloudflare:workers"
+import { describe, expect, it, vi } from "vitest"
 import { withPaid } from "../../src/modules/entry/domain/offers"
 import { billsAsked, billOn, type Entry, type EntryInput } from "../../src/modules/money/domain"
 import { type MoneySnapshot, project, safeToSpend } from "../../src/modules/timeline/domain"
@@ -420,6 +421,37 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
     expect(items.some(({ item }) => item.name === "Payment B")).toBe(true)
   })
 
+  it("is shown as it is stored when an older entry becomes it, before the job has run", async () => {
+    // Entered yesterday morning, before somebody looked at the loan and before what was due then.
+    const start = startOf("Main bank", "2027-06-05")
+    const toSavings = { ...gift, toAccountId: savings }
+    const looked = { date: day, checkedAt: Date.parse(`${day}T08:00:00Z`) }
+    const app = await openedOn(open, {
+      ...start,
+      items: start.items?.map((one) => (one.id === gift.id ? toSavings : one)) ?? [],
+      balanceChecks: (start.balanceChecks ?? []).map((one) =>
+        one.accountId === loan ? { ...one, ...looked } : one,
+      ),
+      settlements: [settlementRow("From the loan", day, { result: "reopened" })],
+    })
+    const now = app.clock.now
+    app.clock.now = Date.parse(`${day}T06:00:00Z`)
+    const old = given({ accountId: bank, toAccountId: savings })
+    await app.saveEntry(old)
+    const before = typed(app, old)
+    app.clock.now = now
+    const snapshot = await app.snapshot()
+    const input = { ...old, version: 1, accountId: loan }
+    const match = {
+      ...{ id: gift.id, item: toSavings, due: day, amount: 200_00, replaces: [] },
+      ...{ asks: true, isOn: true, isAlike: true },
+    }
+    const entry = { ...before, accountId: loan }
+    const shown = withPaid(snapshot, { entry, before, match, paysBill: undefined })
+    await answer(app, input)
+    expect(said(shown)).toEqual(await says(app))
+  })
+
   it("is shown in Add as it is stored", async () => {
     const app = await openedOn(open, startOf("Main bank", "2027-06-05"))
     await app.assumeBills()
@@ -436,4 +468,23 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
     await answer(app, input)
     expect(said(shown)).toEqual(await says(app))
   })
+})
+
+it("stores a busy day before what a loan gave within the statements of one request", async () => {
+  const [, open] = moneyWorlds[0]
+  const start = startOf("Main bank", "2027-06-05")
+  const many = Array.from({ length: 24 }, (_item, index) =>
+    transfer(`Part ${String(index)}`, "Main bank", "Bike loan", 10_00),
+  )
+  const app = await openedOn(open, {
+    ...start,
+    items: [...(start.items ?? []), ...many],
+    settlements: [settlementRow("From the loan", day, { result: "reopened" })],
+  })
+  const batch = vi.spyOn(env.DB, "batch")
+  await answer(app, given({ paysBill: "2026-12-01" }))
+  const sent = batch.mock.calls.reduce((sum, [statements]) => sum + statements.length, 0)
+  batch.mockRestore()
+  expect((await app.snapshot()).assumed.length).toBeGreaterThan(24)
+  expect(sent).toBeLessThanOrEqual(25)
 })
