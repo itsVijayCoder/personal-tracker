@@ -474,6 +474,8 @@ it("changes an entry into a gift as if it was deleted and the gift entered", tim
 const corrected = fc.record({
   ...{ amount: hundreds(6), isAsPlanned: fc.boolean(), isForBill: fc.boolean() },
   date: fc.integer({ min: 0, max: 8 }).map((ago) => addDays(today, -ago)),
+  /** No interest, and only the bank and Ravi pay. Then an answer can lower no figure. */
+  isPlain: fc.constantFrom(true, true, false),
 })
 
 it("answers about what it took as given as if that entry was changed", time, async () => {
@@ -484,7 +486,11 @@ it("answers about what it took as given as if that entry was changed", time, asy
       // One that the app takes as made on its day.
       const to = ["Everyday card", "Main bank"].includes(first.to) ? first.to : "Savings"
       const gift = { ...first, to, from: "Bike loan" as const, waits: false }
-      const draw = { ...all, gifts: [{ ...gift, to }, ...rest] }
+      const others = all.others.map((one) =>
+        typed.isPlain && one.from === "Savings" ? { ...one, from: "Main bank" as const } : one,
+      )
+      const costs = typed.isPlain ? null : all.costs
+      const draw = { ...all, others, costs, gifts: [{ ...gift, to }, ...rest] }
       const amount = typed.isAsPlanned ? gift.amount : typed.amount
       const ends = async (how: "answered" | "changed", hasJobRun: boolean) => {
         const app = await openMoney(startOf(draw))
