@@ -1,12 +1,14 @@
 import { SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime"
-import { describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it } from "vitest"
 import { page, userEvent } from "vitest/browser"
 import { closeApp } from "@/client/changes"
 import { useEntryScreen } from "@/client/stores/entry"
 import { useNotice } from "@/client/stores/notice"
+import { useAnswerOfToday } from "@/client/use-answer"
 import { setPreferences } from "@/components/preferences/preferences"
 import { moneyContracts as routes } from "@/modules/money/domain"
 import { AllEntries } from "@/modules/money/ui"
+import { type MoneySnapshot, safeToSpend, timelineContracts } from "@/modules/timeline/domain"
 import {
   accountRow,
   categoryOf,
@@ -14,6 +16,8 @@ import {
   checkRow,
   entryRow,
   idOf,
+  itemRow,
+  settlementRow,
   startCategories,
 } from "../../../../tests/fixtures/lists"
 import {
@@ -300,5 +304,87 @@ describe("an entry that is opened", () => {
       .element(page.getByRole("alert").first())
       .toHaveTextContent("This was deleted somewhere else in the meantime.")
     await amountIs("₹1,400")
+  })
+})
+
+describe("an entry of long ago", () => {
+  // The bank gave ₹900 in October for what the loan gives Savings each month. Nobody paid the ₹500 yet
+  // that wait since yesterday.
+  const due = "2026-10-05"
+  const [loan, savings] = [idOf("Bike loan"), idOf("Savings")]
+  const last = "ffffffff-ffff-4fff-bfff-ffffffffffff"
+  const move = { entryKind: "move", label: "move" } as const
+  const lent = entryRow("Lent", {
+    ...{ kind: "move", note: "Lent", accountId: bank, toAccountId: savings, amount: 900_00 },
+    ...{ date: due, itemId: idOf("Monthly") },
+  })
+  screenForEach({
+    balanceChecks: [
+      ...["Everyday card", "Cash", "Savings", "Ravi"].map((name) => checkRow(name, 0)),
+      checkRow("Main bank", 20_000_00, { date: "2026-09-25" }),
+      checkRow("Bike loan", -1_200_00, { date: "2026-09-25" }),
+    ],
+    transactions: [lent],
+    items: [
+      itemRow("Monthly", {
+        ...{ ...move, accountId: loan, toAccountId: savings, amount: 900_00, startsOn: due },
+      }),
+      // Of one day the first one by its id takes what is owed, so this one comes last.
+      itemRow("Waits", {
+        ...{ id: last, seriesId: last },
+        ...{ ...move, toAccountId: loan, rule: { repeats: "once" }, startsOn: "2026-12-24" },
+      }),
+      itemRow("Loan payment", {
+        ...{ entryKind: "move", label: "loan", rateBps: 0, toAccountId: loan, amount: 1_000_00 },
+        ...{ rule: { repeats: "month", every: 1, day: 25 }, startsOn: "2026-10-25" },
+      }),
+    ],
+    settlements: [
+      settlementRow("Monthly", due, { transactionId: lent.id }),
+      settlementRow("Waits", "2026-12-24", { itemId: last, result: "reopened" }),
+    ],
+  })
+  beforeEach(async () => {
+    const { clock } = behind.app
+    for (const date of ["2026-11-06", "2026-12-06", "2026-12-25"] as const) {
+      Object.assign(clock, { today: date, now: Date.parse(`${date}T06:30:00Z`) })
+      await behind.app.assumeBills()
+    }
+  })
+
+  /** What Home has, beside the list. */
+  function Safe() {
+    const home = useAnswerOfToday(timelineContracts.home, {})
+    return <p data-testid="safe">{home.is === "there" && safeOf(home.data.snapshot)}</p>
+  }
+  const safeOf = (snapshot: MoneySnapshot) => String(safeToSpend(snapshot).raw / 100)
+  const says = (amount: string) =>
+    expect.poll(() => page.getByTestId("safe").query()?.textContent).toBe(amount)
+
+  it("is shown as the server says, which knows the date that it paid", async () => {
+    const { promise: held, resolve: answer } = Promise.withResolvers<undefined>()
+    behind.server.on(routes.saveEntry, async (input) => {
+      await held
+      return behind.app.saveEntry(input)
+    })
+    open(
+      <SearchParamsContext value={new URLSearchParams()}>
+        <Safe />
+        <AllEntries />
+      </SearchParamsContext>,
+    )
+    // Beside the ₹10,000 that always stay.
+    await says("6100")
+    await press(/Lent/)
+    await press(/^From /)
+    const from = page.getByRole("group", { name: "From", exact: true })
+    await userEvent.click(from.getByRole("button", { name: /^Bike loan/ }).first())
+    await press("Save changes")
+    // Until the answer the ₹500 are taken as over.
+    await says("7000")
+    answer(undefined)
+    await gone("Change entry")
+    await says("6500")
+    expect(safeOf(await behind.app.snapshot())).toBe("6500")
   })
 })
