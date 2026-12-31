@@ -753,7 +753,11 @@ it.each(parts)("costs the same on the slider as on the horizon, %s of 8", async 
     // What comes and goes, often on one day, and also on that of the payment.
     moves: fc.array(
       fc.record({
-        ...{ isPaid: fc.boolean(), other: fc.constantFrom("bank", "savings") },
+        // Paid to it, or given by it: to another account, or for something that it pays itself.
+        ...{
+          way: fc.constantFrom("paid", "given", "spent"),
+          other: fc.constantFrom("bank", "savings"),
+        },
         ...{ amount: rupees(1, 5_000), id: fc.uuid() },
         startsOn: fc.constantFrom<DateKey>("2027-01-10", "2027-01-10", "2027-01-20", "2027-02-05"),
       }),
@@ -781,12 +785,13 @@ it.each(parts)("costs the same on the slider as on the horizon, %s of 8", async 
               ...{ amount: 90_000_00, startsOn: "2027-02-05" },
             }),
           ),
-          ...moves.map(({ id, isPaid, other, amount, startsOn }) => ({
+          ...moves.map(({ id, way, other, amount, startsOn }) => ({
             item: payment({
               ...{ id, seriesId: id, label: "move", rule: { repeats: "once" }, amount, startsOn },
-              ...(isPaid
+              ...(way === "paid"
                 ? { accountId: other, toAccountId: loanId }
-                : { accountId: loanId, toAccountId: other }),
+                : { accountId: loanId, toAccountId: way === "given" ? other : null }),
+              ...(way === "spent" && { entryKind: "out", label: "bill" }),
             }),
             settlements: [],
           })),

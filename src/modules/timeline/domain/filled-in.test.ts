@@ -94,6 +94,9 @@ describe("an amount that the app fills in", () => {
 
   it.each<[string, Filled, Way]>([
     ["a loan, the other way round", { fills: loan }, moved(loan, bank)],
+    ["a loan, as income of it", { fills: loan }, by("in", loan)],
+    ["a loan, as a refund to it", { fills: loan }, by("back", loan)],
+    ["a loan, as spending from it", { fills: loan }, by("out", loan)],
     ["a card, the other way round", { fills: card }, moved(card, bank)],
     ["all that is open, the other way round", { fills: ravi }, moved(bank, ravi)],
     ["all that is open, with another friend", { fills: ravi }, moved(meena, bank)],

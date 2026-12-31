@@ -62,6 +62,10 @@ const betweenLoans = {
   ...({ entryKind: "move", label: "move", categoryId: null } as const),
   ...{ accountId: idOf("Bike loan"), toAccountId: idOf("Car loan") },
 }
+const income = {
+  ...({ entryKind: "in", label: "income", categoryId: categoryOf("Salary").id } as const),
+  toAccountId: null,
+}
 const once = { rule: { repeats: "once" } } as const
 const onItsDay = "Money between two loans is recorded on the day it moves."
 
@@ -182,6 +186,19 @@ describe.each(moneyWorlds)("what repeats, in %s", (_, open) => {
       const change = { ...input, version: row?.version ?? 0, ...betweenLoans, ...once }
       expect(await refusal(app.saveItem(change))).toBe(onItsDay)
       expect(await rowsOf("Internet")).toEqual([row])
+    })
+
+    it.each<[string, Partial<ItemInput>]>([
+      ["a bill that it pays", { entryKind: "out", label: "bill", accountId: loan }],
+      ["income of it", { ...income, accountId: loan }],
+      ["a transfer from it", { ...betweenLoans, toAccountId: bank }],
+      ["a transfer to it", { ...betweenLoans, accountId: bank, toAccountId: loan }],
+      ["what it pays to a card", { ...betweenLoans, toAccountId: card }],
+      ["what it pays to a person", { ...betweenLoans, toAccountId: idOf("Ravi") }],
+    ])("is all that a loan has no plan for: %s is stored", async (_case, change) => {
+      await app.saveItem(newItem(change))
+      await app.saveItem(newItem({ ...change, ...once }))
+      expect(await rowsOf("Internet")).toHaveLength(2)
     })
 
     it("is changed by nobody where it is planned already, and can be ended", async () => {
