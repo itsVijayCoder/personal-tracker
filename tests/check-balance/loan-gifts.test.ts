@@ -4,6 +4,7 @@ import { withPaid } from "../../src/modules/entry/domain/offers"
 import { billOn, billsAsked, type Entry, isBetweenLoans } from "../../src/modules/money/domain"
 import {
   cappedBy,
+  debtOf,
   type Item,
   type MoneySnapshot,
   project,
@@ -244,12 +245,13 @@ async function record(app: MoneyApp, { from, amount: most, due, answer }: Drawn[
   return saved
 }
 
-/** No payment took more than was owed. */
-const isInNoCredit = ({ accounts }: MoneySnapshot, what: string) => {
-  for (const { account, balance } of accounts) {
-    if ([loan, other].includes(account.id))
-      expect(balance, `${what}, ${account.name}`).toBeLessThanOrEqual(0)
-  }
+/** No payment took more than was owed, and Plan says what is. */
+const isInNoCredit = (now: MoneySnapshot, what: string) => {
+  const owed = now.accounts
+    .filter(({ account }) => [loan, other].includes(account.id))
+    .map(({ balance }) => 0 - balance)
+  expect(Math.min(...owed), what).toBeGreaterThanOrEqual(0)
+  expect(debtOf(now).left, what).toBe(owed.reduce((sum, one) => sum + one, 0))
 }
 
 /**

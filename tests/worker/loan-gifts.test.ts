@@ -2,7 +2,13 @@ import { env } from "cloudflare:workers"
 import { describe, expect, it, vi } from "vitest"
 import { withPaid } from "../../src/modules/entry/domain/offers"
 import { billsAsked, billOn, type Entry, type EntryInput } from "../../src/modules/money/domain"
-import { type MoneySnapshot, project, safeToSpend } from "../../src/modules/timeline/domain"
+import {
+  debtOf,
+  type MoneySnapshot,
+  payoffWith,
+  project,
+  safeToSpend,
+} from "../../src/modules/timeline/domain"
 import type { DateKey } from "../../src/shared/date"
 import { newId } from "../../src/shared/id"
 import {
@@ -223,6 +229,10 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
     const now = await says(app)
     expect(said(shown)).toEqual(now)
     expect(now).toEqual(before)
+    // A74: nothing is left of the plan, and the loan still has its page and its place in Plan.
+    const paid = await app.snapshot()
+    expect(debtOf(paid).loans).toMatchObject([{ id: loan, owed: 200_00 }])
+    expect(payoffWith(paid, 0)).toMatchObject({ ends: "on", date: "2027-06-05" })
     await app.assumeBills()
     expect(await says(app)).toEqual(now)
     await app.undo(saved)

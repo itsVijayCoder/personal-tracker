@@ -64,12 +64,15 @@ function othersIn({ accounts, items, today }: Facts, until: DateKey) {
       .filter(({ item }) => !isFromPerson(item, sides))
       .flatMap((state) => {
         const { entryKind: kind, accountId, toAccountId, amount, rule, endsOn } = state.item
-        const change = changeOf({ kind, accountId, toAccountId, amount }, loanId)
         const dates = openOccurrences(state, today, until)
         const last = rule.repeats !== "once" && endsOn === null ? dates.at(-1) : undefined
         return dates
           .filter(({ due }) => due > today)
-          .map((date) => ({ on: date.on, change, ...(date === last && { goesOn: true }) }))
+          .map((date) => ({
+            on: date.on,
+            change: changeOf({ kind, accountId, toAccountId, amount }, loanId),
+            ...(date === last && { goesOn: true }),
+          }))
       })
       .sort((a, b) => (a.on === b.on ? a.change - b.change : a.on < b.on ? -1 : 1))
 }
