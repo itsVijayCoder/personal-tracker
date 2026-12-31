@@ -42,17 +42,19 @@ const plan = fc.record({
   happened: fc.boolean(),
 })
 type Plan = typeof plan extends fc.Arbitrary<infer T> ? T : never
+/** Often nothing, so that what leaves the savings is often more than there is. */
+const opening = fc.oneof({ weight: 2, arbitrary: fc.constant(0) }, fc.integer({ min: 0, max: 40 }))
 const drawn = fc.record({
-  openings: fc.tuple(fc.integer({ min: 0, max: 40 }), fc.integer({ min: 0, max: 40 })),
+  openings: fc.tuple(opening, opening),
   plans: fc.array(plan, { minLength: 1, maxLength: 5 }),
   /** What somebody says later, of one of the payments or of a goal. */
   later: fc.array(
     fc.record({
-      says: fc.constantFrom("not made", "another amount", "another amount", "holds"),
+      says: fc.constantFrom("not made", "not made", "another amount", "another amount", "holds"),
       which: fc.nat(9),
       amount: fc.oneof(fc.constant(0), { weight: 2, arbitrary: fc.integer({ min: 1, max: 50 }) }),
     }),
-    { minLength: 1, maxLength: 3 },
+    { minLength: 2, maxLength: 5 },
   ),
 })
 type Drawn = typeof drawn extends fc.Arbitrary<infer T> ? T : never

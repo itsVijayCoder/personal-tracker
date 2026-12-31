@@ -64,15 +64,20 @@ const days = fc.oneof(
 )
 const as = <const T>(what: T) => fc.constant(what)
 const plan = fc.record({ do: as("plan"), amount, isBack, who, mine, in: fc.nat(6) })
+const pay = fc.record({ do: as("pay"), amount, isBack, who, mine, isFor: fc.boolean() })
+/** All that is open, or what is left of a plan, as the app filled it in. */
+const fill = fc.record({ do: as("fill"), who, which, isAll: fc.boolean(), isOld })
+/** It repeats, or does not any more, and nothing else. */
+const repeat = fc.record({
+  ...{ do: as("change"), which, isOld: as(false), mine: as(null), amount: as(null) },
+  ...{ in: maybe(fc.nat(9)), who: as(null), isTurned: as(false), repeats: as("other") },
+  isByFriend: as(false),
+})
 const step = fc.oneof(
   { weight: 5, arbitrary: plan },
   { weight: 1, arbitrary: fc.record({ do: as("lend"), amount, isTo, who, in: fc.nat(6) }) },
-  {
-    weight: 7,
-    arbitrary: fc.record({ do: as("pay"), amount, isBack, who, mine, isFor: fc.boolean() }),
-  },
-  /** All that is open, or what is left of a plan, as the app filled it in. */
-  { weight: 4, arbitrary: fc.record({ do: as("fill"), who, which, isAll: fc.boolean(), isOld }) },
+  { weight: 7, arbitrary: pay },
+  { weight: 4, arbitrary: fill },
   /** All that is open, as the app filled it in, for a day to come. */
   { weight: 2, arbitrary: fc.record({ do: as("fill ahead"), who, in: fc.nat(6), isOld }) },
   /** An amount, or somebody else, or another account of mine. */
@@ -99,15 +104,7 @@ const step = fc.oneof(
       isByFriend: fc.constantFrom(false, false, false, false, true),
     }),
   },
-  /** It repeats, or does not any more, and nothing else. */
-  {
-    weight: 3,
-    arbitrary: fc.record({
-      ...{ do: as("change"), which, isOld: as(false), mine: as(null), amount: as(null) },
-      ...{ in: maybe(fc.nat(9)), who: as(null), isTurned: as(false), repeats: as("other") },
-      isByFriend: as(false),
-    }),
-  },
+  { weight: 3, arbitrary: repeat },
   { weight: 2, arbitrary: fc.record({ do: as("skip"), which }) },
   { weight: 4, arbitrary: fc.record({ do: as("undo"), back: fc.nat(9) }) },
   { weight: 1, arbitrary: fc.record({ do: as("even"), who }) },
@@ -118,6 +115,30 @@ const step = fc.oneof(
   },
   { weight: 4, arbitrary: fc.record({ do: as("days"), days }) },
 )
+
+/** What seldom comes by chance: a part is paid, and then an old screen is used, or it repeats twice. */
+const oldChange = fc.record({
+  ...{ do: as("change"), which, isOld: as(true), mine: as(null), amount: as(null) },
+  ...{ in: maybe(fc.nat(9)), who: as(null), isTurned: as(true), repeats: as(null) },
+  isByFriend: as(false),
+})
+const steps = fc
+  .array(
+    fc.oneof(
+      { weight: 12, arbitrary: fc.tuple(step) },
+      { weight: 1, arbitrary: fc.tuple(pay, oldChange) },
+      {
+        weight: 1,
+        arbitrary: fc.tuple(
+          pay,
+          fill.map((one) => ({ ...one, isOld: true })),
+        ),
+      },
+      { weight: 1, arbitrary: fc.tuple(repeat, repeat) },
+    ),
+    { minLength: 3, maxLength: 12 },
+  )
+  .map((all) => all.flat())
 
 interface Sides {
   accountId: string
@@ -305,7 +326,7 @@ it("what is planned to pay somebody back is what the books say", time, async ({ 
     fc.property(
       fc.constantFrom(-3_000_00, -3_000_00, 3_000_00, 0),
       plan,
-      fc.array(step, { minLength: 3, maxLength: 14 }),
+      steps,
       async (open, first, others) => {
         const app = await openMoney({
           settings: [settingsRow({ trackingSince: "2026-12-10" })],
