@@ -135,9 +135,12 @@ export function nextPayment(
   loanId: string,
 ): { date: DateKey; amount: Paise; payerId: string } | null {
   const { items, today } = facts
-  // Something else may clear it before, and what it gives later is paid back after that.
-  const gives = items.filter(({ item }) => item.accountId === loanId)
-  const days = [today, ...gives.flatMap((one) => nextOpen(one, today) ?? [])]
+  // Something else may clear it before, and what it gives later is paid back after that. What it
+  // gives again and again may be cleared each time, so that is followed for a year.
+  const gives = items
+    .filter(({ item }) => item.accountId === loanId)
+    .flatMap((one) => nextOpen(one, today) ?? [])
+  const days = [today, ...gives, ...gives.map((day) => addMonths(day, 12))]
   // Months that are paid already can lie before it.
   const until = paymentsOf(items, loanId)
     .flatMap((payment) => days.flatMap((day) => nextOpen(payment, day) ?? []))

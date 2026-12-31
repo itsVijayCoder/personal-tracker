@@ -133,6 +133,23 @@ describe("the next payment of a loan", () => {
     expect(nextPayment(facts, "loan")).toEqual({
       ...{ date: "2027-02-05", amount: 200_00, payerId: "bank" },
     })
+    // The same when it is borrowed each month: what is paid on the 3rd has the ₹200 of the 1st as well.
+    const monthly = {
+      ...facts,
+      items: facts.items.map((state) => {
+        const { id } = state.item
+        if (id === "extra")
+          return {
+            ...state,
+            item: { ...state.item, amount: 1_200_00, startsOn: "2027-01-03" as const },
+          }
+        const rule = payment().rule
+        return id === "again"
+          ? { ...state, item: { ...state.item, startsOn: "2027-01-01" as const, rule } }
+          : state
+      }),
+    }
+    expect(nextPayment(monthly, "loan")).toMatchObject({ date: "2027-02-05", amount: 200_00 })
     const { items } = facts
     const cleared = { ...facts, items: items.filter(({ item: { id } }) => id !== "again") }
     expect(nextPayment(cleared, "loan")).toBeNull()
