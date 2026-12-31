@@ -7,6 +7,7 @@ import {
   cardRow,
   categoryRow,
   checkRow,
+  formOf,
   idOf,
   itemRow,
   personRow,
@@ -210,6 +211,16 @@ describe("what was filled in to pay somebody back", () => {
     const now = { lists: await app.lists(), snapshot: await app.snapshot() }
     expect(toEntry(withDebt(all, now))).toMatchObject({ amount: 970_00, fills: ravi })
     expect(toEntry(withDebt(plan, now))).toMatchObject({ amount: 600_00, fills: planned.id })
+  })
+
+  it("is nothing once the plan was turned round on another device", async () => {
+    const { app, lists: there, snapshot: before } = await factsOf()
+    const plan = draftForPlan(itemIn(before), { id: idOf("plan"), today })
+    const turned = { accountId: bank, toAccountId: ravi }
+    await app.saveItem({ ...formOf(planned, planned.startsOn), ...turned })
+    const now = { lists: await app.lists(), snapshot: await app.snapshot() }
+    expect(itemIn(now.snapshot)).toMatchObject({ ...turned, amount: 1_000_00, since: null })
+    expect(missing(withDebt(plan, now), there, today)).toBe("Enter an amount")
   })
 
   it("is no more than is owed on the loan that it goes to", async () => {

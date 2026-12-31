@@ -1,9 +1,9 @@
-import { changeOf, countsAfter, type Entry } from "@/modules/money/domain"
+import { changeOf, countsAfter, type Entry, paysTheSame } from "@/modules/money/domain"
 import type { DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 import { cappedBy } from "./check-rows"
 import { paymentsOf } from "./item"
-import { amountDue } from "./movements"
+import { amountDue, sidesIn } from "./movements"
 import { isSameWay } from "./paying-back"
 import type { MoneySnapshot } from "./snapshot"
 import { accountsAfter } from "./with-entry"
@@ -24,23 +24,27 @@ export interface Filled {
 /** All of it, whatever a loan can take. Null when the entry does not pay that. */
 function allOf(facts: MoneySnapshot, entry: Entry, { fills, due, instead }: Filled): Paise | null {
   const { accounts, items } = facts
+  const { isPerson } = sidesIn(facts)
   const state = accounts.find(({ account }) => account.id === fills)
-  if (state?.account.holder === "me") {
-    if (entry.toAccountId !== fills) return null
-    // Whoever knows what a card or any other account needs looks at that.
-    if (state.account.loan === null) return entry.amount
-    return (instead ?? paymentsOf(items, fills)[0]?.item)?.amount ?? null
-  }
-  if (instead) return instead.amount
+  const own = state?.account.holder === "me" ? state.account : null
+  if (own !== null && entry.toAccountId !== fills) return null
+  // Whoever knows what a card or any other account needs looks at that.
+  if (own?.loan === null) return entry.amount
+  if (instead) return paysTheSame(instead, entry, isPerson) ? instead.amount : null
+  if (own !== null) return paymentsOf(items, fills)[0]?.item.amount ?? null
   if (state !== undefined) {
     const way = changeOf({ ...entry, amount: 1 }, fills)
     return way * state.balance < 0 ? Math.abs(state.balance) : null
   }
   const item = items.find((one) => one.item.id === fills)?.item
-  if (item === undefined) return null
+  if (item?.entryKind !== entry.kind) return null
   if (item.since !== null) return isSameWay(facts, item, entry) ? item.amount : null
-  // For no date of it, it is still what was planned. What is owed now is what was left after a payment
-  // that the figure had already.
+  // For no date of it, whoever pays it into an account of yours pays what was planned.
+  const { kind, toAccountId: to } = entry
+  const isAnybodys = due === undefined && to !== null && !isPerson(to)
+  const isBound = (id: string) => !isAnybodys && isPerson(id)
+  if (!paysTheSame({ ...item, kind }, entry, isBound)) return null
+  // What is owed now is what was left after a payment that the figure had already.
   const isIn = accounts.some(
     ({ account, check }) => account.id === entry.toAccountId && !countsAfter(check, entry),
   )

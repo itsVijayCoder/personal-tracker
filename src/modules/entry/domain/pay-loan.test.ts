@@ -5,6 +5,7 @@ import type { DateKey } from "@/shared/date"
 import {
   accountRow,
   checkRow,
+  formOf,
   idOf,
   itemRow,
   personRow,
@@ -337,6 +338,28 @@ describe("an amount that the app filled in for a loan", () => {
     expect(amountOf(now)).toBe(3_000_00)
     await save(now)
     expect(await holds()).toMatchObject({ bike: 0 })
+  })
+
+  it("is nothing once what was planned besides goes to another loan", async () => {
+    const extra = itemRow("Something extra", {
+      ...{ entryKind: "move", label: "move", accountId: bank, toAccountId: bike },
+      ...{ seriesId: idOf("extra"), amount: 6_000_00, startsOn: "2027-01-04" },
+      rule: { repeats: "once" },
+    })
+    const { app, figures, save, settle, shown } = await owing(9_000_00, "2027-01-04", [extra])
+    const draft = await shown(await settle("2027-01-04", 6_000_00, extra.id))
+    const { lists, snapshot } = await figures()
+    const sent = sendingOf(draft, lists, snapshot)
+    if (sent.as !== "settle") throw new Error(sent.as)
+    const bySomebody = await shown(draft, from(ravi))
+    await app.saveItem({ ...formOf(extra, extra.startsOn), toAccountId: idOf("Laptop loan") })
+    await expect(app.settle(sent.input)).rejects.toThrow(old)
+    await expect(save(bySomebody)).rejects.toThrow(old)
+    const now = await figures()
+    expect(askedOf(await shown(draft), now.snapshot)).toMatchObject({
+      ...{ offers: [], match: null, answered: "gone" },
+    })
+    expect(missing(await shown(bySomebody), now.lists, "2027-01-04")).toBe("Enter an amount")
   })
 
   it("N38: is nothing once a date is moved ahead and the loan was cleared", async () => {

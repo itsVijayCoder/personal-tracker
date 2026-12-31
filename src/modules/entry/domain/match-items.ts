@@ -186,7 +186,8 @@ export function matchOpened(
 ): Match | Answered | null {
   const { itemId, due } = opened
   const { items, assumed, today } = snapshot
-  if (!paysTheSame(opened, entry, sidesIn(snapshot).isPerson) || entry.date > today) return null
+  const { isPerson } = sidesIn(snapshot)
+  if (!paysTheSame(opened, entry, isPerson) || entry.date > today) return null
   const state = items.find(({ item }) => item.id === itemId)
   if (state === undefined) return "gone"
 
@@ -198,8 +199,9 @@ export function matchOpened(
     return settled.transactionId === entry.id ? "stored" : settled.result
   }
   const [instead] = replaces
-  if (!instead && !openOccurrences(state, today, today).some((one) => one.due === due))
-    return "gone"
+  const isOpen = instead ?? openOccurrences(state, today, today).some((one) => one.due === due)
+  // It may go elsewhere by now.
+  if (!isOpen || !paysTheSame({ ...item, kind: item.entryKind }, entry, isPerson)) return "gone"
   const amount = filledIn(snapshot, entry, { fills: itemId, due, instead })
   if (!amount) return "cleared"
   const on = { asks: true, isOn: true, isAlike: isAlike(entry.amount, amount) }
