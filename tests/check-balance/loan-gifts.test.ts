@@ -3,6 +3,8 @@ import { expect, it } from "vitest"
 import { withPaid } from "../../src/modules/entry/domain/offers"
 import { billOn, billsAsked, type Entry } from "../../src/modules/money/domain"
 import {
+  amountDue,
+  cappedBy,
   filledIn,
   type Item,
   type MoneySnapshot,
@@ -53,24 +55,32 @@ const drawn = fc.record({
     }),
     { minLength: 1, maxLength: 3 },
   ),
-  gifts: fc.array(
-    fc.record({
-      to: fc.constantFrom(
-        ...["Everyday card", "Everyday card", "Savings", "Meena", "Main bank"],
-        ...["Car loan", "Car loan"],
-      ),
-      ...{ amount: hundreds(5), due: lately, waits: fc.constantFrom(true, true, false) },
-      answer: fc.record({
-        onItsDay: fc.boolean(),
-        isForBill: fc.boolean(),
-        /** To the other loan: an amount that somebody typed, up to all that is owed on it. */
-        isTyped: fc.boolean(),
-        isUndone: fc.constantFrom(false, false, true),
-        isSeen: fc.boolean(),
+  gifts: fc
+    .array(
+      fc.record({
+        /** The other loan can give too, also while the first is to pay it. */
+        from: fc.constantFrom("Bike loan", "Bike loan", "Bike loan", "Car loan"),
+        to: fc.constantFrom(
+          ...["Everyday card", "Everyday card", "Savings", "Meena", "Main bank"],
+          ...["the other loan", "the other loan"],
+        ),
+        ...{ amount: hundreds(5), due: lately, waits: fc.constantFrom(true, true, false) },
+        answer: fc.record({
+          onItsDay: fc.boolean(),
+          isForBill: fc.boolean(),
+          /** To the other loan: an amount that somebody typed, up to all that is owed on it. */
+          isTyped: fc.boolean(),
+          isUndone: fc.constantFrom(false, false, true),
+          isSeen: fc.boolean(),
+        }),
       }),
+      { minLength: 1, maxLength: 2 },
+    )
+    .filter((all) => {
+      // Of two loans that pay each other on one day neither is first.
+      const between = all.filter(({ to }) => to === "the other loan")
+      return new Set(between.map(({ from }) => from)).size < 2
     }),
-    { minLength: 1, maxLength: 2 },
-  ),
   /** What the bank paid to the other loan, and what is owed on that. */
   other: fc.record({ owed: hundreds(12), paid: hundreds(8), due: lately }),
   payer: fc.constantFrom("Main bank", "Savings"),
@@ -127,12 +137,14 @@ function startOf({ owed, first, others, gifts, other, payer, next, costs }: Draw
       ...others.map(({ from, amount, due }, index) =>
         once(nameOf("Payment", index), from, "Bike loan", amount, due),
       ),
-      ...gifts.map(({ to, amount, due }, index) =>
+      ...gifts.map(({ from, to, amount, due }, index) => {
+        const name = nameOf("Gift", index)
         // What pays Meena back is told by what is open with her, not by its date.
-        isBack({ to }, index)
-          ? { ...once(nameOf("Gift", index), "Bike loan", to, amount, due), since: 1 }
-          : once(nameOf("Gift", index), "Bike loan", to === "Meena" ? "Savings" : to, amount, due),
-      ),
+        if (isBack({ to }, index)) return { ...once(name, "Bike loan", to, amount, due), since: 1 }
+        const theOther = from === "Car loan" ? "Bike loan" : "Car loan"
+        const goesTo = to === "Meena" ? "Savings" : to === "the other loan" ? theOther : to
+        return once(name, from, goesTo, amount, due)
+      }),
       once("To the other", "Main bank", "Car loan", other.paid, other.due),
       itemRow("Car payment", {
         ...{ entryKind: "move", label: "loan", rateBps: 0, startsOn: "2027-06-15" },
@@ -167,7 +179,7 @@ const said = (snapshot: MoneySnapshot) => [
  */
 async function give(
   app: MoneyApp,
-  { id: itemId, amount: planned, toAccountId }: Item,
+  { id: itemId, amount: planned, accountId, toAccountId }: Item,
   {
     due,
     onItsDay,
@@ -181,7 +193,7 @@ async function give(
   const taken = state.settlements.find(({ date }) => date === due)?.transactionId
   const replaces = snapshot.assumed.filter(({ id }) => id === taken)
   const about = {
-    ...{ id: newId(), kind: "move" as const, accountId: loan, toAccountId, note: "" },
+    ...{ id: newId(), kind: "move" as const, accountId, toAccountId, note: "" },
     ...{ date: onItsDay ? due : today, categoryId: null },
     ...{ beforeCheck: false, toBeforeCheck: false },
   }
@@ -189,12 +201,13 @@ async function give(
     ...{ enteredAt: app.clock.now, itemId: null, goalId: null },
     ...{ assumed: false, nextBill: false, notForBill: false },
   }
-  const isFilled = toAccountId === other && !isTyped
+  const isToLoan = toAccountId === other || toAccountId === loan
+  const isFilled = isToLoan && !isTyped
   const known = { fills: itemId, due, instead: replaces[0] }
-  const held = snapshot.accounts.find(({ account }) => account.id === other)?.balance ?? 0
-  const owed = replaces.reduce((sum, one) => sum + one.amount, 0 - held)
-  const most = toAccountId === other ? Math.min(planned, owed) : planned
-  const amount = isFilled ? filledIn(snapshot, { ...about, ...now, amount: planned }, known) : most
+  const whole = { ...about, ...now, amount: planned }
+  const amount = isFilled
+    ? filledIn(snapshot, whole, known)
+    : cappedBy(snapshot, whole, replaces[0]).amount
   if (amount === null || amount === 0) return null
   const payment = { ...about, amount }
   const entry: Entry = { ...payment, ...now }
@@ -219,7 +232,7 @@ async function give(
     ? await app.saveEntry({ ...input, fills: itemId })
     : await app.settle({ itemId, date: due, result: "paid", entry: input })
   expect(said(await app.snapshot()), "as Add shows it").toEqual(said(shown))
-  return saved
+  return { saved, amount }
 }
 
 /**
@@ -247,19 +260,24 @@ it("leaves no day with less once somebody says that a loan gave something", time
         app.clock.now += 60_000
         // The job settles what time has, and opens what has to be asked, with or without an answer.
         const byNow = (facts: MoneySnapshot) => withTimePassed(facts, app.clock.now)
-        const stored = await app.snapshot()
-        const facts = byNow(stored)
+        const facts = byNow(await app.snapshot())
         const state = facts.items.find(({ item }) => item.name === `Gift ${String(index)}`)
         if (state === undefined) throw new Error("not planned")
+        // One that found nothing to pay on the other loan was closed with what that one gave.
+        if (state.settlements.some(({ result }) => result === "skipped")) continue
         const before = said(facts)
         // What was taken as made on its day is a correction when it names another one.
-        const isTaken = state.settlements.some(({ result }) => result === "paid")
-        const onItsDay = isTaken || answer.onItsDay
-        const isNoLess = (what: string, now: MoneySnapshot, than = before) => {
-          // What somebody types can be more than the horizon counted on.
-          const isOther = state.item.toAccountId === other && answer.isTyped
-          const least = Math.min(...said(now).map((one, day) => one - (than[day] ?? 0)))
-          if (!isOther) expect(least, what).toBeGreaterThanOrEqual(0)
+        const taken = state.settlements.find(({ result }) => result === "paid")?.transactionId
+        const onItsDay = taken !== undefined || answer.onItsDay
+        const assumed = facts.assumed.find(({ id }) => id === taken)
+        const counted = assumed?.amount ?? amountDue(facts, { itemId: state.item.id, due })
+        const isNoLess = (what: string, now: MoneySnapshot, amount: number) => {
+          const least = Math.min(...said(byNow(now)).map((one, day) => one - (before[day] ?? 0)))
+          // To a loan it can be another amount than the horizon counted on, or stand in the place of
+          // a payment of yesterday that the job has not stored.
+          const isToLoan = [loan, other].includes(state.item.toAccountId ?? "")
+          const isAsSaid = amount === counted && (draw.hasJobRun || !isToLoan)
+          if (isAsSaid) expect(least, what).toBeGreaterThanOrEqual(0)
           // No payment took more than was owed.
           for (const { account, balance } of now.accounts) {
             if ([loan, other].includes(account.id))
@@ -268,16 +286,18 @@ it("leaves no day with less once somebody says that a loan gave something", time
         }
         const day = { due, onItsDay, isForBill: answer.isForBill, isTyped: answer.isTyped }
         const checked = answer.isSeen ? await seen(app, state.item) : null
-        const saved = checked ?? (await give(app, state.item, day))
-        if (saved === null) continue
-        // What time has settled by itself leaves the rest to the job, which has not run then.
-        isNoLess("at once", await app.snapshot(), isTaken ? said(stored) : before)
+        const given = checked
+          ? { saved: checked, amount: state.item.amount }
+          : await give(app, state.item, day)
+        if (given === null) continue
+        const { saved, amount } = given
+        isNoLess("at once", await app.snapshot(), amount)
         if (answer.isUndone) {
           await app.undo(saved)
-          isNoLess("after Undo", byNow(await app.snapshot()))
+          isNoLess("after Undo", await app.snapshot(), amount)
         } else {
           await runJob(app)
-          isNoLess("after the job", await app.snapshot())
+          isNoLess("after the job", await app.snapshot(), amount)
         }
       }
     }),

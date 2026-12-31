@@ -364,6 +364,45 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
     expect(now.after).toBeGreaterThanOrEqual(before.after)
   })
 
+  it.each(["00000000-0000-4000-8000-000000000001", "ffffffff-ffff-4fff-8fff-ffffffffffff"])(
+    "has a loan give before another one pays it, whatever comes first, with %s",
+    async (seriesId) => {
+      // The other loan owes ₹1,000 and ₹2,000 more once the bank has them. The first pays it ₹3,000.
+      const other = idOf("Car loan")
+      const start = startOf("Main bank", "2026-12-26")
+      const app = await openedOn(open, {
+        ...start,
+        accounts: [
+          ...(start.accounts ?? []),
+          accountRow("Car loan", { position: 5, typeId: typeOf("Loan").id }),
+        ],
+        balanceChecks: [
+          ...(start.balanceChecks ?? []),
+          checkRow("Car loan", -1_000_00, { date: "2026-12-20", checkedAt: 1 }),
+        ],
+        items: [
+          ...(start.items ?? [])
+            .filter(({ label }) => label === "loan")
+            .map((one) => ({ ...one, rateBps: 1_200, amount: 9_000_00 })),
+          { ...gift, accountId: other, toAccountId: bank, amount: 2_000_00 },
+          { ...transfer("Between", "Bike loan", "Car loan", 3_000_00, today), seriesId },
+          itemRow("Car payment", {
+            ...{ entryKind: "move", label: "loan", rateBps: 0, startsOn: "2027-06-15" },
+            ...{ accountId: savings, toAccountId: other, amount: 500_00 },
+          }),
+        ],
+      })
+      await app.assumeBills()
+      const snapshot = await app.snapshot()
+      const before = said(snapshot)
+      const lighter = project(snapshot, 60).map(({ withAwaited }) => withAwaited)
+      await answer(app, given({ accountId: other, toAccountId: bank, amount: 2_000_00 }))
+      const now = await says(app)
+      expect(now.days).toEqual(lighter)
+      expect(now.before).toBeGreaterThanOrEqual(before.before)
+    },
+  )
+
   it("counts what money for the bank costs, before it is there", async () => {
     // ₹2,000 are owed at 12%, and the payment of today takes all that is.
     const start = startOf("Main bank", today)

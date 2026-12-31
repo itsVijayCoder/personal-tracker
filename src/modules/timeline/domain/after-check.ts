@@ -203,7 +203,8 @@ export function beforeGiven(
   const { facts, passed } = timePassed(arrived(snapshot, { before, after }), now)
   const acts = [
     ...passed
-      .filter(({ entry }) => entry.accountId === loanId || entry.toAccountId === loanId)
+      // What nobody but a person can settle stays so, also when the entry pays the bill it is about.
+      .filter(({ entry, waits }) => waits || [entry.accountId, entry.toAccountId].includes(loanId))
       .filter(({ itemId, due }) => itemId !== pays?.itemId || due !== pays.date)
       .map((one) => settledBy(one, idFor)),
     ...foundNothing(facts, loanId).map(({ itemId, date }): CheckAct => ({
