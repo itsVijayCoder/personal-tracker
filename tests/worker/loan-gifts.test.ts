@@ -2586,6 +2586,51 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
     expect(leftOfPlans(await app.snapshot()).get(plan.id)).toMatchObject({ paid: 0, left: 200_00 })
   })
 
+  it.each(["2026-12-21", "2026-12-23"] as const)(
+    "A92: pays what was planned for Meena on %s once it did not go to Ravi, as if it was entered anew",
+    async (planned) => {
+      const at = (date: DateKey) => Date.parse(`${date}T06:30:00Z`)
+      const meena = personRow("Meena")
+      const plan = {
+        ...transfer("Back to Meena", "Bike loan", "Meena", 200_00, "2026-12-28"),
+        since: at(planned),
+      }
+      const cleared = entryRow("Cleared", {
+        ...{ kind: "move", accountId: bank, toAccountId: loan, amount: 1_000_00 },
+        ...{ categoryId: null, date: "2026-12-21" },
+      })
+      const old = entryRow("To Ravi", {
+        ...{ kind: "move", accountId: savings, toAccountId: ravi, amount: 200_00 },
+        ...{ categoryId: null, date: "2026-12-22", personSince: at("2026-12-22") },
+      })
+      const ends = async (isDeleted: boolean) => {
+        const start = startOf("Main bank", day)
+        const app = await openedOn(open, {
+          ...{ ...start, transactions: [cleared, old] },
+          accounts: [...(start.accounts ?? []), meena],
+          balanceChecks: [
+            ...(start.balanceChecks ?? []),
+            checkRow("Meena", -500_00, { date: "2026-12-20", checkedAt: 1 }),
+          ],
+          items: [...(start.items?.filter(({ label }) => label === "loan") ?? []), plan],
+        })
+        await app.assumeBills()
+        const entry = given({ toAccountId: meena.id, date: "2026-12-22" })
+        if (isDeleted) {
+          await app.removeEntry({ id: old.id, version: 1 })
+          await app.assumeBills()
+          await app.saveEntry(entry)
+        } else await app.saveEntry({ ...entry, id: old.id, version: 1 })
+        const soon = await left(app)
+        await app.assumeBills()
+        return { soon, then: await left(app) }
+      }
+      const changed = await ends(false)
+      expect(changed).toEqual(await ends(true))
+      expect(changed.then.rows.filter((row) => row.includes('"result":"skipped"'))).toHaveLength(1)
+    },
+  )
+
   it("closes a payment beside such an entry only for what the loan gives more", async () => {
     // Two payments wait. One pays the ₹50 that are owed and the ₹200 that are planned for Ravi today,
     // and the other would pay back the ₹100 that went there before that was said.

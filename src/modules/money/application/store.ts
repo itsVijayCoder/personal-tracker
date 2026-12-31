@@ -237,11 +237,10 @@ function anew(
       lists = storedAfter(lists, rows, context.today)
     }
   }
-  const asked = asItIsStored(stored, changes, context)
-  const step = entrySteps(asked).find((one) => one.before !== null && one.after !== null)
+  const step = entrySteps(changes).find((one) => one.before !== null && one.after !== null)
   invariant(step?.after != null, "an entry that is changed")
   const { before, after } = step
-  const said = settlementSteps(asked).find((one) => one.after?.transactionId === after.id)?.after
+  const said = settlementSteps(changes).find((one) => one.after?.transactionId === after.id)?.after
   // Without another date it goes on paying what it paid.
   const pays = said ?? (after.itemId === null ? null : (known?.settlement ?? null))
   const deletes = [...letGo(stored, known, bill, context), entryChange({ before, after: null })]
@@ -249,7 +248,7 @@ function anew(
   const goesOn = [after.accountId, after.toAccountId]
   add(stagesOf(lists, { changes: deletes, goesOn }, context))
   add([jobOn(lists, context)])
-  const enters = enteredIn(lists, { after, pays, changes: asked }, context)
+  const enters = enteredIn(lists, { after, pays, changes }, context)
   add(stagesOf(lists, { changes: enters, reopens }, context))
   return stages
 }
@@ -257,18 +256,20 @@ function anew(
 /** What is stored once somebody did something to the money, with everything that follows from it. */
 function stagesOf(stored: StoredLists, about: ToStore, context: Context): Stage[] {
   const { today } = context
-  const { changes: asked, reopens = [], isSettled = false, goesOn = [] } = about
+  const { reopens = [], isSettled = false, goesOn = [] } = about
+  // As stored, or the rule would know another moment.
+  const changes = asItIsStored(stored, about.changes, context)
   const before = isSettled
     ? []
-    : entrySteps(asked).map((step) => beforeEntry(stored, { step, changes: asked }, context))
-  if (before.some(({ isAnew }) => isAnew)) return anew(stored, about, context)
-  const all = [...before.flatMap(({ changes }) => changes), ...asked]
-  const given = asItIsStored(stored, all, context)
+    : entrySteps(changes).map((step) => beforeEntry(stored, { step, changes }, context))
+  if (before.some(({ isAnew }) => isAnew)) return anew(stored, { ...about, changes }, context)
+  const first = before.flatMap((one) => one.changes)
+  const given = [...asItIsStored(stored, first, context), ...changes]
   const own = [...given, ...reopenedBy(stored, given, reopens, today)]
   const { after, following, ...then } = followersOf(stored, own, today)
   const balances = then.balances.filter(({ accountId }) => !goesOn.includes(accountId))
-  const { changes, reopened } = reopenLeftOver(after, { changes: own, balances }, today)
-  return [{ own: [...own, ...changes], following, reopened }]
+  const opened = reopenLeftOver(after, { changes: own, balances }, today)
+  return [{ own: [...own, ...opened.changes], following, reopened: opened.reopened }]
 }
 
 const takesEntry = ({ op, table }: Change<MoneyRows>) => op === "delete" && table === "transactions"
