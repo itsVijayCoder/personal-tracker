@@ -83,6 +83,10 @@ const drawn = fc.record({
     }),
     { minLength: 1, maxLength: 2 },
   ),
+  /** What the loan is to give on one of the days ahead. */
+  later: fc.option(
+    fc.record({ amount: hundreds(5), on: fc.constantFrom<DateKey>("2026-12-28", "2027-01-10") }),
+  ),
   /** What the bank paid to the other loan, and what is owed on that. */
   other: fc.record({ owed: hundreds(12), paid: hundreds(8), due: lately }),
   payer: fc.constantFrom("Main bank", "Savings"),
@@ -108,7 +112,7 @@ const isRecorded = ({ from, to }: { from: string; to: string }) =>
 const regularName = "Regular"
 
 function startOf(
-  { owed, first, others, gifts, other, payer, next, costs }: Drawn,
+  { owed, first, others, gifts, later, other, payer, next, costs }: Drawn,
   isRegularTaken = false,
 ): Start {
   const look = { date: "2026-12-20", checkedAt: 1 } as const
@@ -173,6 +177,7 @@ function startOf(
         return isBetweenLoans(planned, loans) ? [] : [planned]
       }),
       ...regular.map(({ name, amount, due }) => once(name, "Savings", "Meena", amount, due)),
+      ...(later ? [once("Later", "Bike loan", "Savings", later.amount, later.on)] : []),
       once("To the other", "Main bank", "Car loan", other.paid, other.due),
       itemRow("Car payment", {
         ...{ entryKind: "move", label: "loan", rateBps: 0, startsOn: "2027-06-15" },
@@ -568,7 +573,12 @@ it("answers about what it took as given as if that entry was changed", time, asy
       const isNoLess = (is: readonly number[], than: readonly number[], what: string) => {
         expect(Math.min(...apart(is, than)), what).toBeGreaterThanOrEqual(0 - interest)
       }
-      isNoLess(soon.then, late.then, "than with the job before")
+      // With the job run first, what was paid back stays as it was, so the loan can hold more than was
+      // owed. What it gives later uses that up. Without it, that is paid as it was before the answer.
+      const least = late.then.map((one, day) =>
+        draw.later ? Math.min(one, late.before[day] ?? one) : one,
+      )
+      isNoLess(soon.then, least, "than with the job before")
       // One that waits is worked out on its own day, and pays nothing when nothing was owed then. So it
       // is when the loan gave later than was said, or before its last look, whose figure had that already.
       // Another one pays then what the loan gives since: one that is due today or on one of the next days.

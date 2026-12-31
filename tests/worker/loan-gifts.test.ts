@@ -690,6 +690,28 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
     },
   )
 
+  it("leaves the days ahead as they were when the loan gave less, before the job has run", async () => {
+    // Savings pay back what the loan gave, ₹1,100 in place of ₹1,200. It gives ₹100 more on the 28th,
+    // which the bank pays back on the 5th, as was counted on before.
+    const start = startOf("Main bank", "2027-01-05")
+    const app = await openedOn(open, {
+      ...start,
+      items: [
+        ...(start.items ?? []).filter(({ label }) => label === "loan"),
+        { ...gift, toAccountId: savings, amount: 1_200_00 },
+        transfer("Back", "Savings", "Bike loan", 2_200_00),
+        transfer("Later", "Bike loan", "Savings", 100_00, "2026-12-28"),
+      ],
+    })
+    const before = await says(app)
+    await answer(app, given({ toAccountId: savings, amount: 1_100_00 }))
+    expect(await says(app)).toEqual(before)
+    await app.assumeBills()
+    expect(await says(app)).toEqual(before)
+    const { accounts } = await app.snapshot()
+    expect(accounts.find(({ account }) => account.id === loan)?.balance).toBe(0)
+  })
+
   it("closes nothing for a new note on what paid a friend back, beside a later plan with them", async () => {
     // The loan gave Ravi ₹200 for the first plan. Then ₹200 more were borrowed and planned from the
     // bank, for an earlier day. That entry goes on paying the first plan, whatever is noted on it.
