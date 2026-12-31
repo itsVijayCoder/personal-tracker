@@ -139,7 +139,7 @@ export async function storeTyped(
     ...(await storeMoney(
       { commit },
       stored,
-      { changes, reopens, paid: known?.settlement ?? null, from },
+      { changes, reopens, known, bill: input.bill, from },
       context,
     )),
     forGoal: putIntoGoal(stored, after),

@@ -1,10 +1,12 @@
-import type { AnyRows, Change } from "@/shared/commit"
-import type { StoredSettlement } from "@/modules/timeline/domain"
+import { settledBy, timePassed } from "@/modules/timeline/domain"
+import { type AnyRows, type Change, stampAll } from "@/shared/commit"
 import type { DateKey } from "@/shared/date"
+import { AppError } from "@/shared/errors"
 import { newId } from "@/shared/id"
 import { invariant } from "@/shared/invariant"
 import type { Context } from "@/shared/use-case"
 import {
+  type BillAnswer,
   type BillInput,
   cardBills,
   type CardFacts,
@@ -14,15 +16,18 @@ import {
   personSince,
   type StoredEntry,
 } from "../domain"
-import { beforeEntry } from "./acts"
-import { checkSteps, entryChange, entrySteps, storedAfter } from "./after"
+import { beforeEntry, changesOf, enteredIn } from "./acts"
+import { checkSteps, entryChange, entrySteps, settlementSteps, storedAfter } from "./after"
 import { cardsIn, guessSteps, rowOfBill, upToDate } from "./cards"
 import { reopenLeftOver } from "./close-account"
+import { factsOf } from "./facts"
 import { askGoals, withItsGoal } from "./goals"
 import { accountStates } from "./listed"
 import { type OldBillReader, replacedBy } from "./old-bills"
-import type { MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
+import { endPlan, plansOver } from "./plans"
+import type { KnownEntry, MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
 import { isPersonIn } from "./rows"
+import { letGo } from "./settlements"
 
 type Changes = readonly Change<MoneyRows>[]
 
@@ -76,7 +81,7 @@ const daysOf = (stored: StoredLists, cards: readonly CardFacts[], today: DateKey
  * days of their bills are kept. With what the accounts hold that any of it touches. `whole` is what
  * is stored then, with these payments.
  */
-export function followersOf(stored: StoredLists, changes: Changes, today: DateKey) {
+function followersOf(stored: StoredLists, changes: Changes, today: DateKey) {
   const after = storedAfter(stored, changes, today)
   const cards = cardsIn(after, today)
   const guesses = guessSteps(after, today, cards)
@@ -133,11 +138,13 @@ function reopenedBy(
   })
 }
 
-/** What is stored for one thing that somebody did, or that time did. */
+/** All that is stored for one thing that somebody did, or that time did. */
 export interface Stage {
   own: Changes
   /** What the rules make of it, which Undo leaves out. */
   following: Changes
+  /** The accounts that were closed and are open again. */
+  reopened: readonly string[]
 }
 
 export interface ToStore {
@@ -150,8 +157,11 @@ export interface ToStore {
   label?: string
   /** What a loan has given is among the changes with all that comes before it, as after a check. */
   isSettled?: boolean
-  /** The date that an entry goes on paying. The lists have none that was settled long ago. */
-  paid?: StoredSettlement | null
+  /** An entry that is changed, with what somebody says of the date that it had paid. */
+  known?: KnownEntry | null
+  bill?: BillAnswer | undefined
+  /** Accounts about which more comes after this. Whether they open again is known only then. */
+  goesOn?: readonly (string | null)[]
   /** The goals that it came from, once somebody was asked. */
   from?: readonly FromGoal[] | undefined
 }
@@ -160,7 +170,7 @@ export interface ToStore {
  * What is stored of an entry that a date of an item makes, or that somebody typed: with the moment
  * from which it moves what is open with a person, and of no goal when it cannot have one.
  */
-export function asItIsStored(
+function asItIsStored(
   stored: StoredLists,
   changes: Changes,
   { now }: Pick<Context, "now">,
@@ -175,40 +185,95 @@ export function asItIsStored(
       return change
     }
     return change.op === "insert"
-      ? { ...change, row: rowFor(null, change.row) }
+      ? // One that is entered anew can keep its moment.
+        { ...change, row: rowFor(change.row.personSince === null ? null : change.row, change.row) }
       : { ...change, after: rowFor(change.before, change.after) }
   })
 }
 
-const takesEntry = ({ op, table }: Change<MoneyRows>) => op === "delete" && table === "transactions"
+/** So many at a time stay within the statements of one request. The next run takes the others. */
+const atOnce = 15
 
-/** The stored settlement that a change is about. */
-const settlementOf = (change: Change<MoneyRows>) =>
-  change.op === "update" && change.table === "settlements" ? change.before.id : null
-
-/** What is stored once somebody did something to the money, with everything that follows from it. */
-function stageOf(
-  stored: StoredLists,
-  { changes: asked, reopens = [], isSettled = false, paid = null }: ToStore,
-  context: Context,
-) {
-  const { today } = context
-  const before = isSettled
-    ? []
-    : entrySteps(asked).flatMap((step) =>
-        beforeEntry(stored, { step, changes: asked, paid }, context),
-      )
-  // A date that the old entry paid is open again by this, and closed at once when nothing is owed.
-  const closed = new Set(before.flatMap((change) => settlementOf(change) ?? []))
-  const others = asked.filter((change) => !closed.has(settlementOf(change) ?? ""))
-  const given = asItIsStored(stored, [...before, ...others], context)
-  const own = [...given, ...reopenedBy(stored, given, reopens, today)]
-  const { after, whole, following, balances } = followersOf(stored, own, today)
-  const { changes, reopened } = reopenLeftOver(after, { changes: own, balances }, today)
-  return { own: [...own, ...changes], following, whole, balances, reopened }
+/** Opens closed accounts that are not at zero any more, unless a person has to do something first. */
+function openAgain(...given: Parameters<typeof reopenLeftOver>): Changes {
+  try {
+    return reopenLeftOver(...given).changes
+  } catch (error) {
+    if (error instanceof AppError) return []
+    throw error
+  }
 }
 
-/** Stores what somebody did to the money. */
+/** What the job stores, as time has passed since it ran last. */
+export function jobOn(stored: StoredLists, context: Context): Stage & { settled: number } {
+  const { today, now } = context
+  const { passed } = timePassed(factsOf(stored, today), now, atOnce)
+  const acts = passed.map((one) => settledBy(one, newId))
+  const paid = changesOf(stored, acts, context)
+  // What is paid now can open something again that is to be paid back.
+  const over = plansOver(storedAfter(stored, paid, today), context).slice(0, atOnce - passed.length)
+  const changes = asItIsStored(stored, [...paid, ...over.map(endPlan)], context)
+  const { after, following, guesses, balances } = followersOf(stored, changes, today)
+  const own = [...changes, ...openAgain(after, { changes, balances }, today)]
+  const settled = passed.length + over.length + guesses.length
+  return { own, following, reopened: [], settled }
+}
+
+/**
+ * An entry that becomes what a loan gives is deleted and entered anew, by the same functions as if
+ * somebody did it by hand. The job has run before each of both.
+ */
+function anew(
+  stored: StoredLists,
+  { changes, reopens = [], known = null, bill = "reopened" }: ToStore,
+  context: Context,
+): Stage[] {
+  const stages: Stage[] = []
+  let lists = stored
+  const add = (more: readonly Stage[]) => {
+    for (const stage of more) {
+      stages.push(stage)
+      const rows = stampAll([...stage.own, ...stage.following], context) as Changes
+      lists = storedAfter(lists, rows, context.today)
+    }
+  }
+  const asked = asItIsStored(stored, changes, context)
+  const step = entrySteps(asked).find((one) => one.before !== null && one.after !== null)
+  invariant(step?.after != null, "an entry that is changed")
+  const { before, after } = step
+  const said = settlementSteps(asked).find((one) => one.after?.transactionId === after.id)?.after
+  // Without another date it goes on paying what it paid.
+  const pays = said ?? (after.itemId === null ? null : (known?.settlement ?? null))
+  const deletes = [...letGo(stored, known, bill, context), entryChange({ before, after: null })]
+  add([jobOn(lists, context)])
+  const goesOn = [after.accountId, after.toAccountId]
+  add(stagesOf(lists, { changes: deletes, goesOn }, context))
+  add([jobOn(lists, context)])
+  const enters = enteredIn(lists, { after, pays, changes: asked }, context)
+  add(stagesOf(lists, { changes: enters, reopens }, context))
+  return stages
+}
+
+/** What is stored once somebody did something to the money, with everything that follows from it. */
+function stagesOf(stored: StoredLists, about: ToStore, context: Context): Stage[] {
+  const { today } = context
+  const { changes: asked, reopens = [], isSettled = false, goesOn = [] } = about
+  const before = isSettled
+    ? []
+    : entrySteps(asked).map((step) => beforeEntry(stored, { step, changes: asked }, context))
+  if (before.some(({ isAnew }) => isAnew)) return anew(stored, about, context)
+  const all = [...before.flatMap(({ changes }) => changes), ...asked]
+  const given = asItIsStored(stored, all, context)
+  const own = [...given, ...reopenedBy(stored, given, reopens, today)]
+  const { after, following, ...then } = followersOf(stored, own, today)
+  const balances = then.balances.filter(({ accountId }) => !goesOn.includes(accountId))
+  const { changes, reopened } = reopenLeftOver(after, { changes: own, balances }, today)
+  return [{ own: [...own, ...changes], following, reopened }]
+}
+
+const takesEntry = ({ op, table }: Change<MoneyRows>) => op === "delete" && table === "transactions"
+
+/** Stores what somebody did to the money, all at once. */
 export async function storeMoney(
   { commit }: Pick<MoneyPorts, "commit">,
   stored: StoredLists,
@@ -216,10 +281,16 @@ export async function storeMoney(
   context: Context,
 ): Promise<EntrySaved> {
   const { today } = context
-  const { own, following, whole, balances, reopened } = stageOf(stored, asked, context)
-  const kept = askGoals(stored, { changes: own, after: whole }, { today, from })
+  const stages = stagesOf(stored, asked, context)
+  const all = joined(stages.flatMap(({ own, following }) => [...own, ...following]))
+  const known = new Set(stages.flatMap(({ own }) => own.map(keyOf)))
+  const own = all.filter((change) => known.has(keyOf(change))) as Changes
+  const following = all.filter((change) => !known.has(keyOf(change))) as Changes
+  const after = storedAfter(stored, [...own, ...following], today)
+  const kept = askGoals(stored, { changes: own, after }, { today, from })
   const last = entrySteps(own).at(-1)
   const entry = last?.after ?? last?.before
+  const name = label ?? (entry ? labelOf(stored, entry) : "Entry")
   const { changeId } = await commit.commit(
     [
       ...first,
@@ -228,13 +299,11 @@ export async function storeMoney(
       ...own.filter(takesEntry),
       ...kept.changes,
     ],
-    {
-      label: label ?? (entry ? labelOf(stored, entry) : "Entry"),
-      undo: true,
-      following,
-    },
+    { label: name, undo: true, following },
     context,
   )
+  const balances = balancesOf(after, accountsIn([...own, ...following]), today)
+  const reopened = stages.flatMap((stage) => stage.reopened)
   return { changeId, balances, reopened, emptied: kept.emptied }
 }
 
@@ -265,11 +334,34 @@ const isOfMoney = (change: Change<AnyRows>): change is Change<MoneyRows> => mone
 /** Two changes of one row, the second made of what the first left. Nothing when both cancel out. */
 function together(first: Change<AnyRows>, then: Change<AnyRows>): Change<AnyRows> | null {
   const { table } = first
-  if (first.op === "insert" && then.op === "update") return { ...first, row: then.after }
+  if (first.op === "insert" && then.op === "update") {
+    return { ...first, row: { ...then.after, version: first.row.version } }
+  }
   if (first.op === "insert" && then.op === "delete") return null
   if (first.op === "update" && then.op === "update") return { ...first, after: then.after }
+  if (first.op === "delete" && then.op === "insert") {
+    return { op: "update", table, before: first.before, after: then.row }
+  }
   invariant(first.op === "update" && then.op === "delete", `a row of ${table} that changes twice`)
   return { op: "delete", table, before: first.before }
+}
+
+const keyOf = (change: Change<AnyRows>) =>
+  change.op === "repoint"
+    ? `${change.table} ${change.column} ${change.from} ${change.to}`
+    : `${change.table} ${rowIn(change).id}`
+
+/** Many changes after each other as one of each row, in the place of its last one. */
+function joined(changes: readonly Change<AnyRows>[]): Change<AnyRows>[] {
+  const all = new Map<string, Change<AnyRows>>()
+  for (const change of changes) {
+    const key = keyOf(change)
+    const before = all.get(key)
+    const both = before && change.op !== "repoint" ? together(before, change) : change
+    all.delete(key)
+    if (both !== null) all.set(key, both)
+  }
+  return [...all.values()]
 }
 
 /**
@@ -323,23 +415,9 @@ export const makeFollow =
     const { after, whole, following, balances } = followersOf(stored, [...own, ...replaced], today)
     const leftOver = reopenLeftOver(after, { changes: own, balances }, today)
     const kept = askGoals(now, { changes: own, after: whole }, { today, from })
-    const all = new Map<string, Change<AnyRows>>()
-    const then = [
-      ...replaced,
-      ...leftOver.changes,
-      ...following,
-      ...kept.changes,
+    const all = [
+      ...[...changes, ...replaced, ...leftOver.changes],
+      ...[...following, ...kept.changes],
     ] as Change<AnyRows>[]
-    for (const change of [...changes, ...then]) {
-      if (change.op === "repoint") {
-        all.set(`${change.table} ${change.column} ${change.from} ${change.to}`, change)
-        continue
-      }
-      const key = `${change.table} ${rowIn(change).id}`
-      const before = all.get(key)
-      const both = before === undefined ? change : together(before, change)
-      if (both === null) all.delete(key)
-      else all.set(key, both)
-    }
-    return { changes: [...all.values()], emptied: kept.emptied }
+    return { changes: joined(all), emptied: kept.emptied }
   }

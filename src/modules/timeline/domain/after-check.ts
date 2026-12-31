@@ -20,7 +20,6 @@ import {
   timePassed,
 } from "./check-rows"
 import { leftOfPlans, paymentsAfter, withPlans } from "./paying-back"
-import type { ItemState } from "./item"
 import { type MoneySnapshot, waitKey } from "./snapshot"
 import { owedAfterToday, plannedUntil, sidesIn, takenBy } from "./movements"
 import { isFromPerson, openOccurrences } from "./open"
@@ -126,7 +125,10 @@ function withAct(facts: MoneySnapshot, act: CheckAct): MoneySnapshot {
 type Naming = (key: string) => string
 
 /** What time has settled, stored as if the job had just run. */
-const settledBy = ({ itemId, due: date, entry, waits }: PassedDate, idFor: Naming): CheckAct =>
+export const settledBy = (
+  { itemId, due: date, entry, waits }: PassedDate,
+  idFor: Naming,
+): CheckAct =>
   waits
     ? { do: "reopen-date", itemId, date }
     : { do: "pay", settles: { itemId, date }, entry: { ...entry, id: idFor(entry.id) } }
@@ -166,10 +168,6 @@ interface Given {
   after: Entry | null
   /** The date of an item that it pays. */
   pays: ItemDate | null
-  /** The date that it paid already, when somebody skips that. Left out, it is open again. */
-  skips?: ItemDate | undefined
-  /** What it paid already, when that has ended and goes on once the date is open again. */
-  back?: ItemState | undefined
   /** The account of the item that it paid already. One that is long over is not among the facts. */
   paidFrom?: string | undefined
 }
@@ -224,16 +222,16 @@ const isOwnLoan = ({ accounts }: Pick<MoneySnapshot, "accounts">, id: string): b
  * for the loan is stored before them, as if the job had just run, or it would work with the entry as
  * well. What was not planned is new, and then so is what it lets a payment take.
  *
- * To change an entry is to delete the old one and enter the new one, with the job in between. So all
- * of this is asked of the facts without the old one. But what the loan gave for the same plan already
- * is what a payment that waits is to pay back. The days ahead count on that one, so it stays.
+ * To change an entry is to delete the old one and enter the new one, with the job in between. The
+ * server does just that for one that is given anew, and a screen asks here. But what the loan gave for
+ * the same plan already is what a payment that waits is to pay back. The days ahead count on that.
  */
 export function beforeGiven(
   snapshot: MoneySnapshot,
-  { before, after, pays, skips, back, paidFrom = before?.accountId }: Given,
+  { before, after, pays, paidFrom = before?.accountId }: Given,
   { now, idFor }: { now: number; idFor: Naming },
-): { acts: readonly CheckAct[]; snapshot: MoneySnapshot } {
-  const nothing = { acts: [], snapshot }
+): { acts: readonly CheckAct[]; snapshot: MoneySnapshot; isAnew: boolean } {
+  const nothing = { acts: [], snapshot, isAnew: false }
   if (after === null) return nothing
   const { accountId: loanId } = after
   if (changeOf(after, loanId) >= 0 || !isOwnLoan(snapshot, loanId)) return nothing
@@ -244,11 +242,8 @@ export function beforeGiven(
   const paid = settledIn(is.facts)?.settlements.find(({ date }) => date === pays?.date)
   const assumed = is.facts.assumed.find(({ id }) => id === paid?.transactionId)
   const old = before?.id === assumed?.id ? null : before
-  // As somebody would do it: the old one goes, the job runs, and then the answer takes its place.
-  const all = back ? { ...is.facts, items: [...is.facts.items, back] } : is.facts
-  const gone = old && withEntry(all, { before: old })
-  const undone = gone
-    ? timePassed(skips ? withSkipped(gone, skips) : gone, now)
+  const undone = old
+    ? timePassed(withEntry(is.facts, { before: old }), now)
     : { facts: is.facts, passed: [] }
   const facts = assumed ? withEntry(undone.facts, { before: assumed }) : undone.facts
   const others = assumed ? withEntry(is.facts, { before: assumed }) : is.facts
@@ -269,7 +264,8 @@ export function beforeGiven(
     given?.accountId === loanId &&
     plansOf(given.itemId, until.payments).some((id) => plans.includes(id))
 
-  const due = pays?.date ?? (old && paidDate(is.facts.items, old))
+  const paidOn = old && paidDate(is.facts.items, old)
+  const due = pays?.date ?? paidOn
   const entered = withEntry(facts, {
     after: { ...after, itemId: due ? itemId : null },
     ...(due && { due }),
@@ -309,7 +305,9 @@ export function beforeGiven(
       ...{ do: "skip-date", itemId: id, date },
     })),
   ]
-  return { acts, snapshot: acts.reduce(withAct, snapshot) }
+  // Another date of the same plan is something else too.
+  const isAnew = old !== null && !(wasGiven && (old.itemId === null || due === paidOn))
+  return { acts, snapshot: acts.reduce(withAct, snapshot), isAnew }
 }
 
 /**

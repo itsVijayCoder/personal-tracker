@@ -1,7 +1,13 @@
 import { env } from "cloudflare:workers"
 import { describe, expect, it, vi } from "vitest"
 import { withPaid } from "../../src/modules/entry/domain/offers"
-import { billsAsked, billOn, type Entry, type EntryInput } from "../../src/modules/money/domain"
+import {
+  billsAsked,
+  billOn,
+  type Entry,
+  type EntryInput,
+  type FromGoal,
+} from "../../src/modules/money/domain"
 import {
   debtOf,
   type MoneySnapshot,
@@ -18,6 +24,7 @@ import {
   checkRow,
   entryRow,
   formOf,
+  goalRow,
   idOf,
   itemRow,
   personRow,
@@ -27,9 +34,10 @@ import {
   typeOf,
 } from "../fixtures/lists"
 import { checkFor, rowsFor } from "../helpers/check-balance"
+import { storedRows } from "../helpers/stored-rows"
 import type { MoneyApp } from "../memory/money-app"
 import type { Start } from "../memory/world"
-import { moneyWorlds } from "./money-worlds"
+import { moneyWorlds, refusal } from "./money-worlds"
 
 /*
  * Christmas Day 2026. On the 24th ₹1,000 paid all of a loan, and ₹300 more found nothing to pay. For
@@ -91,6 +99,8 @@ const said = (snapshot: MoneySnapshot) => {
   }
 }
 const says = async (app: MoneyApp) => said(await app.snapshot())
+/** The same, with all that is stored. */
+const left = async (app: MoneyApp) => ({ ...(await says(app)), rows: await storedRows(app) })
 const least = (now: ReturnType<typeof said>, before: ReturnType<typeof said>) =>
   Math.min(
     ...[now.tomorrow - before.tomorrow, now.before - before.before, now.after - before.after],
@@ -217,8 +227,9 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
         const all = { ...entry, amount: 200_00, version: 1 }
         if (first !== 200_00)
           await (where === "as its answer" ? answer(app, all) : app.saveEntry(all))
+        const soon = await left(app)
         await app.assumeBills()
-        return says(app)
+        return { ...(await left(app)), soon }
       }
       expect(await ends(100_00)).toEqual(await ends(200_00))
     },
@@ -275,8 +286,9 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
         await app.assumeBills()
         await answer(app, now)
       } else await answer(app, { ...now, id: old.id, version: 1 })
+      const soon = await left(app)
       await app.assumeBills()
-      return says(app)
+      return { ...(await left(app)), soon }
     }
     expect(await ends(false)).toEqual(await ends(true))
   })
@@ -405,8 +417,9 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
           await answer(app, { ...now, id: old.id, version: 1, bill: "reopened" })
           expect(await says(app)).toEqual(said(shown))
         }
+        const soon = await left(app)
         await app.assumeBills()
-        return says(app)
+        return { ...(await left(app)), soon }
       }
       expect(await ends(false)).toEqual(await ends(true))
     },
@@ -596,9 +609,10 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
           entry: { ...now, id: old.id, version: 1, bill: "reopened" },
         })
       }
+      const soon = await left(app)
       await app.assumeBills()
       const { accounts } = await app.snapshot()
-      return { ...(await says(app)), held: accounts.map(({ balance }) => balance) }
+      return { ...(await left(app)), soon, held: accounts.map(({ balance }) => balance) }
     }
     expect(await ends(false)).toEqual(await ends(true))
   })
@@ -640,10 +654,11 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
         } else {
           await answer(app, { ...now, id: old.id, version: made.version, bill: "reopened" })
         }
+        const soon = await left(app)
         await app.assumeBills()
         const { accounts, items } = await app.snapshot()
         return {
-          ...{ ...(await says(app)), held: accounts.map(({ balance }) => balance) },
+          ...{ ...(await left(app)), soon, held: accounts.map(({ balance }) => balance) },
           dates: items.map((one) => one.settlements.map(({ date, result }) => [date, result])),
         }
       }
@@ -679,10 +694,11 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
         const pays = { itemId: gift.id, date: "2026-12-23", result: "paid" } as const
         const entry = given({ toAccountId: savings, date: isOn })
         await app.settle({ ...pays, entry })
+        const soon = await left(app)
         await app.assumeBills()
         const { accounts } = await app.snapshot()
         const held = accounts.map(({ account, balance }) => [account.name, balance])
-        return { ...(await says(app)), held }
+        return { ...(await left(app)), soon, held }
       }
       const [soon, late] = [await ends(false), await ends(true)]
       expect(soon).toEqual(late)
@@ -776,6 +792,7 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
           await app.assumeBills()
           await app.settle({ ...pays, entry: now })
         } else await app.settle({ ...pays, entry: { ...now, id: old.id, version: 1, bill } })
+        const soon = await left(app)
         await app.assumeBills()
         const known = await app.rows("settlements")
         const dates = [idOf("Loan payment"), last].map((id) =>
@@ -784,7 +801,7 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
             .map(({ date, result }) => `${date} ${result}`)
             .toSorted(),
         )
-        return { ...(await says(app)), dates }
+        return { ...(await left(app)), soon, dates }
       }
       const changed = await ends(false)
       expect(changed).toEqual(await ends(true))
@@ -841,12 +858,13 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
           await app.assumeBills()
           await app.settle({ ...pays, entry: now })
         } else await app.settle({ ...pays, entry: { ...now, id: old.id, version: 1, bill } })
+        const soon = await left(app)
         await app.assumeBills()
         const { items } = await app.snapshot()
         const dates = items.map((one) =>
           one.settlements.map(({ date, result }) => `${date} ${result}`).toSorted(),
         )
-        return { ...(await says(app)), dates }
+        return { ...(await left(app)), soon, dates }
       }
       const changed = await ends(false)
       expect(changed).toEqual(await ends(true))
@@ -901,12 +919,13 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
           await app.assumeBills()
           await app.settle({ ...pays, entry: now })
         } else await app.saveEntry({ ...now, id: old.id, version: 1 })
+        const soon = await left(app)
         await app.assumeBills()
         const { items } = await app.snapshot()
         const dates = items
           .find(({ item }) => item.id === last)
           ?.settlements.map(({ result }) => result)
-        return { ...(await says(app)), dates }
+        return { ...(await left(app)), soon, dates }
       }
       const changed = await ends(false)
       expect(changed).toEqual(await ends(true))
@@ -955,10 +974,12 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
           await app.assumeBills()
           await app.settle({ ...pays, entry: now })
         } else await app.settle({ ...pays, entry: { ...now, id: old.id, version: 1, bill } })
+        const soon = await left(app)
         await app.assumeBills()
         const rows = await app.rows("settlements")
         return {
-          ...(await says(app)),
+          ...(await left(app)),
+          soon,
           left: rows.find(({ itemId, date }) => itemId === due.itemId && date === due.date)?.result,
         }
       }
@@ -996,9 +1017,10 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
       if (isChanged) await app.saveEntry({ ...now, id: assumed.id, version: 1 })
       else await app.settle({ itemId: monthly.id, date: due, result: "paid", entry: now })
       const first = await says(app)
+      const soon = await left(app)
       await app.assumeBills()
       expect(await says(app)).toEqual(first)
-      return first
+      return { ...(await left(app)), soon }
     }
     expect(await ends(false)).toEqual(await ends(true))
   })
@@ -1084,9 +1106,10 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
       const pays = { itemId: gift.id, date: "2026-12-23", result: "paid" } as const
       const now = given({ toAccountId: savings, amount: 100_00, date: "2026-12-23" })
       await app.settle({ ...pays, entry: { ...now, id: old.id, version: 1 } })
+      const soon = await left(app)
       await app.assumeBills()
       const { accounts } = await app.snapshot()
-      return { ...(await says(app)), held: accounts.map(({ balance }) => balance) }
+      return { ...(await left(app)), soon, held: accounts.map(({ balance }) => balance) }
     }
     expect(await ends(false)).toEqual(await ends(true))
   })
@@ -1429,9 +1452,10 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
             await answer(app, now)
           } else await answer(app, { ...now, id: entry.id, version: 1 })
           const said = await says(app)
+          const soon = await left(app)
           await app.assumeBills()
           expect(await says(app)).toEqual(said)
-          return said
+          return { ...(await left(app)), soon }
         }
         expect(await ends(false)).toEqual(await ends(true))
       },
@@ -1659,9 +1683,10 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
           }
           const now = await says(app)
           if (amount <= 200_00) expect(now.tomorrow).toBeGreaterThanOrEqual(before.tomorrow)
+          const soon = await left(app)
           await app.assumeBills()
           expect(await says(app)).toEqual(now)
-          return now
+          return { ...(await left(app)), soon }
         }
         expect(await ends(true, hasRun)).toEqual(await ends(false, true))
       },
@@ -1713,8 +1738,9 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
             await app.assumeBills()
             await make(now)
           } else await make({ ...now, id, version: 1 })
+          const soon = await left(app)
           await app.assumeBills()
-          return says(app)
+          return { ...(await left(app)), soon }
         }
         expect(await ends(false)).toEqual(await ends(true))
       },
@@ -1792,13 +1818,14 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
         })
         if (isAnswer) await answer(app, more)
         else await app.saveEntry({ ...more, id: made.id, version: made.version })
+        const soon = await left(app)
         await app.assumeBills()
         const { items } = await app.snapshot()
         const closed = items.filter(({ settlements }) =>
           settlements.some(({ result }) => result === "skipped"),
         )
         expect(closed.map(({ item }) => item.name)).toEqual(["Payment C"])
-        return says(app)
+        return { ...(await left(app)), soon }
       }
       expect(await ends(true)).toEqual(await ends(false))
     })
@@ -1892,8 +1919,9 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
             await app.assumeBills()
             await app.settle({ ...settles, entry: { ...more, id: newId() } })
           }
+          const soon = await left(app)
           await app.assumeBills()
-          return says(app)
+          return { ...(await left(app)), soon }
         }
         const deleted = await ends("deleted")
         expect(await ends("changed")).toEqual(deleted)
@@ -2164,6 +2192,231 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
     },
   )
 
+  /**
+   * ₹500 went to the loan for a payment of each month that has ended since, and the loan owes nothing.
+   * Somebody says that they went the other way, as was planned for the 26th.
+   */
+  const paidOnce = async (
+    { paid, isEnded, saved = 0 }: { paid: DateKey; isEnded: boolean; saved?: number },
+    more: Partial<Start> = {},
+  ) => {
+    const look = { date: today, checkedAt: Date.parse(`${today}T06:00:00Z`) }
+    const sides = { accountId: bank, toAccountId: loan, amount: 500_00 }
+    const old = entryRow("Paid", {
+      ...{ ...sides, kind: "move", categoryId: null, date: paid, itemId: idOf("Loan payment") },
+    })
+    const start = startOf("Main bank", paid)
+    const app = await openedOn(open, {
+      ...{ ...start, ...more },
+      accounts: [...(start.accounts ?? []), ...(more.accounts ?? [])],
+      balanceChecks: [
+        ...(start.balanceChecks ?? []).map((one) => ({
+          ...{ ...one, ...look },
+          amount: one.accountId === bank ? 20_000_00 : one.accountId === savings ? saved : 0,
+        })),
+        ...(more.balanceChecks ?? []),
+      ],
+      items: [
+        itemRow("Loan payment", {
+          ...{ ...sides, entryKind: "move", label: "loan", rateBps: 0, startsOn: paid },
+          ...(isEnded && { status: "ended", endsOn: today }),
+        }),
+        { ...transfer("Lent", "Bike loan", "Main bank", 500_00, "2026-12-26"), id: gift.id },
+        ...(more.items ?? []),
+      ],
+      transactions: [old, ...(more.transactions ?? [])],
+      settlements: [
+        settlementRow("Loan payment", paid, { transactionId: old.id, pastSettled: true }),
+        ...(paid === "2026-10-25"
+          ? [settlementRow("Loan payment", "2026-11-25", { result: "skipped", pastSettled: true })]
+          : []),
+        ...(more.settlements ?? []),
+      ],
+    })
+    const pays = { itemId: gift.id, date: "2026-12-26", result: "paid" } as const
+    const now = given({ toAccountId: bank, amount: 500_00, date: today })
+    return { app, old, pays, now, entry: { ...now, id: old.id, version: 1 } }
+  }
+  const tomorrow = async (app: MoneyApp) => {
+    Object.assign(app.clock, { today: "2026-12-26", now: Date.parse("2026-12-26T06:30:00Z") })
+    await app.assumeBills()
+  }
+
+  it.each(
+    [true, false].flatMap((isEnded) =>
+      (["reopened", "skipped"] as const).flatMap((bill) =>
+        (["2026-11-25", "2026-10-25"] as const).map((paid) => ({ isEnded, bill, paid })),
+      ),
+    ),
+  )(
+    "A91: is as if it was entered anew when what it had paid on $paid is $bill, ended: $isEnded",
+    async ({ bill, ...plan }) => {
+      const ends = async (isDeleted: boolean) => {
+        const { app, old, pays, now, entry } = await paidOnce(plan)
+        await app.assumeBills()
+        if (isDeleted) {
+          await app.removeEntry({ id: old.id, version: 1, bill })
+          await app.assumeBills()
+          await app.settle({ ...pays, entry: now })
+        } else await app.settle({ ...pays, entry: { ...entry, bill } })
+        const soon = await left(app)
+        await app.assumeBills()
+        const then = await left(app)
+        await tomorrow(app)
+        return { soon, then, next: await left(app) }
+      }
+      const changed = await ends(false)
+      expect(changed).toEqual(await ends(true))
+      // Nobody has said anything about today, so that payment goes on and is counted on.
+      if (plan.isEnded && bill === "reopened") expect(changed.soon.tomorrow).toBe(10_000_00)
+    },
+  )
+
+  it("stores such a change once, and Undo brings back every row, before the job has run", async () => {
+    const waiting = { ...transfer("Fee", "Main bank", "Savings", 40_00), startsOn: day }
+    const { app, pays, entry } = await paidOnce(
+      { paid: "2026-11-25", isEnded: true },
+      { items: [waiting] },
+    )
+    const [before, revision] = [await storedRows(app), await app.revision()]
+    const sent = { ...pays, entry: { ...entry, bill: "reopened" as const } }
+
+    const saved = await app.settle(sent)
+    expect(await app.revision()).toBe(revision + 1)
+    expect((await app.changes.find(saved.changeId ?? ""))?.label).toBe("Main bank")
+    const stored = await storedRows(app)
+    // What time had done by then is stored with it.
+    expect((await app.rows("transactions")).map(({ itemId }) => itemId)).toContain(waiting.id)
+
+    expect((await app.settle(sent)).changeId).toBeNull()
+    expect(await storedRows(app)).toEqual(stored)
+    expect(await app.revision()).toBe(revision + 1)
+
+    await app.undo(saved)
+    expect(await storedRows(app)).toEqual(before)
+  })
+
+  it("refuses such a change of an entry that was changed since, and stores nothing", async () => {
+    const { app, pays, entry } = await paidOnce({ paid: "2026-11-25", isEnded: true })
+    const notFor = [idOf("Loan payment"), gift.id]
+    const own = { accountId: bank, toAccountId: loan, date: "2026-11-25" as const, notFor }
+    await app.saveEntry({ ...entry, ...own, note: "For the tickets" })
+    const [before, revision] = [await storedRows(app), await app.revision()]
+    const sent = { ...pays, entry: { ...entry, bill: "reopened" as const } }
+    await expect(app.settle(sent)).rejects.toMatchObject({ code: "conflict" })
+    expect(await storedRows(app)).toEqual(before)
+    expect(await app.revision()).toBe(revision)
+  })
+
+  /** An entry of this morning that paid nothing, and then turns out to be what the loan gave. */
+  const typedToday = (accountId: string, toAccountId: string) =>
+    entryRow("Put by", {
+      ...{ kind: "move", accountId, toAccountId, amount: 500_00, date: today, categoryId: null },
+      enteredAt: Date.parse(`${today}T06:20:00Z`),
+    })
+
+  it("asks once which goal such a change takes from, and stores nothing before that", async () => {
+    // Savings hold ₹800 for two goals. ₹500 of them were not put there after all.
+    const put = typedToday(bank, savings)
+    const [bike, trip] = [
+      goalRow("Bike", { opening: 500_00 }),
+      goalRow("Trip", { opening: 300_00, position: 1 }),
+    ]
+    const ends = async (isDeleted: boolean) => {
+      const { app, pays, now } = await paidOnce(
+        { paid: "2026-11-25", isEnded: true, saved: 300_00 },
+        { goals: [bike, trip], transactions: [put] },
+      )
+      const { id, version } = put
+      const send = async (fromGoals?: FromGoal[]) => {
+        if (!isDeleted) return app.settle({ ...pays, entry: { ...now, id, version }, fromGoals })
+        await app.removeEntry({ id, version, fromGoals })
+        return app.settle({ ...pays, entry: now })
+      }
+      const [before, revision] = [await storedRows(app), await app.revision()]
+      await expect(send()).rejects.toMatchObject({ code: "goals" })
+      expect(await storedRows(app)).toEqual(before)
+      expect(await app.revision()).toBe(revision)
+      const from = [
+        { goalId: bike.id, was: 500_00, amount: 400_00 },
+        { goalId: trip.id, was: 300_00, amount: 100_00 },
+      ]
+      const saved = await send(from)
+      const holds = Object.fromEntries(
+        (await app.lists()).goals.map((one) => [one.name, one.holds]),
+      )
+      expect(holds).toEqual({ Bike: 100_00, Trip: 200_00 })
+      const then = await left(app)
+      if (!isDeleted) {
+        expect(await app.revision()).toBe(revision + 1)
+        await app.undo(saved)
+        expect(await storedRows(app)).toEqual(before)
+      }
+      return then
+    }
+    expect(await ends(false)).toEqual(await ends(true))
+  })
+
+  describe("with an account that is closed", () => {
+    const old = accountRow("Old bank", { closedAt: 9, position: 9 })
+    const plan = { paid: "2026-11-25", isEnded: true } as const
+    const other = accountRow("Old bank", { id: idOf("New bank"), position: 10 })
+    const held = (amount: number, others = [old]) =>
+      others.map(({ id, name }) =>
+        checkRow(id === old.id ? name : "New bank", id === old.id ? amount : 0, {
+          ...{ accountId: id, date: today, checkedAt: 1 },
+        }),
+      )
+
+    it("opens it once such a change leaves something in it, and says so", async () => {
+      const put = typedToday(old.id, bank)
+      const { app, pays, entry } = await paidOnce(plan, {
+        ...{ accounts: [old], balanceChecks: held(500_00), transactions: [put] },
+      })
+      const before = await storedRows(app)
+      const saved = await app.settle({ ...pays, entry: { ...entry, id: put.id } })
+      expect(saved).toMatchObject({ reopened: ["Old bank"] })
+      expect(await app.account("Old bank")).toMatchObject({ closed: false, balance: 500_00 })
+      await app.undo(saved)
+      expect(await storedRows(app)).toEqual(before)
+    })
+
+    it("stores nothing while its name is taken", async () => {
+      const put = typedToday(old.id, bank)
+      const accounts = [old, other]
+      const { app, pays, entry } = await paidOnce(plan, {
+        ...{ accounts, balanceChecks: held(500_00, accounts), transactions: [put] },
+      })
+      const before = await storedRows(app)
+      expect(await refusal(app.settle({ ...pays, entry: { ...entry, id: put.id } }))).toBe(
+        "You already have an account with that name. Rename that one first.",
+      )
+      expect(await storedRows(app)).toEqual(before)
+    })
+
+    it.each(["is taken", "is its own"])(
+      "leaves it closed when such a change leaves nothing in it, and its name %s",
+      async (name) => {
+        // It got the ₹500 that were planned from the loan. That they came from the bank was wrong.
+        const planned = {
+          ...transfer("To the old one", "Bike loan", "Old bank", 500_00),
+          status: "ended" as const,
+        }
+        const put = { ...typedToday(bank, old.id), itemId: planned.id }
+        const accounts = name === "is taken" ? [old, other] : [old]
+        const { app, entry } = await paidOnce(plan, {
+          ...{ accounts, balanceChecks: held(-500_00, accounts), transactions: [put] },
+          items: [planned],
+          settlements: [settlementRow(planned.name, day, { transactionId: put.id })],
+        })
+        const saved = await app.saveEntry({ ...entry, id: put.id, toAccountId: old.id })
+        expect(saved).toMatchObject({ reopened: [] })
+        const rows = await app.rows("accounts")
+        expect(rows.find(({ id }) => id === old.id)).toMatchObject({ closedAt: 9 })
+      },
+    )
+  })
+
   it("is shown as it is stored when an older entry becomes it, before the job has run", async () => {
     // Entered yesterday morning, before somebody looked at the loan and before what was due then.
     const start = startOf("Main bank", "2027-06-05")
@@ -2230,4 +2483,33 @@ it("stores a busy day before what a loan gave within the statements of one reque
   batch.mockRestore()
   expect((await app.snapshot()).assumed.length).toBeGreaterThan(24)
   expect(sent).toBeLessThanOrEqual(25)
+})
+
+it("stores the two busy days of a changed entry within the statements of one request", async () => {
+  // Fifteen payments are due before what the entry had paid is gone, and fifteen more after that. So
+  // many are settled at a time, and the next job takes the others.
+  const [, open] = moneyWorlds[0]
+  const start = startOf("Main bank", "2026-11-05")
+  const many = Array.from({ length: 30 }, (_item, index) =>
+    transfer(`Part ${String(index)}`, "Main bank", "Bike loan", 10_00),
+  )
+  const old = entryRow("Paid", {
+    ...{ kind: "move", accountId: bank, toAccountId: loan, amount: 500_00, date: "2026-11-05" },
+    ...{ categoryId: null, itemId: idOf("Loan payment") },
+  })
+  const app = await openedOn(open, {
+    ...start,
+    items: [...(start.items ?? []), ...many],
+    transactions: [old],
+    settlements: [
+      settlementRow("Loan payment", "2026-11-05", { transactionId: old.id, pastSettled: true }),
+    ],
+  })
+  const batch = vi.spyOn(env.DB, "batch")
+  const entry = { ...given({ paysBill: "2026-12-01" }), id: old.id, version: 1 }
+  await answer(app, { ...entry, bill: "reopened" })
+  const sent = batch.mock.calls.reduce((sum, [statements]) => sum + statements.length, 0)
+  batch.mockRestore()
+  expect((await app.snapshot()).assumed.length).toBeGreaterThan(24)
+  expect(sent).toBeLessThanOrEqual(35)
 })

@@ -103,7 +103,8 @@ export const makeSettle =
     const store = (
       changes: readonly Change<MoneyRows>[],
       about: { reopens?: readonly BillInput[]; label?: string } = {},
-    ) => storeMoney({ commit }, stored, { changes, from, ...about }, context)
+    ) =>
+      storeMoney({ commit }, stored, { changes, known, bill: input?.bill, from, ...about }, context)
 
     // One that was moved to another day is not paid on its old one any more.
     if (settlement === null || settlement.result === "reopened") {

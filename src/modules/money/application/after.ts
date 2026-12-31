@@ -235,6 +235,7 @@ export function storedAfter(
   return {
     ...stored,
     ...{ accounts, checks, sums, cardEntries },
+    assumed: rowsAfter(stored.assumed, past).filter((one) => one.assumed && one.itemId !== null),
     statements: rowsAfter(stored.statements, statementSteps(changes)),
     items: rowsAfter(stored.items, itemSteps(changes)),
     payments: rowsAfter(stored.payments, past),

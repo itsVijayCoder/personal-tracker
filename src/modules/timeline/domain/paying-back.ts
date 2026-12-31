@@ -127,16 +127,15 @@ export function withPlans<S extends Held>(facts: S): S {
   }
 }
 
+/** One that is entered in the place of another can keep the moment that this one had. */
+type Moved = Entry & { personSince?: number | null }
+
 /** What was paid between two people, once an entry comes, changes or goes. */
 export function paymentsAfter(
-  {
-    plans,
-    payments,
-    accounts,
-    today,
-  }: Pick<MoneySnapshot, "plans" | "payments" | "accounts" | "today">,
-  { before, after }: { before?: Entry | undefined; after?: Entry | undefined },
+  facts: Pick<MoneySnapshot, "plans" | "payments" | "accounts" | "today">,
+  { before, after }: { before?: Entry | undefined; after?: Moved | undefined },
 ): readonly Payment[] {
+  const { plans, payments, accounts, today } = facts
   if (plans.length === 0) return payments
   const others = payments.filter(({ id }) => id !== before?.id && id !== after?.id)
   const isPerson = (id: string) =>
@@ -145,7 +144,7 @@ export function paymentsAfter(
     return others
   if (before === undefined || !movesAlike(before, after, isPerson)) {
     // The server stores it after everything that is there.
-    return [...others, { ...after, since: Number.MAX_SAFE_INTEGER, on: today }]
+    return [...others, { ...after, since: after.personSince ?? Number.MAX_SAFE_INTEGER, on: today }]
   }
   // One that is not known here is older than every plan.
   const known = payments.find(({ id }) => id === before.id)

@@ -3,6 +3,7 @@ export { type Ahead, ahead, type DayAhead, isKnown } from "./ahead"
 export {
   afterCheck,
   beforeGiven,
+  settledBy,
   type CheckAct,
   type CheckOutcome,
   type CheckProblem,
