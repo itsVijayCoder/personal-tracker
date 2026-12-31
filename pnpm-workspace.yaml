@@ -8,3 +8,5 @@ allowBuilds:
 overrides:
   # drizzle-kit still names an esbuild with a known hole. Used on a developer's computer only.
   "@esbuild-kit/core-utils>esbuild": "0.25.12"
+  # miniflare names a ws with known holes. Used by the tests and the local server only.
+  "miniflare>ws": "8.23.4"
