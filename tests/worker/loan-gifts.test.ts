@@ -8,6 +8,7 @@ import { newId } from "../../src/shared/id"
 import {
   accountRow,
   cardRow,
+  categoryOf,
   checkRow,
   idOf,
   itemRow,
@@ -359,6 +360,20 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
     await answer(app, given({ date: today, paysBill: "2026-12-01" }))
     const now = await says(app)
     expect(now.after).toBeGreaterThanOrEqual(before.after)
+  })
+
+  it("N56: is the same when what came into the loan becomes what it gives", async () => {
+    const app = await openedOn(open, startOf("Main bank", "2027-06-05"))
+    await app.assumeBills()
+    const rebate = given({
+      ...{ kind: "in", toAccountId: null, categoryId: categoryOf("Salary").id, amount: 100_00 },
+      ...{ date: "2026-12-21", beforeCheck: false },
+    })
+    await app.saveEntry(rebate)
+    await answer(app, { ...given({ paysBill: "2026-12-01" }), id: rebate.id, version: 1 })
+    const { items } = await app.snapshot()
+    const closed = items.find(({ item }) => item.name === "Payment B")
+    expect(closed?.settlements).toMatchObject([{ result: "skipped" }])
   })
 
   it("counts what money for the bank costs, before it is there", async () => {

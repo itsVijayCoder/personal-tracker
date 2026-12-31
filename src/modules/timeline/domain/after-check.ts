@@ -165,14 +165,6 @@ function wasToCome(
   )
 }
 
-/** The facts with an entry in the loan that it pays, if it does, and nothing else of it. */
-function arrived(facts: MoneySnapshot, after: Entry): MoneySnapshot {
-  const { toAccountId: accountId, toBeforeCheck: beforeCheck } = after
-  if (accountId === null || !isOwnLoan(facts, accountId)) return facts
-  const own = { accountId, beforeCheck, toAccountId: null, toBeforeCheck: false, itemId: null }
-  return withEntry(facts, { after: { ...after, ...own, kind: "in" } })
-}
-
 const isOwnLoan = ({ accounts }: Pick<MoneySnapshot, "accounts">, id: string): boolean => {
   const own = accounts.find(({ account }) => account.id === id)?.account
   return own?.holder === "me" && own.loan !== null
@@ -191,13 +183,13 @@ export function beforeGiven(
   { now, idFor }: { now: number; idFor: Naming },
 ): { acts: readonly CheckAct[]; snapshot: MoneySnapshot } {
   const nothing = { acts: [], snapshot }
-  // What the loan has given already was looked at.
-  if (after === null || before?.accountId === after.accountId) return nothing
+  // What the loan has given already was looked at. What came into it was not.
+  if (after === null || (before?.kind !== "in" && before?.accountId === after.accountId))
+    return nothing
   const { accountId: loanId } = after
   if (after.kind === "in" || !isOwnLoan(snapshot, loanId)) return nothing
-  if (!wasToCome(timePassed(snapshot, now).facts, { entry: after, pays })) return nothing
-  // Another loan that it pays takes less of what time has settled by then.
-  const { facts, passed } = timePassed(arrived(snapshot, after), now)
+  const { facts, passed } = timePassed(snapshot, now)
+  if (!wasToCome(facts, { entry: after, pays })) return nothing
   const acts = [
     ...passed
       // What nobody but a person can settle stays so, also when the entry pays the bill it is about.
