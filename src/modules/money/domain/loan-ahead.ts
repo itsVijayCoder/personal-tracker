@@ -12,8 +12,6 @@ export const loanPayment = (balance: Paise, payment: Paise): Paise =>
 export interface LoanMove {
   on: DateKey
   change: Paise
-  /** The loan on the other side, where money goes from one to another. */
-  between?: string
   /** It is the last one that is known of something that repeats for ever. */
   goesOn?: boolean
 }

@@ -144,21 +144,11 @@ function follow(snapshot: Facts, until: DateKey) {
   // back. So a last payment is shared out in one way only, the one that shows less as safe.
   const rank = ({ accountId }: Item) =>
     loans.has(accountId) ? 0 : counts(accountId) ? 1 : cards.has(accountId) ? 2 : 3
-  // Of the loans one gives before another one pays it, or that would find less to pay.
-  const passesOn = (id: string | null, through: readonly string[] = []): number =>
-    id === null || !loans.has(id) || through.includes(id)
-      ? 0
-      : items
-          .filter(({ item }) => item.accountId === id)
-          .map(({ item }) => 1 + passesOn(item.toAccountId, [...through, id]))
-          .reduce((most, one) => Math.max(most, one), 0)
-  const depth = ({ accountId, toAccountId }: Item) =>
-    loans.has(accountId) ? passesOn(toAccountId) : 0
   // What another amount starts anew has an id of its own, and stays in its place.
   const inOrder = items
     .map((state) => ({
       state,
-      order: `${rank(state.item)} ${String(depth(state.item)).padStart(3, "0")} ${state.item.seriesId} ${state.item.id}`,
+      order: `${rank(state.item)} ${state.item.seriesId} ${state.item.id}`,
     }))
     .sort((a, b) => (a.order < b.order ? -1 : 1))
   const dates = inOrder.flatMap(({ state }) => {

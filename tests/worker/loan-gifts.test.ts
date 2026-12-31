@@ -249,16 +249,13 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
     ])
   })
 
-  it.each([
-    ["planned from the bank", bank],
-    ["planned out of the other loan", loan],
-  ])("pays no other loan more than is owed on it, before the job has run, %s", async (_, from) => {
+  it("pays no other loan more than is owed on it, before the job has run", async () => {
     // Yesterday the bank paid ₹800 of ₹1,000, and the job has not stored it. ₹500 are due today.
     const other = idOf("Car loan")
     const start = startOf("Main bank", "2027-06-05")
     const monthly = itemRow("Car payment", {
       ...{ entryKind: "move", label: "loan", rateBps: 0, startsOn: today },
-      ...{ accountId: from, toAccountId: other, amount: 500_00 },
+      ...{ accountId: bank, toAccountId: other, amount: 500_00 },
     })
     const app = await openedOn(open, {
       ...start,
@@ -364,45 +361,6 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
     expect(now.after).toBeGreaterThanOrEqual(before.after)
   })
 
-  it.each(["00000000-0000-4000-8000-000000000001", "ffffffff-ffff-4fff-8fff-ffffffffffff"])(
-    "has a loan give before another one pays it, whatever comes first, with %s",
-    async (seriesId) => {
-      // The other loan owes ₹1,000 and ₹2,000 more once the bank has them. The first pays it ₹3,000.
-      const other = idOf("Car loan")
-      const start = startOf("Main bank", "2026-12-26")
-      const app = await openedOn(open, {
-        ...start,
-        accounts: [
-          ...(start.accounts ?? []),
-          accountRow("Car loan", { position: 5, typeId: typeOf("Loan").id }),
-        ],
-        balanceChecks: [
-          ...(start.balanceChecks ?? []),
-          checkRow("Car loan", -1_000_00, { date: "2026-12-20", checkedAt: 1 }),
-        ],
-        items: [
-          ...(start.items ?? [])
-            .filter(({ label }) => label === "loan")
-            .map((one) => ({ ...one, rateBps: 1_200, amount: 9_000_00 })),
-          { ...gift, accountId: other, toAccountId: bank, amount: 2_000_00 },
-          { ...transfer("Between", "Bike loan", "Car loan", 3_000_00, today), seriesId },
-          itemRow("Car payment", {
-            ...{ entryKind: "move", label: "loan", rateBps: 0, startsOn: "2027-06-15" },
-            ...{ accountId: savings, toAccountId: other, amount: 500_00 },
-          }),
-        ],
-      })
-      await app.assumeBills()
-      const snapshot = await app.snapshot()
-      const before = said(snapshot)
-      const lighter = project(snapshot, 60).map(({ withAwaited }) => withAwaited)
-      await answer(app, given({ accountId: other, toAccountId: bank, amount: 2_000_00 }))
-      const now = await says(app)
-      expect(now.days).toEqual(lighter)
-      expect(now.before).toBeGreaterThanOrEqual(before.before)
-    },
-  )
-
   it("counts what money for the bank costs, before it is there", async () => {
     // ₹2,000 are owed at 12%, and the payment of today takes all that is.
     const start = startOf("Main bank", today)
@@ -464,25 +422,12 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
     "takes an entry that paid this loan and is what it gives now, whose old date is %s",
     async (bill) => {
       // By a look at it since, more was paid to the loan than was owed, so its old date finds nothing.
-      const other = idOf("Car loan")
       const start = startOf("Main bank", "2027-06-05")
       const app = await openedOn(open, {
         ...start,
-        accounts: [
-          ...(start.accounts ?? []),
-          accountRow("Car loan", { position: 5, typeId: typeOf("Loan").id }),
-        ],
-        balanceChecks: [
-          ...(start.balanceChecks ?? []),
-          checkRow("Car loan", -1_000_00, { date: "2026-12-20", checkedAt: 1 }),
-        ],
         items: [
           ...(start.items ?? []).filter(({ id }) => id !== all.id && id !== gift.id),
-          { ...gift, toAccountId: other },
-          itemRow("Car payment", {
-            ...{ entryKind: "move", label: "loan", rateBps: 0, startsOn: "2027-06-15" },
-            ...{ accountId: bank, toAccountId: other, amount: 500_00 },
-          }),
+          { ...gift, toAccountId: savings },
         ],
         settlements: [settlementRow("From the loan", day, { result: "reopened" })],
       })
@@ -492,10 +437,10 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
       const answers = { "From the loan": false }
       const about = { accountId: loan, amount: 500_00 }
       await app.checkBalance(checkFor(await app.snapshot(), about, { answers }))
-      await answer(app, { ...entry, version: 1, accountId: loan, toAccountId: other, bill })
+      await answer(app, { ...entry, version: 1, accountId: loan, toAccountId: savings, bill })
       const { accounts, items } = await app.snapshot()
       const held = (id: string) => accounts.find(({ account }) => account.id === id)?.balance
-      expect([held(loan), held(other)]).toEqual([500_00, -800_00])
+      expect([held(loan), held(savings)]).toEqual([500_00, 9_200_00])
       const known = items.find(({ item }) => item.id === paid)?.settlements
       if (bill === "reopened") expect(known).toMatchObject([{ result: "reopened" }])
       else expect(known?.some(({ result }) => result === "paid") ?? false).toBe(false)

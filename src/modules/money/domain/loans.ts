@@ -95,7 +95,7 @@ const inOrder = (a: Step, b: Step) =>
   a.on === b.on ? order.indexOf(a.is) - order.indexOf(b.is) : a.on < b.on ? -1 : 1
 
 /** The interest of a month, and what else is planned for a loan in it. */
-function stepsOf(loan: LoanInMonths, month: number, all: readonly LoanInMonths[]): Step[] {
+function stepsOf(loan: LoanInMonths, month: number): Step[] {
   const steps = loan.charges
     .filter((one) => one.month === month)
     .map(({ from, day, terms }): Step => {
@@ -114,17 +114,12 @@ function stepsOf(loan: LoanInMonths, month: number, all: readonly LoanInMonths[]
     const move = loan.others[loan.happened]
     if (move === undefined || monthOf(move.on) > month) return steps
     loan.happened++
-    const { on, change, between } = move
-    const other = all.find(({ id }) => id === between)
+    const { on, change } = move
     const happens = () => {
-      if (change > 0) pay(loan, change, on)
-      // One loan takes no more from another one than is owed on it.
-      else loan.owed += other === undefined ? 0 - change : pay(other, 0 - change, on)
+      if (change < 0) loan.owed -= change
+      else pay(loan, change, on)
     }
-    // From one loan to another it is one step, that of the loan that it leaves.
-    if (change < 0 || other === undefined) {
-      steps.push({ on, is: change < 0 ? "borrowed" : "paid", happens })
-    }
+    steps.push({ on, is: change < 0 ? "borrowed" : "paid", happens })
   }
 }
 
@@ -168,9 +163,7 @@ export function payoffTogether(all: readonly LoanState[]): Exclude<Payoff, { end
   const toClear = open.filter(isOwed)
   const rateKnown = allRatesKnown(toClear)
   if (toClear.length === 0) return { ends: "cleared", rateKnown }
-  // Between two of these nothing is borrowed that was not owed before.
-  const isNew = ({ change, between }: LoanMove) =>
-    change < 0 && !open.some(({ id }) => id === between)
+  const isNew = ({ change }: LoanMove) => change < 0
   // What is borrowed again for ever is never paid off, however often nothing is owed in between.
   if (open.some(({ others }) => others.some((one) => one.goesOn && isNew(one))))
     return { ends: "too-late", goesDown: true, rateKnown }
@@ -226,7 +219,7 @@ function payInMonth(month: number, open: readonly LoanInMonths[]): void {
         pay(loan, loan.payment + (loan === next ? handedOn : 0), on)
       },
     }
-    return [...stepsOf(loan, month, open), ...(loan.paidFrom > month ? [] : [payment])]
+    return [...stepsOf(loan, month), ...(loan.paidFrom > month ? [] : [payment])]
   })
   for (const { happens } of steps.toSorted(inOrder)) happens()
 }

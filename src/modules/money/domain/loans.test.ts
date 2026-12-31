@@ -479,33 +479,6 @@ describe("what paying extra changes", () => {
     })
   })
 
-  describe("where money goes from one to the other in the month in which it is cleared", () => {
-    const at0 = { ...at12, rateBps: 0 }
-    const between = (day: DateKey) =>
-      [
-        small({
-          ...{ terms: at0, owed: 1_000_00, payment: 2_000_00 },
-          others: [{ on: day, change: -1_000_00, between: "other" }],
-        }),
-        small({
-          ...{ id: "other", terms: at0, owed: 2_000_00, payment: 1_000_00 },
-          others: [{ on: day, change: 1_000_00, between: "loan" }],
-        }),
-      ] as const
-
-    it("pays nothing with what is left over before a later transfer", () => {
-      // On the 5th one owes nothing and the other 1,000, which the first one owes from the 10th on.
-      expect(payoffTogether(between("2027-01-10"))).toMatchObject({
-        ...{ date: "2027-02-05", months: 2 },
-      })
-    })
-
-    it("pays after an earlier one", () => {
-      // On the 3rd one owes 2,000 and the other 1,000, and both are paid in full on the 5th.
-      expect(payoffTogether(between("2027-01-03"))).toMatchObject({ date: "2027-01-05" })
-    })
-  })
-
   describe("in the month in which a loan is cleared", () => {
     const at0 = { ...at12, rateBps: 0 }
     const early = small({ terms: at0, owed: 1_500_00, payment: 1_000_00 })

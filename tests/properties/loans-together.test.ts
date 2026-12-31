@@ -64,7 +64,6 @@ function* eachDay(all: readonly LoanState[], really = false) {
     })
     .sort((a, b) => rate(b) - rate(a))
   const isPaidIn = ({ state }: Loan, day: DateKey) => monthOf(state.nextPayment) <= monthOf(day)
-  const find = (id: string | undefined) => loans.find(({ state }) => state.id === id)
   const lower = (loan: Loan, most: Paise, day: DateKey): Paise => {
     const paid = Math.max(0, Math.min(most, loan.owed))
     loan.owed -= paid
@@ -91,19 +90,15 @@ function* eachDay(all: readonly LoanState[], really = false) {
       loan.from = day
     }
     for (const loan of loans) {
-      for (const { on, change, between } of loan.others) {
-        if (on !== day || change >= 0) continue
-        const other = find(between)
-        loan.owed += other === undefined ? 0 - change : lower(other, 0 - change, day)
-      }
+      for (const { on, change } of loan.others) if (on === day && change < 0) loan.owed -= change
     }
     for (const loan of loans) {
       if (loan.state.terms.paymentDay !== Number(day.slice(8)) || !isPaidIn(loan, day)) continue
       lower(loan, loan.state.payment + (loan === next ? handedOn : 0), day)
     }
     for (const loan of loans) {
-      for (const { on, change, between } of loan.others)
-        if (on === day && change > 0 && find(between) === undefined) lower(loan, change, day)
+      for (const { on, change } of loan.others)
+        if (on === day && change > 0) lower(loan, change, day)
     }
     yield { day, loans }
   }
@@ -113,8 +108,7 @@ function dayByDay(all: readonly LoanState[]) {
   if (!all.some(isOwed)) return "cleared"
   for (const { day, loans } of eachDay(all)) {
     if (day > until) return "later"
-    const isNew = ({ on, change, between }: LoanMove) =>
-      change < 0 && on > day && !loans.some(({ state }) => state.id === between)
+    const isNew = ({ on, change }: LoanMove) => change < 0 && on > day
     const isOver = loans.every(({ owed, others }) => owed <= 0 && !others.some(isNew))
     // A payment of the same month can still move to one that was cleared before it.
     if (!isOver || monthOf(addDays(day, 1)) === monthOf(day)) continue
@@ -134,9 +128,9 @@ const drawnLoan = fc.record({
   // Months that are paid already.
   wait: fc.constantFrom(0, 0, 0, 1, 3),
 })
-/** From one of them to another, or to or from any other account. */
+/** Out of one of them to any other account, or from one. Between two loans nothing is planned. */
 const drawnMove = fc.record({
-  ...{ from: fc.nat(4), to: fc.nat(4), amount: rupees(1, 5_000) },
+  ...{ of: fc.nat(4), isPaid: fc.boolean(), amount: rupees(1, 5_000) },
   ahead: fc.integer({ min: 1, max: 240 }),
 })
 const inTime = (a: LoanMove, b: LoanMove) =>
@@ -150,16 +144,11 @@ const drawnLoans = fc
   )
   .map(([loans, moves]) =>
     loans.map(({ rateBps, day, wait, ...loan }, index): LoanState => {
-      const others = moves.flatMap(({ from, to, ahead, amount }): LoanMove[] => {
-        if (from === to || (from !== index && to !== index)) return []
-        const other = from === index ? to : from
-        return [
-          {
-            ...{ on: addDays(today, ahead), change: from === index ? -amount : amount },
-            ...(other < loans.length && { between: String(other) }),
-          },
-        ]
-      })
+      const others = moves
+        .filter(({ of }) => of === index)
+        .map(({ isPaid, ahead, amount }) => ({
+          ...{ on: addDays(today, ahead), change: isPaid ? amount : -amount },
+        }))
       return {
         ...{ ...loan, id: String(index), addedUpTo: today, others: others.sort(inTime) },
         terms: { rateBps, paymentDay: day, since: null, earlier: [] },

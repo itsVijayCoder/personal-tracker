@@ -15,7 +15,7 @@ import {
 } from "@/modules/money/domain"
 import { addMonths, type DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
-import { isLoanPayment, type Item, type ItemState, paymentsOf } from "./item"
+import { isLoanPayment, type Item, paymentsOf } from "./item"
 import { owedAfterToday, plannedUntil, sidesIn } from "./movements"
 import { changeAhead } from "./occurrences"
 import { isFromPerson, nextOpen, openOccurrences } from "./open"
@@ -57,42 +57,19 @@ const isLoan = (account: Account): account is OwnAccount =>
  * out of it. What a person is to pay is not counted before it is there.
  */
 function othersIn({ accounts, items, today }: Facts, until: DateKey) {
-  const loans = new Set(accounts.flatMap(({ account }) => (isLoan(account) ? [account.id] : [])))
   const sides = sidesIn({ accounts })
-  const own = items.filter(
-    ({ item }) =>
-      (loans.has(item.accountId) || loans.has(item.toAccountId ?? "")) &&
-      !isFromPerson(item, sides),
-  )
-  const isBetween = ({ accountId, toAccountId }: Item) =>
-    loans.has(accountId) && loans.has(toAccountId ?? "")
-  // From one loan to another goes no more than the other takes, as on the horizon.
-  const lastBetween = own
-    .filter(({ item }) => isBetween(item))
-    .flatMap((state) => openOccurrences(state, today, until).slice(-1))
-    .reduce((last, { on }) => (on > last ? on : last), today)
-  const between =
-    lastBetween > today ? plannedUntil({ accounts, items: own, today }, lastBetween) : []
-  const movesOf = (state: ItemState): readonly { due: DateKey; on: DateKey; amount: Paise }[] =>
-    isBetween(state.item)
-      ? between.filter(({ item }) => item === state.item)
-      : openOccurrences(state, today, until).map((one) => ({ ...one, amount: state.item.amount }))
-
   return (loanId: string, payment: Item | undefined): LoanMove[] =>
-    own
+    items
       .filter(({ item }) => item !== payment && [item.accountId, item.toAccountId].includes(loanId))
+      .filter(({ item }) => !isFromPerson(item, sides))
       .flatMap((state) => {
-        const { entryKind: kind, accountId, toAccountId, rule, endsOn } = state.item
-        const other = accountId === loanId ? toAccountId : accountId
-        const isEndless = rule.repeats !== "once" && endsOn === null
-        const last = isEndless ? openOccurrences(state, today, until).at(-1)?.due : undefined
-        return movesOf(state)
+        const { entryKind: kind, accountId, toAccountId, amount, rule, endsOn } = state.item
+        const change = changeOf({ kind, accountId, toAccountId, amount }, loanId)
+        const dates = openOccurrences(state, today, until)
+        const last = rule.repeats !== "once" && endsOn === null ? dates.at(-1) : undefined
+        return dates
           .filter(({ due }) => due > today)
-          .map(({ due, on, amount }) => ({
-            ...{ on, change: changeOf({ kind, accountId, toAccountId, amount }, loanId) },
-            ...(other !== null && loans.has(other) && { between: other }),
-            ...(due === last && { goesOn: true }),
-          }))
+          .map((date) => ({ on: date.on, change, ...(date === last && { goesOn: true }) }))
       })
       .sort((a, b) => (a.on === b.on ? a.change - b.change : a.on < b.on ? -1 : 1))
 }
