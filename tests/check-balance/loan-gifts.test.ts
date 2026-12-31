@@ -554,6 +554,9 @@ it("answers about what it took as given as if that entry was changed", time, asy
       // What is given or paid on another day costs another interest. And it finds other payments, so
       // one from Savings, which no figure counts, can leave more to the bank.
       if (draw.costs || draw.others.some(({ from }) => from === "Savings")) return
+      // One that waits is worked out on its own day. When the loan gave later than that was said, it can
+      // pay today what the loan's own payment would have paid on one of the next days.
+      if (date > gift.due && draw.others.some(({ waits }) => waits)) return
       const isNoLess = (is: readonly number[], than: readonly number[], what: string) => {
         const least = Math.min(...is.map((one, day) => one - (than[day] ?? 0)))
         expect(least, what).toBeGreaterThanOrEqual(0)
