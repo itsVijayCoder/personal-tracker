@@ -690,6 +690,53 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
     },
   )
 
+  it("closes nothing for a new note on what paid a friend back, beside a later plan with them", async () => {
+    // The loan gave Ravi ₹200 for the first plan. Then ₹200 more were borrowed and planned from the
+    // bank, for an earlier day. That entry goes on paying the first plan, whatever is noted on it.
+    const at = (date: DateKey) => Date.parse(`${date}T06:30:00Z`)
+    const start = startOf("Main bank", "2027-06-05")
+    const names = ["Payment B", "Payment C"]
+    const paid = { ...given({ toAccountId: idOf("Ravi"), date: "2026-12-23" }), id: idOf("Paid") }
+    const app = await openedOn(open, {
+      ...start,
+      items: [
+        ...(start.items ?? []).filter(({ label }) => label === "loan"),
+        ...names.map((name) => transfer(name, "Main bank", "Bike loan", 200_00)),
+        { ...transfer("First", "Bike loan", "Ravi", 200_00, today), since: at("2026-12-22") },
+        { ...transfer("Then", "Main bank", "Ravi", 200_00), since: at(day) },
+      ],
+      settlements: names.map((name) => settlementRow(name, day, { result: "reopened" })),
+      balanceChecks: (start.balanceChecks ?? []).map((one) =>
+        one.accountId === loan
+          ? { ...one, amount: 0 }
+          : one.accountId === idOf("Ravi")
+            ? { ...one, amount: -200_00 }
+            : one,
+      ),
+      transactions: [
+        entryRow("Paid", {
+          ...{ kind: "move", accountId: loan, toAccountId: idOf("Ravi"), categoryId: null },
+          ...{ amount: 200_00, date: "2026-12-23", personSince: at("2026-12-23") },
+        }),
+        entryRow("Lent", {
+          ...{ kind: "move", accountId: idOf("Ravi"), toAccountId: bank, categoryId: null },
+          ...{ amount: 200_00, date: day, personSince: at(day) - 1 },
+        }),
+      ],
+    })
+    await app.assumeBills()
+    const dates = async () =>
+      (await app.snapshot()).items.map(({ item, settlements }) => [
+        item.name,
+        settlements.map(({ result }) => result),
+      ])
+    const [before, asked] = [await says(app), await dates()]
+    expect(asked).toContainEqual(["Payment C", ["reopened"]])
+    await app.saveEntry({ ...paid, version: 1, note: "For the tickets" })
+    expect(await dates()).toEqual(asked)
+    expect(await says(app)).toEqual(before)
+  })
+
   it("keeps a payment that waits and has enough to pay without what the loan gave", async () => {
     // The loan still owes ₹1,000, so Payment B is counted on with or without the ₹200.
     const start = startOf("Main bank", "2027-06-05")

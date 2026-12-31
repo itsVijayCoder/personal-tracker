@@ -19,7 +19,7 @@ import {
   rowsShown,
   timePassed,
 } from "./check-rows"
-import { leftOfPlans, paymentsAfter } from "./paying-back"
+import { leftOfPlans, paymentsAfter, withPlans } from "./paying-back"
 import { type MoneySnapshot, waitKey } from "./snapshot"
 import { owedAfterToday, plannedUntil, sidesIn, takenBy } from "./movements"
 import { isFromPerson, openOccurrences } from "./open"
@@ -263,10 +263,12 @@ export function beforeGiven(
     plansOf(given.itemId, until.payments).some((id) => plans.includes(id))
 
   const due = pays?.date ?? (old && paidDate(is.facts.items, old))
-  const then = withEntry(facts, {
+  const entered = withEntry(facts, {
     after: { ...after, itemId: due ? itemId : null },
     ...(due && { due }),
   })
+  // An entry that is changed goes on paying the plans that it paid, not those of today.
+  const then = withPlans({ ...entered, payments: paidThen })
   /** The dates on which the days ahead count, which share what the loan can take. */
   const countedOn = (all: MoneySnapshot) =>
     new Set(plannedUntil(all, all.today).map((move) => waitKey(move.item.id, move.due)))
