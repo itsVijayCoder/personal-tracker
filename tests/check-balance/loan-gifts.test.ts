@@ -35,6 +35,7 @@ import {
 } from "../fixtures/lists"
 import { checkFor, expectedOn, rowsFor } from "../helpers/check-balance"
 import { everyPageOpens } from "../helpers/every-page"
+import { storedRows } from "../helpers/stored-rows"
 import { type MoneyApp, openMoney } from "../memory/money-app"
 import type { Start } from "../memory/world"
 import { cases, time } from "../properties/check-rows"
@@ -403,6 +404,9 @@ const wrong = fc.record({
     fc.record({
       plan: fc.constantFrom(...(["goes on", "is over", "has ended", "was ended by hand"] as const)),
       ...{ amount: hundreds(10), onItsDay: fc.boolean() },
+      due: fc.constantFrom<DateKey>("2026-10-05", "2026-11-05", "2026-11-25"),
+      /** Of the last day of one that has ended nobody said anything, so it is open once that goes on. */
+      isLastOpen: fc.boolean(),
       /** The plan was for the loan to give it to Savings. That it did not come from there was wrong. */
       isKept: fc.constantFrom(false, false, true),
     }),
@@ -413,8 +417,7 @@ type Wrong = typeof wrong extends fc.Arbitrary<infer T> ? T : never
 
 type Old = NonNullable<Wrong["old"]>
 
-const longAgo: DateKey = "2026-10-05"
-/** A plan of which an entry paid a date in October, with that entry. */
+/** A plan of which an entry paid a date of October or November, with that entry. */
 function planOfOld({
   old,
   way: [from, to],
@@ -429,27 +432,32 @@ function planOfOld({
     : isKept
       ? ["Bike loan", "Savings"]
       : [from, to]
+  const last = old.due === "2026-11-25" ? today : "2026-12-05"
   const item = itemRow("Old", {
     ...{ entryKind: "move", accountId: idOf(payer), toAccountId: idOf(target), amount: old.amount },
-    ...{ label: isPayment ? "loan" : "move", rateBps: isPayment ? 0 : null, startsOn: longAgo },
+    ...{ label: isPayment ? "loan" : "move", rateBps: isPayment ? 0 : null, startsOn: old.due },
     ...(old.plan === "is over" && { rule: { repeats: "once" } }),
-    ...(old.plan.includes("ended") && { status: "ended", endsOn: "2026-12-05" }),
+    ...(old.plan.includes("ended") && { status: "ended", endsOn: last }),
   })
   const entry = entryRow("Old one", {
     ...{ kind: "move", accountId: isKept ? idOf("Main bank") : item.accountId, amount },
-    ...{ toAccountId: item.toAccountId, date: old.onItsDay ? longAgo : date, itemId: item.id },
+    ...{ toAccountId: item.toAccountId, date: old.onItsDay ? old.due : date, itemId: item.id },
     // After the last look at the loan, as the one that is entered anew.
     enteredAt: Date.parse(`${today}T06:00:00Z`),
   })
-  const later = old.plan === "is over" ? [] : (["2026-11-05", "2026-12-05"] as const)
+  const isLastOpen = old.isLastOpen && old.plan.includes("ended")
+  const later = [
+    ...(old.due === "2026-10-05" ? (["2026-11-05"] as const) : []),
+    ...(isLastOpen ? [] : ([last] as const)),
+  ].filter(() => old.plan !== "is over")
   const settlements = [
-    settlementRow("Old", longAgo, { transactionId: entry.id, pastSettled: true }),
+    settlementRow("Old", old.due, { transactionId: entry.id, pastSettled: true }),
     ...later.map((due) => settlementRow("Old", due, { result: "skipped", pastSettled: true })),
   ]
   return { item, entry, settlements, isKept }
 }
 
-/** Two households in which it matters whether what an entry had paid in October is still there. */
+/** Households in which it matters what becomes of a date of long ago that an entry had paid. */
 function longAgoHouseholds(): [Drawn, Wrong][] {
   const answer = {
     ...{ onItsDay: false, isForBill: false, isRegular: false, isUndone: false, isSeen: false },
@@ -468,7 +476,10 @@ function longAgoHouseholds(): [Drawn, Wrong][] {
     ...{ isPayment: false, isMonthly: false, isEarly: false, bill: "reopened", date: today },
     ...{ isRegularTaken: false, old: null },
   }
-  const old = { amount: 100_00, onItsDay: false, isKept: false }
+  const old: Omit<Old, "plan"> = {
+    ...{ amount: 100_00, onItsDay: false, isKept: false, isLastOpen: false },
+    due: "2026-10-05",
+  }
   return [
     [
       {
@@ -485,6 +496,16 @@ function longAgoHouseholds(): [Drawn, Wrong][] {
       {
         ...{ ...entry, way: ["Bike loan", "Savings"], isEarly: true },
         old: { ...old, plan: "was ended by hand" },
+      },
+    ],
+    [
+      {
+        ...{ ...one, gifts: [{ ...waiting("2026-12-24"), amount: 200_00 }] },
+        others: [{ from: "Main bank", amount: 100_00, due: "2026-12-24", waits: false }],
+      },
+      {
+        ...{ ...entry, way: ["Bike loan", "Savings"], onItsDay: true },
+        old: { ...old, plan: "has ended", due: "2026-11-25", isLastOpen: true },
       },
     ],
   ]
@@ -549,9 +570,6 @@ it("changes an entry into a gift as if it was deleted and the gift entered", tim
         const isAsked =
           card !== undefined && billsAsked(card, { ...entry, ...now }, today).length > 0
         const given = { ...entry, id: old.id, ...(isAsked && { paysBill: null }) }
-        const isSame = past?.item.toAccountId === item.toAccountId
-        // It goes on paying what it paid then, and nothing else.
-        if (past && !past.isKept && isSame) return null
         try {
           if (past) {
             // It is there already.
@@ -569,8 +587,13 @@ it("changes an entry into a gift as if it was deleted and the gift entered", tim
             ? "reopened"
             : typed.bill
           : pays && typed.bill
-        await runJob(app)
-        const before = said(await app.snapshot())
+        // To change it is the same before the job has run, which comes first then.
+        if (draw.hasJobRun || how === "deleted") await runJob(app)
+        const all = async () => ({
+          said: said(await app.snapshot()),
+          rows: await storedRows(app),
+        })
+        const before = await all()
         const answers = isRegular ? idOf(regularName) : item.id
         const settles = { itemId: answers, date: gift.due, result: "paid" } as const
         const notFor = items.map((one) => one.item.id)
@@ -579,7 +602,12 @@ it("changes an entry into a gift as if it was deleted and the gift entered", tim
           const own = { ...entry, ...none, toAccountId: idOf("Savings") }
           return how === "changed"
             ? app.saveEntry({ ...own, notFor })
-            : app.settle({ itemId: idOf("Old"), date: longAgo, result: "paid", entry: own })
+            : app.settle({
+                itemId: idOf("Old"),
+                date: typed.old?.due ?? today,
+                result: "paid",
+                entry: own,
+              })
         }
         const make = (entry: EntryInput) =>
           past?.isKept
@@ -593,17 +621,33 @@ it("changes an entry into a gift as if it was deleted and the gift entered", tim
           await make({ ...given, id: newId() })
         } else {
           const entry = { ...given, version: 1, ...(bill && { bill }) }
+          const isSame = past?.item.toAccountId === item.toAccountId
+          if (past && !past.isKept && isSame && !(isToMeena && !isRegular)) {
+            // It goes on paying what it paid then, and nothing else.
+            await expect(make(entry)).rejects.toThrow("pays something else already")
+            return null
+          }
           const saved = await make(entry)
           if (gift.answer.isUndone) {
             await app.undo(saved)
-            expect(said(await app.snapshot()), "after Undo").toEqual(before)
+            const again = await all()
+            expect(again.said, "after Undo").toEqual(before.said)
+            // What the job would have made of the card is there already then.
+            const ofCard = again.rows.filter((row) => !before.rows.includes(row))
+            expect(again.rows.length - ofCard.length, "after Undo").toBe(before.rows.length)
+            if (draw.hasJobRun) expect(ofCard, "after Undo").toEqual([])
+            for (const row of ofCard) expect(row, "after Undo").toContain(idOf("Everyday card"))
             return null
           }
         }
-        const then = said(await app.snapshot())
+        const then = await all()
         await runJob(app)
-        expect(said(await app.snapshot()), "after the job").toEqual(then)
-        return then
+        const soon = await all()
+        expect(soon.said, "after the job").toEqual(then.said)
+        app.clock.today = addDays(today, 1)
+        app.clock.now += 86_400_000
+        await runJob(app)
+        return { then, soon, next: await all() }
       }
       const [changed, deleted] = [await ends("changed"), await ends("deleted")]
       if (changed === null || deleted === null) return
