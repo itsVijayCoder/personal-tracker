@@ -2484,33 +2484,44 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
     expect(await ends(false)).toEqual(await ends(true))
   })
 
-  it("takes the place of what the job takes as given for that date, whether it has run or not", async () => {
-    const plan = transfer("For Savings", "Bike loan", "Savings", 500_00)
-    const ends = async (how: "at once" | "after the job" | "deleted") => {
-      const { app, old, entry } = await paidOnce(
-        { paid: "2026-11-25", isEnded: true, looked: "2026-12-20" },
-        { items: [plan] },
-      )
-      const itsOwn = async () =>
-        (await app.rows("transactions")).filter(({ itemId }) => itemId === plan.id)
-      if (how !== "at once") {
-        await app.assumeBills()
-        expect(await itsOwn()).toMatchObject([{ assumed: true }])
+  it.each([
+    [day, "2026-12-20"],
+    // The day of what the entry had paid until then, which was another plan.
+    ["2026-11-25", "2026-11-20"],
+  ] as const)(
+    "takes the place of what the job takes as given for %s, whether it has run or not",
+    async (due, looked) => {
+      const plan = transfer("For Savings", "Bike loan", "Savings", 500_00, due)
+      // Of another loan, which the job pays between the two when they are done by hand.
+      const car = accountRow("Car loan", { position: 9, typeId: typeOf("Loan").id })
+      const owed = checkRow("Car loan", -100_00, { date: "2026-12-20", checkedAt: 1 })
+      const payment = transfer("Car payment", "Main bank", "Car loan", 100_00)
+      const ends = async (how: "at once" | "after the job" | "deleted") => {
+        const { app, old, entry } = await paidOnce(
+          { paid: "2026-11-25", isEnded: false, looked },
+          { accounts: [car], balanceChecks: [owed], items: [plan, payment] },
+        )
+        const itsOwn = async () =>
+          (await app.rows("transactions")).filter(({ itemId }) => itemId === plan.id)
+        if (how !== "at once") {
+          await app.assumeBills()
+          expect(await itsOwn()).toMatchObject([{ assumed: true }])
+        }
+        const pays = { itemId: plan.id, date: due, result: "paid" } as const
+        const now = { ...entry, toAccountId: savings }
+        if (how === "deleted") {
+          await app.removeEntry({ id: old.id, version: 1, bill: "reopened" })
+          await app.assumeBills()
+          await app.settle({ ...pays, entry: { ...now, id: newId(), version: 0 } })
+        } else await app.settle({ ...pays, entry: { ...now, bill: "reopened" } })
+        expect(await itsOwn()).toMatchObject([{ assumed: false, amount: 500_00 }])
+        return left(app)
       }
-      const pays = { itemId: plan.id, date: day, result: "paid" } as const
-      const now = { ...entry, toAccountId: savings }
-      if (how === "deleted") {
-        await app.removeEntry({ id: old.id, version: 1, bill: "reopened" })
-        await app.assumeBills()
-        await app.settle({ ...pays, entry: { ...now, id: newId(), version: 0 } })
-      } else await app.settle({ ...pays, entry: { ...now, bill: "reopened" } })
-      expect(await itsOwn()).toMatchObject([{ assumed: false, amount: 500_00 }])
-      return left(app)
-    }
-    const byHand = await ends("deleted")
-    expect(await ends("at once")).toEqual(byHand)
-    expect(await ends("after the job")).toEqual(byHand)
-  })
+      const byHand = await ends("deleted")
+      expect(await ends("at once")).toEqual(byHand)
+      expect(await ends("after the job")).toEqual(byHand)
+    },
+  )
 
   it("is as if it was entered anew when it pays another date of the same plan", async () => {
     // What the loan gave today was for November, and a payment that waits was to pay it back.

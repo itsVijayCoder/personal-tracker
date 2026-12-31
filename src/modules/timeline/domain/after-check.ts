@@ -305,8 +305,9 @@ export function beforeGiven(
       ...{ do: "skip-date", itemId: id, date },
     })),
   ]
-  // Another date of the same plan is something else too.
-  const isAnew = old !== null && !(wasGiven && (old.itemId === null || due === paidOn))
+  // Another date of the same plan is something else too, and so is the same day of another plan.
+  const isSameDate = old?.itemId === itemId && due === paidOn
+  const isAnew = old !== null && !(wasGiven && (old.itemId === null || isSameDate))
   return { acts, snapshot: acts.reduce(withAct, snapshot), isAnew }
 }
 
