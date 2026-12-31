@@ -45,10 +45,12 @@ const balancesOf = (
   stored: StoredLists,
   ids: ReadonlySet<string>,
   today: DateKey,
-): EntrySaved["balances"] =>
-  accountStates(stored, today)
-    .filter(({ account }) => ids.has(account.id))
-    .map(({ account, balance }) => ({ accountId: account.id, balance }))
+): EntrySaved["balances"] => {
+  const accounts = stored.accounts.filter(({ id }) => ids.has(id))
+  return accountStates({ ...stored, accounts }, today).map(({ account, balance }) => ({
+    ...{ accountId: account.id, balance },
+  }))
+}
 
 /**
  * The days of each bill that is taken as paid, where they are not stored. Whoever pays it once it is
