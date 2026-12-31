@@ -189,11 +189,16 @@ function paidToday(
   const owed = new Map(daysSince(check.date).map((day) => [day, 0 - holds(day)]))
   const paid: { id: string; due: DateKey; amount: number }[] = []
   let left = owed.get(today) ?? 0
+  const given: Entry[] = []
   for (const one of dueIn(start).toSorted((a, b) => (a.order < b.order ? -1 : 1))) {
     if (!one.isLeft) continue
     const { id, due, amount: planned } = one
     if (one.accountId === loan) {
-      left += planned
+      // Whoever says that it was on its own day owes the interest since then too.
+      const before = balanceFrom(account, check, [...entries, ...given])(today)
+      const sides = { kind: "move", accountId: loan, toAccountId: savings } as const
+      given.push(entryRow(`${due} ${id}`, { ...sides, amount: planned, date: due }))
+      left += before - balanceFrom(account, check, [...entries, ...given])(today)
       paid.push({ id, due, amount: planned })
       continue
     }

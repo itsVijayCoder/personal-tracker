@@ -88,6 +88,9 @@ const followLoans = (accounts: readonly AccountState[], today: DateKey) =>
           return loanHolds(terms, check, until) >= 0
         })
       }
+      const holdsWith = (more: readonly LoanMove[]) =>
+        loanHolds(terms, check, { moves: [...moves, ...more], today })
+      const given: LoanMove[] = []
       /** What a date takes. One that was missed never takes more than was missing since its day. */
       const takes = (
         { due, on, waits }: Pick<PlannedMove, "due" | "on" | "waits">,
@@ -96,7 +99,14 @@ const followLoans = (accounts: readonly AccountState[], today: DateKey) =>
         if (due >= today) return take(on, change)
         const seen = due < check.date ? check.date : due
         // It leaves today, so it takes what is owed today, with the interest that was added since.
-        if (waits) return change > 0 && wasCleared(seen) ? 0 : take(on, change)
+        if (waits && change > 0) return wasCleared(seen) ? 0 : take(on, change)
+        // What a loan gives has cost interest since its own day, if somebody says that it was that.
+        if (waits) {
+          const before = holdsWith(given)
+          given.push({ on: due, change })
+          take(on, holdsWith(given) - before)
+          return change
+        }
         // The last look had all of the days before it, so one of those changes nothing for the next.
         if (due < check.date) return Math.min(change, Math.max(0, -balance))
         const payment = { on: due, change }
