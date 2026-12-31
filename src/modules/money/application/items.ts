@@ -33,7 +33,7 @@ export const stateOf = (
     today,
   )
 
-/** What was planned to pay somebody back, with the payments since. Nothing when none of it goes on. */
+/** What was planned to pay somebody back, with the payments since. No payments when none of it goes on. */
 export function plansIn({
   items,
   payments,
@@ -43,13 +43,13 @@ export function plansIn({
   "plans" | "payments"
 > {
   const plans = items.flatMap((row) => {
-    const { id, accountId, toAccountId, amount, startsOn, since, status, updatedAt } = row
+    const { id, seriesId, accountId, toAccountId, amount, startsOn, since, status, updatedAt } = row
     if (since === null) return []
     // Nothing changes one that has ended, so that was the last time.
     const until = status === "ended" ? updatedAt : null
-    return [{ id, accountId, toAccountId, amount, startsOn, since, until }]
+    return [{ id, seriesId, accountId, toAccountId, amount, startsOn, since, until }]
   })
-  if (plans.every(({ until }) => until !== null)) return { plans: [], payments: [] }
+  if (plans.every(({ until }) => until !== null)) return { plans, payments: [] }
   return {
     plans,
     payments: payments.flatMap(({ id, kind, accountId, toAccountId, amount, personSince }) => {

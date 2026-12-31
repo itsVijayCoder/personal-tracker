@@ -562,6 +562,27 @@ describe("what somebody else pays into a loan", () => {
     expect(await holds()).toEqual({ bank: 40_000_00, bike: 0, ravi: 2_000_00 })
   })
 
+  it.each([
+    ["comes from the bank", { accountId: bank }],
+    ["repeats", { rule: { repeats: "week", every: 1 } }],
+    ["comes from the bank and repeats", { accountId: bank, rule: { repeats: "week", every: 1 } }],
+  ] as const)("A64: is no plan of theirs any more once it %s", async (_, change) => {
+    const { app, figures, holds, shown } = await owing(9_000_00, "2027-01-05", [plan])
+    const { lists, snapshot } = await figures()
+    const item = snapshot.items.find((one) => one.item.id === plan.id)?.item
+    if (item === undefined) throw new Error("no plan")
+    const draft = await shown(draftForPlan(item, { id: idOf("pays"), today: "2027-01-05" }))
+    const later = await shown(draft, { do: "date", date: "2027-01-07" })
+    const [sent, planned] = [draft, later].map((one) => sendingOf(one, lists, snapshot))
+    if (sent?.as !== "entry" || planned?.as !== "plan") throw new Error("something else")
+    await app.saveItem({ ...formOf(plan, plan.startsOn), version: plan.version, ...change })
+    await expect(app.saveEntry({ ...sent.input, notFor: [plan.id] })).rejects.toThrow(old)
+    await expect(app.saveItem(planned.input)).rejects.toThrow(old)
+    expect(missing(await shown(draft), lists, "2027-01-05")).toBe("Enter an amount")
+    expect(missing(await shown(later), lists, "2027-01-05")).toBe("Enter an amount")
+    expect(await holds()).toEqual({ bank: 40_000_00, bike: -9_000_00, ravi: 7_000_00 })
+  })
+
   it("is nothing else that they pay at that time, once it is said to be the plan", async () => {
     const back = { ...plan, toAccountId: bank, amount: 1_000_00 }
     const monthly = itemRow("Ravi for the flat", {

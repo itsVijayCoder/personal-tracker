@@ -14,7 +14,7 @@ import type { AccountState, MoneySnapshot } from "./snapshot"
 /** Something that was planned once to pay somebody back, as it was said. */
 export interface Plan extends Pick<
   Item,
-  "id" | "accountId" | "toAccountId" | "amount" | "startsOn"
+  "id" | "seriesId" | "accountId" | "toAccountId" | "amount" | "startsOn"
 > {
   /** The moment at which this amount was said. What was paid before it is not of it. */
   since: number
@@ -45,13 +45,11 @@ interface Paid {
 type Held = Pick<MoneySnapshot, "items" | "plans" | "payments"> & {
   accounts: readonly Pick<AccountState, "account" | "balance">[]
 }
+type Sides = Pick<Item, "accountId" | "toAccountId">
 type Transfer = Pick<Item, "id" | "entryKind" | "accountId" | "toAccountId" | "amount" | "rule">
 
 /** The person of a transfer between you, with what it does to what is open. Null for any other. */
-function withPerson(
-  { accounts }: Pick<Held, "accounts">,
-  { accountId, toAccountId }: Pick<Item, "accountId" | "toAccountId">,
-) {
+function withPerson({ accounts }: Pick<Held, "accounts">, { accountId, toAccountId }: Sides) {
   const [one, other] = accounts.filter(
     ({ account: { id, holder } }) =>
       holder === "person" && (id === accountId || id === toAccountId),
@@ -61,11 +59,7 @@ function withPerson(
 }
 
 /** Whether both move money between you and the same person, the same way. */
-export function isSameWay(
-  facts: Pick<Held, "accounts">,
-  one: Pick<Item, "accountId" | "toAccountId">,
-  other: Pick<Item, "accountId" | "toAccountId">,
-): boolean {
+export function isSameWay(facts: Pick<Held, "accounts">, one: Sides, other: Sides): boolean {
   const [from, to] = [withPerson(facts, one), withPerson(facts, other)]
   return to !== null && from?.account.id === to.account.id && from.way === to.way
 }

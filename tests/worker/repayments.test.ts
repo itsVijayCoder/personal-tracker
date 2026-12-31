@@ -346,6 +346,31 @@ describe.each(moneyWorlds)("what is planned once to pay somebody back, in %s", (
     expect((await app.lists()).people).toMatchObject([{ name: "Ravi", balance: 0 }])
   })
 
+  it("A64: refuses an old form for a plan into a loan that comes from the bank by now", async () => {
+    const loan = accountRow("Bike loan", { typeId: typeOf("Loan").id, position: 1 })
+    const app = await open({
+      ...{ accountTypes: startTypes, accounts: [accountRow("Main bank"), loan, personRow("Ravi")] },
+      balanceChecks: [
+        ...[checkRow("Main bank", 33_000_00), checkRow("Bike loan", -9_000_00)],
+        checkRow("Ravi", 7_000_00),
+      ],
+      categories: startCategories,
+      items: [
+        itemRow("Bike loan payment", {
+          ...{ entryKind: "move", label: "loan", toAccountId: loan.id, seriesId: loan.id },
+          ...{ rateBps: 0, amount: 500_00, startsOn: "2027-01-05" },
+        }),
+      ],
+    })
+    const sides = { accountId: ravi, toAccountId: loan.id }
+    const { form } = await plan(app, "Ravi pays back", 2_000_00, { ...sides, startsOn: today })
+    await change(app, form.id, { accountId: bank })
+    expect(await refusal(pay(app, 2_000_00, { ...sides, fills: form.id }))).toBe(changed)
+    await nights(app, 1)
+    expect((await app.account("Bike loan")).balance).toBe(-7_000_00)
+    expect((await app.lists()).people).toMatchObject([{ name: "Ravi", balance: 7_000_00 }])
+  })
+
   it("A23: refuses a filled amount for a day to come once it was paid, and stores it once", async () => {
     const app = await start([], [3_000_00, 0])
     const sides = { accountId: ravi, toAccountId: bank }

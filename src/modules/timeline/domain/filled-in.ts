@@ -27,7 +27,7 @@ export interface Filled {
  */
 export function filledIn(facts: MoneySnapshot, entry: Entry, filled: Filled): Paise | null {
   const { fills, due, instead } = filled
-  const { accounts, items, today } = facts
+  const { accounts, items, plans, today } = facts
   const { kind, date, toAccountId: to } = entry
   const { isPerson } = sidesIn(facts)
   const taken = (amount: Paise) => cappedBy(facts, { ...entry, amount }, instead).amount
@@ -48,6 +48,8 @@ export function filledIn(facts: MoneySnapshot, entry: Entry, filled: Filled): Pa
   const item = items.find((one) => one.item.id === fills)?.item
   if (item?.entryKind !== kind) return null
   if (item.since !== null) return isSameWay(facts, item, entry) ? repaid(item.amount) : null
+  // An amount for what somebody else was to pay is not for what became of that.
+  if (due === undefined && plans.some((plan) => plan.seriesId === item.seriesId)) return null
   // For no date of it, it is a payment to a loan like any other, whoever makes it.
   const { account, check } = accounts.find((one) => one.account.id === to) ?? {}
   const isToLoan = account?.holder === "me" && account.loan !== null

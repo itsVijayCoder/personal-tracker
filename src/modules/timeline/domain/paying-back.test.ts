@@ -39,9 +39,23 @@ describe("what is left of the plans with a person", () => {
   const goes = { accountId: "bank", toAccountId: "Ravi" }
   /** Said at 10 and at 20, so what is paid at 15 is only of the first. */
   const first: Plan = {
-    ...{ ...goes, id: "first", amount: 1_500_00, startsOn: "2027-01-05", since: 10, until: null },
+    ...{
+      ...goes,
+      id: "first",
+      seriesId: "first",
+      amount: 1_500_00,
+      startsOn: "2027-01-05",
+      since: 10,
+      until: null,
+    },
   }
-  const second: Plan = { ...first, id: "second", startsOn: "2027-02-05", since: 20 }
+  const second: Plan = {
+    ...first,
+    id: "second",
+    seriesId: "second",
+    startsOn: "2027-02-05",
+    since: 20,
+  }
   const paid = (amount: number, since = 30, change: Partial<Payment> = {}): Payment => ({
     ...{ ...goes, id: `paid at ${String(since)}`, kind: "move", amount, since, on: today },
     ...change,
