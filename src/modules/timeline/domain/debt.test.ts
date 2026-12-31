@@ -389,6 +389,26 @@ describe("what else is planned for a loan", () => {
     expect(clearedLoans(over(1_500_00))).toHaveLength(1)
   })
 
+  it("is not paid off while money out of it waits, though the payment of today covers that", () => {
+    const waits = other({ amount: 200_00, startsOn: "2027-01-04", ...out, ...once })
+    const facts = { ...owing(0, 1_000_00, waits), today: "2027-01-05" as const }
+    expect(nextPayment(facts, borrowed)).toMatchObject({ date: "2027-01-05", amount: 200_00 })
+    expect(clearedLoans(facts)).toEqual([])
+    // Once it is said not to come, it is.
+    const items = facts.items.map((state): ItemState => {
+      const { id: itemId } = state.item
+      if (itemId !== waits.item.id) return state
+      const skipped = {
+        itemId,
+        date: "2027-01-04",
+        result: "skipped",
+        transactionId: null,
+      } as const
+      return { ...state, settlements: [skipped] }
+    })
+    expect(clearedLoans({ ...facts, items })).toHaveLength(1)
+  })
+
   it("is named when nothing pays what is borrowed", () => {
     const later = other({ amount: 1_500_00, startsOn: "2027-01-20", ...out, ...once })
     const facts = owing(0, 1_000_00, later)

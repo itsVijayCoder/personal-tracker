@@ -183,8 +183,11 @@ export function clearedLoans(facts: Facts): readonly ClearedLoan[] {
   const { accounts, items, today } = facts
   // One that will be borrowed from again still needs its payment.
   const owed = new Set(debtOf(facts).loans.map(({ id }) => id))
+  // So does one that gives something by today, which the payment of today may just cover.
+  const gives = new Set(plannedUntil(facts, today).map(({ item }) => item.accountId))
   return accounts.flatMap(({ account, balance, closed }) => {
-    if (account.holder !== "me" || closed || balance < 0 || owed.has(account.id)) return []
+    if (account.holder !== "me" || closed || balance < 0) return []
+    if (owed.has(account.id) || gives.has(account.id)) return []
     const [last] = paymentsOf(items, account.id)
     const next = last === undefined ? null : nextOpen(last, today)
     if (last === undefined || next === null) return []
