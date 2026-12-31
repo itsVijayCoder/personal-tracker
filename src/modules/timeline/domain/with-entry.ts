@@ -71,7 +71,7 @@ function spentAfter(
 }
 
 /** The date of its item that an entry pays. */
-const paidDate = (items: readonly ItemState[], { id, itemId }: Entry) =>
+export const paidDate = (items: readonly ItemState[], { id, itemId }: Entry) =>
   items
     .find(({ item }) => item.id === itemId)
     ?.settlements.find(({ transactionId }) => transactionId === id)?.date

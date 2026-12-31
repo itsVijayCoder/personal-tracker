@@ -21,10 +21,10 @@ import {
 } from "./check-rows"
 import { leftOfPlans, paymentsAfter } from "./paying-back"
 import { type MoneySnapshot, waitKey } from "./snapshot"
-import { sidesIn, takenBy } from "./movements"
+import { plannedUntil, sidesIn, takenBy } from "./movements"
 import { isFromPerson, openOccurrences } from "./open"
 import {
-  accountsAfter,
+  paidDate,
   withBillReopened,
   withCheck,
   withEntry,
@@ -199,9 +199,6 @@ const isOwnLoan = ({ accounts }: Pick<MoneySnapshot, "accounts">, id: string): b
   return own?.holder === "me" && own.loan !== null
 }
 
-const balanceIn = ({ accounts }: MoneySnapshot, id: string): Paise =>
-  accounts.find(({ account }) => account.id === id)?.balance ?? 0
-
 /**
  * What is stored before an entry, and the facts after it. What a loan was to give on a day that is
  * over would be paid back by a payment that found nothing to pay then. The days ahead have never
@@ -211,7 +208,7 @@ const balanceIn = ({ accounts }: MoneySnapshot, id: string): Paise =>
  *
  * To change an entry is to delete the old one and enter the new one, with the job in between. So all
  * of this is asked of the facts without the old one. But what the loan gave for the same plan already
- * is what a payment that waits is to pay back. That one stays, unless it would take more than now.
+ * is what a payment that waits is to pay back. The days ahead count on that one, so it stays.
  */
 export function beforeGiven(
   snapshot: MoneySnapshot,
@@ -252,21 +249,24 @@ export function beforeGiven(
     given?.accountId === loanId &&
     plansOf(given.itemId, until.payments).some((id) => plans.includes(id))
 
-  const then = { ...facts, accounts: accountsAfter(facts.accounts, { after }, facts.today) }
-  const takesIn = (all: MoneySnapshot) =>
-    new Map(openTo(all, loanId).map((one) => [waitKey(one.itemId, one.date), one.takes]))
-  const [takesNow, takesThen] = [takesIn(until), takesIn(then)]
-  const woken = foundNothing(facts, loanId).flatMap(({ itemId: id, date }) => {
-    const key = waitKey(id, date)
-    const takes = takesThen.get(key) ?? 0
-    const isMore = !wasGiven || takes > (takesNow.get(key) ?? 0)
-    return takes > 0 ? [{ id, date, takes, isMore }] : []
+  const due = pays?.date ?? (old && paidDate(is.facts.items, old))
+  const then = withEntry(facts, {
+    after: { ...after, itemId: due ? itemId : null },
+    ...(due && { due }),
   })
-  // Those that take no more by themselves all take it from the same money, so there may be more of it.
-  const same = woken.reduce((sum, { takes, isMore }) => sum + (isMore ? 0 : takes), 0)
-  const together = (all: MoneySnapshot) => Math.min(same, 0 - balanceIn(all, loanId))
-  const areMore = together(then) > together(until)
-  const closed = woken.filter(({ isMore }) => isMore || areMore)
+  /** The dates on which the days ahead count, which share what the loan can take. */
+  const countedOn = (all: MoneySnapshot) =>
+    new Set(plannedUntil(all, all.today).map((move) => waitKey(move.item.id, move.due)))
+  const known = countedOn(wasGiven ? until : facts)
+  const asleep = openTo(facts, loanId).filter((one) => !known.has(waitKey(one.itemId, one.date)))
+  const closed: ItemDate[] = []
+  // One that is closed leaves its share to the next, which would find that instead.
+  for (;;) {
+    const counted = countedOn(closed.reduce(withSkipped, then))
+    const woken = asleep.find((one) => counted.has(waitKey(one.itemId, one.date)))
+    if (woken === undefined) break
+    closed.push(woken)
+  }
   // The job works with an answer by itself as long as no payment takes more then. Stored first, those
   // would keep what they take now, also where the loan gave less.
   if (assumed && pays && old === null && closed.length === 0) {
@@ -282,7 +282,7 @@ export function beforeGiven(
       .filter(({ entry, waits }) => waits || [entry.accountId, entry.toAccountId].includes(loanId))
       .filter((one) => one.itemId !== pays?.itemId || one.due !== pays.date)
       .map((one) => settledBy(one, idFor)),
-    ...closed.map(({ id, date }): CheckAct => ({
+    ...closed.map(({ itemId: id, date }): CheckAct => ({
       ...{ do: "skip-date", itemId: id, date },
     })),
   ]
