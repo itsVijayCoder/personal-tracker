@@ -10,6 +10,7 @@ import {
   cardRow,
   checkRow,
   entryRow,
+  idOf,
   itemRow,
   startCategories,
   startTypes,
@@ -270,6 +271,48 @@ describe("a payment to a card that is asked about", () => {
       const { said, held } = await live(sameDay, now, { ...manner, answer: "this bill" })
       const isAfter = manner.isLate && !manner.onItsDay
       expect({ said, held }).toEqual({ said: 6_500_00, held: isAfter ? 5_500_00 : 6_500_00 })
+    }
+  })
+
+  it("has a loan pay for it on its day, and what is planned for the loan pay that back", async () => {
+    // On the 24th ₹1,000 pays the loan off, and ₹300 more finds nothing to pay. If the ₹200 went from
+    // the loan to the card that day, as was planned, the ₹300 pays them.
+    const pays = (name: string, from: string, to: string, amount: number) =>
+      itemRow(name, {
+        ...{ entryKind: "move", label: "move", accountId: idOf(from), toAccountId: idOf(to) },
+        ...{ amount, startsOn: "2026-12-24", rule: { repeats: "once" } },
+      })
+    const cleared: Start = {
+      ...start,
+      accounts: [
+        accountRow("Main bank"),
+        accountRow("Cash", { typeId: typeOf("Cash").id }),
+        accountRow("Bike loan", { typeId: typeOf("Loan").id }),
+        cardRow("Everyday card", { statementDay: 1, dueDay: 18 }),
+      ],
+      balanceChecks: [
+        checkRow("Main bank", 9_000_00, { date: "2026-12-20", checkedAt: 1 }),
+        checkRow("Cash", 0, { date: "2026-12-20", checkedAt: 1 }),
+        checkRow("Bike loan", -1_000_00, { date: "2026-12-20", checkedAt: 1 }),
+        checkRow("Everyday card", -200_00, { date: "2026-11-15", checkedAt: 1 }),
+      ],
+      transactions: [],
+      items: [
+        pays("Payment A", "Main bank", "Bike loan", 1_000_00),
+        pays("From the loan", "Bike loan", "Everyday card", 200_00),
+        pays("Payment B", "Main bank", "Bike loan", 300_00),
+        itemRow("Loan payment", {
+          ...{ entryKind: "move", label: "loan", rateBps: 0, startsOn: "2027-06-05" },
+          ...{ accountId: bank, toAccountId: idOf("Bike loan"), amount: 500_00 },
+        }),
+      ],
+    }
+    for (const answer of answers) {
+      const { said, held } = await live(cleared, now, { answer, isLate: false, onItsDay: true })
+      expect({ answer, said, held }).toEqual({
+        ...{ answer, said: 7_800_00 },
+        held: answer === "skipped" ? 8_000_00 : 7_800_00,
+      })
     }
   })
 
