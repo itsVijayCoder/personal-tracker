@@ -716,11 +716,13 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
     (["skipped", "reopened"] as const).flatMap((bill) =>
       // What was settled in October is not among the facts any more.
       ([day, "2026-10-05"] as const).flatMap((due) =>
-        (["goes on", "was ended by hand", "was planned once"] as const).map((plan) => ({
-          bill,
-          due,
-          plan,
-        })),
+        (["goes on", "has ended", "was ended by hand", "was planned once"] as const).map(
+          (plan) => ({
+            bill,
+            due,
+            plan,
+          }),
+        ),
       ),
     ),
   )(
@@ -757,7 +759,10 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
             { ...settlementRow("Loan payment", due), transactionId: old.id, pastSettled: true },
             ...(due === day || plan === "was planned once"
               ? []
-              : (["2026-11-05", "2026-12-05"] as const)
+              : plan === "has ended"
+                ? // On the day after that nobody said anything, so it is open as well once it goes on.
+                  (["2026-11-05"] as const)
+                : (["2026-11-05", "2026-12-05"] as const)
             ).map((date) =>
               settlementRow("Loan payment", date, { result: "skipped", pastSettled: true }),
             ),

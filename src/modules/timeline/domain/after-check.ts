@@ -20,6 +20,7 @@ import {
   timePassed,
 } from "./check-rows"
 import { leftOfPlans, paymentsAfter, withPlans } from "./paying-back"
+import type { ItemState } from "./item"
 import { type MoneySnapshot, waitKey } from "./snapshot"
 import { owedAfterToday, plannedUntil, sidesIn, takenBy } from "./movements"
 import { isFromPerson, openOccurrences } from "./open"
@@ -167,6 +168,8 @@ interface Given {
   pays: ItemDate | null
   /** The date that it paid already, when somebody skips that. Left out, it is open again. */
   skips?: ItemDate | undefined
+  /** What it paid already, when that has ended and goes on once the date is open again. */
+  back?: ItemState | undefined
   /** The account of the item that it paid already. One that is long over is not among the facts. */
   paidFrom?: string | undefined
 }
@@ -227,7 +230,7 @@ const isOwnLoan = ({ accounts }: Pick<MoneySnapshot, "accounts">, id: string): b
  */
 export function beforeGiven(
   snapshot: MoneySnapshot,
-  { before, after, pays, skips, paidFrom = before?.accountId }: Given,
+  { before, after, pays, skips, back, paidFrom = before?.accountId }: Given,
   { now, idFor }: { now: number; idFor: Naming },
 ): { acts: readonly CheckAct[]; snapshot: MoneySnapshot } {
   const nothing = { acts: [], snapshot }
@@ -242,7 +245,8 @@ export function beforeGiven(
   const assumed = is.facts.assumed.find(({ id }) => id === paid?.transactionId)
   const old = before?.id === assumed?.id ? null : before
   // As somebody would do it: the old one goes, the job runs, and then the answer takes its place.
-  const gone = old && withEntry(is.facts, { before: old })
+  const all = back ? { ...is.facts, items: [...is.facts.items, back] } : is.facts
+  const gone = old && withEntry(all, { before: old })
   const undone = gone
     ? timePassed(skips ? withSkipped(gone, skips) : gone, now)
     : { facts: is.facts, passed: [] }

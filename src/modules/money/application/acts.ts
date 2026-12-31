@@ -1,6 +1,7 @@
 import {
   beforeGiven,
   type CheckAct,
+  isLoanPayment,
   type ItemState,
   type MoneySnapshot,
   type Settlement,
@@ -154,7 +155,11 @@ export function beforeEntry(
   const pays = dates.find(({ transactionId }) => transactionId === step.after?.id) ?? null
   const paid = stored.items.find(({ id }) => id === step.before?.itemId)
   const skips = dates.find(({ itemId, result }) => result === "skipped" && itemId === paid?.id)
-  const given = { ...step, pays, skips, paidFrom: paid?.accountId }
-  const { acts } = beforeGiven(factsWith(stored, old, context.today), given, known)
+  // The payment of a loan that has ended goes on once a date of it is open again.
+  const isBack = paid?.status === "ended" && isLoanPayment(paid) && skips === undefined
+  const { today } = context
+  const back = isBack ? stateWith(stored, paid, { old, today }) : undefined
+  const given = { ...step, pays, skips, back, paidFrom: paid?.accountId }
+  const { acts } = beforeGiven(factsWith(stored, old, today), given, known)
   return changesOf(stored, acts, context)
 }
