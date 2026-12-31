@@ -128,7 +128,8 @@ export function debtOf(facts: Facts): Debt {
 
 /**
  * What leaves next for a loan, by the days that Home shows: today's while it is open, and at the end
- * only what is still owed. Null when nothing does.
+ * only what is still owed. One within the next year is always found. Null means that there is
+ * none by then: where a loan is cleared before its payment each month, a later one is not looked for.
  */
 export function nextPayment(
   facts: Facts,
@@ -136,7 +137,7 @@ export function nextPayment(
 ): { date: DateKey; amount: Paise; payerId: string } | null {
   const { items, today } = facts
   // Something else may clear it before, and what it gives later is paid back after that. What it
-  // gives again and again may be cleared each time, so that is followed for a year.
+  // gives again and again may be cleared each time, so that is followed for that year.
   const gives = items
     .filter(({ item }) => item.accountId === loanId)
     .flatMap((one) => nextOpen(one, today) ?? [])
