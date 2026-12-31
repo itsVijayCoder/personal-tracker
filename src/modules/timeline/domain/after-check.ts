@@ -131,8 +131,8 @@ const settledBy = ({ itemId, due: date, entry, waits }: PassedDate, idFor: Namin
     : { do: "pay", settles: { itemId, date }, entry: { ...entry, id: idFor(entry.id) } }
 
 /**
- * The dates of a loan that are over and still open, with what each takes. No figure counts on what a
- * friend is to pay, so nothing can bring that back, and it can stay open.
+ * The dates of a loan that are over and still open. No figure counts on what a friend is to pay, so
+ * nothing can bring that back, and it can stay open.
  */
 function openTo(facts: MoneySnapshot, loanId: string) {
   const sides = sidesIn(facts)
@@ -142,16 +142,16 @@ function openTo(facts: MoneySnapshot, loanId: string) {
       const { id: itemId, amount } = state.item
       return openOccurrences(state, facts.today, facts.today)
         .filter(({ due }) => due < facts.today)
-        .map(({ due, reopened }) => ({
-          ...{ itemId, date: due, reopened },
-          takes: takenBy(facts, { loanId, due, amount, waits: reopened }),
-        }))
+        .map(({ due, reopened }) => ({ itemId, date: due, amount, reopened }))
     })
 }
 
 /** Those that took nothing, as nothing was owed then. What paid it may turn out not to have been made. */
 const foundNothing = (facts: MoneySnapshot, loanId: string) =>
-  openTo(facts, loanId).filter(({ takes }) => takes === 0)
+  openTo(facts, loanId).filter(
+    ({ date: due, amount, reopened: waits }) =>
+      takenBy(facts, { loanId, due, amount, waits }) === 0,
+  )
 
 /** A date of an item. */
 interface ItemDate {
