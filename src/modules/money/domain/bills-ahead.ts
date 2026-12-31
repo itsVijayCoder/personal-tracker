@@ -84,23 +84,21 @@ function afterPlanned(
 
   const willBeMade = isMade(account, facts, planned)
   const own = billOn(facts.bills, date)
-  // Whoever is asked about it may say that it pays a part of a bill that somebody else has still to
-  // pay. The rest of that waits then, which is the least that any answer leaves. So it counts as said.
-  const isTheirs = own !== undefined && !counts(own.paidFromId)
-  const mayPay = willBeMade || (isTheirs && date <= own.dueDate)
   if (counts(accountId)) {
-    // What becomes of a payment after one that waits for an answer depends on that answer.
-    if (mayPay && (isSure || isTheirs)) return { facts: withIt(), isSure: isSure && willBeMade }
+    // What becomes of a payment after one that waits for an answer depends on that answer. Of a bill
+    // that somebody else pays it takes away their payment, so there it is one either way.
+    const isTheirs = own !== undefined && !counts(own.paidFromId)
+    if (willBeMade && (isSure || isTheirs)) return { facts: withIt(), isSure }
     // It leaves, but no bill is paid by it before somebody says so. The card owes less by it.
     const less = { kind: "back", accountId: account.id, toAccountId: null } as const
     return { facts: withIt(less), isSure: false }
   }
-  if (!mayPay || own === undefined) return { facts, isSure }
-  if (willBeMade && isSure && relyOnOthers) return { facts: withIt(), isSure }
+  if (!willBeMade || own === undefined) return { facts, isSure }
+  if (isSure && relyOnOthers) return { facts: withIt(), isSure }
   // Nobody counts on it for a bill of the accounts that count. Of one that is no matter of theirs it
   // pays a part, and the rest waits from then on, as time does not settle what is paid by hand. Then
   // nobody counts on more for it either.
-  if (!isTheirs) return { facts, isSure }
+  if (counts(own.paidFromId)) return { facts, isSure }
   const then = last(facts, date)
   const pays = isSure && then !== undefined && !isWaiting(then)
   const amount = pays ? Math.min(entry.amount, then.left) : 0

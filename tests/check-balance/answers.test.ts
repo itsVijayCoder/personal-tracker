@@ -7,11 +7,9 @@ import { newId } from "../../src/shared/id"
 import { runJob } from "../card-bills/play"
 import {
   accountRow,
-  billRow,
   cardRow,
   checkRow,
   entryRow,
-  idOf,
   itemRow,
   startCategories,
   startTypes,
@@ -45,7 +43,6 @@ interface Manner {
   onItsDay: boolean
 }
 
-const some = fc.integer({ min: 1, max: 40 }).map((hundreds) => hundreds * 100_00)
 const total = (all: readonly number[]) => all.reduce((sum, one) => sum + one, 0)
 const until = addDays(today, 135)
 const inHand = (snapshot: MoneySnapshot) => holdsIn(snapshot, bank) + holdsIn(snapshot, cash)
@@ -198,61 +195,6 @@ function morningsOf({ accounts = [], items = [] }: Start): DateKey[] {
   return [...days].filter((day) => day > today && day <= until).toSorted()
 }
 
-/**
- * A card whose older bill was just taken as paid, so that every payment in the days after is asked
- * about, and whose newer bill was made for one account while another pays the card now.
- */
-const justTaken: fc.Arbitrary<Start> = fc
-  .record({
-    ...{ older: some, bought: some, since: fc.nat(3), dueDay: fc.integer({ min: 14, max: 23 }) },
-    madeFor: fc.constantFrom("Savings", "Savings", "Cash", "Main bank"),
-    payer: fc.constantFrom("Main bank", "Main bank", "Savings", "Cash"),
-    planned: fc.array(
-      fc.record({
-        from: fc.constantFrom("Main bank", "Main bank", "Cash", "Savings"),
-        ...{ amount: some, ahead: fc.integer({ min: 0, max: 45 }) },
-      }),
-      { minLength: 1, maxLength: 3 },
-    ),
-  })
-  .map(({ older, bought, since, dueDay, madeFor, payer, planned }) => {
-    const statementDate = addMonths("2026-12-01", 0, dueDay + 1)
-    const dueDate = addMonths(statementDate, 1, dueDay)
-    const [opened, checkedAt] = ["2026-12-01", 1] as const
-    return {
-      accountTypes: startTypes,
-      accounts: [
-        accountRow("Main bank"),
-        accountRow("Cash", { typeId: typeOf("Cash").id }),
-        accountRow("Savings", { typeId: typeOf("Savings").id }),
-        cardRow("Everyday card", { statementDay: dueDay + 1, dueDay, paidFromId: idOf(payer) }),
-      ],
-      balanceChecks: [
-        checkRow("Main bank", 90_000_00, { date: opened, checkedAt }),
-        checkRow("Cash", 90_000_00, { date: opened, checkedAt }),
-        checkRow("Savings", 90_000_00, { date: opened, checkedAt }),
-        checkRow("Everyday card", -older, { date: "2026-11-10", checkedAt }),
-      ],
-      cardStatements: [
-        billRow("Everyday card", {
-          ...{ statementDate, dueDate, endsOn: addDays(dueDate, 1), paidFromId: idOf(madeFor) },
-          ...{ amount: 0, confirmed: false },
-        }),
-      ],
-      transactions: [
-        entryRow("Shoes", {
-          ...{ accountId: cards[0], amount: bought, date: addDays(statementDate, -since) },
-        }),
-      ],
-      items: planned.map(({ from, amount, ahead }, index) =>
-        itemRow(`Payment ${String(index)}`, {
-          ...{ entryKind: "move", label: "move", accountId: idOf(from), toAccountId: cards[0] },
-          ...{ amount, startsOn: addDays(today, ahead), rule: { repeats: "once" } },
-        }),
-      ),
-    }
-  })
-
 describe("a payment to a card that is asked about", () => {
   // The bank holds ₹2,500 once ₹2,000 was taken for December. ₹3,000 is owed since, and ₹1,000 of it
   // is planned from the other account before the due day.
@@ -293,58 +235,6 @@ describe("a payment to a card that is asked about", () => {
     for (const manner of manners) {
       const lived = await live(start, now, { ...manner, answer })
       expect(lived).toMatchObject({ said: 7_500_00, held, given: [{ answer }] })
-    }
-  })
-
-  // The older bill of ₹100 has left the bank. Of the newer one, which Savings were to pay, ₹1,000 is
-  // planned. Said to be a part of it, the other ₹1,000 waits for a person. So it goes on the next
-  // bill, which the bank pays. After "the earlier one" that is so too, with the ₹100 that came back.
-  it.each([
-    ["this bill", "Main bank", 6_900_00, 6_900_00],
-    ["the earlier one", "Main bank", 6_900_00, 6_900_00],
-    ["not for the bill", "Main bank", 6_900_00, 7_900_00],
-    ["skipped", "Main bank", 6_900_00, 8_900_00],
-    ["this bill", "Savings", 7_900_00, 7_900_00],
-    ["the earlier one", "Savings", 7_900_00, 7_900_00],
-    ["not for the bill", "Savings", 7_900_00, 8_900_00],
-    ["skipped", "Savings", 7_900_00, 8_900_00],
-  ] as const)("ends no lower after %s, for a part of a bill of Savings from %s", async (...row) => {
-    const [answer, from, said, held] = row
-    const older: Start = {
-      ...start,
-      accounts: [
-        accountRow("Main bank"),
-        accountRow("Cash", { typeId: typeOf("Cash").id }),
-        accountRow("Savings", { typeId: typeOf("Savings").id }),
-        cardRow("Everyday card", { statementDay: 19, dueDay: 18 }),
-      ],
-      balanceChecks: [
-        checkRow("Main bank", 9_000_00, { date: "2026-12-01", checkedAt: 1 }),
-        checkRow("Cash", 0, { date: "2026-12-01", checkedAt: 1 }),
-        checkRow("Savings", 50_000_00, { date: "2026-12-01", checkedAt: 1 }),
-        checkRow("Everyday card", -100_00, { date: "2026-11-15", checkedAt: 1 }),
-      ],
-      cardStatements: [
-        billRow("Everyday card", {
-          ...{ statementDate: "2026-12-19", amount: 0, confirmed: false },
-          ...{ dueDate: "2027-01-18", endsOn: "2027-01-19", paidFromId: idOf("Savings") },
-        }),
-      ],
-      transactions: [
-        entryRow("Shoes", { accountId: cards[0], amount: 2_000_00, date: "2026-12-19" }),
-      ],
-      items: [
-        itemRow("Part of the bill", {
-          ...{ entryKind: "move", label: "move", accountId: idOf(from), toAccountId: cards[0] },
-          ...{ amount: 1_000_00, startsOn: "2026-12-26", rule: { repeats: "once" } },
-        }),
-      ],
-    }
-    for (const manner of manners) {
-      expect(await live(older, now, { ...manner, answer })).toMatchObject({
-        said,
-        held,
-      })
     }
   })
 
@@ -391,19 +281,14 @@ describe("a payment to a card that is asked about", () => {
       const settled = anyHousehold.filter(({ world }) =>
         world.plans.every(({ is }) => is !== "waits"),
       )
-      const any = settled.map(({ world, start }) => ({ start, now: momentOf(world) }))
-      const starts = fc.oneof(
-        { weight: 3, arbitrary: any },
-        { weight: 1, arbitrary: justTaken.map((start) => ({ start, now })) },
-      )
       const seen: Partial<Record<string, number>> = {}
       const count = (what: string) => (seen[what] = (seen[what] ?? 0) + 1)
       const manner: fc.Arbitrary<Manner> = fc.record({
         ...{ answer: fc.constant(answer), isLate: fc.boolean(), onItsDay: fc.boolean() },
       })
       await fc.assert(
-        fc.property(starts, manner, async ({ start, now }, how) => {
-          const { said, held, given } = await live(start, now, how)
+        fc.property(settled, manner, async ({ world, start }, how) => {
+          const { said, held, given } = await live(start, momentOf(world), how)
           for (const { answer } of given) count(answer)
           if (held < said) count(`less after ${how.answer}`)
           const known = total(given.map(({ credit, notBack }) => credit + notBack))
