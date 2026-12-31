@@ -386,8 +386,11 @@ const wrong = fc.record({
       ["Savings", "Bike loan"],
       ["Main bank", "Bike loan"],
       ["Main bank", "Savings"],
+      ["Savings", "Ravi"],
     ] as const),
   ),
+  /** What is planned for Meena was said after somebody had entered it. */
+  isPlanLater: fc.boolean(),
   ...{ amount: hundreds(6), beforeCheck: fc.boolean(), onItsDay: fc.boolean() },
   /** Whether it was said to be the first planned payment of the loan, which is then not made. */
   isPayment: fc.boolean(),
@@ -439,11 +442,13 @@ function planOfOld({
     ...(old.plan === "is over" && { rule: { repeats: "once" } }),
     ...(old.plan.includes("ended") && { status: "ended", endsOn: last }),
   })
+  const enteredAt = Date.parse(`${today}T06:00:00Z`)
   const entry = entryRow("Old one", {
     ...{ kind: "move", accountId: isKept ? idOf("Main bank") : item.accountId, amount },
     ...{ toAccountId: item.toAccountId, date: old.onItsDay ? old.due : date, itemId: item.id },
     // After the last look at the loan, as the one that is entered anew.
-    enteredAt: Date.parse(`${today}T06:00:00Z`),
+    enteredAt,
+    personSince: item.toAccountId === idOf("Ravi") ? enteredAt : null,
   })
   const isLastOpen = old.isLastOpen && old.plan.includes("ended")
   const later = [
@@ -477,7 +482,7 @@ function rareHouseholds(): [Drawn, Wrong][] {
   const entry: Wrong = {
     ...{ way: ["Savings", "Bike loan"], amount: 100_00, beforeCheck: false, onItsDay: false },
     ...{ isPayment: false, isMonthly: false, isEarly: false, bill: "reopened", date: today },
-    ...{ isRegularTaken: false, old: null },
+    ...{ isRegularTaken: false, isPlanLater: false, old: null },
   }
   const old: Omit<Old, "plan"> = {
     ...{ amount: 100_00, onItsDay: false, isKept: false, isLastOpen: false },
@@ -538,12 +543,19 @@ it("changes an entry into a gift as if it was deleted and the gift entered", tim
         gift.to === "Meena" && draw.gifts.findIndex(({ to }) => to === "Meena") === index
       const isRegular = isToMeena && gift.answer.isRegular
       const ends = async (how: "changed" | "deleted") => {
-        const start = startOf(draw, isRegular && typed.isRegularTaken)
+        const drawnStart = startOf(draw, isRegular && typed.isRegularTaken)
+        const saidAt = Date.parse(`${today}T06:31:00Z`)
+        const start = {
+          ...drawnStart,
+          items: (drawnStart.items ?? []).map((one) =>
+            one.since !== null && typed.isPlanLater ? { ...one, since: saidAt } : one,
+          ),
+        }
         const past = typed.old && planOfOld({ ...typed, old: typed.old, way: [from, to] })
         const app = await openMoney({
           ...start,
           ...(past && {
-            items: [...(start.items ?? []), past.item],
+            items: [...start.items, past.item],
             settlements: [...(start.settlements ?? []), ...past.settlements],
             transactions: [past.entry],
           }),
@@ -596,6 +608,7 @@ it("changes an entry into a gift as if it was deleted and the gift entered", tim
           if (error instanceof AppError) return null
           throw error
         }
+        app.clock.now = saidAt + 60_000
         const bill = past
           ? past.isKept && how === "deleted"
             ? "reopened"
