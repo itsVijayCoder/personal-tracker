@@ -1,5 +1,5 @@
 import * as fc from "fast-check"
-import { describe, expect, it } from "vitest"
+import { afterAll, describe, expect, it } from "vitest"
 import { changeOf, type Entry, loanHolds } from "@/modules/money/domain"
 import { bank, entry, loan, ravi, savings, secondLoan } from "../../../../tests/fixtures/money"
 import { holds, item, snapshot } from "../../../../tests/fixtures/timeline"
@@ -432,113 +432,118 @@ describe("what else is planned for a loan", () => {
     })
   })
 
-  it("leaves a loan gone on the day on which the horizon has nothing owed any more", async () => {
-    const day = fc.integer({ min: 1, max: 500 }).map((ahead) => addDays("2026-12-25", ahead))
-    const move = fc.record({
-      ...{ amount: fc.integer({ min: 1, max: 9_000 }), startsOn: day },
-      way: fc.constantFrom("in", "in", "out", "to other", "from other"),
-      isMonthly: fc.nat(3).map((one) => one === 0),
-    })
-    const ways = {
-      in: { accountId: "bank", toAccountId: borrowed },
-      out,
-      "to other": { accountId: borrowed, toAccountId: "second-loan" },
-      "from other": { accountId: "second-loan", toAccountId: borrowed },
-    }
-    const drawnLoan = fc.record({
-      // Below zero, more was paid than was owed.
-      owed: fc.integer({ min: -9_000, max: 60_000 }),
-      rateBps: fc.constantFrom(0, 900, 3_600),
-      monthly: fc.integer({ min: 1_000, max: 9_000 }),
-      checked: fc.integer({ min: 0, max: 19 }).map((ago) => addDays("2026-12-25", -ago)),
-    })
+  describe("leaves a loan gone on the day", () => {
     const seen = new Set<string>()
-    await fc.assert(
-      fc.property(
-        fc.tuple(drawnLoan, drawnLoan),
-        fc.array(move, { maxLength: 3 }),
-        (loans, moves) => {
-          const ids = [borrowed, "second-loan"] as const
-          const facts = snapshot({
-            accounts: [
-              ...[holds(bank, 38_400_00), holds(savings, 0)],
-              ...loans.map(({ owed, rateBps, checked }, index) =>
-                holds({ ...costs(rateBps), id: ids[index] ?? "" }, -owed * 100, checked),
-              ),
-            ],
-            items: [
-              ...loans.map(({ monthly }, index) =>
-                settled(
-                  payment({
-                    ...{ amount: monthly * 100, toAccountId: ids[index] ?? "" },
-                    ...{ id: `pays-${index}`, seriesId: ids[index] ?? "" },
+
+    it.each([1, 2, 3, 4])("on which the horizon has nothing owed any more, %s of 4", async () => {
+      const day = fc.integer({ min: 1, max: 500 }).map((ahead) => addDays("2026-12-25", ahead))
+      const move = fc.record({
+        ...{ amount: fc.integer({ min: 1, max: 9_000 }), startsOn: day },
+        way: fc.constantFrom("in", "in", "out", "to other", "from other"),
+        isMonthly: fc.nat(3).map((one) => one === 0),
+      })
+      const ways = {
+        in: { accountId: "bank", toAccountId: borrowed },
+        out,
+        "to other": { accountId: borrowed, toAccountId: "second-loan" },
+        "from other": { accountId: "second-loan", toAccountId: borrowed },
+      }
+      const drawnLoan = fc.record({
+        // Below zero, more was paid than was owed.
+        owed: fc.integer({ min: -9_000, max: 60_000 }),
+        rateBps: fc.constantFrom(0, 900, 3_600),
+        monthly: fc.integer({ min: 1_000, max: 9_000 }),
+        checked: fc.integer({ min: 0, max: 19 }).map((ago) => addDays("2026-12-25", -ago)),
+      })
+      await fc.assert(
+        fc.property(
+          fc.tuple(drawnLoan, drawnLoan),
+          fc.array(move, { maxLength: 3 }),
+          (loans, moves) => {
+            const ids = [borrowed, "second-loan"] as const
+            const facts = snapshot({
+              accounts: [
+                ...[holds(bank, 38_400_00), holds(savings, 0)],
+                ...loans.map(({ owed, rateBps, checked }, index) =>
+                  holds({ ...costs(rateBps), id: ids[index] ?? "" }, -owed * 100, checked),
+                ),
+              ],
+              items: [
+                ...loans.map(({ monthly }, index) =>
+                  settled(
+                    payment({
+                      ...{ amount: monthly * 100, toAccountId: ids[index] ?? "" },
+                      ...{ id: `pays-${index}`, seriesId: ids[index] ?? "" },
+                    }),
+                  ),
+                ),
+                ...moves.map(({ amount, startsOn, way, isMonthly }, index) =>
+                  other({
+                    ...{ id: `other-${index}`, seriesId: `other-${index}`, amount: amount * 100 },
+                    ...{ ...ways[way], startsOn },
+                    // Money that is borrowed again each month would keep it from ever being gone.
+                    rule:
+                      isMonthly && way === "in"
+                        ? { repeats: "month", every: 1, day: Number(startsOn.slice(8)) }
+                        : { repeats: "once" },
                   }),
                 ),
-              ),
-              ...moves.map(({ amount, startsOn, way, isMonthly }, index) =>
-                other({
-                  ...{ id: `other-${index}`, seriesId: `other-${index}`, amount: amount * 100 },
-                  ...{ ...ways[way], startsOn },
-                  // Money that is borrowed again each month would keep it from ever being gone.
-                  rule:
-                    isMonthly && way === "in"
-                      ? { repeats: "month", every: 1, day: Number(startsOn.slice(8)) }
-                      : { repeats: "once" },
-                }),
-              ),
-            ],
-          })
-          const until = addDays("2026-12-25", 4_000)
-          const planned = plannedUntil(facts, until)
-          const debt = debtOf(facts)
-          for (const [index, { owed, rateBps, checked }] of loans.entries()) {
-            const id = ids[index] ?? ""
-            const said = debt.loans.find((one) => one.id === id)?.alone
-            const all = planned.flatMap(({ item, on, amount }) => {
-              const change = changeOf({ ...item, kind: item.entryKind, amount }, id)
-              return change === 0 ? [] : [{ on, change }]
+              ],
             })
-            const { loan: terms } = costs(rateBps)
-            const owes = (moves: typeof all, on: DateKey) =>
-              0 - loanHolds(terms, { amount: -owed * 100, date: checked }, { moves, today: on })
-            const owedOn = (day: DateKey) =>
-              owes(
-                all.filter(({ on }) => on <= day),
-                day,
-              )
-            if (said === undefined) {
-              expect(all.every(({ on }) => owedOn(on) <= 0)).toBe(true)
-              if (all.length > 0) seen.add("never owed")
-              continue
+            const until = addDays("2026-12-25", 4_000)
+            const planned = plannedUntil(facts, until)
+            const debt = debtOf(facts)
+            for (const [index, { owed, rateBps, checked }] of loans.entries()) {
+              const id = ids[index] ?? ""
+              const said = debt.loans.find((one) => one.id === id)?.alone
+              const all = planned.flatMap(({ item, on, amount }) => {
+                const change = changeOf({ ...item, kind: item.entryKind, amount }, id)
+                return change === 0 ? [] : [{ on, change }]
+              })
+              const { loan: terms } = costs(rateBps)
+              const owes = (moves: typeof all, on: DateKey) =>
+                0 - loanHolds(terms, { amount: -owed * 100, date: checked }, { moves, today: on })
+              const owedOn = (day: DateKey) =>
+                owes(
+                  all.filter(({ on }) => on <= day),
+                  day,
+                )
+              if (said === undefined) {
+                expect(all.every(({ on }) => owedOn(on) <= 0)).toBe(true)
+                if (all.length > 0) seen.add("never owed")
+                continue
+              }
+              if (!said || !("date" in said) || said.date > until) {
+                expect(owedOn(until)).toBeGreaterThan(0)
+                continue
+              }
+              expect(owedOn(said.date)).toBe(0)
+              expect(all.some(({ on }) => on > said.date)).toBe(false)
+              // It was not gone before that day.
+              const last = all.findLastIndex(({ change }) => change > 0)
+              expect(all[last]?.on).toBe(said.date)
+              expect(owes(all.slice(0, last), said.date)).toBeGreaterThan(0)
+              const paid = all.reduce((sum, { change }) => sum + change, 0)
+              expect(said.interest).toBe(paid - owed * 100)
+              if (owed <= 0) seen.add("borrowed with nothing owed")
+              if (all.some(({ change }) => change < 0)) seen.add("borrowed")
+              if (!said.date.endsWith("-05")) seen.add("gone by another one")
             }
-            if (!said || !("date" in said) || said.date > until) {
-              expect(owedOn(until)).toBeGreaterThan(0)
-              continue
-            }
-            expect(owedOn(said.date)).toBe(0)
-            expect(all.some(({ on }) => on > said.date)).toBe(false)
-            // It was not gone before that day.
-            const last = all.findLastIndex(({ change }) => change > 0)
-            expect(all[last]?.on).toBe(said.date)
-            expect(owes(all.slice(0, last), said.date)).toBeGreaterThan(0)
-            const paid = all.reduce((sum, { change }) => sum + change, 0)
-            expect(said.interest).toBe(paid - owed * 100)
-            if (owed <= 0) seen.add("borrowed with nothing owed")
-            if (all.some(({ change }) => change < 0)) seen.add("borrowed")
-            if (!said.date.endsWith("-05")) seen.add("gone by another one")
-          }
-          const swapped = planned.find(
-            ({ item }) => item.accountId !== "bank" && item.toAccountId !== "savings",
-          )
-          if (swapped && swapped.amount < swapped.item.amount) seen.add("a part, between loans")
-        },
-      ),
-      { numRuns: 1_000 },
-    )
-    expect([...seen].toSorted()).toEqual([
-      ...["a part, between loans", "borrowed", "borrowed with nothing owed"],
-      ...["gone by another one", "never owed"],
-    ])
+            const swapped = planned.find(
+              ({ item }) => item.accountId !== "bank" && item.toAccountId !== "savings",
+            )
+            if (swapped && swapped.amount < swapped.item.amount) seen.add("a part, between loans")
+          },
+        ),
+        { numRuns: 250 },
+      )
+    })
+    afterAll(() => {
+      expect([...seen].toSorted()).toEqual([
+        ...["a part, between loans", "borrowed", "borrowed with nothing owed"],
+        ...["gone by another one", "never owed"],
+      ])
+    })
   })
 })
 
@@ -721,49 +726,53 @@ function twoLoans(
   })
 }
 
-it("something extra never puts off the day on which all loans are gone", async () => {
-  const rupees = (min: number, max: number) => fc.integer({ min, max }).map((one) => one * 100)
-  await fc.assert(
-    fc.property(
-      fc.record({
-        owed: fc.tuple(rupees(-9_000, 2_00_000), rupees(1, 2_00_000)),
-        pays: fc.tuple(rupees(500, 9_000), rupees(500, 9_000)),
-        days: fc.tuple(fc.integer({ min: 1, max: 28 }), fc.integer({ min: 1, max: 28 })),
-      }),
-      rupees(1, 20_000),
-      fc.constantFrom<DateKey>("2026-12-25", "2027-01-05", "2027-01-20"),
-      fc.option(
+const parts = [1, 2, 3, 4, 5, 6, 7, 8]
+it.each(parts)(
+  "something extra never puts off the day on which all loans are gone, %s of 8",
+  async () => {
+    const rupees = (min: number, max: number) => fc.integer({ min, max }).map((one) => one * 100)
+    await fc.assert(
+      fc.property(
         fc.record({
-          ...{ amount: rupees(1, 90_000), ahead: fc.integer({ min: 1, max: 400 }) },
-          way: fc.constantFrom(
-            ...([
-              ["bank", "loan"],
-              ["bank", "second-loan"],
-              ["loan", "bank"],
-              ["second-loan", "bank"],
-              ["loan", "second-loan"],
-              ["second-loan", "loan"],
-            ] as const),
-          ),
+          owed: fc.tuple(rupees(-9_000, 2_00_000), rupees(1, 2_00_000)),
+          pays: fc.tuple(rupees(500, 9_000), rupees(500, 9_000)),
+          days: fc.tuple(fc.integer({ min: 1, max: 28 }), fc.integer({ min: 1, max: 28 })),
         }),
+        rupees(1, 20_000),
+        fc.constantFrom<DateKey>("2026-12-25", "2027-01-05", "2027-01-20"),
+        fc.option(
+          fc.record({
+            ...{ amount: rupees(1, 90_000), ahead: fc.integer({ min: 1, max: 400 }) },
+            way: fc.constantFrom(
+              ...([
+                ["bank", "loan"],
+                ["bank", "second-loan"],
+                ["loan", "bank"],
+                ["second-loan", "bank"],
+                ["loan", "second-loan"],
+                ["second-loan", "loan"],
+              ] as const),
+            ),
+          }),
+        ),
+        (loans, extra, today, other) => {
+          const { items, ...rest } = twoLoans(today, loans)
+          const now = { ...rest, items: [...items] }
+          if (other !== null) {
+            const { amount, ahead, way } = other
+            const between = { accountId: way[0], toAccountId: way[1] }
+            const once = { startsOn: addDays(today, ahead), rule: { repeats: "once" } } as const
+            const one = { id: "other", seriesId: "other", label: "move", amount } as const
+            now.items.push({ item: payment({ ...one, ...between, ...once }), settlements: [] })
+          }
+          const [without = "", less = "", more = ""] = [0, extra, extra + 500_00].map((one) => {
+            const said = payoffWith(now, one)
+            return said.ends === "on" ? said.date : said.ends === "cleared" ? "" : "for ever"
+          })
+          expect(less <= without && more <= less).toBe(true)
+        },
       ),
-      (loans, extra, today, other) => {
-        const { items, ...rest } = twoLoans(today, loans)
-        const now = { ...rest, items: [...items] }
-        if (other !== null) {
-          const { amount, ahead, way } = other
-          const between = { accountId: way[0], toAccountId: way[1] }
-          const once = { startsOn: addDays(today, ahead), rule: { repeats: "once" } } as const
-          const one = { id: "other", seriesId: "other", label: "move", amount } as const
-          now.items.push({ item: payment({ ...one, ...between, ...once }), settlements: [] })
-        }
-        const [without = "", less = "", more = ""] = [0, extra, extra + 500_00].map((one) => {
-          const said = payoffWith(now, one)
-          return said.ends === "on" ? said.date : said.ends === "cleared" ? "" : "for ever"
-        })
-        expect(less <= without && more <= less).toBe(true)
-      },
-    ),
-    { numRuns: 2_000 },
-  )
-})
+      { numRuns: 250 },
+    )
+  },
+)
