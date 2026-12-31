@@ -131,6 +131,13 @@ function reopenedBy(
   })
 }
 
+/** What is stored for one thing that somebody did, or that time did. */
+export interface Stage {
+  own: Changes
+  /** What the rules make of it, which Undo leaves out. */
+  following: Changes
+}
+
 export interface ToStore {
   changes: Changes
   /** What has to be there before them, such as a new account. `stored` has it already. */
@@ -177,21 +184,12 @@ const takesEntry = ({ op, table }: Change<MoneyRows>) => op === "delete" && tabl
 const settlementOf = (change: Change<MoneyRows>) =>
   change.op === "update" && change.table === "settlements" ? change.before.id : null
 
-/** Stores what somebody did to the money, with everything that follows from it. */
-export async function storeMoney(
-  { commit }: Pick<MoneyPorts, "commit">,
+/** What is stored once somebody did something to the money, with everything that follows from it. */
+function stageOf(
   stored: StoredLists,
-  {
-    changes: asked,
-    first = [],
-    reopens = [],
-    label,
-    isSettled = false,
-    paid = null,
-    from,
-  }: ToStore,
+  { changes: asked, reopens = [], isSettled = false, paid = null }: ToStore,
   context: Context,
-): Promise<EntrySaved> {
+) {
   const { today } = context
   const before = isSettled
     ? []
@@ -204,9 +202,21 @@ export async function storeMoney(
   const given = asItIsStored(stored, [...before, ...others], context)
   const own = [...given, ...reopenedBy(stored, given, reopens, today)]
   const { after, whole, following, balances } = followersOf(stored, own, today)
-  const leftOver = reopenLeftOver(after, { changes: own, balances }, today)
+  const { changes, reopened } = reopenLeftOver(after, { changes: own, balances }, today)
+  return { own: [...own, ...changes], following, whole, balances, reopened }
+}
+
+/** Stores what somebody did to the money. */
+export async function storeMoney(
+  { commit }: Pick<MoneyPorts, "commit">,
+  stored: StoredLists,
+  { first = [], label, from, ...asked }: ToStore,
+  context: Context,
+): Promise<EntrySaved> {
+  const { today } = context
+  const { own, following, whole, balances, reopened } = stageOf(stored, asked, context)
   const kept = askGoals(stored, { changes: own, after: whole }, { today, from })
-  const last = entrySteps(given).at(-1)
+  const last = entrySteps(own).at(-1)
   const entry = last?.after ?? last?.before
   const { changeId } = await commit.commit(
     [
@@ -214,7 +224,6 @@ export async function storeMoney(
       ...own.filter((change) => !takesEntry(change)),
       // Nothing points to it any more by then.
       ...own.filter(takesEntry),
-      ...leftOver.changes,
       ...kept.changes,
     ],
     {
@@ -224,7 +233,6 @@ export async function storeMoney(
     },
     context,
   )
-  const { reopened } = leftOver
   return { changeId, balances, reopened, emptied: kept.emptied }
 }
 
