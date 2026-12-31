@@ -891,6 +891,89 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
       },
     )
 
+    it.each(["another friend", "a planned transfer"])(
+      "A81: is as if it was entered anew when it paid Ravi back before, and now is for %s",
+      async (what) => {
+        // Both friends are to get ₹200 from the loan. Its payment was opened again, so it waits.
+        const ends = async (isDeleted: boolean) => {
+          const start = startOf("Main bank", day)
+          const back = (name: string) => ({
+            ...transfer(`Back to ${name}`, "Bike loan", name, 200_00, "2026-12-28"),
+            since: 1,
+          })
+          const app = await openedOn(open, {
+            ...start,
+            accounts: [...(start.accounts ?? []), personRow("Meena")],
+            items: [
+              ...(start.items ?? []).filter(({ label }) => label === "loan"),
+              ...[back("Ravi"), back("Meena"), { ...gift, toAccountId: savings }],
+            ],
+            balanceChecks: [
+              ...(start.balanceChecks ?? []).filter(({ accountId }) => accountId !== ravi),
+              ...["Ravi", "Meena"].map((name) =>
+                checkRow(name, -200_00, { date: "2026-12-20", checkedAt: 1 }),
+              ),
+            ],
+            transactions: [
+              entryRow("Cleared", {
+                ...{ kind: "move", accountId: bank, toAccountId: loan, categoryId: null },
+                ...{ amount: 1_000_00, date: "2026-12-22" },
+              }),
+              entryRow("Gift", {
+                ...{ kind: "move", accountId: loan, toAccountId: ravi, categoryId: null },
+                ...{ amount: 200_00, date: "2026-12-23", personSince: 2 },
+              }),
+            ],
+            settlements: ["Loan payment", "From the loan"].map((name) =>
+              settlementRow(name, day, { result: "reopened" }),
+            ),
+          })
+          const id = idOf("Gift")
+          const isFriend = what === "another friend"
+          const now = given({ toAccountId: isFriend ? idOf("Meena") : savings, date: "2026-12-23" })
+          const make = (entry: EntryInput) => (isFriend ? app.saveEntry(entry) : answer(app, entry))
+          if (isDeleted) {
+            await app.removeEntry({ id, version: 1 })
+            await app.assumeBills()
+            await make(now)
+          } else await make({ ...now, id, version: 1 })
+          await app.assumeBills()
+          return says(app)
+        }
+        expect(await ends(false)).toEqual(await ends(true))
+      },
+    )
+
+    it("closes nothing for what nobody planned, also when a friend was paid a part before", async () => {
+      const start = startOf("Main bank", day)
+      const back = {
+        ...transfer("Back to Ravi", "Bike loan", "Ravi", 200_00, "2026-12-28"),
+        since: 1,
+      }
+      const app = await openedOn(open, {
+        ...start,
+        items: [...(start.items ?? []).filter(({ label }) => label === "loan"), back],
+        balanceChecks: (start.balanceChecks ?? []).map((one) =>
+          one.accountId === ravi ? { ...one, amount: -200_00 } : one,
+        ),
+        transactions: [
+          entryRow("A part", {
+            ...{ kind: "move", accountId: bank, toAccountId: ravi, categoryId: null },
+            ...{ amount: 100_00, date: "2026-12-22", personSince: 2 },
+          }),
+          entryRow("Cleared", {
+            ...{ kind: "move", accountId: bank, toAccountId: loan, categoryId: null },
+            ...{ amount: 1_000_00, date: "2026-12-22" },
+          }),
+        ],
+      })
+      const { items } = await app.snapshot()
+      expect(items.find(({ item }) => item.id === back.id)?.item.amount).toBe(100_00)
+      await app.saveEntry(given({ toAccountId: savings, date: "2026-12-23" }))
+      const { items: now } = await app.snapshot()
+      expect(now.flatMap(({ settlements }) => settlements.map(({ result }) => result))).toEqual([])
+    })
+
     it("closes one for more than the app took as given, by an answer as in the list", async () => {
       const ends = async (isAnswer: boolean) => {
         // Payment A and Payment B take all by then, and Payment C finds nothing.

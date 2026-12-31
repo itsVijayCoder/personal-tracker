@@ -169,14 +169,19 @@ interface Given {
   paidFrom?: string | undefined
 }
 
-/** What was paid of all that an account is to give to pay somebody back. */
-function paidBack(facts: MoneySnapshot, accountId: string): Paise {
-  const paid = leftOfPlans(facts)
+/** The plans of an account to pay somebody back that go on, of which more is paid with `payments`. */
+function paidBack(
+  facts: MoneySnapshot,
+  accountId: string,
+  payments: MoneySnapshot["payments"],
+): readonly string[] {
+  const [before, after] = [leftOfPlans(facts), leftOfPlans({ ...facts, payments })]
   return (
     facts.items
       // One with nothing left is over.
       .filter(({ item }) => item.accountId === accountId && item.amount > 0)
-      .reduce((sum, { item }) => sum + (paid.get(item.id)?.paid ?? 0), 0)
+      .map(({ item }) => item.id)
+      .filter((id) => (after.get(id)?.paid ?? 0) > (before.get(id)?.paid ?? 0))
   )
 }
 
@@ -225,12 +230,16 @@ export function beforeGiven(
   const change = { ...(old && { before: old }), after }
   const planned = settledIn(facts)
   const from = planned?.item.accountId ?? (before?.itemId === itemId ? paidFrom : undefined)
-  /** Whether the loan was to give an entry: for a date of that item, or to pay somebody back. */
-  const isPlanned = (id: string | null, payments: MoneySnapshot["payments"]) =>
-    (id !== null && id === itemId && from === loanId) ||
-    paidBack({ ...facts, payments }, loanId) > paidBack(facts, loanId)
-  if (!isPlanned(itemId, paymentsAfter(others, change))) return nothing
-  const wasGiven = old?.accountId === loanId && isPlanned(old.itemId, others.payments)
+  /** What the loan was to give an entry for: a date of that item, or to pay somebody back. */
+  const plansOf = (id: string | null, payments: MoneySnapshot["payments"]) => [
+    ...(id !== null && id === itemId && from === loanId ? [id] : []),
+    ...paidBack(facts, loanId, payments),
+  ]
+  const plans = plansOf(itemId, paymentsAfter(others, change))
+  if (plans.length === 0) return nothing
+  const wasGiven =
+    old?.accountId === loanId &&
+    plansOf(old.itemId, others.payments).some((id) => plans.includes(id))
 
   const then = { ...facts, accounts: accountsAfter(facts.accounts, { after }, facts.today) }
   const takesIn = (all: MoneySnapshot) =>
