@@ -1,85 +1,19 @@
-import {
-  afterCheck,
-  type CheckAct,
-  type CheckProblem,
-  type Settlement,
-} from "@/modules/timeline/domain"
+import { afterCheck, type CheckProblem } from "@/modules/timeline/domain"
 import type { Change } from "@/shared/commit"
 import { AppError } from "@/shared/errors"
 import { newId } from "@/shared/id"
-import { invariant } from "@/shared/invariant"
-import type { Context, UseCase } from "@/shared/use-case"
+import type { UseCase } from "@/shared/use-case"
 import type { BillInput, CheckInput, EntrySaved } from "../domain"
-import { entryChange } from "./after"
-import { asRow } from "./cards"
+import { changesFor } from "./acts"
 import { factsOf } from "./facts"
-import type { MoneyPorts, MoneyRows, StoredLists } from "./ports"
+import type { MoneyPorts, MoneyRows } from "./ports"
 import { newRow } from "./rows"
-import { settlementChange } from "./settlements"
 import { nothingStored, storeMoney } from "./store"
 
 const words = {
   changed: "Something has changed since this was opened. Look at it again.",
   unanswered: "There is more to answer now. Look at it again.",
 } satisfies Record<CheckProblem, string>
-
-/** What one date of an item becomes, with what was known of it. */
-function settled(
-  stored: StoredLists,
-  {
-    itemId,
-    date,
-    result,
-    paidBy = null,
-  }: Pick<Settlement, "itemId" | "date" | "result"> & { paidBy?: string | null },
-  context: Context,
-) {
-  const item = stored.items.find(({ id }) => id === itemId)
-  invariant(item !== undefined, "a date of an item that is not there")
-  const before =
-    stored.settlements.find((one) => one.itemId === itemId && one.date === date) ?? null
-  const change = settlementChange(
-    stored,
-    item,
-    before,
-    { date, result, transactionId: paidBy },
-    context,
-  )
-  return { before, change }
-}
-
-/** What is stored for one answer. What a bill becomes is said apart, as the store follows it. */
-export function changesFor(
-  stored: StoredLists,
-  act: CheckAct,
-  context: Context,
-): Change<MoneyRows>[] {
-  switch (act.do) {
-    case "pay": {
-      const { entry, settles } = act
-      return [
-        entryChange({ before: null, after: asRow(entry, null) }),
-        ...(settles
-          ? [settled(stored, { ...settles, result: "paid", paidBy: entry.id }, context).change]
-          : []),
-      ]
-    }
-    case "reopen-date": {
-      const { before, change } = settled(stored, { ...act, result: "reopened" }, context)
-      const assumed = stored.assumed.find(({ id }) => id === before?.transactionId)
-      return [change, ...(assumed ? [entryChange({ before: assumed, after: null })] : [])]
-    }
-    case "skip-date":
-      return [settled(stored, { ...act, result: "skipped" }, context).change]
-    case "reopen-bill":
-      return []
-    case "keep": {
-      const before = stored.cardEntries.find(({ id }) => id === act.entry.id) ?? null
-      const entry = before === null ? { ...act.entry, id: newId() } : act.entry
-      return [entryChange({ before, after: asRow(entry, before) })]
-    }
-  }
-}
 
 /**
  * Takes the real figure of an account, with what somebody said about everything planned that it may
@@ -123,6 +57,7 @@ export const makeCheckBalance =
             : [],
         ),
         label: account.name,
+        isSettled: true,
         from: input.fromGoals,
       },
       context,

@@ -200,6 +200,74 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
     expect(await says(app)).toEqual(before)
   })
 
+  it("is the same for what is to pay Ravi back, also before the job has run", async () => {
+    // The loan took ₹1,000 of the first, and nothing of the second.
+    const start = startOf("Main bank", "2027-06-05")
+    const accounts = start.accounts ?? []
+    const others = start.items?.filter(({ id }) => id !== gift.id && id !== all.id) ?? []
+    const back = { ...transfer("Back to Ravi", "Bike loan", "Ravi", 200_00), since: 1 }
+    const items = [...others, { ...all, amount: 1_500_00 }, back]
+    const checks = start.balanceChecks?.map((one) =>
+      one.accountId === idOf("Ravi") ? { ...one, amount: -200_00 } : one,
+    )
+    const app = await openedOn(open, { ...start, accounts, items, balanceChecks: checks ?? [] })
+    const before = await says(app)
+    const entry = given({ toAccountId: idOf("Ravi"), fills: back.id })
+    const snapshot = await app.snapshot()
+    const shown = withPaid(snapshot, {
+      ...{ entry: typed(app, entry), before: null, match: null, paysBill: undefined },
+    })
+    const saved = await app.saveEntry(entry)
+    const now = await says(app)
+    expect(said(shown)).toEqual(now)
+    expect(now).toEqual(before)
+    await app.assumeBills()
+    expect(await says(app)).toEqual(now)
+    await app.undo(saved)
+    expect(await says(app)).toEqual(before)
+  })
+
+  it("has the interest since its own day in the days ahead", async () => {
+    // At 12% a year ₹200 cost ₹2 a month, and the 25th is the day on which that is added.
+    const start = startOf("Main bank", "2027-01-25")
+    const items = start.items?.map((one) =>
+      one.label === "loan" ? { ...one, rateBps: 1_200, startsOn: "2026-12-25" as const } : one,
+    )
+    const checks = start.balanceChecks?.map((one) =>
+      one.accountId === loan ? { ...one, date: "2026-11-25" as const, amount: -990_00 } : one,
+    )
+    const app = await openedOn(open, { ...start, items: items ?? [], balanceChecks: checks ?? [] })
+    await app.assumeBills()
+    const before = await says(app)
+    const saved = await answer(app, given({ paysBill: "2026-12-01" }))
+    expect(await says(app)).toEqual(before)
+    await app.undo(saved)
+    await answer(app, given({ date: today, paysBill: "2026-12-01" }))
+    const now = await says(app)
+    expect(now.after).toBeGreaterThanOrEqual(before.after)
+  })
+
+  it("leaves it open what a friend is to pay, also in a balance check", async () => {
+    const waits = transfer("Ravi pays", "Ravi", "Bike loan", 300_00)
+    const start = startOf("Main bank", "2027-06-05", [waits])
+    const toSavings = { ...gift, toAccountId: savings }
+    const items = start.items?.map((one) => (one.id === gift.id ? toSavings : one)) ?? []
+    for (const name of ["none", "Ravi pays"]) {
+      const settlements = ["From the loan", name]
+        .filter((one) => one !== "none")
+        .map((one) => settlementRow(one, day, { result: "reopened" }))
+      const app = await openedOn(open, { ...start, items, settlements })
+      await app.assumeBills()
+      const answers = { "From the loan": true, "Everyday card": true }
+      const about = { accountId: savings, amount: 9_200_00 }
+      await app.checkBalance(checkFor(await app.snapshot(), about, { answers }))
+      const { items: after } = await app.snapshot()
+      const known = after.find(({ item }) => item.id === waits.id)?.settlements ?? []
+      expect(known.some(({ result }) => result === "skipped")).toBe(false)
+      expect(after.some(({ item }) => item.id === waits.id)).toBe(true)
+    }
+  })
+
   it("leaves it open what a friend is to pay to the loan", async () => {
     const start = startOf("Main bank", "2027-06-05", [
       transfer("Ravi pays", "Ravi", "Bike loan", 300_00),

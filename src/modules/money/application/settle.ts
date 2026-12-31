@@ -1,5 +1,4 @@
 import {
-  beforeGiven,
   cappedBy,
   entryFor,
   type Item,
@@ -24,8 +23,6 @@ import {
 import { entryChange } from "./after"
 import { answered, refuseTwice, toCard } from "./answers"
 import { asRow } from "./cards"
-import { changesFor } from "./check-balance"
-import { factsOf } from "./facts"
 import { itemOf } from "./items"
 import { accountStates } from "./listed"
 import type { MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
@@ -108,12 +105,6 @@ export const makeSettle =
       about: { reopens?: readonly BillInput[]; label?: string } = {},
     ) => storeMoney({ commit }, stored, { changes, from, ...about }, context)
 
-    /** What is stored before it, when a loan gives it. */
-    const first = ({ accountId }: Pick<Entry, "accountId">) =>
-      beforeGiven(factsOf(stored, today), accountId, { now, idFor: () => newId() }).acts.flatMap(
-        (act) => changesFor(stored, act, context),
-      )
-
     // One that was moved to another day is not paid on its old one any more.
     if (settlement === null || settlement.result === "reopened") {
       const isOpen = item.status === "active" && occurrences(itemOf(item), date, date).length > 0
@@ -139,7 +130,7 @@ export const makeSettle =
       const planned = entryOfItem(itemOf(item), about)
       const row = { ...planned, amount: takenBy(planned, { stored }, today) }
       refuseTwice(stored, { after: row, oldBills }, today)
-      return store([...first(row), entryChange({ before: null, after: row }), settled(row.id)])
+      return store([entryChange({ before: null, after: row }), settled(row.id)])
     }
 
     const isItsOwn = known !== null && known.row.id === paidBy?.id
@@ -164,7 +155,6 @@ export const makeSettle =
     )
     return store(
       [
-        ...(isItsOwn ? [] : first(after)),
         ...opened,
         entryChange({ before, after }),
         settled(after.id),

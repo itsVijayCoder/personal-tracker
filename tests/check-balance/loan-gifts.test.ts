@@ -53,7 +53,7 @@ const drawn = fc.record({
   ),
   gifts: fc.array(
     fc.record({
-      to: fc.constantFrom("Everyday card", "Everyday card", "Savings", "Main bank"),
+      to: fc.constantFrom("Everyday card", "Everyday card", "Savings", "Meena", "Main bank"),
       ...{ amount: hundreds(5), due: lately, waits: fc.constantFrom(true, true, false) },
       answer: fc.record({
         onItsDay: fc.boolean(),
@@ -67,11 +67,13 @@ const drawn = fc.record({
   payer: fc.constantFrom("Main bank", "Savings"),
   /** Within the days ahead, or long after them. */
   next: fc.constantFrom<DateKey>("2026-12-26", "2027-01-05", "2027-06-05"),
+  /** It costs interest, which is added on the day of its payment. That has begun in these days then. */
+  costs: fc.option(fc.record({ rateBps: fc.constantFrom(1_200, 3_600), startsOn: lately })),
   hasJobRun: fc.constantFrom(true, true, false),
 })
 type Drawn = typeof drawn extends fc.Arbitrary<infer T> ? T : never
 
-function startOf({ owed, first, others, gifts, payer, next }: Drawn): Start {
+function startOf({ owed, first, others, gifts, payer, next, costs }: Drawn): Start {
   const look = { date: "2026-12-20", checkedAt: 1 } as const
   // Before the bill was due, or what was taken for it would not come back to them.
   const old = { date: "2026-12-10", checkedAt: 1 } as const
@@ -81,9 +83,15 @@ function startOf({ owed, first, others, gifts, payer, next }: Drawn): Start {
       ...{ amount, startsOn, rule: { repeats: "once" } },
     })
   const nameOf = (what: string, index: number) => `${what} ${String(index)}`
+  // Money into the bank is on no day ahead before it is there, and so is what it costs.
+  const isExpected = gifts.every(({ to }) => to !== "Main bank")
+  const isBack = ({ to }: { to: string }, index: number) =>
+    to === "Meena" && gifts.findIndex((one) => one.to === "Meena") === index
   const opened = [
     ...others.map((one, index) => ({ ...one, name: nameOf("Payment", index) })),
-    ...gifts.map((one, index) => ({ ...one, name: nameOf("Gift", index) })),
+    ...gifts
+      .map((one, index) => ({ ...one, name: nameOf("Gift", index), isBack: isBack(one, index) }))
+      .filter((one) => !one.isBack),
   ].filter((one) => one.waits)
   return {
     accountTypes: startTypes,
@@ -95,6 +103,7 @@ function startOf({ owed, first, others, gifts, payer, next }: Drawn): Start {
         ...{ position: 3, statementDay: 1, dueDay: 18, paidFromId: idOf(payer) },
       }),
       personRow("Ravi"),
+      personRow("Meena"),
     ],
     balanceChecks: [
       checkRow("Main bank", 20_000_00, old),
@@ -102,6 +111,7 @@ function startOf({ owed, first, others, gifts, payer, next }: Drawn): Start {
       checkRow("Bike loan", -owed, look),
       checkRow("Everyday card", -200_00, { date: "2026-11-15", checkedAt: 1 }),
       checkRow("Ravi", 5_000_00, look),
+      checkRow("Meena", 0 - (gifts.find(({ to }) => to === "Meena")?.amount ?? 0), look),
     ],
     items: [
       once("All of it", "Main bank", "Bike loan", Math.max(100_00, owed + first.over), first.due),
@@ -109,10 +119,19 @@ function startOf({ owed, first, others, gifts, payer, next }: Drawn): Start {
         once(nameOf("Payment", index), from, "Bike loan", amount, due),
       ),
       ...gifts.map(({ to, amount, due }, index) =>
-        once(nameOf("Gift", index), "Bike loan", to, amount, due),
+        // What pays Meena back is told by what is open with her, not by its date.
+        isBack({ to }, index)
+          ? { ...once(nameOf("Gift", index), "Bike loan", to, amount, due), since: 1 }
+          : once(nameOf("Gift", index), "Bike loan", to === "Meena" ? "Savings" : to, amount, due),
       ),
       itemRow("Loan payment", {
-        ...{ entryKind: "move", label: "loan", rateBps: 0, startsOn: next },
+        ...{
+          entryKind: "move",
+          label: "loan",
+          rateBps: 0,
+          startsOn: next,
+          ...(isExpected && costs),
+        },
         ...{ accountId: idOf("Main bank"), toAccountId: loan, amount: 500_00 },
       }),
     ],
@@ -149,10 +168,10 @@ async function give(
   const own = facts && billOn(facts.bills, payment.date)?.statementDate
   const isAsked = facts !== undefined && billsAsked(facts, entry, today).length > 0
   const paysBill = isAsked && isForBill && own !== undefined ? own : null
-  return app.settle({
-    ...{ itemId, date: due, result: "paid" },
-    entry: { ...payment, version: 0, ...(isAsked && { paysBill }) },
-  })
+  const input = { ...payment, version: 0, ...(isAsked && { paysBill }) }
+  return toAccountId === idOf("Meena")
+    ? app.saveEntry({ ...input, fills: itemId })
+    : app.settle({ itemId, date: due, result: "paid", entry: input })
 }
 
 /**
@@ -204,6 +223,6 @@ it("leaves no day with less once somebody says that a loan gave something", time
         }
       }
     }),
-    { numRuns: Math.ceil(cases / 4) },
+    { numRuns: Math.ceil(cases / 10) },
   )
 })

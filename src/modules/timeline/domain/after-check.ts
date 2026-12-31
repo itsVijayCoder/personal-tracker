@@ -19,6 +19,7 @@ import {
   timePassed,
 } from "./check-rows"
 import { type MoneySnapshot, waitKey } from "./snapshot"
+import type { Item } from "./item"
 import { owedNothing, sidesIn } from "./movements"
 import { isFromPerson, openOccurrences } from "./open"
 import { withBillReopened, withCheck, withEntry, withReopened, withSkipped } from "./with-entry"
@@ -123,40 +124,54 @@ const settledBy = ({ itemId, due: date, entry, waits }: PassedDate, idFor: Namin
 
 /**
  * The dates of a loan that are over and took nothing, as nothing was owed then. They are open still:
- * what paid it may turn out not to have been made.
+ * what paid it may turn out not to have been made. No figure counts on what a friend is to pay, so
+ * nothing can bring that back, and it can stay open.
  */
-const foundNothing = (facts: MoneySnapshot, loanId: string) =>
-  facts.items
-    .filter(({ item }) => item.toAccountId === loanId)
+function foundNothing(facts: MoneySnapshot, loanId: string) {
+  const sides = sidesIn(facts)
+  return facts.items
+    .filter(({ item }) => item.toAccountId === loanId && !isFromPerson(item, sides))
     .flatMap((state) => {
       const { id: itemId, amount } = state.item
       return openOccurrences(state, facts.today, facts.today)
         .filter(({ due }) => due < facts.today && owedNothing(facts, { loanId, due, amount }))
-        .map(({ due: date, reopened }) => ({ item: state.item, itemId, date, reopened }))
+        .map(({ due: date, reopened }) => ({ itemId, date, reopened }))
     })
+}
+
+/** Whether an entry is money that a loan was to give: a date of an item, or what pays somebody back. */
+function wasPlanned({ accounts, items }: MoneySnapshot, entry: Entry): boolean {
+  const from = accounts.find(({ account }) => account.id === entry.accountId)?.account
+  if (from?.holder !== "me" || from.loan === null || entry.kind === "in") return false
+  const isBack = ({ since, amount, accountId, toAccountId }: Item) =>
+    since !== null && amount > 0 && accountId === from.id && toAccountId === entry.toAccountId
+  return entry.itemId !== null || items.some(({ item }) => isBack(item))
+}
 
 /**
- * What is stored with the answer that something planned has left an account, and the facts after it.
- * What a loan gives on a day that is over would be paid back by a payment that found nothing to pay
- * then. The days ahead have never counted on that, so those are closed first, whichever day the
- * answer names. What a friend is to pay is never counted, so it can stay open.
+ * What is stored before an entry, and the facts after it. What a loan was to give on a day that is
+ * over would be paid back by a payment that found nothing to pay then. The days ahead have never
+ * counted on that, so those are closed first, whichever day the entry has. What was not planned is
+ * new, and then so is what it lets a payment take.
  */
 export function beforeGiven(
   snapshot: MoneySnapshot,
-  accountId: string,
+  { before, after }: { before: Entry | null; after: Entry | null },
   { now, idFor }: { now: number; idFor: Naming },
 ): { acts: readonly CheckAct[]; snapshot: MoneySnapshot } {
-  const account = snapshot.accounts.find((one) => one.account.id === accountId)?.account
-  if (account?.holder !== "me" || account.loan === null) return { acts: [], snapshot }
+  // What the loan has given already was looked at.
+  if (after === null || before?.accountId === after.accountId || !wasPlanned(snapshot, after)) {
+    return { acts: [], snapshot }
+  }
+  const loanId = after.accountId
   const { facts, passed } = timePassed(snapshot, now)
-  const sides = sidesIn(snapshot)
   const acts = [
-    ...passed.flatMap((one) =>
-      one.entry.toAccountId === accountId ? [settledBy(one, idFor)] : [],
-    ),
-    ...foundNothing(facts, accountId).flatMap(({ item, itemId, date }): CheckAct[] =>
-      isFromPerson(item, sides) ? [] : [{ do: "skip-date", itemId, date }],
-    ),
+    ...passed.flatMap((one) => (one.entry.toAccountId === loanId ? [settledBy(one, idFor)] : [])),
+    ...foundNothing(facts, loanId).map(({ itemId, date }): CheckAct => ({
+      do: "skip-date",
+      itemId,
+      date,
+    })),
   ]
   return { acts, snapshot: acts.reduce(withAct, snapshot) }
 }

@@ -150,10 +150,11 @@ export function withPaid(
   known: MoneySnapshot,
   { entry, before, match, paysBill }: Paid,
 ): MoneySnapshot {
-  const snapshot =
-    match && entry
-      ? beforeGiven(known, entry.accountId, { now: entry.enteredAt, idFor: (key) => key }).snapshot
-      : known
+  const { snapshot } = beforeGiven(
+    known,
+    { before, after: entry && { ...entry, itemId: match?.id ?? entry.itemId } },
+    { now: entry?.enteredAt ?? 0, idFor: (key) => key },
+  )
   const gone = replacedBy(before, match)
   const without = gone.reduce((all, one) => withEntry(all, { before: one }), snapshot)
   if (entry === null) return without

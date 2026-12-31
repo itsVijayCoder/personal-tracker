@@ -13,6 +13,7 @@ import {
   personSince,
   type StoredEntry,
 } from "../domain"
+import { beforeEntry } from "./acts"
 import { checkSteps, entryChange, entrySteps, storedAfter } from "./after"
 import { cardsIn, guessSteps, rowOfBill, upToDate } from "./cards"
 import { reopenLeftOver } from "./close-account"
@@ -137,6 +138,8 @@ export interface ToStore {
   reopens?: readonly BillInput[]
   /** What it is called, unless an entry says so. */
   label?: string
+  /** What a loan has given is among the changes with all that comes before it, as after a check. */
+  isSettled?: boolean
   /** The goals that it came from, once somebody was asked. */
   from?: readonly FromGoal[] | undefined
 }
@@ -171,11 +174,14 @@ const takesEntry = ({ op, table }: Change<MoneyRows>) => op === "delete" && tabl
 export async function storeMoney(
   { commit }: Pick<MoneyPorts, "commit">,
   stored: StoredLists,
-  { changes: asked, first = [], reopens = [], label, from }: ToStore,
+  { changes: asked, first = [], reopens = [], label, isSettled = false, from }: ToStore,
   context: Context,
 ): Promise<EntrySaved> {
   const { today } = context
-  const given = asItIsStored(stored, asked, context)
+  const before = isSettled
+    ? []
+    : entrySteps(asked).flatMap((step) => beforeEntry(stored, step, context))
+  const given = asItIsStored(stored, [...before, ...asked], context)
   const own = [...given, ...reopenedBy(stored, given, reopens, today)]
   const { after, whole, following, balances } = followersOf(stored, own, today)
   const leftOver = reopenLeftOver(after, { changes: own, balances }, today)
