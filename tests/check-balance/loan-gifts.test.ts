@@ -88,8 +88,13 @@ const drawn = fc.record({
   payer: fc.constantFrom("Main bank", "Savings"),
   /** Within the days ahead, or long after them. */
   next: fc.constantFrom<DateKey>("2026-12-26", "2027-01-05", "2027-06-05"),
-  /** It costs interest, which is added on the day of its payment. That has begun in these days then. */
-  costs: fc.option(fc.record({ rateBps: fc.constantFrom(1_200, 3_600), startsOn: lately })),
+  /**
+   * It costs interest, which is added on the day of its payment. That has begun in these days then,
+   * and may be opened again, or it would pay the loan off by itself.
+   */
+  costs: fc.option(
+    fc.record({ rateBps: fc.constantFrom(1_200, 3_600), startsOn: lately, waits: fc.boolean() }),
+  ),
   hasJobRun: fc.constantFrom(true, true, false),
 })
 type Drawn = typeof drawn extends fc.Arbitrary<infer T> ? T : never
@@ -177,16 +182,16 @@ function startOf(
         ...{
           entryKind: "move",
           label: "loan",
-          rateBps: 0,
-          startsOn: next,
-          ...costs,
+          ...{ startsOn: costs?.startsOn ?? next, rateBps: costs?.rateBps ?? 0 },
         },
         ...{ accountId: idOf("Main bank"), toAccountId: loan, amount: 500_00 },
       }),
     ],
-    settlements: [...opened, ...(isRegularTaken ? [] : regular)].map(({ name, due }) =>
-      settlementRow(name, due, { result: "reopened" }),
-    ),
+    settlements: [
+      ...opened,
+      ...(isRegularTaken ? [] : regular),
+      ...(costs?.waits ? [{ name: "Loan payment", due: costs.startsOn }] : []),
+    ].map(({ name, due }) => settlementRow(name, due, { result: "reopened" })),
   }
 }
 
@@ -474,8 +479,11 @@ it("changes an entry into a gift as if it was deleted and the gift entered", tim
 const corrected = fc.record({
   ...{ amount: hundreds(6), isAsPlanned: fc.boolean(), isForBill: fc.boolean() },
   date: fc.integer({ min: 0, max: 8 }).map((ago) => addDays(today, -ago)),
-  /** No interest, and only the bank and Ravi pay. Then an answer can lower no figure. */
+  /** Only the bank and Ravi pay. Then an answer can lower no figure, but for some interest. */
   isPlain: fc.constantFrom(true, true, false),
+  isFree: fc.boolean(),
+  /** Interest is added on the day of the gift, so that an earlier day costs some more. */
+  isAddedThen: fc.boolean(),
 })
 
 it("answers about what it took as given as if that entry was changed", time, async () => {
@@ -489,7 +497,8 @@ it("answers about what it took as given as if that entry was changed", time, asy
       const others = all.others.map((one) =>
         typed.isPlain && one.from === "Savings" ? { ...one, from: "Main bank" as const } : one,
       )
-      const costs = typed.isPlain ? null : all.costs
+      const startsOn = typed.isAddedThen ? gift.due : all.costs?.startsOn
+      const costs = typed.isFree || !all.costs || !startsOn ? null : { ...all.costs, startsOn }
       const draw = { ...all, others, costs, gifts: [{ ...gift, to }, ...rest] }
       const amount = typed.isAsPlanned ? gift.amount : typed.amount
       const ends = async (how: "answered" | "changed", hasJobRun: boolean) => {
@@ -551,24 +560,37 @@ it("answers about what it took as given as if that entry was changed", time, asy
         expect(soon).toEqual(late)
         return
       }
-      // What is given or paid on another day costs another interest. And it finds other payments, so
-      // one from Savings, which no figure counts, can leave more to the bank.
-      if (draw.costs || draw.others.some(({ from }) => from === "Savings")) return
-      // One that waits is worked out on its own day. When the loan gave later than that was said, it can
-      // pay today what the loan's own payment would have paid on one of the next days.
-      if (date > gift.due && draw.others.some(({ waits }) => waits)) return
+      // What is given or paid on another day costs another interest, for a few days. No payment of
+      // these households is as small as that.
+      const interest = draw.costs ? 20_00 : 0
+      const apart = (is: readonly number[], than: readonly number[]) =>
+        is.map((one, day) => one - (than[day] ?? 0))
       const isNoLess = (is: readonly number[], than: readonly number[], what: string) => {
-        const least = Math.min(...is.map((one, day) => one - (than[day] ?? 0)))
-        expect(least, what).toBeGreaterThanOrEqual(0)
+        expect(Math.min(...apart(is, than)), what).toBeGreaterThanOrEqual(0 - interest)
       }
       isNoLess(soon.then, late.then, "than with the job before")
-      if (amount !== gift.amount) return
-      isNoLess(soon.then, soon.before, "than before the answer")
-      isNoLess(late.then, late.before, "than before the job")
+      // One that waits is worked out on its own day, and pays nothing when nothing was owed then. So it
+      // is when the loan gave later than was said, or before its last look, whose figure had that already.
+      // Another one pays then what the loan gives since: one that is due today or on one of the next days.
+      const paysNothing = draw.others.some(
+        ({ from, waits }) =>
+          waits && (date > gift.due || (date < "2026-12-20" && from === "Savings")),
+      )
+      if (paysNothing) return
+      if (amount === gift.amount) {
+        isNoLess(soon.then, soon.before, "than before the answer")
+        isNoLess(late.then, late.before, "than before the job")
+      }
       // Before the last look at the loan its figure had it already, and later it may be paid by less.
       if (date < "2026-12-20" || date > gift.due) return
-      expect(soon.then, "as before the answer").toEqual(soon.before)
-      expect(late.then, "as before the job").toEqual(late.before)
+      // Otherwise no more than what the loan gave differently. When that was less it may have cleared the
+      // loan, and then what waits since before does not pay what else the loan is to give.
+      const planned = rest.filter(({ from }) => from === "Bike loan").map((one) => one.amount)
+      const besides = amount < gift.amount ? planned.reduce((sum, one) => sum + one, 0) : 0
+      const most = interest + besides + Math.abs(amount - gift.amount)
+      for (const { then, before } of [soon, late]) {
+        expect(Math.max(...apart(then, before)), "than before").toBeLessThanOrEqual(most)
+      }
     }),
     { numRuns: Math.ceil(cases / 20) },
   )
