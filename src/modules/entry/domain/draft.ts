@@ -5,6 +5,7 @@ import {
   behaviourOf,
   type EntryInput,
   type EntryKind,
+  isBetweenLoans,
   isHidden,
   mayHaveGoal,
   isStoredAs,
@@ -591,6 +592,7 @@ export function missing(draft: Draft, lists: MoneyLists, today: DateKey): string
     return mode === "move" ? "Choose where it comes from" : "Choose an account"
   }
   if (mode === "move" && !canStand("to", toAccountId, draft, lists)) return "Choose where it goes"
+  if (isAhead && isBetweenLoans(draft, lists.accounts)) return "Record this on the day it moves"
   const isPaidBack = payer === null || lists.people.some(({ id }) => id === payer.personId)
   if (mode === "out" && !isPaidBack) return "Choose who pays"
   if (date > today && !mayPlan(draft)) return "Choose a day that has come"

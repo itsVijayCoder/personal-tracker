@@ -204,7 +204,7 @@ Each comes from a known UX law. That these make the app easier for the owner is 
 - **Refund** is a button among the income categories. It asks which category the money was first spent on, lowers that, and goes back to your usual card unless you change it. It is not income.
 - **Creating something halfway** (a category, smaller category, account, type or person) returns to the entry with the new thing chosen and nothing lost.
 - **Someone will pay me back** records the whole amount as owed by that person, with its category kept on the entry. It is not your spending. To split a bill, save your share as one entry and theirs as another **(my call)**.
-- **A date ahead** makes a planned bill, expected income or planned transfer on the horizon, and no balance changes until then.
+- **A date ahead** makes a planned bill, expected income or planned transfer on the horizon, and no balance changes until then. Only money from one loan to another cannot be planned and cannot repeat: it is recorded on the day it moves.
 - **Repeat** saves today's entry and starts a subscription, if the category is Subscriptions, or otherwise a bill, regular income or regular transfer from the next date.
 - **Save and next** keeps the kind, account and date, and clears the rest.
 - **On a computer** the number keys, + − * /, Backspace and Enter work without clicking.

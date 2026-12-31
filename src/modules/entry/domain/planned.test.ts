@@ -12,6 +12,7 @@ import {
   personRow,
   startCategories,
   startTypes,
+  typeOf,
 } from "../../../../tests/fixtures/lists"
 import { settingsRow } from "../../../../tests/fixtures/settings"
 import { openMoney } from "../../../../tests/memory/money-app"
@@ -28,19 +29,25 @@ import {
 } from "."
 
 const today = "2026-12-25"
-const [bank, card, ravi] = ["Main bank", "Everyday card", "Ravi"].map(idOf) as [
+const names = ["Main bank", "Everyday card", "Ravi", "Bike loan", "Car loan"]
+const [bank, card, ravi, loan, otherLoan] = names.map(idOf) as [
+  string,
+  string,
   string,
   string,
   string,
 ]
+const ofLoans = { typeId: typeOf("Loan").id }
 const music = categoryRow("Music", { parentId: categoryOf("Subscriptions").id })
 
 let lists: MoneyLists
 beforeAll(async () => {
-  const names = ["Main bank", "Everyday card", "Ravi"]
   const app = await openMoney({
     accountTypes: startTypes,
-    accounts: [accountRow("Main bank"), cardRow("Everyday card"), personRow("Ravi")],
+    accounts: [
+      ...[accountRow("Main bank"), cardRow("Everyday card"), personRow("Ravi")],
+      ...[accountRow("Bike loan", ofLoans), accountRow("Car loan", ofLoans)],
+    ],
     balanceChecks: names.map((name) => checkRow(name, 0)),
     categories: [...startCategories, music],
     settings: [settingsRow({ payAccountId: bank, incomeAccountId: bank })],
@@ -248,5 +255,21 @@ describe("a day to come", () => {
     expect(missing({ ...refund, categoryId: categoryOf("House").id }, lists, today)).toBe(
       "Choose a day that has come",
     )
+  })
+
+  it("is none between two loans, which cannot repeat either", () => {
+    const move = (accountId: string, toAccountId: string, ...actions: DraftAction[]) =>
+      missing({ ...draft("move", ...actions), accountId, toAccountId }, lists, today)
+    for (const planned of [on("2026-12-26"), every("month")]) {
+      expect(move(loan, otherLoan, planned)).toBe("Record this on the day it moves")
+      for (const [from, to] of [
+        [loan, bank],
+        [loan, card],
+        [loan, ravi],
+        [bank, loan],
+      ] as const)
+        expect(move(from, to, planned)).toBeNull()
+    }
+    for (const day of [on(today), on("2026-12-20")]) expect(move(loan, otherLoan, day)).toBeNull()
   })
 })

@@ -37,10 +37,11 @@ const start: Start = {
     cardRow("Everyday card", { position: 1 }),
     accountRow("Savings", { position: 2, typeId: typeOf("Savings").id }),
     accountRow("Bike loan", { position: 3, typeId: typeOf("Loan").id }),
+    accountRow("Car loan", { position: 5, typeId: typeOf("Loan").id }),
     personRow("Ravi"),
   ],
-  balanceChecks: ["Main bank", "Everyday card", "Savings", "Bike loan", "Ravi"].map((name) =>
-    checkRow(name, 0),
+  balanceChecks: ["Main bank", "Everyday card", "Savings", "Bike loan", "Car loan", "Ravi"].map(
+    (name) => checkRow(name, 0),
   ),
   categories: startCategories,
   items: [rent],
@@ -56,6 +57,13 @@ const newItem = (change: Partial<ItemInput> = {}): ItemInput => ({
   version: 0,
   ...change,
 })
+
+const betweenLoans = {
+  ...({ entryKind: "move", label: "move", categoryId: null } as const),
+  ...{ accountId: idOf("Bike loan"), toAccountId: idOf("Car loan") },
+}
+const once = { rule: { repeats: "once" } } as const
+const onItsDay = "Money between two loans is recorded on the day it moves."
 
 describe.each(moneyWorlds)("what repeats, in %s", (_, open) => {
   let app: MoneyApp
@@ -140,9 +148,49 @@ describe.each(moneyWorlds)("what repeats, in %s", (_, open) => {
         { entryKind: "move", label: "move", toAccountId: bank, categoryId: null },
         "Choose two different accounts.",
       ],
+      ["between two loans, on a day ahead", { ...betweenLoans, ...once }, onItsDay],
+      ["between two loans, again and again", betweenLoans, onItsDay],
     ])("%s is refused", async (_case, change, message) => {
       expect(await refusal(app.saveItem(newItem(change)))).toBe(message)
       expect(await items()).toHaveLength(1)
+    })
+  })
+
+  describe("money between two loans", () => {
+    const [loan, other] = [idOf("Bike loan"), idOf("Car loan")]
+    const entry = {
+      ...({ id: newId(), version: 0, kind: "move", accountId: loan, toAccountId: other } as const),
+      ...({ amount: 500_00, date: "2026-12-25", note: "", categoryId: null } as const),
+      ...{ beforeCheck: false, toBeforeCheck: false },
+    }
+
+    it("is stored on its day, and not with a plan to repeat it", async () => {
+      const input = { ...newItem(betweenLoans), entry, id: entry.id }
+      expect(await refusal(app.saveItem(input))).toBe(onItsDay)
+      expect(await app.rows("transactions")).toHaveLength(paidDays.length)
+      await app.saveEntry(entry)
+      expect(await app.rows("transactions")).toHaveLength(paidDays.length + 1)
+    })
+
+    it.each([
+      ["its target", { accountId: loan, toAccountId: bank }],
+      ["who gives it", { accountId: bank, toAccountId: other }],
+    ])("is nothing that a plan becomes by a change of %s", async (_case, sides) => {
+      const input = newItem({ ...betweenLoans, ...sides, ...once })
+      await app.saveItem(input)
+      const [row] = await rowsOf("Internet")
+      const change = { ...input, version: row?.version ?? 0, ...betweenLoans, ...once }
+      expect(await refusal(app.saveItem(change))).toBe(onItsDay)
+      expect(await rowsOf("Internet")).toEqual([row])
+    })
+
+    it("is changed by nobody where it is planned already, and can be ended", async () => {
+      const row = itemRow("Between", { ...betweenLoans, amount: 500_00, startsOn: "2027-01-05" })
+      app = await open({ ...start, items: [rent, row] })
+      const later = { ...formOf(row, "2027-02-05"), amount: 600_00 }
+      expect(await refusal(app.saveItem(later))).toBe(onItsDay)
+      await app.endItem({ id: row.id, version: row.version })
+      expect((await ahead("2027-03-01")).filter(([, amount]) => amount !== rent.amount)).toEqual([])
     })
   })
 

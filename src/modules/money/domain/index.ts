@@ -134,6 +134,7 @@ export {
   accountProblems,
   canPay,
   fieldsOf,
+  isBetweenLoans,
   namesakeIn,
   signedOpening,
 } from "./account-input"

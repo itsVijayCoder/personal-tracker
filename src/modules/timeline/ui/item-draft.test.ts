@@ -107,6 +107,31 @@ describe("a new one", () => {
   })
 })
 
+it("goes from no loan to another one, which happens on its day", async () => {
+  const ofLoans = { typeId: typeOf("Loan").id }
+  const names = ["Main bank", "Bike loan", "Car loan"] as const
+  const owing = await openMoney({
+    accountTypes: startTypes,
+    accounts: names.map((name) => accountRow(name, name === "Main bank" ? {} : ofLoans)),
+    balanceChecks: names.map((name) => checkRow(name, 0)),
+    items: [
+      itemRow("Drawn", {
+        ...{ entryKind: "move", label: "move", rule: { repeats: "once" }, startsOn: "2027-01-05" },
+        ...{ accountId: idOf("Bike loan"), toAccountId: idOf("Main bank") },
+      }),
+    ],
+  })
+  const seen = await owing.snapshot()
+  const [before] = repeatingIn(seen)
+  if (before === undefined) throw new Error("nothing planned")
+  const about = { before, lists: await owing.lists(), snapshot: seen, write: String }
+  const draft = startItem(before)
+  expect(checkItem(draft, about).problems).toEqual({})
+  expect(checkItem({ ...draft, toAccountId: idOf("Car loan") }, about).problems).toEqual({
+    toAccountId: "Money between two loans is recorded on the day it moves.",
+  })
+})
+
 describe("the goal of one", () => {
   it("goes with it while its transfer changes the savings, and not to another account", async () => {
     const goalId = idOf("Bike")

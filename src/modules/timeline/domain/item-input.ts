@@ -5,6 +5,7 @@ import {
   asksGoals,
   entryInput,
   entryProblems,
+  isBetweenLoans,
   type MoneyLists,
   nameInput,
 } from "@/modules/money/domain"
@@ -120,6 +121,9 @@ export function itemProblems(
     before,
     today,
   })
+  const between = isBetweenLoans(input, lists.accounts)
+    ? "Money between two loans is recorded on the day it moves."
+    : undefined
   const problems = {
     startsOn:
       startsOn < today && (before?.since == null || startsOn !== before.startsOn)
@@ -127,7 +131,7 @@ export function itemProblems(
         : startsOn > lastDayAhead(today)
           ? "Choose a day within the next ten years."
           : undefined,
-    ...{ accountId: from, toAccountId: to, categoryId: category, goalId: goal },
+    ...{ accountId: from, toAccountId: to ?? between, categoryId: category, goalId: goal },
   }
   return Object.fromEntries(Object.entries(problems).filter(([, problem]) => problem !== undefined))
 }
