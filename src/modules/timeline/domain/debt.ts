@@ -135,11 +135,13 @@ export function nextPayment(
   loanId: string,
 ): { date: DateKey; amount: Paise; payerId: string } | null {
   const { items, today } = facts
+  // Something else may clear it before, and what it gives later is paid back after that.
+  const gives = items.filter(({ item }) => item.accountId === loanId)
+  const days = [today, ...gives.flatMap((one) => nextOpen(one, today) ?? [])]
   // Months that are paid already can lie before it.
-  const until = paymentsOf(items, loanId).reduce<DateKey>((last, payment) => {
-    const next = nextOpen(payment, today)
-    return next !== null && next > last ? next : last
-  }, today)
+  const until = paymentsOf(items, loanId)
+    .flatMap((payment) => days.flatMap((day) => nextOpen(payment, day) ?? []))
+    .reduce<DateKey>((last, next) => (next > last ? next : last), today)
   const next = plannedUntil(facts, until).find(
     ({ item, awaited }) => !awaited && isLoanPayment(item) && item.toAccountId === loanId,
   )

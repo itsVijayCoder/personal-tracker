@@ -111,6 +111,34 @@ describe("a payment that is due today", () => {
   })
 })
 
+describe("the next payment of a loan", () => {
+  it("is the one after it is borrowed from again, once something else has cleared it before", () => {
+    // ₹1,000 are owed, and Savings pay them on the 1st. ₹200 are borrowed again on the 10th.
+    const free = { ...loan, loan: { rateBps: 0, paymentDay: 5, since: null, earlier: [] } }
+    const once = (id: string, change: Partial<Item>) =>
+      payment({ id, seriesId: id, label: "move", rule: { repeats: "once" }, ...change })
+    const facts = snapshot({
+      accounts: [holds(bank, 38_400_00), holds(savings, 10_000_00), holds(free, -1_000_00)],
+      items: [
+        settled(payment({ amount: 500_00 })),
+        ...[
+          once("extra", { accountId: "savings", amount: 1_000_00, startsOn: "2027-01-01" }),
+          once("again", {
+            ...{ accountId: "loan", toAccountId: "savings" },
+            ...{ amount: 200_00, startsOn: "2027-01-10" },
+          }),
+        ].map((one) => ({ item: one, settlements: [] })),
+      ],
+    })
+    expect(nextPayment(facts, "loan")).toEqual({
+      ...{ date: "2027-02-05", amount: 200_00, payerId: "bank" },
+    })
+    const { items } = facts
+    const cleared = { ...facts, items: items.filter(({ item: { id } }) => id !== "again") }
+    expect(nextPayment(cleared, "loan")).toBeNull()
+  })
+})
+
 describe("a loan by the end of today", () => {
   const free = { ...loan, loan: { rateBps: 0, paymentDay: 25, since: null, earlier: [] } }
   const lent = (amount: number): Item =>
