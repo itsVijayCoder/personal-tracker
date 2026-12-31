@@ -145,17 +145,15 @@ interface ItemDate {
   date: DateKey
 }
 
-/** Whether a loan was still to give an entry: for a date of an item, or to pay somebody back. */
+/** Whether an entry was still to come: for a date of an item, or to pay somebody back. */
 function wasToCome(
-  { accounts, items }: MoneySnapshot,
+  { items }: Pick<MoneySnapshot, "items">,
   { entry, pays }: { entry: Entry; pays: ItemDate | null },
 ): boolean {
-  const from = accounts.find(({ account }) => account.id === entry.accountId)?.account
-  if (from?.holder !== "me" || from.loan === null || entry.kind === "in") return false
   if (pays === null) {
     return items.some(({ item: { since, amount, accountId, toAccountId } }) => {
       const isBack = since !== null && amount > 0
-      return isBack && accountId === from.id && toAccountId === entry.toAccountId
+      return isBack && accountId === entry.accountId && toAccountId === entry.toAccountId
     })
   }
   // What time has settled was given on its day, and the payments since then have paid it back.
@@ -181,6 +179,8 @@ export function beforeGiven(
   const nothing = { acts: [], snapshot }
   // What the loan has given already was looked at.
   if (after === null || before?.accountId === after.accountId) return nothing
+  const from = snapshot.accounts.find(({ account }) => account.id === after.accountId)?.account
+  if (from?.holder !== "me" || from.loan === null || after.kind === "in") return nothing
   const { facts, passed } = timePassed(snapshot, now)
   if (!wasToCome(facts, { entry: after, pays })) return nothing
   const acts = [
