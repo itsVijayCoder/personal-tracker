@@ -2302,6 +2302,38 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
     expect(await storedRows(app)).toEqual(before)
   })
 
+  it.each([
+    ["its note", bank, { note: "For the tickets" }],
+    ["its amount", bank, { amount: 400_00 }],
+    ["its day", bank, { date: "2026-12-22" }],
+    ["the account that it is from", bank, { accountId: savings }],
+    ["its note, once the loan had given it", loan, { note: "For the tickets" }],
+    ["its amount, once the loan had given it", loan, { amount: 400_00 }],
+  ] as const)(
+    "changes just the entry when that is %s, and leaves to the job what is due",
+    async (_, accountId, change) => {
+      const waiting = transfer("Fee", "Main bank", "Savings", 40_00)
+      const toAccountId = card
+      const old = { ...typedToday(accountId, toAccountId), notForBill: true }
+      const { app } = await paidOnce(
+        { paid: "2026-11-25", isEnded: true, looked: "2026-12-20" },
+        { items: [waiting], transactions: [old] },
+      )
+      const [before, revision] = [await app.rows("transactions"), await app.revision()]
+      const { id, version } = old
+      const same = given({ id, version, accountId, amount: 500_00, date: today, paysBill: null })
+      await app.saveEntry({ ...same, ...change })
+      expect(await app.revision()).toBe(revision + 1)
+      const after = await app.rows("transactions")
+      expect(after.find((row) => row.id === id)).toMatchObject({ ...change, version: 2 })
+      const others = (rows: typeof before) => rows.filter((row) => row.id !== id)
+      expect(others(after)).toEqual(others(before))
+      // The job had this to do before the change, and has it still.
+      await app.assumeBills()
+      expect((await app.rows("transactions")).some((row) => row.itemId === waiting.id)).toBe(true)
+    },
+  )
+
   it("refuses such a change of an entry that was changed since, and stores nothing", async () => {
     const { app, pays, entry } = await paidOnce({ paid: "2026-11-25", isEnded: true })
     const notFor = [idOf("Loan payment"), gift.id]
