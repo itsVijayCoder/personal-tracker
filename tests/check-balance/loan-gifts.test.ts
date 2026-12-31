@@ -1,7 +1,13 @@
 import * as fc from "fast-check"
 import { expect, it } from "vitest"
 import { withPaid } from "../../src/modules/entry/domain/offers"
-import { billOn, billsAsked, type Entry, isBetweenLoans } from "../../src/modules/money/domain"
+import {
+  billOn,
+  billsAsked,
+  type Entry,
+  type EntryInput,
+  isBetweenLoans,
+} from "../../src/modules/money/domain"
 import {
   cappedBy,
   debtOf,
@@ -96,7 +102,10 @@ const isRecorded = ({ from, to }: { from: string; to: string }) =>
 
 const regularName = "Regular"
 
-function startOf({ owed, first, others, gifts, other, payer, next, costs }: Drawn): Start {
+function startOf(
+  { owed, first, others, gifts, other, payer, next, costs }: Drawn,
+  isRegularTaken = false,
+): Start {
   const look = { date: "2026-12-20", checkedAt: 1 } as const
   // Before the bill was due, or what was taken for it would not come back to them.
   const old = { date: "2026-12-10", checkedAt: 1 } as const
@@ -175,7 +184,7 @@ function startOf({ owed, first, others, gifts, other, payer, next, costs }: Draw
         ...{ accountId: idOf("Main bank"), toAccountId: loan, amount: 500_00 },
       }),
     ],
-    settlements: [...opened, ...regular].map(({ name, due }) =>
+    settlements: [...opened, ...(isRegularTaken ? [] : regular)].map(({ name, due }) =>
       settlementRow(name, due, { result: "reopened" }),
     ),
   }
@@ -370,6 +379,8 @@ const wrong = fc.record({
   ...{ amount: hundreds(6), beforeCheck: fc.boolean(), onItsDay: fc.boolean() },
   /** Whether it was said to be the first planned payment of the loan, which is then not made. */
   isPayment: fc.boolean(),
+  /** The app took it as made. Without that answer nothing is left to pay her, so a gift is new. */
+  isRegularTaken: fc.boolean(),
   date: fc.integer({ min: 0, max: 8 }).map((ago) => addDays(today, -ago)),
 })
 
@@ -378,9 +389,12 @@ it("changes an entry into a gift as if it was deleted and the gift entered", tim
     fc.property(drawn, wrong, async (draw, { way: [from, to], onItsDay, ...typed }) => {
       const index = draw.gifts.findIndex((one) => !isRecorded(one))
       const gift = draw.gifts[index]
-      fc.pre(gift?.from === "Bike loan" && gift.to !== "Meena")
+      fc.pre(gift?.from === "Bike loan")
+      const isToMeena =
+        gift.to === "Meena" && draw.gifts.findIndex(({ to }) => to === "Meena") === index
+      const isRegular = isToMeena && gift.answer.isRegular
       const ends = async (how: "changed" | "deleted") => {
-        const app = await openMoney(startOf(draw))
+        const app = await openMoney(startOf(draw, isRegular && typed.isRegularTaken))
         app.clock.today = today
         app.clock.now = Date.parse(`${today}T06:30:00Z`)
         // Without it the loan is still to be paid, by a payment that finds more once the old one is gone.
@@ -403,7 +417,7 @@ it("changes an entry into a gift as if it was deleted and the gift entered", tim
         const { cards } = await app.snapshot()
         const entry = {
           ...{ ...input, accountId: item.accountId, toAccountId: item.toAccountId },
-          ...{ amount: item.amount, date: onItsDay ? gift.due : today },
+          ...{ amount: gift.amount, date: onItsDay ? gift.due : today },
         }
         const card = cards.find(({ accountId }) => accountId === item.toAccountId)
         const { now } = typedOn(app, entry.date)
@@ -424,17 +438,25 @@ it("changes an entry into a gift as if it was deleted and the gift entered", tim
         await runJob(app)
         const kept = await app.snapshot()
         const before = said(kept)
-        const dates = kept.items.find((one) => one.item.id === item.id)?.settlements
+        const dates = isToMeena
+          ? []
+          : kept.items.find((one) => one.item.id === item.id)?.settlements
         // What was taken as made on its day is a correction of that entry, not of this one.
         if (dates?.some(({ result }) => result === "paid")) return null
-        const settles = { itemId: item.id, date: gift.due, result: "paid" } as const
+        const answers = isRegular ? idOf(regularName) : item.id
+        const settles = { itemId: answers, date: gift.due, result: "paid" } as const
+        const notFor = items.map((one) => one.item.id)
+        const make = (entry: EntryInput) =>
+          isToMeena && !isRegular
+            ? app.saveEntry({ ...entry, notFor })
+            : app.settle({ ...settles, entry })
         if (how === "deleted") {
           await app.removeEntry({ id: old.id, version: 1, ...(bill && { bill }) })
           await runJob(app)
-          await app.settle({ ...settles, entry: { ...given, id: newId() } })
+          await make({ ...given, id: newId() })
         } else {
           const entry = { ...given, version: 1, ...(bill && { bill }) }
-          const saved = await app.settle({ ...settles, entry })
+          const saved = await make(entry)
           if (gift.answer.isUndone) {
             await app.undo(saved)
             expect(said(await app.snapshot()), "after Undo").toEqual(before)
@@ -444,17 +466,11 @@ it("changes an entry into a gift as if it was deleted and the gift entered", tim
         const then = said(await app.snapshot())
         await runJob(app)
         expect(said(await app.snapshot()), "after the job").toEqual(then)
-        return { before, now: then }
+        return then
       }
       const [changed, deleted] = [await ends("changed"), await ends("deleted")]
       if (changed === null || deleted === null) return
-      // What waits for a person and took something already goes on to take that.
-      if (!draw.others.some(({ waits }) => waits)) expect(changed.now).toEqual(deleted.now)
-      changed.now.forEach((one, day) => {
-        expect(one).toBeGreaterThanOrEqual(
-          Math.min(changed.before[day] ?? 0, deleted.now[day] ?? 0),
-        )
-      })
+      expect(changed).toEqual(deleted)
     }),
     { numRuns: Math.ceil(cases / 20) },
   )

@@ -196,8 +196,8 @@ const balanceIn = ({ accounts }: MoneySnapshot, id: string): Paise =>
  * well. What was not planned is new, and then so is what it lets a payment take.
  *
  * To change an entry is to delete the old one and enter the new one, with the job in between. So all
- * of this is asked of the facts without the old one. Nothing is closed when no payment can take more
- * than it does now, or a new note would close one that is due.
+ * of this is asked of the facts without the old one. But a new note on what the loan gave for the
+ * same plan must not close a payment that is due, so then one has to take more than it does now.
  */
 export function beforeGiven(
   snapshot: MoneySnapshot,
@@ -223,12 +223,14 @@ export function beforeGiven(
   const { facts } = without
 
   const change = { ...(old && { before: old }), after }
-  const withIt = { ...facts, payments: paymentsAfter(others, change) }
   const planned = settledIn(facts)
   const from = planned?.item.accountId ?? (before?.itemId === itemId ? paidFrom : undefined)
-  const wasToCome =
-    (itemId !== null && from === loanId) || paidBack(withIt, loanId) > paidBack(facts, loanId)
-  if (!wasToCome) return nothing
+  /** Whether the loan was to give an entry: for a date of that item, or to pay somebody back. */
+  const isPlanned = (id: string | null, payments: MoneySnapshot["payments"]) =>
+    (id !== null && id === itemId && from === loanId) ||
+    paidBack({ ...facts, payments }, loanId) > paidBack(facts, loanId)
+  if (!isPlanned(itemId, paymentsAfter(others, change))) return nothing
+  const wasGiven = old?.accountId === loanId && isPlanned(old.itemId, others.payments)
 
   const then = { ...facts, accounts: accountsAfter(facts.accounts, { after }, facts.today) }
   const takesIn = (all: MoneySnapshot) =>
@@ -239,6 +241,7 @@ export function beforeGiven(
     .filter(({ key }) => (takesThen.get(key) ?? 0) > 0)
   // Two that wait may find the same money, so it also counts whether there is more of it.
   const isMore =
+    !wasGiven ||
     balanceIn(then, loanId) < balanceIn(is.facts, loanId) ||
     woken.some(({ key }) => (takesThen.get(key) ?? 0) > (takesNow.get(key) ?? 0))
   const acts = [

@@ -16,6 +16,7 @@ import {
   cardRow,
   categoryOf,
   checkRow,
+  entryRow,
   formOf,
   idOf,
   itemRow,
@@ -245,7 +246,7 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
     expect(results("Payment B")).toEqual(["skipped"])
   })
 
-  it("leaves a payment that waits and took as much already, once it is what the loan gave", async () => {
+  it("closes a payment that waits, once an entry becomes what the loan gave, though it took as much", async () => {
     const start = startOf("Main bank", "2027-06-05")
     const reopened = settlementRow("Payment B", day, { result: "reopened" })
     const app = await openedOn(open, { ...start, settlements: [reopened] })
@@ -256,7 +257,7 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
     await answer(app, { ...given({ paysBill: "2026-12-01" }), id: old.id, version: 1 })
     const { items } = await app.snapshot()
     const waits = items.find(({ item }) => item.name === "Payment B")
-    expect(waits?.settlements).toMatchObject([{ result: "reopened" }])
+    expect(waits?.settlements).toMatchObject([{ result: "skipped" }])
   })
 
   it("has a payment take what is owed without the old entry, before it is what the loan gave", async () => {
@@ -278,6 +279,68 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
       return says(app)
     }
     expect(await ends(false)).toEqual(await ends(true))
+  })
+
+  it("leaves a payment that waits, once what the loan gave has a note", async () => {
+    // The loan gave it, and Payment B was opened again since, so it waits and takes the ₹200.
+    const start = startOf("Main bank", "2027-06-05")
+    const app = await openedOn(open, {
+      ...start,
+      settlements: [
+        settlementRow("Payment B", day, { result: "reopened" }),
+        settlementRow("From the loan", day, { result: "paid", transactionId: idOf("Gift") }),
+      ],
+      transactions: [
+        entryRow("Gift", {
+          ...{ kind: "move", accountId: loan, toAccountId: card, categoryId: null },
+          ...{ amount: 200_00, date: day, itemId: gift.id },
+        }),
+      ],
+    })
+    await app.assumeBills()
+    const before = await app.snapshot()
+    expect(before.accounts.find(({ account }) => account.id === loan)?.balance).toBe(-200_00)
+    await app.saveEntry({
+      ...given({ note: "For the tickets", paysBill: "2026-12-01" }),
+      ...{ id: idOf("Gift"), version: 1 },
+    })
+    const now = await app.snapshot()
+    expect(said(now)).toEqual(said(before))
+    expect(now.items.map((one) => one.settlements.map(({ result }) => result))).toEqual(
+      before.items.map((one) => one.settlements.map(({ result }) => result)),
+    )
+  })
+
+  it("closes two that found the same money, once the loan gave more for the same plan", async () => {
+    // ₹100 were given, and both payments wait for that. Then it was ₹200.
+    const start = startOf("Main bank", "2027-06-05", [
+      transfer("Payment C", "Main bank", "Bike loan", 100_00),
+    ])
+    const names = ["Payment B", "Payment C"]
+    const sides = { accountId: loan, toAccountId: card, categoryId: null }
+    const app = await openedOn(open, {
+      ...start,
+      items: (start.items ?? []).map((one) =>
+        one.name === "Payment B" ? { ...one, amount: 100_00 } : one,
+      ),
+      settlements: [
+        ...names.map((name) => settlementRow(name, day, { result: "reopened" })),
+        settlementRow("From the loan", day, { result: "paid", transactionId: idOf("Gift") }),
+      ],
+      transactions: [
+        entryRow("Gift", { ...sides, kind: "move", amount: 100_00, date: day, itemId: gift.id }),
+      ],
+    })
+    await app.assumeBills()
+    const before = await says(app)
+    const more = { ...given({ paysBill: "2026-12-01" }), id: idOf("Gift"), version: 1 }
+    await app.saveEntry(more)
+    const { items } = await app.snapshot()
+    const closed = items.filter(({ settlements }) =>
+      settlements.some(({ result }) => result === "skipped"),
+    )
+    expect(closed.map(({ item }) => item.name).toSorted()).toEqual(names)
+    expect(least(await says(app), before)).toBeGreaterThanOrEqual(0)
   })
 
   it("closes two that found the same money, once there is more of it", async () => {
