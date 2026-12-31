@@ -363,6 +363,30 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
     expect(now.after).toBeGreaterThanOrEqual(before.after)
   })
 
+  it("counts what money for the bank costs, before it is there", async () => {
+    // ₹2,000 are owed at 12%, and the payment of today takes all that is.
+    const start = startOf("Main bank", today)
+    const items = [
+      { ...gift, toAccountId: bank, amount: 1_000_00 },
+      ...(start.items ?? [])
+        .filter(({ label }) => label === "loan")
+        .map((one) => ({ ...one, rateBps: 1_200, amount: 5_000_00 })),
+    ]
+    const checks = start.balanceChecks?.map((one) =>
+      one.accountId === loan ? { ...one, amount: -2_000_00 } : one,
+    )
+    const app = await openedOn(open, { ...start, items, balanceChecks: checks ?? [] })
+    await app.assumeBills()
+    const snapshot = await app.snapshot()
+    const before = said(snapshot)
+    const lighter = project(snapshot, 60).map(({ withAwaited }) => withAwaited)
+    await answer(app, given({ toAccountId: bank, amount: 1_000_00 }))
+    const now = await says(app)
+    expect(now.days).toEqual(lighter)
+    expect(now.tomorrow).toBeGreaterThanOrEqual(before.tomorrow)
+    expect(now.after).toBeGreaterThanOrEqual(before.after)
+  })
+
   it("leaves it open what a friend is to pay, also in a balance check", async () => {
     const waits = transfer("Ravi pays", "Ravi", "Bike loan", 300_00)
     const start = startOf("Main bank", "2027-06-05", [waits])

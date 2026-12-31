@@ -92,8 +92,6 @@ function startOf({ owed, first, others, gifts, other, payer, next, costs }: Draw
       ...{ amount, startsOn, rule: { repeats: "once" } },
     })
   const nameOf = (what: string, index: number) => `${what} ${String(index)}`
-  // Money into the bank is on no day ahead before it is there, and so is what it costs.
-  const isExpected = gifts.every(({ to }) => to !== "Main bank")
   const isBack = ({ to }: { to: string }, index: number) =>
     to === "Meena" && gifts.findIndex((one) => one.to === "Meena") === index
   const opened = [
@@ -146,7 +144,7 @@ function startOf({ owed, first, others, gifts, other, payer, next, costs }: Draw
           label: "loan",
           rateBps: 0,
           startsOn: next,
-          ...(isExpected && costs),
+          ...costs,
         },
         ...{ accountId: idOf("Main bank"), toAccountId: loan, amount: 500_00 },
       }),

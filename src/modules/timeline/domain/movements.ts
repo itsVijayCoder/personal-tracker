@@ -160,7 +160,8 @@ function follow(snapshot: Facts, until: DateKey) {
     })
   })
   // What time has settled since happened on its own day, before anything of today. What waits did not.
-  const happens = ({ on, due, waits }: (typeof dates)[number]) => (waits ? on : due)
+  const happens = ({ on, due, waits, awaited }: (typeof dates)[number]) =>
+    waits || awaited ? on : due
   const moves = dates
     .sort((a, b) => inTime(a.on, b.on) || inTime(happens(a), happens(b)))
     .flatMap((date): PlannedMove[] => {
@@ -170,6 +171,9 @@ function follow(snapshot: Facts, until: DateKey) {
         const paid = toAccountId === null ? undefined : loans.get(toAccountId)
         amount = paid?.takes(date, amount) ?? amount
         loans.get(accountId)?.takes(date, kind === "in" ? amount : -amount)
+      } else if (kind === "move") {
+        // What waits to arrive from a loan is owed on it already. Only the arriving is left out.
+        loans.get(accountId)?.takes({ ...date, waits: true }, -amount)
       }
       if (amount === 0) return []
       return [
