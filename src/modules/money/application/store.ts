@@ -1,4 +1,5 @@
 import type { AnyRows, Change } from "@/shared/commit"
+import type { StoredSettlement } from "@/modules/timeline/domain"
 import type { DateKey } from "@/shared/date"
 import { newId } from "@/shared/id"
 import { invariant } from "@/shared/invariant"
@@ -140,6 +141,8 @@ export interface ToStore {
   label?: string
   /** What a loan has given is among the changes with all that comes before it, as after a check. */
   isSettled?: boolean
+  /** The date that an entry goes on paying. The lists have none that was settled long ago. */
+  paid?: StoredSettlement | null
   /** The goals that it came from, once somebody was asked. */
   from?: readonly FromGoal[] | undefined
 }
@@ -178,13 +181,23 @@ const settlementOf = (change: Change<MoneyRows>) =>
 export async function storeMoney(
   { commit }: Pick<MoneyPorts, "commit">,
   stored: StoredLists,
-  { changes: asked, first = [], reopens = [], label, isSettled = false, from }: ToStore,
+  {
+    changes: asked,
+    first = [],
+    reopens = [],
+    label,
+    isSettled = false,
+    paid = null,
+    from,
+  }: ToStore,
   context: Context,
 ): Promise<EntrySaved> {
   const { today } = context
   const before = isSettled
     ? []
-    : entrySteps(asked).flatMap((step) => beforeEntry(stored, { step, changes: asked }, context))
+    : entrySteps(asked).flatMap((step) =>
+        beforeEntry(stored, { step, changes: asked, paid }, context),
+      )
   // A date that the old entry paid is open again by this, and closed at once when nothing is owed.
   const closed = new Set(before.flatMap((change) => settlementOf(change) ?? []))
   const others = asked.filter((change) => !closed.has(settlementOf(change) ?? ""))

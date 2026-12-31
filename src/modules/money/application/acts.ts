@@ -1,12 +1,22 @@
-import { beforeGiven, type CheckAct, type Settlement } from "@/modules/timeline/domain"
+import {
+  beforeGiven,
+  type CheckAct,
+  type ItemState,
+  type MoneySnapshot,
+  type Settlement,
+  type StoredItem,
+  type StoredSettlement,
+} from "@/modules/timeline/domain"
 import type { Change } from "@/shared/commit"
+import type { DateKey } from "@/shared/date"
 import { newId } from "@/shared/id"
 import { invariant } from "@/shared/invariant"
 import type { Context } from "@/shared/use-case"
 import { behaviourOf } from "../domain"
-import { entryChange, type EntryStep, settlementSteps } from "./after"
+import { entryChange, type EntryStep, entrySteps, settlementSteps } from "./after"
 import { asRow } from "./cards"
 import { factsOf } from "./facts"
+import { stateOf } from "./items"
 import type { MoneyRows, StoredLists } from "./ports"
 import { settlementChange } from "./settlements"
 
@@ -75,20 +85,76 @@ export function changesOf(
   return [...changes.filter(isEntry), ...changes.filter((change) => !isEntry(change))]
 }
 
+/** An item with some of its dates that were settled, however long ago that was. */
+function stateWith(
+  stored: StoredLists,
+  row: StoredItem,
+  { old, today }: { old: readonly StoredSettlement[]; today: DateKey },
+): ItemState {
+  const state = stateOf(stored, row, today)
+  const own = old.filter(({ itemId }) => itemId === row.id)
+  const rest = state.settlements.filter(({ id }) => !own.some((one) => one.id === id))
+  return { ...state, settlements: [...rest, ...own] }
+}
+
+/**
+ * The facts with some dates that were settled. They leave out one that is over for long, and an item
+ * that is over since then, but both are back once the date is open again.
+ */
+function factsWith(
+  stored: StoredLists,
+  old: readonly StoredSettlement[],
+  today: DateKey,
+): MoneySnapshot {
+  const facts = factsOf(stored, today)
+  const isOld = (id: string) => old.some(({ itemId }) => itemId === id)
+  const items = stored.items
+    .filter(({ id, status }) => status === "active" && isOld(id))
+    .map((row) => stateWith(stored, row, { old, today }))
+  return { ...facts, items: [...facts.items.filter(({ item }) => !isOld(item.id)), ...items] }
+}
+
+/** The rows with those that an answer is about and that the lists leave out, as they are old. */
+function withOld(
+  lists: StoredLists,
+  old: readonly StoredSettlement[],
+  steps: readonly EntryStep[],
+): StoredLists {
+  const assumed = steps.flatMap(({ before }) => (before?.assumed && before.itemId ? [before] : []))
+  const without = <Row extends { id: string }>(rows: readonly Row[], some: readonly Row[]) =>
+    rows.filter(({ id }) => !some.some((one) => one.id === id))
+  return {
+    ...lists,
+    settlements: [...without(lists.settlements, old), ...old],
+    assumed: [...without(lists.assumed, assumed), ...assumed],
+  }
+}
+
+export interface GivenStep {
+  step: EntryStep
+  changes: readonly Change<MoneyRows>[]
+  /** What the entry has paid, when no change is about that. */
+  paid: StoredSettlement | null
+}
+
 /** What is stored before an entry of some changes, when a loan gives it. */
 export function beforeEntry(
-  stored: StoredLists,
-  { step, changes }: { step: EntryStep; changes: readonly Change<MoneyRows>[] },
+  lists: StoredLists,
+  { step, changes, paid: kept }: GivenStep,
   context: Context,
 ): Change<MoneyRows>[] {
-  const from = stored.accounts.find(({ id }) => id === step.after?.accountId)
+  const from = lists.accounts.find(({ id }) => id === step.after?.accountId)
   if (!from?.behaviour || !behaviourOf(from.behaviour).addsInterest) return []
   const known = { now: context.now, idFor: () => newId() }
-  const dates = settlementSteps(changes).flatMap(({ after }) => after ?? [])
+  const about = settlementSteps(changes)
+  const dates = about.flatMap(({ after }) => after ?? [])
+  const own = about.flatMap(({ before }) => before ?? [])
+  const old = [...own, ...(kept && !own.some(({ id }) => id === kept.id) ? [kept] : [])]
+  const stored = withOld(lists, old, entrySteps(changes))
   const pays = dates.find(({ transactionId }) => transactionId === step.after?.id) ?? null
   const paid = stored.items.find(({ id }) => id === step.before?.itemId)
   const skips = dates.find(({ itemId, result }) => result === "skipped" && itemId === paid?.id)
   const given = { ...step, pays, skips, paidFrom: paid?.accountId }
-  const { acts } = beforeGiven(factsOf(stored, context.today), given, known)
+  const { acts } = beforeGiven(factsWith(stored, old, context.today), given, known)
   return changesOf(stored, acts, context)
 }

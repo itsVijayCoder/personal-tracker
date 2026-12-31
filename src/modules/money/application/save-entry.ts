@@ -136,7 +136,12 @@ export async function storeTyped(
     refuseDoubts(stored, step, { today, notFor: input.notFor })
   const changes = [...opened, entryChange(step), ...teach(stored, step.before, after)]
   return {
-    ...(await storeMoney({ commit }, stored, { changes, reopens, from }, context)),
+    ...(await storeMoney(
+      { commit },
+      stored,
+      { changes, reopens, paid: known?.settlement ?? null, from },
+      context,
+    )),
     forGoal: putIntoGoal(stored, after),
   }
 }
