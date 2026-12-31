@@ -25,6 +25,7 @@ import {
   accountRow,
   cardRow,
   checkRow,
+  entryRow,
   idOf,
   itemRow,
   personRow,
@@ -397,8 +398,97 @@ const wrong = fc.record({
   bill: fc.constantFrom("reopened" as const, "skipped" as const),
   /** The app took it as made. Without that answer nothing is left to pay her, so a gift is new. */
   isRegularTaken: fc.boolean(),
+  /** Or a date of so long ago that the facts leave it out, of a plan with the sides of the entry. */
+  old: fc.option(
+    fc.record({
+      plan: fc.constantFrom(...(["goes on", "is over", "has ended", "was ended by hand"] as const)),
+      ...{ amount: hundreds(10), onItsDay: fc.boolean() },
+      /** The plan was for the loan to give it to Savings. That it did not come from there was wrong. */
+      isKept: fc.constantFrom(false, false, true),
+    }),
+  ),
   date: fc.integer({ min: 0, max: 8 }).map((ago) => addDays(today, -ago)),
 })
+type Wrong = typeof wrong extends fc.Arbitrary<infer T> ? T : never
+
+type Old = NonNullable<Wrong["old"]>
+
+const longAgo: DateKey = "2026-10-05"
+/** A plan of which an entry paid a date in October, with that entry. */
+function planOfOld({
+  old,
+  way: [from, to],
+  amount,
+  date,
+}: Pick<Wrong, "amount" | "date"> & { old: Old; way: readonly [string, string] }) {
+  const isPayment = old.plan === "has ended"
+  // Nothing pays a date of one that has ended.
+  const isKept = old.isKept && !old.plan.includes("ended")
+  const [payer, target] = isPayment
+    ? ["Main bank", "Bike loan"]
+    : isKept
+      ? ["Bike loan", "Savings"]
+      : [from, to]
+  const item = itemRow("Old", {
+    ...{ entryKind: "move", accountId: idOf(payer), toAccountId: idOf(target), amount: old.amount },
+    ...{ label: isPayment ? "loan" : "move", rateBps: isPayment ? 0 : null, startsOn: longAgo },
+    ...(old.plan === "is over" && { rule: { repeats: "once" } }),
+    ...(old.plan.includes("ended") && { status: "ended", endsOn: "2026-12-05" }),
+  })
+  const entry = entryRow("Old one", {
+    ...{ kind: "move", accountId: isKept ? idOf("Main bank") : item.accountId, amount },
+    ...{ toAccountId: item.toAccountId, date: old.onItsDay ? longAgo : date, itemId: item.id },
+    // After the last look at the loan, as the one that is entered anew.
+    enteredAt: Date.parse(`${today}T06:00:00Z`),
+  })
+  const later = old.plan === "is over" ? [] : (["2026-11-05", "2026-12-05"] as const)
+  const settlements = [
+    settlementRow("Old", longAgo, { transactionId: entry.id, pastSettled: true }),
+    ...later.map((due) => settlementRow("Old", due, { result: "skipped", pastSettled: true })),
+  ]
+  return { item, entry, settlements, isKept }
+}
+
+/** Two households in which it matters whether what an entry had paid in October is still there. */
+function longAgoHouseholds(): [Drawn, Wrong][] {
+  const answer = {
+    ...{ onItsDay: false, isForBill: false, isRegular: false, isUndone: false, isSeen: false },
+  }
+  const waiting = (due: DateKey): Drawn["gifts"][number] => ({
+    ...{ from: "Bike loan", to: "Everyday card", amount: 100_00, due, waits: true, answer },
+  })
+  const one: Drawn = {
+    ...{ owed: 100_00, first: { over: 0, due: today }, payer: "Main bank", next: "2026-12-26" },
+    others: [{ from: "Main bank", amount: 100_00, due: today, waits: false }],
+    ...{ gifts: [waiting(today)], later: null, costs: null, hasJobRun: true },
+    other: { owed: 100_00, paid: 100_00, due: today },
+  }
+  const entry: Wrong = {
+    ...{ way: ["Savings", "Bike loan"], amount: 100_00, beforeCheck: false, onItsDay: false },
+    ...{ isPayment: false, isMonthly: false, isEarly: false, bill: "reopened", date: today },
+    ...{ isRegularTaken: false, old: null },
+  }
+  const old = { amount: 100_00, onItsDay: false, isKept: false }
+  return [
+    [
+      {
+        ...{
+          ...one,
+          others: [{ from: "Main bank", amount: 100_00, due: "2026-12-24", waits: false }],
+        },
+        gifts: [waiting("2026-12-24"), waiting(today)],
+      },
+      { ...entry, onItsDay: true, old: { ...old, plan: "is over" } },
+    ],
+    [
+      { ...one, costs: { rateBps: 1_200, startsOn: "2026-12-24", waits: true } },
+      {
+        ...{ ...entry, way: ["Bike loan", "Savings"], isEarly: true },
+        old: { ...old, plan: "was ended by hand" },
+      },
+    ],
+  ]
+}
 
 it("changes an entry into a gift as if it was deleted and the gift entered", time, async () => {
   await fc.assert(
@@ -413,7 +503,16 @@ it("changes an entry into a gift as if it was deleted and the gift entered", tim
         gift.to === "Meena" && draw.gifts.findIndex(({ to }) => to === "Meena") === index
       const isRegular = isToMeena && gift.answer.isRegular
       const ends = async (how: "changed" | "deleted") => {
-        const app = await openMoney(startOf(draw, isRegular && typed.isRegularTaken))
+        const start = startOf(draw, isRegular && typed.isRegularTaken)
+        const past = typed.old && planOfOld({ ...typed, old: typed.old, way: [from, to] })
+        const app = await openMoney({
+          ...start,
+          ...(past && {
+            items: [...(start.items ?? []), past.item],
+            settlements: [...(start.settlements ?? []), ...past.settlements],
+            transactions: [past.entry],
+          }),
+        })
         app.clock.today = today
         app.clock.now = Date.parse(`${today}T06:30:00Z`)
         // Without it the loan is still to be paid, by a payment that finds more once the old one is gone.
@@ -438,6 +537,7 @@ it("changes an entry into a gift as if it was deleted and the gift entered", tim
         const old = {
           ...{ ...input, ...sides, amount: typed.amount },
           ...{ beforeCheck: isHeld, toBeforeCheck: isHeld },
+          ...(past && { id: past.entry.id }),
         }
         const { cards } = await app.snapshot()
         const entry = {
@@ -448,9 +548,14 @@ it("changes an entry into a gift as if it was deleted and the gift entered", tim
         const { now } = typedOn(app, entry.date)
         const isAsked =
           card !== undefined && billsAsked(card, { ...entry, ...now }, today).length > 0
-        const given = { ...entry, ...(isAsked && { paysBill: null }) }
+        const given = { ...entry, id: old.id, ...(isAsked && { paysBill: null }) }
+        const isSame = past?.item.toAccountId === item.toAccountId
+        // It goes on paying what it paid then, and nothing else.
+        if (past && !past.isKept && isSame) return null
         try {
-          if (pays) {
+          if (past) {
+            // It is there already.
+          } else if (pays) {
             const settles = { itemId: idOf(pays.name), date: pays.due, result: "paid" } as const
             await app.settle({ ...settles, entry: old })
           } else await app.saveEntry({ ...old, notFor: items.map((one) => one.item.id) })
@@ -459,16 +564,29 @@ it("changes an entry into a gift as if it was deleted and the gift entered", tim
           if (error instanceof AppError) return null
           throw error
         }
-        const bill = pays && typed.bill
+        const bill = past
+          ? past.isKept && how === "deleted"
+            ? "reopened"
+            : typed.bill
+          : pays && typed.bill
         await runJob(app)
         const before = said(await app.snapshot())
         const answers = isRegular ? idOf(regularName) : item.id
         const settles = { itemId: answers, date: gift.due, result: "paid" } as const
         const notFor = items.map((one) => one.item.id)
+        const keep = (entry: EntryInput) => {
+          const none = { bill: undefined, paysBill: undefined }
+          const own = { ...entry, ...none, toAccountId: idOf("Savings") }
+          return how === "changed"
+            ? app.saveEntry({ ...own, notFor })
+            : app.settle({ itemId: idOf("Old"), date: longAgo, result: "paid", entry: own })
+        }
         const make = (entry: EntryInput) =>
-          isToMeena && !isRegular
-            ? app.saveEntry({ ...entry, notFor })
-            : app.settle({ ...settles, entry })
+          past?.isKept
+            ? keep(entry)
+            : isToMeena && !isRegular
+              ? app.saveEntry({ ...entry, notFor })
+              : app.settle({ ...settles, entry })
         if (how === "deleted") {
           await app.removeEntry({ id: old.id, version: 1, ...(bill && { bill }) })
           await runJob(app)
@@ -491,7 +609,7 @@ it("changes an entry into a gift as if it was deleted and the gift entered", tim
       if (changed === null || deleted === null) return
       expect(changed).toEqual(deleted)
     }),
-    { numRuns: Math.ceil(cases / 20) },
+    { numRuns: Math.ceil(cases / 20), examples: longAgoHouseholds() },
   )
 })
 
