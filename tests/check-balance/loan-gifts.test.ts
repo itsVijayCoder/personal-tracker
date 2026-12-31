@@ -69,6 +69,8 @@ const drawn = fc.record({
       answer: fc.record({
         onItsDay: fc.boolean(),
         isForBill: fc.boolean(),
+        /** What pays Meena back is said to be her regular transfer, which waits and is from Savings. */
+        isRegular: fc.boolean(),
         isUndone: fc.constantFrom(false, false, true),
         isSeen: fc.boolean(),
       }),
@@ -92,6 +94,8 @@ const targetOf = ({ from, to }: { from: string; to: string }) =>
 const isRecorded = ({ from, to }: { from: string; to: string }) =>
   isBetweenLoans({ accountId: idOf(from), toAccountId: idOf(targetOf({ from, to })) }, loans)
 
+const regularName = "Regular"
+
 function startOf({ owed, first, others, gifts, other, payer, next, costs }: Drawn): Start {
   const look = { date: "2026-12-20", checkedAt: 1 } as const
   // Before the bill was due, or what was taken for it would not come back to them.
@@ -110,6 +114,9 @@ function startOf({ owed, first, others, gifts, other, payer, next, costs }: Draw
       .map((one, index) => ({ ...one, name: nameOf("Gift", index), isBack: isBack(one, index) }))
       .filter((one) => !one.isBack && !isRecorded(one)),
   ].filter((one) => one.waits)
+  const regular = gifts
+    .filter(isBack)
+    .map(({ amount, due }) => ({ name: regularName, amount, due }))
   return {
     accountTypes: startTypes,
     accounts: [
@@ -151,6 +158,7 @@ function startOf({ owed, first, others, gifts, other, payer, next, costs }: Draw
         )
         return isBetweenLoans(planned, loans) ? [] : [planned]
       }),
+      ...regular.map(({ name, amount, due }) => once(name, "Savings", "Meena", amount, due)),
       once("To the other", "Main bank", "Car loan", other.paid, other.due),
       itemRow("Car payment", {
         ...{ entryKind: "move", label: "loan", rateBps: 0, startsOn: "2027-06-15" },
@@ -167,7 +175,9 @@ function startOf({ owed, first, others, gifts, other, payer, next, costs }: Draw
         ...{ accountId: idOf("Main bank"), toAccountId: loan, amount: 500_00 },
       }),
     ],
-    settlements: opened.map(({ name, due }) => settlementRow(name, due, { result: "reopened" })),
+    settlements: [...opened, ...regular].map(({ name, due }) =>
+      settlementRow(name, due, { result: "reopened" }),
+    ),
   }
 }
 
@@ -195,10 +205,17 @@ const typedOn = (app: MoneyApp, date: DateKey) => ({
 async function give(
   app: MoneyApp,
   { id: itemId, amount, accountId, toAccountId }: Item,
-  { due, onItsDay, isForBill }: { due: DateKey } & Record<"onItsDay" | "isForBill", boolean>,
+  {
+    due,
+    onItsDay,
+    isForBill,
+    isRegular,
+  }: { due: DateKey } & Record<"onItsDay" | "isForBill" | "isRegular", boolean>,
 ) {
   const snapshot = await app.snapshot()
-  const state = snapshot.items.find(({ item }) => item.id === itemId)
+  const isToMeena = toAccountId === idOf("Meena")
+  const answers = isToMeena && isRegular ? idOf(regularName) : itemId
+  const state = snapshot.items.find(({ item }) => item.id === answers)
   if (state === undefined) throw new Error("not planned")
   const taken = state.settlements.find(({ date }) => date === due)?.transactionId
   const { input: typed, now } = typedOn(app, onItsDay ? due : today)
@@ -209,9 +226,9 @@ async function give(
   const isAsked = facts !== undefined && billsAsked(facts, entry, today).length > 0
   const paysBill = isAsked && isForBill && own !== undefined ? own : null
   const input = { ...payment, ...(isAsked && { paysBill }) }
-  const isBack = toAccountId === idOf("Meena")
+  const isBack = isToMeena && !isRegular
   const match = {
-    ...{ id: itemId, item: state.item, due, amount, asks: true, isOn: true, isAlike: true },
+    ...{ id: answers, item: state.item, due, amount, asks: true, isOn: true, isAlike: true },
     replaces: snapshot.assumed.filter(({ id }) => id === taken),
   }
   const shown = withPaid(snapshot, {
@@ -219,7 +236,7 @@ async function give(
   })
   const saved = isBack
     ? await app.saveEntry({ ...input, fills: itemId })
-    : await app.settle({ itemId, date: due, result: "paid", entry: input })
+    : await app.settle({ itemId: answers, date: due, result: "paid", entry: input })
   expect(said(await app.snapshot()), "as Add shows it").toEqual(said(shown))
   return saved
 }
@@ -317,7 +334,7 @@ it("leaves no day with less once somebody says that a loan gave something", time
           if (state === undefined) throw new Error("not planned")
           // What was taken as made on its day is a correction when it names another one.
           const isTaken = state.settlements.some(({ result }) => result === "paid")
-          const day = { due, onItsDay: isTaken || answer.onItsDay, isForBill: answer.isForBill }
+          const day = { ...answer, due, onItsDay: isTaken || answer.onItsDay }
           const checked = answer.isSeen ? await seen(app, state.item) : null
           return checked ?? give(app, state.item, day)
         }

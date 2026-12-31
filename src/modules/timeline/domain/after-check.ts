@@ -209,22 +209,25 @@ export function beforeGiven(
   const { accountId: loanId } = after
   if (changeOf(after, loanId) >= 0 || !isOwnLoan(snapshot, loanId)) return nothing
   const is = timePassed(snapshot, now)
-  const without = before === null ? is : timePassed(withEntry(is.facts, { before }), now)
+  const itemId = pays?.itemId ?? after.itemId
+  const settledIn = (facts: MoneySnapshot) => facts.items.find(({ item }) => item.id === itemId)
+  // What the app took as made for that date gives way to it, like the entry that it was before.
+  const paid = settledIn(is.facts)?.settlements.find(({ date }) => date === pays?.date)
+  const assumed = is.facts.assumed.find(({ id }) => id === paid?.transactionId)
+  // It was given by then, and the payments since have paid it back.
+  if (assumed && changeOf(assumed, loanId) <= changeOf(after, loanId)) return nothing
+  const others = assumed ? withEntry(is.facts, { before: assumed }) : is.facts
+  const old = before?.id === assumed?.id ? null : before
+  const isNew = old === null && assumed === undefined
+  const without = isNew ? is : timePassed(old ? withEntry(others, { before: old }) : others, now)
   const { facts } = without
 
-  const itemId = pays?.itemId ?? after.itemId
-  const planned = facts.items.find(({ item }) => item.id === itemId)
-  // What time has settled was given on its day, and the payments since then have paid it back.
-  const isSettled = planned?.settlements.some(
-    ({ date, result }) => date === pays?.date && result === "paid",
-  )
-  const change = { ...(before && { before }), after }
-  const withIt = { ...facts, payments: paymentsAfter(is.facts, change) }
+  const change = { ...(old && { before: old }), after }
+  const withIt = { ...facts, payments: paymentsAfter(others, change) }
+  const planned = settledIn(facts)
   const from = planned?.item.accountId ?? (before?.itemId === itemId ? paidFrom : undefined)
   const wasToCome =
-    itemId === null
-      ? paidBack(withIt, loanId) > paidBack(facts, loanId)
-      : from === loanId && !isSettled
+    (itemId !== null && from === loanId) || paidBack(withIt, loanId) > paidBack(facts, loanId)
   if (!wasToCome) return nothing
 
   const then = { ...facts, accounts: accountsAfter(facts.accounts, { after }, facts.today) }
@@ -239,7 +242,7 @@ export function beforeGiven(
     balanceIn(then, loanId) < balanceIn(is.facts, loanId) ||
     woken.some(({ key }) => (takesThen.get(key) ?? 0) > (takesNow.get(key) ?? 0))
   const acts = [
-    ...[...is.passed, ...(before === null ? [] : without.passed)]
+    ...[...is.passed, ...(isNew ? [] : without.passed)]
       // What nobody but a person can settle stays so, also when the entry pays the bill it is about.
       .filter(({ entry, waits }) => waits || [entry.accountId, entry.toAccountId].includes(loanId))
       .filter((one) => one.itemId !== pays?.itemId || one.due !== pays.date)
