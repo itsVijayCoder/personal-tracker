@@ -928,6 +928,24 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
       expect(await says(app)).toMatchObject({ tomorrow, before, after })
     })
 
+    it("closes nothing for a plan with a friend with whom nothing is open any more", async () => {
+      const start = startOf("Main bank", day)
+      const back = {
+        ...transfer("Back to Ravi", "Bike loan", "Ravi", 200_00),
+        since: at("2026-12-20"),
+      }
+      const app = await openedOn(open, {
+        ...start,
+        items: [...(start.items?.filter(({ id }) => id !== gift.id) ?? []), back],
+        balanceChecks: (start.balanceChecks ?? []).map((one) =>
+          one.accountId === ravi ? { ...one, amount: 0 } : one,
+        ),
+      })
+      await app.assumeBills()
+      await app.saveEntry(given({ toAccountId: ravi, amount: 100_00 }))
+      expect(await isSkipped(app)).toBe(false)
+    })
+
     it("closes nothing for an entry from before the last look at the loan", async () => {
       const app = await openedOn(open, startOf("Main bank", day))
       await app.assumeBills()

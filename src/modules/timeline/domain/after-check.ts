@@ -172,9 +172,12 @@ interface Given {
 /** What was paid of all that an account is to give to pay somebody back. */
 function paidBack(facts: MoneySnapshot, accountId: string): Paise {
   const paid = leftOfPlans(facts)
-  return facts.items
-    .filter(({ item }) => item.accountId === accountId)
-    .reduce((sum, { item }) => sum + (paid.get(item.id)?.paid ?? 0), 0)
+  return (
+    facts.items
+      // One with nothing left is over.
+      .filter(({ item }) => item.accountId === accountId && item.amount > 0)
+      .reduce((sum, { item }) => sum + (paid.get(item.id)?.paid ?? 0), 0)
+  )
 }
 
 const isOwnLoan = ({ accounts }: Pick<MoneySnapshot, "accounts">, id: string): boolean => {
