@@ -145,7 +145,7 @@ interface ItemDate {
   date: DateKey
 }
 
-/** Whether an entry was still to come: for a date of an item, or to pay somebody back. */
+/** Whether an account was still to give an entry: for a date of an item, or to pay somebody back. */
 function wasToCome(
   { items }: Pick<MoneySnapshot, "items">,
   { entry, pays }: { entry: Entry; pays: ItemDate | null },
@@ -157,19 +157,36 @@ function wasToCome(
     })
   }
   // What time has settled was given on its day, and the payments since then have paid it back.
-  return !items.some(
+  return items.some(
     ({ item, settlements }) =>
       item.id === pays.itemId &&
-      settlements.some(({ date, result }) => date === pays.date && result === "paid"),
+      item.accountId === entry.accountId &&
+      !settlements.some(({ date, result }) => date === pays.date && result === "paid"),
   )
+}
+
+/** The facts with an entry in the loan that it pays, if it does, and not taken from where it leaves. */
+function arrived(
+  facts: MoneySnapshot,
+  { before, after }: { before: Entry | null; after: Entry },
+): MoneySnapshot {
+  const { toAccountId: accountId, toBeforeCheck: beforeCheck } = after
+  if (accountId === null || !isOwnLoan(facts, accountId)) return facts
+  const own = { accountId, beforeCheck, toAccountId: null, toBeforeCheck: false, itemId: null }
+  return withEntry(facts, { ...(before && { before }), after: { ...after, ...own, kind: "in" } })
+}
+
+const isOwnLoan = ({ accounts }: Pick<MoneySnapshot, "accounts">, id: string): boolean => {
+  const own = accounts.find(({ account }) => account.id === id)?.account
+  return own?.holder === "me" && own.loan !== null
 }
 
 /**
  * What is stored before an entry, and the facts after it. What a loan was to give on a day that is
  * over would be paid back by a payment that found nothing to pay then. The days ahead have never
  * counted on that, so those are closed first, whichever day the entry has. All that time has settled
- * is stored before them, as if the job had just run, or it would work with the entry as well. What
- * was not planned is new, and then so is what it lets a payment take.
+ * for the loan is stored before them, as if the job had just run, or it would work with the entry as
+ * well. What was not planned is new, and then so is what it lets a payment take.
  */
 export function beforeGiven(
   snapshot: MoneySnapshot,
@@ -179,15 +196,17 @@ export function beforeGiven(
   const nothing = { acts: [], snapshot }
   // What the loan has given already was looked at.
   if (after === null || before?.accountId === after.accountId) return nothing
-  const from = snapshot.accounts.find(({ account }) => account.id === after.accountId)?.account
-  if (from?.holder !== "me" || from.loan === null || after.kind === "in") return nothing
-  const { facts, passed } = timePassed(snapshot, now)
-  if (!wasToCome(facts, { entry: after, pays })) return nothing
+  const { accountId: loanId } = after
+  if (after.kind === "in" || !isOwnLoan(snapshot, loanId)) return nothing
+  if (!wasToCome(timePassed(snapshot, now).facts, { entry: after, pays })) return nothing
+  // Another loan that it pays takes less of what time has settled by then.
+  const { facts, passed } = timePassed(arrived(snapshot, { before, after }), now)
   const acts = [
     ...passed
+      .filter(({ entry }) => entry.accountId === loanId || entry.toAccountId === loanId)
       .filter(({ itemId, due }) => itemId !== pays?.itemId || due !== pays.date)
       .map((one) => settledBy(one, idFor)),
-    ...foundNothing(facts, after.accountId).map(({ itemId, date }): CheckAct => ({
+    ...foundNothing(facts, loanId).map(({ itemId, date }): CheckAct => ({
       do: "skip-date",
       itemId,
       date,

@@ -248,6 +248,43 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
     ])
   })
 
+  it.each([
+    ["planned from the bank", bank],
+    ["planned out of the other loan", loan],
+  ])("pays no other loan more than is owed on it, before the job has run, %s", async (_, from) => {
+    // Yesterday the bank paid ₹800 of ₹1,000, and the job has not stored it. ₹500 are due today.
+    const other = idOf("Car loan")
+    const start = startOf("Main bank", "2027-06-05")
+    const monthly = itemRow("Car payment", {
+      ...{ entryKind: "move", label: "loan", rateBps: 0, startsOn: today },
+      ...{ accountId: from, toAccountId: other, amount: 500_00 },
+    })
+    const app = await openedOn(open, {
+      ...start,
+      accounts: [
+        ...(start.accounts ?? []),
+        accountRow("Car loan", { position: 5, typeId: typeOf("Loan").id }),
+      ],
+      balanceChecks: [
+        ...(start.balanceChecks ?? []),
+        checkRow("Car loan", -1_000_00, { date: "2026-12-20", checkedAt: 1 }),
+      ],
+      items: [
+        ...(start.items?.filter(({ id }) => id !== gift.id) ?? []),
+        ...[transfer("Early", "Main bank", "Car loan", 800_00), monthly],
+      ],
+    })
+    const entry = given({ toAccountId: other, amount: 500_00, date: today })
+    await app.settle({ itemId: monthly.id, date: today, result: "paid", entry })
+    const held = async () => {
+      const { accounts } = await app.snapshot()
+      return accounts.find(({ account }) => account.id === other)?.balance
+    }
+    expect(await held()).toBeLessThanOrEqual(0)
+    await app.assumeBills()
+    expect(await held()).toBe(0)
+  })
+
   it("keeps the loan right beside another transfer that time settles", async () => {
     const toSavings = { ...transfer("To Savings", "Bike loan", "Savings", 500_00) }
     const start = startOf("Main bank", "2027-06-05", [toSavings])
