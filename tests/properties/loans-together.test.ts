@@ -251,7 +251,7 @@ it(
   },
 )
 
-it("one loan is gone together with no other as it is alone", async () => {
+it("one loan is gone together with no other as it is alone", time, async () => {
   await fc.assert(
     fc.property(drawnLoans, ([loan]) => {
       if (loan === undefined) return
