@@ -436,13 +436,7 @@ it("changes an entry into a gift as if it was deleted and the gift entered", tim
         }
         const bill = pays && ("reopened" as const)
         await runJob(app)
-        const kept = await app.snapshot()
-        const before = said(kept)
-        const dates = isToMeena
-          ? []
-          : kept.items.find((one) => one.item.id === item.id)?.settlements
-        // What was taken as made on its day is a correction of that entry, not of this one.
-        if (dates?.some(({ result }) => result === "paid")) return null
+        const before = said(await app.snapshot())
         const answers = isRegular ? idOf(regularName) : item.id
         const settles = { itemId: answers, date: gift.due, result: "paid" } as const
         const notFor = items.map((one) => one.item.id)
@@ -471,6 +465,101 @@ it("changes an entry into a gift as if it was deleted and the gift entered", tim
       const [changed, deleted] = [await ends("changed"), await ends("deleted")]
       if (changed === null || deleted === null) return
       expect(changed).toEqual(deleted)
+    }),
+    { numRuns: Math.ceil(cases / 20) },
+  )
+})
+
+/** What somebody says of a transfer that the app took as made: another day, or another amount. */
+const corrected = fc.record({
+  ...{ amount: hundreds(6), isAsPlanned: fc.boolean(), isForBill: fc.boolean() },
+  date: fc.integer({ min: 0, max: 8 }).map((ago) => addDays(today, -ago)),
+})
+
+it("answers about what it took as given as if that entry was changed", time, async () => {
+  await fc.assert(
+    fc.property(drawn, corrected, async (all, { date, isForBill, ...typed }) => {
+      const [first, ...rest] = all.gifts
+      if (first === undefined) return
+      // One that the app takes as made on its day.
+      const to = ["Everyday card", "Main bank"].includes(first.to) ? first.to : "Savings"
+      const gift = { ...first, to, from: "Bike loan" as const, waits: false }
+      const draw = { ...all, gifts: [{ ...gift, to }, ...rest] }
+      const amount = typed.isAsPlanned ? gift.amount : typed.amount
+      const ends = async (how: "answered" | "changed", hasJobRun: boolean) => {
+        const app = await openMoney(startOf(draw))
+        app.clock.today = today
+        app.clock.now = Date.parse(`${today}T06:30:00Z`)
+        const byNow = async () => said(withTimePassed(await app.snapshot(), app.clock.now))
+        const before = await byNow()
+        if (hasJobRun) await runJob(app)
+        const snapshot = await app.snapshot()
+        const state = snapshot.items.find(({ item }) => item.name === "Gift 0")
+        if (state === undefined) throw new Error("not planned")
+        const { id: itemId, accountId, toAccountId } = state.item
+        const paid = state.settlements.find(({ result }) => result === "paid")
+        const made = snapshot.assumed.find(({ id }) => id === paid?.transactionId)
+        // The bill of the card may be taken as paid, and then the job asks about it.
+        if (hasJobRun && made === undefined) return null
+        const { input, now } = typedOn(app, date)
+        const entry = { ...input, accountId, toAccountId, amount }
+        const card = snapshot.cards.find((one) => one.accountId === toAccountId)
+        const isAsked =
+          card !== undefined && billsAsked(card, { ...entry, ...now }, today).length > 0
+        const own = card && billOn(card.bills, date)?.statementDate
+        const paysBill = isForBill && own !== undefined ? own : null
+        const given = { ...entry, ...(isAsked && { paysBill }) }
+        const settles = { itemId, date: gift.due, result: "paid" } as const
+        const match = {
+          ...{ id: itemId, item: state.item, due: gift.due, amount: gift.amount },
+          ...{ asks: true, isOn: true, isAlike: true, replaces: made ? [made] : [] },
+        }
+        const shown = () =>
+          withPaid(snapshot, {
+            ...{ entry: { ...entry, ...now }, before: null, match },
+            paysBill: isAsked ? paysBill : undefined,
+          })
+        try {
+          if (how === "answered") await app.settle({ ...settles, entry: given })
+          else if (made)
+            await app.saveEntry({
+              ...{ ...given, id: made.id },
+              version:
+                (await app.rows("transactions")).find(({ id }) => id === made.id)?.version ?? 0,
+            })
+        } catch (error) {
+          if (error instanceof AppError) return error.message
+          throw error
+        }
+        if (how === "answered") expect(said(await app.snapshot()), "in Add").toEqual(said(shown()))
+        const then = await byNow()
+        await runJob(app)
+        expect(await byNow(), "after the job").toEqual(then)
+        return { then, before }
+      }
+      const [late, changed] = [await ends("answered", true), await ends("changed", true)]
+      expect(late).toEqual(changed)
+      const soon = await ends("answered", false)
+      if (late === null || soon === null) return
+      if (typeof late === "string" || typeof soon === "string") {
+        expect(soon).toEqual(late)
+        return
+      }
+      // What is given or paid on another day costs another interest. And it finds other payments, so
+      // one from Savings, which no figure counts, can leave more to the bank.
+      if (draw.costs || draw.others.some(({ from }) => from === "Savings")) return
+      const isNoLess = (is: readonly number[], than: readonly number[], what: string) => {
+        const least = Math.min(...is.map((one, day) => one - (than[day] ?? 0)))
+        expect(least, what).toBeGreaterThanOrEqual(0)
+      }
+      isNoLess(soon.then, late.then, "than with the job before")
+      if (amount !== gift.amount) return
+      isNoLess(soon.then, soon.before, "than before the answer")
+      isNoLess(late.then, late.before, "than before the job")
+      // Before the last look at the loan its figure had it already, and later it may be paid by less.
+      if (date < "2026-12-20" || date > gift.due) return
+      expect(soon.then, "as before the answer").toEqual(soon.before)
+      expect(late.then, "as before the job").toEqual(late.before)
     }),
     { numRuns: Math.ceil(cases / 20) },
   )

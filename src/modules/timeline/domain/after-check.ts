@@ -185,6 +185,15 @@ function paidBack(
   )
 }
 
+/** Whether something that time settles takes more by `then` than it does `now`. */
+const takesMore = (now: readonly PassedDate[], then: readonly PassedDate[]): boolean =>
+  now.some((is) =>
+    then.some(
+      ({ itemId, due, entry }) =>
+        itemId === is.itemId && due === is.due && entry.amount > is.entry.amount,
+    ),
+  )
+
 const isOwnLoan = ({ accounts }: Pick<MoneySnapshot, "accounts">, id: string): boolean => {
   const own = accounts.find(({ account }) => account.id === id)?.account
   return own?.holder === "me" && own.loan !== null
@@ -201,8 +210,8 @@ const balanceIn = ({ accounts }: MoneySnapshot, id: string): Paise =>
  * well. What was not planned is new, and then so is what it lets a payment take.
  *
  * To change an entry is to delete the old one and enter the new one, with the job in between. So all
- * of this is asked of the facts without the old one. But a new note on what the loan gave for the
- * same plan must not close a payment that is due, so then one has to take more than it does now.
+ * of this is asked of the facts without the old one. But what the loan gave for the same plan already
+ * is what a payment that waits is to pay back. That one stays, unless it would take more than now.
  */
 export function beforeGiven(
   snapshot: MoneySnapshot,
@@ -219,15 +228,14 @@ export function beforeGiven(
   // What the app took as made for that date gives way to it, like the entry that it was before.
   const paid = settledIn(is.facts)?.settlements.find(({ date }) => date === pays?.date)
   const assumed = is.facts.assumed.find(({ id }) => id === paid?.transactionId)
-  // It was given by then, and the payments since have paid it back.
-  if (assumed && changeOf(assumed, loanId) <= changeOf(after, loanId)) return nothing
-  const others = assumed ? withEntry(is.facts, { before: assumed }) : is.facts
   const old = before?.id === assumed?.id ? null : before
-  const isNew = old === null && assumed === undefined
-  const without = isNew ? is : timePassed(old ? withEntry(others, { before: old }) : others, now)
-  const { facts } = without
+  // As somebody would do it: the old one goes, the job runs, and then the answer takes its place.
+  const undone = old
+    ? timePassed(withEntry(is.facts, { before: old }), now)
+    : { facts: is.facts, passed: [] }
+  const facts = assumed ? withEntry(undone.facts, { before: assumed }) : undone.facts
+  const others = assumed ? withEntry(is.facts, { before: assumed }) : is.facts
 
-  const change = { ...(old && { before: old }), after }
   const planned = settledIn(facts)
   const from = planned?.item.accountId ?? (before?.itemId === itemId ? paidFrom : undefined)
   /** What the loan was to give an entry for: a date of that item, or to pay somebody back. */
@@ -235,31 +243,46 @@ export function beforeGiven(
     ...(id !== null && id === itemId && from === loanId ? [id] : []),
     ...paidBack(facts, loanId, payments),
   ]
-  const plans = plansOf(itemId, paymentsAfter(others, change))
+  const paidThen = paymentsAfter(others, { ...(old && { before: old }), after })
+  const plans = plansOf(itemId, paidThen)
   if (plans.length === 0) return nothing
+  // What the loan has given for it until now, and all as it is with that.
+  const [given, until] = assumed ? [assumed, undone.facts] : [old, is.facts]
   const wasGiven =
-    old?.accountId === loanId &&
-    plansOf(old.itemId, others.payments).some((id) => plans.includes(id))
+    given?.accountId === loanId &&
+    plansOf(given.itemId, until.payments).some((id) => plans.includes(id))
 
   const then = { ...facts, accounts: accountsAfter(facts.accounts, { after }, facts.today) }
   const takesIn = (all: MoneySnapshot) =>
     new Map(openTo(all, loanId).map((one) => [waitKey(one.itemId, one.date), one.takes]))
-  const [takesNow, takesThen] = [takesIn(is.facts), takesIn(then)]
-  const woken = foundNothing(facts, loanId)
-    .map((one) => ({ ...one, key: waitKey(one.itemId, one.date) }))
-    .filter(({ key }) => (takesThen.get(key) ?? 0) > 0)
-  // Two that wait may find the same money, so it also counts whether there is more of it.
-  const isMore =
-    !wasGiven ||
-    balanceIn(then, loanId) < balanceIn(is.facts, loanId) ||
-    woken.some(({ key }) => (takesThen.get(key) ?? 0) > (takesNow.get(key) ?? 0))
+  const [takesNow, takesThen] = [takesIn(until), takesIn(then)]
+  const woken = foundNothing(facts, loanId).flatMap(({ itemId: id, date }) => {
+    const key = waitKey(id, date)
+    const takes = takesThen.get(key) ?? 0
+    const isMore = !wasGiven || takes > (takesNow.get(key) ?? 0)
+    return takes > 0 ? [{ id, date, takes, isMore }] : []
+  })
+  // Those that take no more by themselves all take it from the same money, so there may be more of it.
+  const same = woken.reduce((sum, { takes, isMore }) => sum + (isMore ? 0 : takes), 0)
+  const together = (all: MoneySnapshot) => Math.min(same, 0 - balanceIn(all, loanId))
+  const areMore = together(then) > together(until)
+  const closed = woken.filter(({ isMore }) => isMore || areMore)
+  // The job works with an answer by itself as long as no payment takes more then. Stored first, those
+  // would keep what they take now, also where the loan gave less.
+  if (assumed && pays && old === null && closed.length === 0) {
+    const isStored = snapshot.assumed.some(({ id }) => id === assumed.id)
+    const answered = withEntry(isStored ? withEntry(snapshot, { before: assumed }) : snapshot, {
+      ...{ after: { ...after, itemId: pays.itemId }, due: pays.date },
+    })
+    if (!takesMore(is.passed, timePassed(answered, now).passed)) return nothing
+  }
   const acts = [
-    ...[...is.passed, ...(isNew ? [] : without.passed)]
+    ...[...is.passed, ...undone.passed]
       // What nobody but a person can settle stays so, also when the entry pays the bill it is about.
       .filter(({ entry, waits }) => waits || [entry.accountId, entry.toAccountId].includes(loanId))
       .filter((one) => one.itemId !== pays?.itemId || one.due !== pays.date)
       .map((one) => settledBy(one, idFor)),
-    ...(isMore ? woken : []).map(({ itemId: id, date }): CheckAct => ({
+    ...closed.map(({ id, date }): CheckAct => ({
       ...{ do: "skip-date", itemId: id, date },
     })),
   ]

@@ -470,6 +470,183 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
     ])
   })
 
+  const partly = (["2026-12-23", day] as const).flatMap((due) =>
+    (["2026-12-21", "2026-12-22", "2026-12-23", day] as const).flatMap((date) =>
+      [true, false].map((hasRun) => ({ due, date, hasRun })),
+    ),
+  )
+  it.each(partly)(
+    "A82: lets no payment of $due that found a part take more: made on $date, job $hasRun",
+    async ({ due, date, hasRun }) => {
+      // ₹300 are planned to pay ₹100. On the 24th the loan gives ₹100 to Savings, before it is paid.
+      const start = startOf("Main bank", "2027-06-05")
+      const item = { ...gift, toAccountId: savings, amount: 100_00 }
+      const app = await openedOn(open, {
+        ...start,
+        items: [
+          ...(start.items ?? []).filter(({ label }) => label === "loan"),
+          ...[item, { ...all, amount: 300_00, startsOn: due }],
+        ],
+        balanceChecks: (start.balanceChecks ?? []).map((one) =>
+          one.accountId === loan ? { ...one, amount: -100_00 } : one,
+        ),
+      })
+      if (hasRun) await app.assumeBills()
+      const snapshot = await app.snapshot()
+      const entry = given({ toAccountId: savings, amount: 100_00, date })
+      const shown = withPaid(snapshot, {
+        ...{ entry: typed(app, entry), before: null, paysBill: undefined },
+        match: {
+          ...{ id: item.id, item, due: day, amount: item.amount },
+          ...{ asks: true, isOn: true, isAlike: true },
+          replaces: snapshot.assumed.filter(({ itemId }) => itemId === item.id),
+        },
+      })
+      await answer(app, entry)
+      const now = await app.snapshot()
+      expect(said(shown)).toEqual(said(now))
+      expect(shown.items.map(({ settlements }) => settlements.length)).toEqual(
+        now.items.map(({ settlements }) => settlements.length),
+      )
+      await app.assumeBills()
+      const { accounts } = await app.snapshot()
+      const held = new Map(accounts.map(({ account, balance }) => [account.id, balance]))
+      const paid = due === day ? 200_00 : 100_00
+      expect([bank, savings, loan].map((id) => held.get(id))).toEqual([
+        ...[9_000_00 - paid, 9_100_00, paid - 200_00],
+      ])
+    },
+  )
+
+  it.each([
+    ["the app took it as given", true],
+    ["somebody recorded it", false],
+  ])(
+    "A84: closes no payment that waits for the interest of an earlier day, once %s",
+    async (_, isTaken) => {
+      // Interest is added on the 23rd. Payment B was opened again, and takes the ₹200 of the 24th.
+      const start = startOf("Main bank", "2026-12-23")
+      const app = await openedOn(open, {
+        ...start,
+        items: [
+          ...(start.items ?? []).filter(
+            ({ id }) => ![all.id, gift.id, idOf("Payment B")].includes(id),
+          ),
+          ...[
+            { ...gift, toAccountId: savings },
+            { ...more("Main bank"), amount: 200_00 },
+          ],
+        ].map((one) => (one.label === "loan" ? { ...one, rateBps: 1_200 } : one)),
+        balanceChecks: (start.balanceChecks ?? []).map((one) =>
+          one.accountId === loan ? { ...one, amount: 0 } : one,
+        ),
+        settlements: [settlementRow("Payment B", day, { result: "reopened" })],
+      })
+      await app.assumeBills()
+      const made = (await app.snapshot()).assumed.find(({ itemId }) => itemId === gift.id)
+      const entry = given({ toAccountId: savings })
+      if (!isTaken) await answer(app, entry)
+      const before = await says(app)
+      const known = isTaken ? made?.id : entry.id
+      const row = (await app.rows("transactions")).find(({ id }) => id === known)
+      if (row === undefined) throw new Error("not made")
+      const earlier = given({ toAccountId: savings, date: "2026-12-22" })
+      if (isTaken) await answer(app, earlier)
+      else await app.saveEntry({ ...earlier, id: row.id, version: row.version })
+      const now = await app.snapshot()
+      expect(now.accounts.find(({ account }) => account.id === loan)?.balance).toBeLessThan(-200_00)
+      expect(said(now).tomorrow).toBe(before.tomorrow)
+    },
+  )
+
+  it("is as if it was entered anew when a payment of the loan becomes what the app took as given", async () => {
+    // The payment of the 23rd cleared the loan, so that of the 24th took nothing. Savings was to pay
+    // Ravi on the 24th, which the app took as made. It was the loan that paid him.
+    const old = given({ accountId: bank, toAccountId: loan, amount: 100_00, date: "2026-12-23" })
+    const now = given({ toAccountId: ravi, amount: 100_00 })
+    const regular = transfer("Regular", "Savings", "Ravi", 100_00)
+    const ends = async (isDeleted: boolean) => {
+      const start = startOf("Main bank", day)
+      const back = { ...transfer("Back to Ravi", "Bike loan", "Ravi", 100_00), since: 1 }
+      const app = await openedOn(open, {
+        ...start,
+        items: [
+          ...(start.items ?? []).filter(({ label }) => label === "loan"),
+          ...[back, regular, { ...more("Main bank"), amount: 100_00, startsOn: today }],
+        ],
+        balanceChecks: (start.balanceChecks ?? []).map((one) =>
+          [loan, ravi].includes(one.accountId) ? { ...one, amount: -100_00 } : one,
+        ),
+      })
+      const pays = { itemId: idOf("Payment B"), date: today, result: "paid" } as const
+      await app.settle({ ...pays, entry: old })
+      await app.assumeBills()
+      const settles = { itemId: regular.id, date: day, result: "paid" } as const
+      if (isDeleted) {
+        await app.removeEntry({ id: old.id, version: 1, bill: "reopened" })
+        await app.assumeBills()
+        await app.settle({ ...settles, entry: { ...now, id: newId() } })
+      } else {
+        await app.settle({
+          ...settles,
+          entry: { ...now, id: old.id, version: 1, bill: "reopened" },
+        })
+      }
+      await app.assumeBills()
+      const { accounts } = await app.snapshot()
+      return { ...(await says(app)), held: accounts.map(({ balance }) => balance) }
+    }
+    expect(await ends(false)).toEqual(await ends(true))
+  })
+
+  it.each([
+    // The payment that cleared the loan was none, so that of the 24th was to take the ₹100.
+    { due: today, wasOn: "2026-12-23", isOn: today },
+    // Payment B is open again, and it takes what the loan had given.
+    { due: day, wasOn: today, isOn: day },
+  ] as const)(
+    "A85: a payment for $due made on $wasOn becomes what the app took as given, on $isOn",
+    async ({ due, wasOn, isOn }) => {
+      const old = given({ accountId: bank, toAccountId: loan, amount: 100_00, date: wasOn })
+      const now = given({ toAccountId: savings, amount: 100_00, date: isOn })
+      const ends = async (isDeleted: boolean) => {
+        const start = startOf("Main bank", day)
+        const app = await openedOn(open, {
+          ...start,
+          items: [
+            ...(start.items ?? []).filter(({ label }) => label === "loan"),
+            { ...gift, toAccountId: savings, amount: 100_00 },
+            { ...all, amount: 100_00, startsOn: due === today ? day : today },
+            { ...more("Main bank"), amount: 100_00, startsOn: due },
+          ],
+          balanceChecks: (start.balanceChecks ?? []).map((one) =>
+            one.accountId === loan ? { ...one, amount: -100_00 } : one,
+          ),
+        })
+        if (due === day) await app.assumeBills()
+        const pays = { itemId: idOf("Payment B"), date: due, result: "paid" } as const
+        await app.settle({ ...pays, entry: old })
+        await app.assumeBills()
+        const made = (await app.rows("transactions")).find(({ id }) => id === old.id)
+        if (made === undefined) throw new Error("not made")
+        if (isDeleted) {
+          await app.removeEntry({ id: old.id, version: made.version, bill: "reopened" })
+          await app.assumeBills()
+          await answer(app, { ...now, id: newId() })
+        } else {
+          await answer(app, { ...now, id: old.id, version: made.version, bill: "reopened" })
+        }
+        await app.assumeBills()
+        const { accounts, items } = await app.snapshot()
+        return {
+          ...{ ...(await says(app)), held: accounts.map(({ balance }) => balance) },
+          dates: items.map((one) => one.settlements.map(({ date, result }) => [date, result])),
+        }
+      }
+      expect(await ends(false)).toEqual(await ends(true))
+    },
+  )
+
   it("pays no other loan more than is owed on it, before the job has run", async () => {
     // Yesterday the bank paid ₹800 of ₹1,000, and the job has not stored it. ₹500 are due today.
     const other = idOf("Car loan")
@@ -891,6 +1068,53 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
       },
     )
 
+    it.each(
+      [true, false].flatMap((hasRun) =>
+        (["2026-12-22", "2026-12-23", day, today] as const).flatMap((date) =>
+          [100_00, 200_00, 300_00].map((amount) => ({ hasRun, date, amount })),
+        ),
+      ),
+    )(
+      "A80: an answer is as a change of what the app took as given: job $hasRun, $amount on $date",
+      async ({ hasRun, date, amount }) => {
+        // Cleared on the 22nd, so the payment of the 23rd found nothing. The bill of the 24th is assumed.
+        const ends = async (isAnswer: boolean, isFirst: boolean) => {
+          const start = startOf("Main bank", "2026-12-23")
+          const app = await openedOn(open, {
+            ...start,
+            items: (start.items ?? [])
+              .filter(({ id }) => id !== all.id && id !== idOf("Payment B"))
+              .map((one) => (one.id === gift.id ? monthlyOf(one) : one)),
+          })
+          const cleared = { accountId: bank, toAccountId: loan, amount: 1_000_00 }
+          await app.saveEntry({
+            ...given({ ...cleared, date: "2026-12-22" }),
+            notFor: [idOf("Loan payment")],
+          })
+          if (isFirst) await app.assumeBills()
+          const before = await says(app)
+          const house = {
+            toAccountId: null,
+            kind: "out",
+            categoryId: categoryOf("House").id,
+          } as const
+          const entry = given({ ...house, date, amount })
+          if (isAnswer) await answer(app, entry)
+          else {
+            const made = (await app.rows("transactions")).find(({ itemId }) => itemId === gift.id)
+            if (made === undefined) throw new Error("not made")
+            await app.saveEntry({ ...entry, id: made.id, version: made.version })
+          }
+          const now = await says(app)
+          if (amount <= 200_00) expect(now.tomorrow).toBeGreaterThanOrEqual(before.tomorrow)
+          await app.assumeBills()
+          expect(await says(app)).toEqual(now)
+          return now
+        }
+        expect(await ends(true, hasRun)).toEqual(await ends(false, true))
+      },
+    )
+
     it.each(["another friend", "a planned transfer"])(
       "A81: is as if it was entered anew when it paid Ravi back before, and now is for %s",
       async (what) => {
@@ -943,6 +1167,28 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
         expect(await ends(false)).toEqual(await ends(true))
       },
     )
+
+    it("leaves a payment that waits, once what the app took as given is said to be so", async () => {
+      const start = startOf("Main bank", "2027-06-05")
+      const app = await openedOn(open, {
+        ...start,
+        items: (start.items ?? []).map((one) => (one.id === gift.id ? monthlyOf(one) : one)),
+        settlements: [settlementRow("Payment B", day, { result: "reopened" })],
+      })
+      await app.assumeBills()
+      const dates = async () =>
+        (await app.snapshot()).items
+          .filter(({ item }) => item.id !== gift.id)
+          .map(({ settlements }) => settlements)
+      const [before, settled] = [await says(app), await dates()]
+      expect(settled.flat().map(({ result }) => result)).toContain("reopened")
+      await answer(
+        app,
+        given({ toAccountId: null, kind: "out", categoryId: categoryOf("House").id }),
+      )
+      expect(await says(app)).toEqual(before)
+      expect(await dates()).toEqual(settled)
+    })
 
     it("closes nothing for what nobody planned, also when a friend was paid a part before", async () => {
       const start = startOf("Main bank", day)
