@@ -246,6 +246,24 @@ async function record(app: MoneyApp, { from, amount: most, due, answer }: Drawn[
   return saved
 }
 
+/**
+ * Says something more about the last entry that somebody made, and nothing else. What a card or a date
+ * was paid with is asked anew then, so it is left out here.
+ */
+async function note(app: MoneyApp) {
+  const rows = (await app.rows("transactions")).filter(({ assumed }) => !assumed)
+  const last = rows.toSorted((one, two) => two.enteredAt - one.enteredAt)[0]
+  if (last === undefined || last.itemId !== null) return
+  const { id, version, kind, accountId, toAccountId, amount, date, categoryId } = last
+  const { beforeCheck, toBeforeCheck } = last
+  const known = { id, version, kind, accountId, toAccountId, amount, date, categoryId }
+  const settled = async () => (await app.snapshot()).items.map(({ settlements }) => settlements)
+  const [before, dates] = [said(await app.snapshot()), await settled()]
+  await app.saveEntry({ ...known, beforeCheck, toBeforeCheck, note: "For the tickets" })
+  expect(said(await app.snapshot()), "with a note").toEqual(before)
+  expect(await settled(), "with a note").toEqual(dates)
+}
+
 /** No payment took more than was owed, and Plan says what is. */
 const isInNoCredit = (now: MoneySnapshot, what: string) => {
   const owed = now.accounts
@@ -311,6 +329,7 @@ it("leaves no day with less once somebody says that a loan gave something", time
         } else {
           await runJob(app)
           await isNoLess("after the job")
+          await note(app)
         }
       }
     }),

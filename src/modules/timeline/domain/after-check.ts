@@ -19,6 +19,7 @@ import {
   rowsShown,
   timePassed,
 } from "./check-rows"
+import { leftOfPlans, paymentsAfter } from "./paying-back"
 import { type MoneySnapshot, waitKey } from "./snapshot"
 import { owedNothing, sidesIn } from "./movements"
 import { isFromPerson, openOccurrences } from "./open"
@@ -146,16 +147,37 @@ interface ItemDate {
   date: DateKey
 }
 
+/** An entry that comes, or takes the place of the one that it was. */
+interface Given {
+  before: Entry | null
+  after: Entry | null
+  /** The date of an item that it pays. */
+  pays: ItemDate | null
+}
+
+/** What was paid of all that is planned with people, once an entry comes in the place of another. */
+const paidOfPlans = (facts: MoneySnapshot, change: { before?: Entry; after?: Entry }): Paise =>
+  [...leftOfPlans({ ...facts, payments: paymentsAfter(facts, change) }).values()].reduce(
+    (sum, { paid }) => sum + paid,
+    0,
+  )
+
 /** Whether an account was still to give an entry: for a date of an item, or to pay somebody back. */
 function wasToCome(
-  { items }: Pick<MoneySnapshot, "items">,
-  { entry, pays }: { entry: Entry; pays: ItemDate | null },
+  facts: MoneySnapshot,
+  { before, after: entry, pays }: Given & { after: Entry },
 ): boolean {
+  const { items } = facts
   if (pays === null) {
-    return items.some(({ item: { since, amount, accountId, toAccountId } }) => {
+    const isPlanned = items.some(({ item: { since, amount, accountId, toAccountId } }) => {
       const isBack = since !== null && amount > 0
       return isBack && accountId === entry.accountId && toAccountId === entry.toAccountId
     })
+    // One from before the plan is none of it, also when it is changed since.
+    const without = before === null ? {} : { before }
+    return (
+      isPlanned && paidOfPlans(facts, { ...without, after: entry }) > paidOfPlans(facts, without)
+    )
   }
   // What time has settled was given on its day, and the payments since then have paid it back.
   return items.some(
@@ -176,26 +198,33 @@ const isOwnLoan = ({ accounts }: Pick<MoneySnapshot, "accounts">, id: string): b
  * over would be paid back by a payment that found nothing to pay then. The days ahead have never
  * counted on that, so those are closed first, whichever day the entry has. All that time has settled
  * for the loan is stored before them, as if the job had just run, or it would work with the entry as
- * well. What was not planned is new, and then so is what it lets a payment take.
+ * well. What was not planned is new, and then so is what it lets a payment take. An entry that is
+ * changed lets a payment take more only when the loan gives more by it than before, or earlier.
  */
 export function beforeGiven(
   snapshot: MoneySnapshot,
-  { after, pays }: { after: Entry | null; pays: ItemDate | null },
+  given: Given,
   { now, idFor }: { now: number; idFor: Naming },
 ): { acts: readonly CheckAct[]; snapshot: MoneySnapshot } {
   const nothing = { acts: [], snapshot }
+  const { before, after, pays } = given
   if (after === null) return nothing
   const { accountId: loanId } = after
   if (changeOf(after, loanId) >= 0 || !isOwnLoan(snapshot, loanId)) return nothing
   const { facts, passed } = timePassed(snapshot, now)
-  if (!wasToCome(facts, { entry: after, pays })) return nothing
+  if (!wasToCome(facts, { ...given, after })) return nothing
+  const hadGiven =
+    before !== null &&
+    before.date <= after.date &&
+    changeOf(before, loanId) <= changeOf(after, loanId)
+  const closed = hadGiven ? [] : foundNothing(facts, loanId)
   const acts = [
     ...passed
       // What nobody but a person can settle stays so, also when the entry pays the bill it is about.
       .filter(({ entry, waits }) => waits || [entry.accountId, entry.toAccountId].includes(loanId))
       .filter(({ itemId, due }) => itemId !== pays?.itemId || due !== pays.date)
       .map((one) => settledBy(one, idFor)),
-    ...foundNothing(facts, loanId).map(({ itemId, date }): CheckAct => ({
+    ...closed.map(({ itemId, date }): CheckAct => ({
       do: "skip-date",
       itemId,
       date,
