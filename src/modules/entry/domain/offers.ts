@@ -5,6 +5,7 @@ import {
   type MoneyLists,
   paysTheSame,
   reopened,
+  withChange,
 } from "@/modules/money/domain"
 import {
   beforeGiven,
@@ -150,19 +151,20 @@ export function withPaid(
   known: MoneySnapshot,
   { entry, before, match, paysBill }: Paid,
 ): MoneySnapshot {
-  const { snapshot } = beforeGiven(
-    known,
-    { before, after: entry, pays: match && { itemId: match.id, date: match.due } },
-    { now: knownFrom(known).now, idFor: (key) => key },
-  )
   const gone = replacedBy(before, match)
-  const without = gone.reduce((all, one) => withEntry(all, { before: one }), snapshot)
-  if (entry === null) return without
-  const card = without.cards.find(({ accountId }) => accountId === entry.toAccountId)
-  const answer =
-    card && billAnswered(card, { before: gone, after: entry }, paysBill, snapshot.today)
+  if (entry === null) return gone.reduce((all, one) => withEntry(all, { before: one }), known)
+  const { today } = known
+  const card = known.cards.find(({ accountId }) => accountId === entry.toAccountId)
+  const facts = card && gone.reduce((all, one) => withChange(all, { before: one }, today), card)
+  const answer = facts && billAnswered(facts, { before: gone, after: entry }, paysBill, today)
   const { notForBill, reopens } =
     typeof answer === "object" ? answer : { notForBill: false, reopens: null }
+  const after = { ...entry, notForBill }
+  const { snapshot } = beforeGiven(
+    known,
+    { before, after, pays: match && { itemId: match.id, date: match.due } },
+    { now: knownFrom(known).now, idFor: (key) => key },
+  )
   const cards = snapshot.cards.map((facts) =>
     reopens !== null && facts.accountId === entry.toAccountId ? reopened(facts, reopens) : facts,
   )
@@ -176,7 +178,7 @@ export function withPaid(
   )
   return withEntry(open, {
     ...(before && { before }),
-    after: { ...entry, notForBill, ...(match && { itemId: match.id }) },
+    after: { ...after, ...(match && { itemId: match.id }) },
     ...(match && { due: match.due }),
   })
 }
