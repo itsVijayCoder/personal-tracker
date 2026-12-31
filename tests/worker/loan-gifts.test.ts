@@ -227,6 +227,85 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
     expect(await says(app)).toEqual(before)
   })
 
+  it.each([
+    ["with less than was planned", 450_00],
+    ["just as it was planned", 500_00],
+  ])("lets no payment take more, %s, before the job has run", async (_, amount) => {
+    // Time settles this one by itself: ₹500 to Savings, which the first payment pays back.
+    const first = { ...gift, toAccountId: savings, amount: 500_00 }
+    const start = startOf("Main bank", "2027-06-05")
+    const items = [
+      ...(start.items ?? []).filter(({ id }) => id !== gift.id && id !== all.id),
+      ...[first, { ...all, amount: 1_500_00 }],
+    ]
+    const app = await openedOn(open, { ...start, items })
+    await answer(app, given({ toAccountId: savings, amount }))
+    await app.assumeBills()
+    const { accounts } = await app.snapshot()
+    const held = new Map(accounts.map(({ account, balance }) => [account.id, balance]))
+    expect([bank, savings, loan].map((id) => held.get(id))).toEqual([
+      ...[9_000_00 - 1_000_00 - amount, 9_000_00 + amount, 0],
+    ])
+  })
+
+  it("keeps the loan right beside another transfer that time settles", async () => {
+    const toSavings = { ...transfer("To Savings", "Bike loan", "Savings", 500_00) }
+    const start = startOf("Main bank", "2027-06-05", [toSavings])
+    const items = start.items?.map((one) => {
+      if (one.id === all.id) return { ...one, amount: 1_500_00 }
+      return one.id === gift.id ? { ...one, toAccountId: bank } : one
+    })
+    const app = await openedOn(open, { ...start, items: items ?? [] })
+    await answer(app, given({ toAccountId: bank }))
+    const loanNow = async () =>
+      (await app.snapshot()).accounts.find(({ account }) => account.id === loan)?.balance
+    expect(await loanNow()).toBe(-200_00)
+    await app.assumeBills()
+    expect(await loanNow()).toBe(-200_00)
+  })
+
+  it("closes one from before the last look at the loan, that somebody opened again", async () => {
+    const start = startOf("Main bank", "2027-06-05")
+    const early = { ...more("Main bank"), startsOn: "2026-12-22" as const }
+    const app = await openedOn(open, {
+      ...start,
+      items: start.items?.filter(({ id }) => ![all.id, early.id].includes(id)).concat(early) ?? [],
+      balanceChecks: [
+        ...(start.balanceChecks ?? []).filter(({ accountId }) => accountId !== loan),
+        checkRow("Bike loan", 0, { date: day, checkedAt: Date.parse(`${day}T04:30:00Z`) }),
+      ],
+      settlements: [
+        settlementRow("Payment B", "2026-12-22", { result: "reopened" }),
+        settlementRow("From the loan", day, { result: "reopened" }),
+      ],
+    })
+    await app.assumeBills()
+    await app.saveEntry(
+      given({ toAccountId: savings, amount: 100_00, date: today, notFor: [gift.id] }),
+    )
+    const before = await says(app)
+    await answer(app, given({ paysBill: "2026-12-01" }))
+    expect(await says(app)).toEqual(before)
+  })
+
+  it("closes nothing when money comes into the loan", async () => {
+    const start = startOf("Main bank", "2027-06-05")
+    const rebate = itemRow("Rebate", {
+      ...{ entryKind: "in", label: "income", accountId: loan, amount: 200_00, startsOn: day },
+      rule: { repeats: "once" },
+    })
+    const app = await openedOn(open, {
+      ...start,
+      items: [...(start.items ?? []).filter(({ id }) => id !== gift.id), rebate],
+    })
+    await app.settle({ itemId: rebate.id, date: day, result: "paid" })
+    await app.assumeBills()
+    const { accounts, items } = await app.snapshot()
+    expect(accounts.find(({ account }) => account.id === loan)?.balance).toBe(0)
+    const waits = items.find(({ item }) => item.name === "Payment B")
+    expect(waits?.settlements).toEqual([])
+  })
+
   it("has the interest since its own day in the days ahead", async () => {
     // At 12% a year ₹200 cost ₹2 a month, and the 25th is the day on which that is added.
     const start = startOf("Main bank", "2027-01-25")

@@ -180,7 +180,7 @@ export async function storeMoney(
   const { today } = context
   const before = isSettled
     ? []
-    : entrySteps(asked).flatMap((step) => beforeEntry(stored, step, context))
+    : entrySteps(asked).flatMap((step) => beforeEntry(stored, { step, changes: asked }, context))
   const given = asItIsStored(stored, [...before, ...asked], context)
   const own = [...given, ...reopenedBy(stored, given, reopens, today)]
   const { after, whole, following, balances } = followersOf(stored, own, today)

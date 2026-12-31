@@ -1,5 +1,6 @@
 import * as fc from "fast-check"
 import { expect, it } from "vitest"
+import { withPaid } from "../../src/modules/entry/domain/offers"
 import { billOn, billsAsked, type Entry } from "../../src/modules/money/domain"
 import {
   type Item,
@@ -147,7 +148,7 @@ const said = (snapshot: MoneySnapshot) => [
   ...project(snapshot, 45).map(({ balance }) => balance),
 ]
 
-/** Says that a transfer was made, as the Add screen does. */
+/** Says that a transfer was made, as the Add screen does, which shows what will be stored. */
 async function give(
   app: MoneyApp,
   { id: itemId, amount, toAccountId }: Item,
@@ -163,15 +164,28 @@ async function give(
     ...{ enteredAt: app.clock.now, itemId: null, goalId: null },
     ...{ assumed: false, nextBill: false, notForBill: false },
   }
-  const { cards } = await app.snapshot()
-  const facts = cards.find(({ accountId }) => accountId === toAccountId)
+  const snapshot = await app.snapshot()
+  const facts = snapshot.cards.find(({ accountId }) => accountId === toAccountId)
   const own = facts && billOn(facts.bills, payment.date)?.statementDate
   const isAsked = facts !== undefined && billsAsked(facts, entry, today).length > 0
   const paysBill = isAsked && isForBill && own !== undefined ? own : null
   const input = { ...payment, version: 0, ...(isAsked && { paysBill }) }
-  return toAccountId === idOf("Meena")
-    ? app.saveEntry({ ...input, fills: itemId })
-    : app.settle({ itemId, date: due, result: "paid", entry: input })
+  const isBack = toAccountId === idOf("Meena")
+  const state = snapshot.items.find(({ item }) => item.id === itemId)
+  if (state === undefined) throw new Error("not planned")
+  const taken = state.settlements.find(({ date }) => date === due)?.transactionId
+  const match = {
+    ...{ id: itemId, item: state.item, due, amount, asks: true, isOn: true, isAlike: true },
+    replaces: snapshot.assumed.filter(({ id }) => id === taken),
+  }
+  const shown = withPaid(snapshot, {
+    ...{ entry, before: null, match: isBack ? null : match, paysBill: input.paysBill },
+  })
+  const saved = isBack
+    ? await app.saveEntry({ ...input, fills: itemId })
+    : await app.settle({ itemId, date: due, result: "paid", entry: input })
+  expect(said(await app.snapshot()), "as Add shows it").toEqual(said(shown))
+  return saved
 }
 
 /**
@@ -199,27 +213,32 @@ it("leaves no day with less once somebody says that a loan gave something", time
         app.clock.now += 60_000
         // The job settles what time has, and opens what has to be asked, with or without an answer.
         const byNow = (facts: MoneySnapshot) => withTimePassed(facts, app.clock.now)
-        const facts = byNow(await app.snapshot())
+        const stored = await app.snapshot()
+        const facts = byNow(stored)
         const state = facts.items.find(({ item }) => item.name === `Gift ${String(index)}`)
         if (state === undefined) throw new Error("not planned")
         const before = said(facts)
         // What was taken as made on its day is a correction when it names another one.
         const isTaken = state.settlements.some(({ result }) => result === "paid")
         const onItsDay = isTaken || answer.onItsDay
-        const isNoLess = (what: string, now: readonly number[]) => {
-          const least = Math.min(...now.map((one, day) => one - (before[day] ?? 0)))
+        const isNoLess = (what: string, now: MoneySnapshot, than = before) => {
+          const least = Math.min(...said(now).map((one, day) => one - (than[day] ?? 0)))
           expect(least, what).toBeGreaterThanOrEqual(0)
+          // No payment took more than was owed.
+          const held = now.accounts.find(({ account }) => account.id === loan)?.balance
+          expect(held, what).toBeLessThanOrEqual(0)
         }
         const day = { due, onItsDay, isForBill: answer.isForBill }
         const checked = answer.isSeen ? await seen(app, state.item) : null
         const saved = checked ?? (await give(app, state.item, day))
-        isNoLess("at once", said(await app.snapshot()))
+        // What time has settled by itself leaves the rest to the job, which has not run then.
+        isNoLess("at once", await app.snapshot(), isTaken ? said(stored) : before)
         if (answer.isUndone) {
           await app.undo(saved)
-          isNoLess("after Undo", said(byNow(await app.snapshot())))
+          isNoLess("after Undo", byNow(await app.snapshot()))
         } else {
           await runJob(app)
-          isNoLess("after the job", said(await app.snapshot()))
+          isNoLess("after the job", await app.snapshot())
         }
       }
     }),

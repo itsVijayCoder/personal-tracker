@@ -4,7 +4,7 @@ import { newId } from "@/shared/id"
 import { invariant } from "@/shared/invariant"
 import type { Context } from "@/shared/use-case"
 import { behaviourOf } from "../domain"
-import { entryChange, type EntryStep } from "./after"
+import { entryChange, type EntryStep, settlementSteps } from "./after"
 import { asRow } from "./cards"
 import { factsOf } from "./facts"
 import type { MoneyRows, StoredLists } from "./ports"
@@ -68,15 +68,19 @@ export function changesFor(
   }
 }
 
-/** What is stored before an entry, when a loan gives it. */
+/** What is stored before an entry of some changes, when a loan gives it. */
 export function beforeEntry(
   stored: StoredLists,
-  step: EntryStep,
+  { step, changes }: { step: EntryStep; changes: readonly Change<MoneyRows>[] },
   context: Context,
 ): Change<MoneyRows>[] {
   const from = stored.accounts.find(({ id }) => id === step.after?.accountId)
   if (!from?.behaviour || !behaviourOf(from.behaviour).addsInterest) return []
   const known = { now: context.now, idFor: () => newId() }
-  const { acts } = beforeGiven(factsOf(stored, context.today), step, known)
+  const pays = settlementSteps(changes).find(
+    ({ after }) => after?.transactionId === step.after?.id,
+  )?.after
+  const given = { ...step, pays: pays ?? null }
+  const { acts } = beforeGiven(factsOf(stored, context.today), given, known)
   return acts.flatMap((act) => changesFor(stored, act, context))
 }

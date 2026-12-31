@@ -123,9 +123,11 @@ const followLoans = (accounts: readonly AccountState[], today: DateKey) =>
 /** Whether nothing was owed on a loan for a date that is over, whatever else waits to be paid to it. */
 export const owedNothing = (
   { accounts, today }: Pick<MoneySnapshot, "accounts" | "today">,
-  { loanId, due, amount }: { loanId: string; due: DateKey; amount: Paise },
+  { loanId, ...date }: { loanId: string } & Pick<PlannedMove, "due" | "amount" | "waits">,
 ): boolean =>
-  followLoans(accounts, today).get(loanId)?.takes({ due, on: today, waits: false }, amount) === 0
+  followLoans(accounts, today)
+    .get(loanId)
+    ?.takes({ ...date, on: today }, date.amount) === 0
 
 const inTime = (a: DateKey, b: DateKey) => (a < b ? -1 : a > b ? 1 : 0)
 
