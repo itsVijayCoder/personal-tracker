@@ -16,6 +16,7 @@ import {
   cardRow,
   categoryOf,
   checkRow,
+  formOf,
   idOf,
   itemRow,
   personRow,
@@ -24,7 +25,7 @@ import {
   startTypes,
   typeOf,
 } from "../fixtures/lists"
-import { checkFor } from "../helpers/check-balance"
+import { checkFor, rowsFor } from "../helpers/check-balance"
 import type { MoneyApp } from "../memory/money-app"
 import type { Start } from "../memory/world"
 import { moneyWorlds } from "./money-worlds"
@@ -89,6 +90,11 @@ const said = (snapshot: MoneySnapshot) => {
   }
 }
 const says = async (app: MoneyApp) => said(await app.snapshot())
+const least = (now: ReturnType<typeof said>, before: ReturnType<typeof said>) =>
+  Math.min(
+    ...[now.tomorrow - before.tomorrow, now.before - before.before, now.after - before.after],
+    ...now.days.map((one, at) => one - (before.days[at] ?? 0)),
+  )
 
 /** What the Add screen sends when the transfer was made, before it says which bill it pays. */
 const given = (change: Partial<EntryInput> = {}): EntryInput => ({
@@ -198,6 +204,119 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
     await app.removeEntry({ id: entry.id, version: 2, bill: "reopened" })
     expect(await says(app)).toEqual(before)
   })
+
+  it("is the same when a part was entered first and is corrected to all of it", async () => {
+    const ends = async (first: number) => {
+      const app = await openedOn(open, startOf("Main bank", "2027-06-05"))
+      await app.assumeBills()
+      const entry = given({ paysBill: "2026-12-01", amount: first })
+      await answer(app, entry)
+      if (first !== 200_00) await answer(app, { ...entry, amount: 200_00, version: 1 })
+      await app.assumeBills()
+      return says(app)
+    }
+    expect(await ends(100_00)).toEqual(await ends(200_00))
+  })
+
+  it("leaves a payment that waits and took as much already, once it is what the loan gave", async () => {
+    const start = startOf("Main bank", "2027-06-05")
+    const reopened = settlementRow("Payment B", day, { result: "reopened" })
+    const app = await openedOn(open, { ...start, settlements: [reopened] })
+    await app.assumeBills()
+    const old = given({ toAccountId: savings, notFor: [gift.id] })
+    await app.saveEntry(old)
+    await app.assumeBills()
+    await answer(app, { ...given({ paysBill: "2026-12-01" }), id: old.id, version: 1 })
+    const { items } = await app.snapshot()
+    const waits = items.find(({ item }) => item.name === "Payment B")
+    expect(waits?.settlements).toMatchObject([{ result: "reopened" }])
+  })
+
+  it("has a payment take what is owed without the old entry, before it is what the loan gave", async () => {
+    // Payment A takes the ₹900 that are left, and Payment B nothing until the ₹100 are gone.
+    const ends = async (isDeleted: boolean) => {
+      const app = await openedOn(open, startOf("Main bank", "2027-06-05"))
+      const notFor = [all, gift, more("Main bank")].map(({ id }) => id)
+      const paid = { accountId: savings, toAccountId: loan, amount: 100_00 }
+      const old = given({ ...paid, date: "2026-12-21", notFor })
+      await app.saveEntry(old)
+      await app.assumeBills()
+      const now = given({ paysBill: "2026-12-01" })
+      if (isDeleted) {
+        await app.removeEntry({ id: old.id, version: 1 })
+        await app.assumeBills()
+        await answer(app, now)
+      } else await answer(app, { ...now, id: old.id, version: 1 })
+      await app.assumeBills()
+      return says(app)
+    }
+    expect(await ends(false)).toEqual(await ends(true))
+  })
+
+  it("closes two that found the same money, once there is more of it", async () => {
+    // ₹100 are owed for both, and then ₹200.
+    const start = startOf("Main bank", "2027-06-05", [
+      transfer("Payment C", "Main bank", "Bike loan", 100_00),
+    ])
+    const names = ["Payment B", "Payment C"]
+    const app = await openedOn(open, {
+      ...start,
+      items:
+        start.items?.map((one) => (one.name === "Payment B" ? { ...one, amount: 100_00 } : one)) ??
+        [],
+      settlements: names.map((name) => settlementRow(name, day, { result: "reopened" })),
+    })
+    await app.assumeBills()
+    const before = await says(app)
+    const notFor = [gift, more("Main bank")].map(({ id }) => id).concat(idOf("Payment C"))
+    const old = given({ toAccountId: savings, amount: 100_00, notFor })
+    await app.saveEntry(old)
+    await app.assumeBills()
+    await answer(app, { ...given({ paysBill: "2026-12-01" }), id: old.id, version: 1 })
+    expect(least(await says(app), before)).toBeGreaterThanOrEqual(0)
+  })
+
+  it.each([true, false])(
+    "is as if it was entered anew when it paid the loan before, once the job has run: %s",
+    async (hasRun) => {
+      // ₹300 were entered as Payment B, so Payment A takes ₹700, and Payment C takes the ₹300 after all.
+      const ends = async (isDeleted: boolean) => {
+        const start = startOf("Main bank", "2027-06-05", [
+          transfer("Payment C", "Main bank", "Bike loan", 300_00),
+        ])
+        const app = await openedOn(open, start)
+        const paid = { accountId: bank, toAccountId: loan, amount: 300_00 }
+        const old = given({ ...paid, date: "2026-12-23" })
+        await app.settle({ itemId: idOf("Payment B"), date: day, result: "paid", entry: old })
+        if (hasRun) await app.assumeBills()
+        const now = given({ paysBill: "2026-12-01" })
+        if (isDeleted) {
+          await app.assumeBills()
+          await app.removeEntry({ id: old.id, version: 1, bill: "reopened" })
+          await app.assumeBills()
+          await answer(app, now)
+        } else {
+          const snapshot = await app.snapshot()
+          const item = snapshot.items.find((one) => one.item.id === gift.id)?.item
+          const before = [...snapshot.accounts]
+            .flatMap(({ entries }) => entries)
+            .find(({ id }) => id === old.id)
+          if (item === undefined || before === undefined) throw new Error("not there")
+          const entry = { ...typed(app, now), id: old.id }
+          const match = { id: gift.id, item, due: day, amount: gift.amount, asks: true, isOn: true }
+          const shown = withPaid(snapshot, {
+            ...{ entry, before, paysBill: "2026-12-01" },
+            match: { ...match, isAlike: true, replaces: [] },
+          })
+          await answer(app, { ...now, id: old.id, version: 1, bill: "reopened" })
+          expect(await says(app)).toEqual(said(shown))
+        }
+        await app.assumeBills()
+        return says(app)
+      }
+      expect(await ends(false)).toEqual(await ends(true))
+    },
+  )
 
   it("does not store a payment that another device still shows, once it was closed", async () => {
     const app = await openedOn(open, startOf("Main bank", "2027-06-05"))
@@ -442,12 +561,6 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
         ),
       })
     }
-    const least = (now: ReturnType<typeof said>, before: ReturnType<typeof said>) =>
-      Math.min(
-        ...[now.tomorrow - before.tomorrow, now.before - before.before, now.after - before.after],
-        ...now.days.map((one, at) => one - (before.days[at] ?? 0)),
-      )
-
     it.each(plans)("lowers no figure once %s was made", async (_, plan) => {
       const app = await opened(plan)
       await app.assumeBills()
@@ -460,6 +573,50 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
       await app.assumeBills()
       expect(least(await says(app), before)).toBeGreaterThanOrEqual(0)
     })
+
+    it.each(
+      plans.slice(0, 2).flatMap(([what, plan]) =>
+        kinds.flatMap(([was, old]) =>
+          // Held by the last look at the loan, or after it, on the day of the gift, and today.
+          (["2026-12-17", "2026-12-20", "2026-12-21", day, today] as const).flatMap((from) =>
+            ([day, today] as const).flatMap((to) =>
+              ([100_00, 200_00] as const).map((amount) => ({
+                what,
+                plan,
+                was,
+                old,
+                amount,
+                from,
+                to,
+              })),
+            ),
+          ),
+        ),
+      ),
+    )(
+      "A77: is as if $was of $amount on $from was deleted and $what entered on $to",
+      async ({ plan, old, amount, from, to }) => {
+        const entry = given({ ...old, amount, date: from, beforeCheck: from === "2026-12-20" })
+        const notFor = [all, gift, more("Main bank")].map(({ id }) => id)
+        const ends = async (isDeleted: boolean) => {
+          const app = await opened(plan)
+          await app.assumeBills()
+          await app.saveEntry({ ...entry, notFor })
+          await app.assumeBills()
+          const now = given({ ...plan, date: to })
+          if (isDeleted) {
+            await app.removeEntry({ id: entry.id, version: 1 })
+            await app.assumeBills()
+            await answer(app, now)
+          } else await answer(app, { ...now, id: entry.id, version: 1 })
+          const said = await says(app)
+          await app.assumeBills()
+          expect(await says(app)).toEqual(said)
+          return said
+        }
+        expect(await ends(false)).toEqual(await ends(true))
+      },
+    )
 
     const changes = plans
       .slice(0, 3)
@@ -507,6 +664,27 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
     )
   })
 
+  it("skips nothing that is planned for Savings, once Savings is checked", async () => {
+    const start = startOf("Main bank", "2027-06-05", [
+      transfer("One to Savings", "Bike loan", "Savings", 100_00),
+      transfer("Two to Savings", "Bike loan", "Savings", 100_00),
+    ])
+    const names = ["One to Savings", "Two to Savings"]
+    const app = await openedOn(open, {
+      ...start,
+      settlements: names.map((name) => settlementRow(name, day, { result: "reopened" })),
+    })
+    const about = { accountId: savings, amount: 9_100_00 }
+    const snapshot = await app.snapshot()
+    const rows = rowsFor(snapshot, about.accountId, about.amount)
+    const said = Object.fromEntries(rows.map(({ name, happened }) => [name, happened]))
+    const answers = { ...said, "One to Savings": true }
+    await app.checkBalance(checkFor(snapshot, about, { answers }))
+    const { items } = await app.snapshot()
+    const waits = items.find(({ item }) => item.name === "Two to Savings")
+    expect(waits?.settlements).toMatchObject([{ result: "reopened" }])
+  })
+
   it("leaves a payment that waits, once a check of Savings says that Savings paid the loan", async () => {
     const start = startOf("Main bank", "2027-06-05", [
       transfer("From Savings", "Savings", "Bike loan", 200_00),
@@ -537,7 +715,7 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
       app.clock.today = date
       app.clock.now = at(date)
     }
-    const lived = async (isOfPlan: boolean) => {
+    const lived = async (isOfPlan: boolean, older: Start["items"] = [], planned = 200_00) => {
       const start = startOf("Main bank", day)
       const plan = { ...transfer("Back to Ravi", "Bike loan", "Ravi", 200_00, "2026-12-28") }
       const app = await openedOn(open, {
@@ -545,6 +723,7 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
         items: [
           ...(start.items?.filter(({ label }) => label === "loan") ?? []),
           { ...plan, since: at(isOfPlan ? "2026-12-20" : "2026-12-22") },
+          ...older,
         ],
         balanceChecks: (start.balanceChecks ?? []).map((one) =>
           one.accountId === ravi ? { ...one, amount: -500_00 } : one,
@@ -552,6 +731,12 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
       })
       goTo(app, "2026-12-21")
       await app.saveEntry(old)
+      if (planned !== plan.amount) {
+        goTo(app, "2026-12-22")
+        const row = (await app.rows("items")).find(({ id }) => id === plan.id)
+        if (row === undefined) throw new Error("no plan")
+        await app.saveItem({ ...formOf(row, "2026-12-22"), amount: planned })
+      }
       goTo(app, "2026-12-23")
       await app.saveEntry({ ...cleared, date: "2026-12-23", notFor: [idOf("Loan payment")] })
       goTo(app, today)
@@ -572,7 +757,8 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
       ["to less, before the plan", false, { amount: 50_00 }, false],
       ["to less, as a part of the plan", true, { amount: 50_00 }, false],
       ["to a later day, as a part of the plan", true, { date: day }, false],
-      ["to an earlier day, as a part of the plan", true, { date: "2026-12-20" }, true],
+      // Cleared by the same payment, so nothing takes more than before.
+      ["to an earlier day, as a part of the plan", true, { date: "2026-12-20" }, false],
     ] as const)(
       "closes a payment only for what is planned: %s",
       async (_, isOfPlan, to, closes) => {
@@ -584,12 +770,42 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
       },
     )
 
-    it.each([true, false])(
-      "has the loan right once what cleared it is corrected: %s",
-      async (is) => {
-        const correct = async (hasNote: boolean) => {
-          const app = await lived(is)
-          if (hasNote) await app.saveEntry({ ...old, note: "For the tickets", version: 1 })
+    it("closes nothing for a plan that it does not pay, though it paid an older one", async () => {
+      const first = transfer("First to Ravi", "Savings", "Ravi", 100_00, "2026-12-27")
+      const app = await lived(false, [{ ...first, since: at("2026-12-20") }])
+      await app.saveEntry({ ...old, amount: 150_00, version: 1 })
+      expect(await isSkipped(app)).toBe(false)
+    })
+
+    it("closes nothing for a plan that was said anew since it was paid", async () => {
+      const app = await lived(true, [], 300_00)
+      await app.saveEntry({ ...old, amount: 150_00, version: 1 })
+      expect(await isSkipped(app)).toBe(false)
+    })
+
+    it("closes nothing for an entry from before the last look at the loan", async () => {
+      const app = await openedOn(open, startOf("Main bank", day))
+      await app.assumeBills()
+      const before = await says(app)
+      const late = { date: "2026-12-20", beforeCheck: true, paysBill: "2026-12-01" } as const
+      await answer(app, given(late))
+      expect(await isSkipped(app)).toBe(false)
+      expect(least(await says(app), before)).toBeGreaterThanOrEqual(0)
+    })
+
+    it.each(
+      [true, false].flatMap((isOfPlan) =>
+        [{ note: "For the tickets" }, { date: "2026-12-20" as const }].map((to) => ({
+          isOfPlan,
+          to,
+        })),
+      ),
+    )(
+      "has the loan right once what cleared it is corrected, after $to: $isOfPlan",
+      async ({ isOfPlan, to }) => {
+        const correct = async (isChanged: boolean) => {
+          const app = await lived(isOfPlan)
+          if (isChanged) await app.saveEntry({ ...old, ...to, version: 1 })
           await app.saveEntry({ ...cleared, date: "2026-12-23", amount: 300_00, version: 1 })
           await app.assumeBills()
           return says(app)

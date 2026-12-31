@@ -12,6 +12,7 @@ import {
   withTimePassed,
 } from "../../src/modules/timeline/domain"
 import { addDays, type DateKey } from "../../src/shared/date"
+import { AppError } from "../../src/shared/errors"
 import { newId } from "../../src/shared/id"
 import { runJob } from "../card-bills/play"
 import {
@@ -334,5 +335,110 @@ it("leaves no day with less once somebody says that a loan gave something", time
       }
     }),
     { numRuns: Math.ceil(cases / 10) },
+  )
+})
+
+/** An entry that somebody corrects later into what the loan gave, on any day and either side of it. */
+const wrong = fc.record({
+  way: fc.constantFrom(
+    ...([
+      ["Bike loan", "Savings"],
+      ["Bike loan", "Main bank"],
+      ["Bike loan", "Ravi"],
+      ["Savings", "Bike loan"],
+      ["Main bank", "Bike loan"],
+      ["Main bank", "Savings"],
+    ] as const),
+  ),
+  ...{ amount: hundreds(6), beforeCheck: fc.boolean(), onItsDay: fc.boolean() },
+  /** Whether it was said to be the first planned payment of the loan, which is then not made. */
+  isPayment: fc.boolean(),
+  date: fc.integer({ min: 0, max: 8 }).map((ago) => addDays(today, -ago)),
+})
+
+it("changes an entry into a gift as if it was deleted and the gift entered", time, async () => {
+  await fc.assert(
+    fc.property(drawn, wrong, async (draw, { way: [from, to], onItsDay, ...typed }) => {
+      const index = draw.gifts.findIndex((one) => !isRecorded(one))
+      const gift = draw.gifts[index]
+      fc.pre(gift?.from === "Bike loan" && gift.to !== "Meena")
+      const ends = async (how: "changed" | "deleted") => {
+        const app = await openMoney(startOf(draw))
+        app.clock.today = today
+        app.clock.now = Date.parse(`${today}T06:30:00Z`)
+        // Without it the loan is still to be paid, by a payment that finds more once the old one is gone.
+        if (draw.hasJobRun) await runJob(app)
+        const items = (await app.snapshot()).items
+        const planned = items.find(({ item }) => item.name === `Gift ${String(index)}`)
+        if (planned === undefined) throw new Error("not planned")
+        const { item } = planned
+        const { input } = typedOn(app, typed.date)
+        const [payment] = draw.others
+        const pays = typed.isPayment && payment?.from !== "Ravi" ? payment : undefined
+        const sides = pays
+          ? { accountId: idOf(pays.from), toAccountId: loan }
+          : { accountId: idOf(from), toAccountId: idOf(to) }
+        const isHeld = typed.beforeCheck && typed.date === "2026-12-20"
+        const old = {
+          ...{ ...input, ...sides, amount: typed.amount },
+          ...{ beforeCheck: isHeld, toBeforeCheck: isHeld },
+        }
+        const { cards } = await app.snapshot()
+        const entry = {
+          ...{ ...input, accountId: item.accountId, toAccountId: item.toAccountId },
+          ...{ amount: item.amount, date: onItsDay ? gift.due : today },
+        }
+        const card = cards.find(({ accountId }) => accountId === item.toAccountId)
+        const { now } = typedOn(app, entry.date)
+        const isAsked =
+          card !== undefined && billsAsked(card, { ...entry, ...now }, today).length > 0
+        const given = { ...entry, ...(isAsked && { paysBill: null }) }
+        try {
+          if (pays) {
+            const settles = { itemId: idOf("Payment 0"), date: pays.due, result: "paid" } as const
+            await app.settle({ ...settles, entry: old })
+          } else await app.saveEntry({ ...old, notFor: items.map((one) => one.item.id) })
+        } catch (error) {
+          // The loan cannot take it, or that payment is made already.
+          if (error instanceof AppError) return null
+          throw error
+        }
+        const bill = pays && ("reopened" as const)
+        await runJob(app)
+        const kept = await app.snapshot()
+        const before = said(kept)
+        const dates = kept.items.find((one) => one.item.id === item.id)?.settlements
+        // What was taken as made on its day is a correction of that entry, not of this one.
+        if (dates?.some(({ result }) => result === "paid")) return null
+        const settles = { itemId: item.id, date: gift.due, result: "paid" } as const
+        if (how === "deleted") {
+          await app.removeEntry({ id: old.id, version: 1, ...(bill && { bill }) })
+          await runJob(app)
+          await app.settle({ ...settles, entry: { ...given, id: newId() } })
+        } else {
+          const entry = { ...given, version: 1, ...(bill && { bill }) }
+          const saved = await app.settle({ ...settles, entry })
+          if (gift.answer.isUndone) {
+            await app.undo(saved)
+            expect(said(await app.snapshot()), "after Undo").toEqual(before)
+            return null
+          }
+        }
+        const then = said(await app.snapshot())
+        await runJob(app)
+        expect(said(await app.snapshot()), "after the job").toEqual(then)
+        return { before, now: then }
+      }
+      const [changed, deleted] = [await ends("changed"), await ends("deleted")]
+      if (changed === null || deleted === null) return
+      // What waits for a person and took something already goes on to take that.
+      if (!draw.others.some(({ waits }) => waits)) expect(changed.now).toEqual(deleted.now)
+      changed.now.forEach((one, day) => {
+        expect(one).toBeGreaterThanOrEqual(
+          Math.min(changed.before[day] ?? 0, deleted.now[day] ?? 0),
+        )
+      })
+    }),
+    { numRuns: Math.ceil(cases / 20) },
   )
 })

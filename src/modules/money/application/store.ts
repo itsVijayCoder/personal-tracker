@@ -170,6 +170,10 @@ export function asItIsStored(
 
 const takesEntry = ({ op, table }: Change<MoneyRows>) => op === "delete" && table === "transactions"
 
+/** The stored settlement that a change is about. */
+const settlementOf = (change: Change<MoneyRows>) =>
+  change.op === "update" && change.table === "settlements" ? change.before.id : null
+
 /** Stores what somebody did to the money, with everything that follows from it. */
 export async function storeMoney(
   { commit }: Pick<MoneyPorts, "commit">,
@@ -181,7 +185,10 @@ export async function storeMoney(
   const before = isSettled
     ? []
     : entrySteps(asked).flatMap((step) => beforeEntry(stored, { step, changes: asked }, context))
-  const given = asItIsStored(stored, [...before, ...asked], context)
+  // A date that the old entry paid is open again by this, and closed at once when nothing is owed.
+  const closed = new Set(before.flatMap((change) => settlementOf(change) ?? []))
+  const others = asked.filter((change) => !closed.has(settlementOf(change) ?? ""))
+  const given = asItIsStored(stored, [...before, ...others], context)
   const own = [...given, ...reopenedBy(stored, given, reopens, today)]
   const { after, whole, following, balances } = followersOf(stored, own, today)
   const leftOver = reopenLeftOver(after, { changes: own, balances }, today)
