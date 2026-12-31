@@ -31,7 +31,11 @@ const today: DateKey = "2026-12-25"
 const looked = 50
 const [bank, savings, loan] = [idOf("Main bank"), idOf("Savings"), idOf("Bike loan")]
 const rupees = fc.integer({ min: 1, max: 30 }).map((some) => some * 100)
-const back = fc.integer({ min: 0, max: looked - 1 })
+/** Two of the days more often than others, or two dates on one are too rare to meet in a short run. */
+const back = fc.oneof(
+  { weight: 3, arbitrary: fc.integer({ min: 0, max: looked - 1 }) },
+  { weight: 2, arbitrary: fc.constantFrom(0, 7) },
+)
 
 const drawn = fc.record({
   owed: rupees,
