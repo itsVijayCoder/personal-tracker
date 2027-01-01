@@ -26,6 +26,7 @@ import { addDays, addMonths, type DateKey } from "../../src/shared/date"
 import { AppError } from "../../src/shared/errors"
 import { newId } from "../../src/shared/id"
 import { runJob } from "../card-bills/play"
+import { cardInUse, cardSinceCheck } from "../fixtures/card-in-use"
 import { accountRow, cardRow, checkRow, idOf, itemRow, startTypes, typeOf } from "../fixtures/lists"
 import { checkFor, rowsFor } from "../helpers/check-balance"
 import { plannedOnClosed } from "../helpers/on-closed"
@@ -148,13 +149,16 @@ const begins = fc
 const drawn = fc.record({
   first: fc.option(begins, { freq: 3, nil: [] }),
   ...{ bike: terms, car: terms },
+  /** The card was in use for months, as most are. */
+  inUse: fc.constantFrom(true, true, true, false),
   steps: fc.array(steps, { minLength: 4, maxLength: 12, size: "max" }),
   /** How often the copies look at the app. */
   every: fc.array(fc.integer({ min: 12, max: 45 }), { minLength: 1, maxLength: 4 }),
 })
 type Drawn = typeof drawn extends fc.Arbitrary<infer T> ? T : never
 
-const open = ({ bike, car }: Drawn) => {
+const open = ({ bike, car, inUse }: Drawn) => {
+  const ofCard = (inUse ? cardInUse : cardSinceCheck)(9_000_00)
   const all = [
     { name: loans[0], ...bike },
     { name: loans[1], ...car },
@@ -172,11 +176,12 @@ const open = ({ bike, car }: Drawn) => {
     balanceChecks: [
       checkRow("Main bank", 9_00_000_00, { date: "2026-12-20", checkedAt: 1 }),
       checkRow("Savings", 9_00_000_00, { date: "2026-12-20", checkedAt: 1 }),
-      checkRow("Everyday card", -9_000_00, { date: "2026-12-05", checkedAt: 1 }),
+      ...ofCard.balanceChecks,
       ...all.map(({ name, owed }) =>
         checkRow(name, 0 - owed, { date: "2026-12-20", checkedAt: 1 }),
       ),
     ],
+    transactions: ofCard.transactions,
     items: all.map(({ name, day, rateBps, accountId }) =>
       itemRow(name, {
         ...{ entryKind: "move", label: "loan", toAccountId: idOf(name), seriesId: idOf(name) },

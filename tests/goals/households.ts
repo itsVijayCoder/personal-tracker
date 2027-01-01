@@ -13,6 +13,7 @@ import {
 import { addDays, type DateKey } from "../../src/shared/date"
 import { AppError } from "../../src/shared/errors"
 import { newId } from "../../src/shared/id"
+import { cardInUse, cardSinceCheck } from "../fixtures/card-in-use"
 import {
   accountRow,
   cardRow,
@@ -158,6 +159,8 @@ const drawn = fc.record({
   holds: fc.record({
     ...{ bank: some, savings: some, deposit: fc.oneof(fc.constant(0), some) },
     ...{ card: fc.integer({ min: 0, max: 40 }).map((one) => one * 100), paidBy: fc.nat(1) },
+    /** The card was in use for months, as most are. */
+    inUse: fc.constantFrom(true, true, true, false),
   }),
   goals: fc.array(fc.record({ part: fc.nat(100), ended: fc.nat(5) }), { maxLength: 4 }),
   plans: fc.array(
@@ -189,6 +192,9 @@ const sides = ([from, to]: Way) =>
 
 function startOf({ holds, goals, plans, loan: owing, ravi, typeOfDeposit }: Drawn): Start {
   const kindOfDeposit = typeOf(typeOfDeposit === 0 ? "Wallet" : "Investment").id
+  const ofCard = holds.inUse
+    ? cardInUse(holds.card * 100)
+    : cardSinceCheck(holds.card * 100, "2026-12-10")
   let free = holds.savings + (typeOfDeposit === 0 ? 0 : holds.deposit)
   const rows = goals.map(({ part, ended }, index): StoredGoal => {
     const opening = Math.floor((free * part) / 100)
@@ -215,11 +221,12 @@ function startOf({ holds, goals, plans, loan: owing, ravi, typeOfDeposit }: Draw
       checkRow("Cash", 500_00, { date: "2026-12-10" }),
       checkRow("Savings", holds.savings * 100, { date: "2026-12-14" }),
       checkRow("Deposit", holds.deposit * 100, { date: "2026-12-14" }),
-      checkRow("Everyday card", 0 - holds.card * 100, { date: "2026-12-10" }),
+      ...ofCard.balanceChecks,
       checkRow("Ravi", ravi * 100, { date: "2026-12-10" }),
       checkRow("Bike loan", 0 - owing.owed * 1_000, { date: "2026-12-10" }),
       checkRow("Old loan", -40_000_00, { date: "2026-12-10" }),
     ],
+    transactions: ofCard.transactions,
     goals: rows,
     items: [
       ...plans.map(({ way, amount, in: days, goal }, index) => {

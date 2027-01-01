@@ -140,9 +140,34 @@ function evenings(snapshot: MoneySnapshot): readonly { balance: number; unsaid: 
 }
 
 /**
+ * What has left for the bills of cards on which a planned payment waits for an answer, and was not
+ * said before. Until somebody answers, the app keeps both (section 9 of the spec).
+ */
+async function takenBeside(app: MoneyApp, first: MoneySnapshot, now: MoneySnapshot) {
+  const { counts } = sidesIn(now)
+  const asked = new Set(
+    (project(now)[0]?.movements ?? []).flatMap((move) =>
+      move.of === "item" && move.due < now.today ? [move.item.toAccountId] : [],
+    ),
+  )
+  const isAsked = (cardId: string | null) => asked.has(cardId)
+  const taken = (await app.rows("transactions")).filter(
+    (one) => one.assumed && one.itemId === null && one.date >= first.today && counts(one.accountId),
+  )
+  const said = project(first).flatMap(({ date, movements }) =>
+    movements.flatMap((move) =>
+      move.of === "card-bill" && date < now.today && isAsked(move.card.id)
+        ? move.effects.filter(({ accountId }) => counts(accountId))
+        : [],
+    ),
+  )
+  return Math.max(0, sum(taken.filter((one) => isAsked(one.toAccountId))) + sum(said))
+}
+
+/**
  * Days go by, and nobody does or says anything. No evening is then lower than was said, and safe to
  * spend is no lower either for as long as it has to last to the same payday. Only money that somebody
- * has to confirm can be missing, and no more than that. Says how many days could be held to it.
+ * has to confirm can be missing, and a bill beside the payment that may be it, and no more than that. Says how many days could be held to it.
  */
 export async function nobodyActs(app: MoneyApp, days: number): Promise<number> {
   const first = await app.snapshot()
@@ -156,15 +181,16 @@ export async function nobodyActs(app: MoneyApp, days: number): Promise<number> {
     const now = await app.snapshot()
     const [yesterday, tonight] = [said[day - 1], said[day]]
     if (yesterday === undefined || tonight === undefined) throw new Error("not so far ahead")
+    const beside = await takenBeside(app, first, now)
     expect(heldIn(now), `the evening of day ${String(day - 1)}`).toBeGreaterThanOrEqual(
-      yesterday.balance - yesterday.unsaid,
+      yesterday.balance - yesterday.unsaid - beside,
     )
     const next = safeToSpend(now)
     if (window.covers !== "until-payday" || next.window.to !== window.to) continue
     if (next.window.covers !== "until-payday") continue
     compared++
     expect(next.raw, `safe to spend on day ${String(day)}`).toBeGreaterThanOrEqual(
-      raw - tonight.unsaid,
+      raw - tonight.unsaid - beside,
     )
   }
   return compared

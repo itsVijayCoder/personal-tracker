@@ -48,6 +48,7 @@ import { AppError } from "../../src/shared/errors"
 import type { Paise } from "../../src/shared/money"
 import { newId } from "../../src/shared/id"
 import { runJob } from "../card-bills/play"
+import { cardInUse, cardSinceCheck } from "../fixtures/card-in-use"
 import {
   accountRow,
   cardRow,
@@ -180,6 +181,8 @@ const waits = fc
 const drawn = fc.record({
   ...{ bike: owed, car: owed, billed: fc.constantFrom(0, 1_500_00, 6_000_00) },
   ...{ bikeDay: days, carDay: days },
+  /** The card was in use for months, as most are. */
+  inUse: fc.constantFrom(true, true, true, false),
   /** Both were paid in the month before already, or are paid for the first time soon. */
   hasBegun: fc.boolean(),
   first: fc.option(waits, { freq: 2 }),
@@ -192,8 +195,9 @@ type Drawn = typeof drawn extends fc.Arbitrary<infer T> ? T : never
 const firstOf = (day: number, hasBegun: boolean) =>
   hasBegun ? addMonths("2026-11-01", 0, day) : nextOn(day, today)
 
-const open = ({ first, bike, car: onCar, billed, bikeDay, carDay, hasBegun }: Drawn) =>
-  openMoney({
+const open = ({ first, bike, car: onCar, billed, bikeDay, carDay, hasBegun, inUse }: Drawn) => {
+  const ofCard = (inUse ? cardInUse : cardSinceCheck)(billed)
+  return openMoney({
     accountTypes: startTypes,
     accounts: [
       accountRow("Main bank"),
@@ -206,10 +210,11 @@ const open = ({ first, bike, car: onCar, billed, bikeDay, carDay, hasBegun }: Dr
     balanceChecks: [
       checkRow("Main bank", 60_000_00, { date: "2026-12-20", checkedAt: 1 }),
       checkRow("Savings", 30_000_00, { date: "2026-12-20", checkedAt: 1 }),
-      checkRow("Everyday card", -billed, { date: "2026-12-05", checkedAt: 1 }),
+      ...ofCard.balanceChecks,
       checkRow("Bike loan", first === null ? -bike : 0, { date: "2026-12-20", checkedAt: 1 }),
       checkRow("Car loan", -onCar, { date: "2026-12-20", checkedAt: 1 }),
     ],
+    transactions: ofCard.transactions,
     goals: [goalRow("Trip", { opening: 4_000_00 })],
     items: [
       itemRow("Salary", {
@@ -241,6 +246,7 @@ const open = ({ first, bike, car: onCar, billed, bikeDay, carDay, hasBegun }: Dr
           .map((due) => settlementRow(name, due, { result: "skipped" })),
     ),
   })
+}
 
 /** A loan is paid by one item after the other. */
 const nameOf = (item: Item) => (isLoanPayment(item) ? (item.toAccountId ?? "") : item.name)
