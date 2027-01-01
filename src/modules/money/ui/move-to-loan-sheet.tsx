@@ -15,6 +15,7 @@ import { newId } from "@/shared/id"
 import { type Paise, readAmount } from "@/shared/money"
 import {
   behaviourOf,
+  changeOf,
   type ListedAccount,
   moneyContracts,
   type MoneyLists,
@@ -144,11 +145,16 @@ function MoveForm({ card, lists, open, onDone }: MoveFormProps) {
 
   const payerId = loan === undefined ? draft.paidFromId : loan.payment?.paidFromId
   const name = loan?.name ?? (draft.name.trim() === "" ? "the new loan" : draft.name.trim())
+  const to = loan ?? { id: draft.id, balance: 0 }
+  const owedThen = ({ id: of, balance }: Pick<ListedAccount, "id" | "balance">) =>
+    owedOn({
+      balance:
+        balance + changeOf({ kind: "move", accountId: to.id, toAccountId: card.id, amount }, of),
+    })
   const now: Move | null =
     amountProblem === undefined
       ? {
-          ...{ amount, loan: name, card: owed - amount },
-          then: Math.max(0, amount - (loan?.balance ?? 0)),
+          ...{ amount, loan: name, card: owedThen(card), then: owedThen(to) },
           counts: whatCounts(
             lists.accounts.find((one) => one.id === payerId),
             name,
