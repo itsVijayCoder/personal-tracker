@@ -18,8 +18,9 @@ import { runJob } from "./play"
 
 /*
  * A card that is used for months, with transfers to it that were planned. The job runs every morning
- * in one household and misses some days in the other. What it stores is the same once it has run
- * again: a transfer of which only a person can say what it paid waits in both.
+ * in one household and misses some days in the other, and the card gets other days. What it stores is
+ * the same once it has run again, until it has missed the morning after a transfer: what was there on
+ * it nobody knows any more, so that transfer waits for a person.
  */
 
 const first: DateKey = "2026-11-02"
@@ -34,6 +35,11 @@ const drawn = fc.record({
     minLength: 1,
     maxLength: 3,
   }),
+  /** When the card gets other days. */
+  terms: fc.array(
+    fc.record({ day, statementDay: fc.constantFrom(5, 12, 28), dueDay: fc.constantFrom(1, 11) }),
+    { maxLength: 1 },
+  ),
   /** When somebody looks at the card, and it owes what the app says. */
   looks: fc.array(day, { maxLength: 3 }),
   /** Mostly the days after one of them. */
@@ -41,7 +47,10 @@ const drawn = fc.record({
     fc.record({
       of: fc.nat(2),
       after: fc.constantFrom(0, 1, 1, 1, 2, 14, 31),
-      days: fc.integer({ min: 1, max: 12 }),
+      days: fc.oneof(
+        { arbitrary: fc.integer({ min: 1, max: 12 }), weight: 5 },
+        { arbitrary: fc.integer({ min: 28, max: 65 }), weight: 1 },
+      ),
     }),
     { minLength: 1, maxLength: 3 },
   ),
@@ -83,8 +92,27 @@ const stored = async (app: MoneyApp) => ({
     .sort(),
 })
 
-it("the job stores the same when it missed some days", time, async () => {
-  let waits = 0
+const giveDays = async (app: MoneyApp, days: { statementDay: number; dueDay: number }) => {
+  const {
+    id,
+    version,
+    name,
+    typeId,
+    behaviour,
+    colour,
+    counts,
+    limit,
+    card: known,
+  } = await app.account("Everyday card")
+  if (known === null) throw new Error("no card")
+  const details = { counts, limit, ...known, ...days }
+  await app.saveAccount({
+    ...{ id, version, name, typeId, behaviour, colour, opening: null, details },
+  })
+}
+
+it("the job stores the same when it missed some days, or asks", time, async () => {
+  const seen = { waits: 0, missed: 0, compared: 0, terms: 0 }
   await fc.assert(
     fc.property(drawn, async (draw) => {
       const [daily, late] = [await open(draw), await open(draw)]
@@ -98,7 +126,21 @@ it("the job stores the same when it missed some days", time, async () => {
         await runJob(daily)
         if (isMissed(today)) continue
         await runJob(late)
+        const passed = (await late.rows("settlements")).filter(({ date }) =>
+          isMissed(addDays(date, 1)),
+        )
+        expect(passed.filter(({ result }) => result !== "reopened")).toEqual([])
+        if (passed.length > 0) {
+          seen.missed++
+          return
+        }
         expect(await stored(late), `on ${today}`).toEqual(await stored(daily))
+        seen.compared++
+        for (const { day: when, ...days } of draw.terms) {
+          if (when !== today) continue
+          for (const app of [daily, late]) await giveDays(app, days)
+          seen.terms++
+        }
         if (draw.looks.includes(today))
           for (const app of [daily, late]) {
             const snapshot = await app.snapshot()
@@ -117,9 +159,10 @@ it("the job stores the same when it missed some days", time, async () => {
             })
         }
       }
-      waits += (await stored(daily)).days.filter((one) => one.includes("reopened")).length
+      seen.waits += (await stored(daily)).days.filter((one) => one.includes("reopened")).length
     }),
     { numRuns: Math.ceil(cases / 40) },
   )
-  if (cases >= 2_000) expect(waits).toBeGreaterThan(10)
+  if (cases < 2_000) return
+  for (const [what, times] of Object.entries(seen)) expect(times, what).toBeGreaterThan(10)
 })

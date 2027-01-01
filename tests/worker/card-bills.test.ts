@@ -357,33 +357,19 @@ describe.each(moneyWorlds)("the bill of a card, in %s", (_, open) => {
       },
     )
 
-    it("may be what a transfer pays, also from before the last look at the card", async () => {
-      const more = [charge("Shirt", 500_00, "2027-01-15"), charge("Socks", 500_00, "2027-02-15")]
-      const looks = [checkRow("Everyday card", 0, { id: newId(), date: "2027-01-10" })]
-      const early = { ...planned, startsOn: "2027-02-01" } as const
-      app = await open(withRows({ items: [early], transactions: more, balanceChecks: looks }))
-      app.clock.today = "2027-01-21"
-      await app.assumeBills()
-      // Both bills since have a row then, as when somebody compares them with their statements.
-      app.clock.today = "2027-02-25"
-      await app.makeStatements()
-      app.clock.today = "2027-04-02"
-      await app.assumeBills()
-      expect(await app.rows("settlements")).toMatchObject([
-        { date: "2027-02-01", result: "reopened" },
-      ])
-    })
-
-    it.each(["2027-02-20", "2027-04-02"] as const)(
-      "is not what a transfer pays when nothing was owed, and the job comes on %s",
-      async (day) => {
+    it.each([
+      ["paid", "the next morning", "2027-02-20", 17_000_00],
+      ["reopened", "one day later", "2027-02-21", 20_000_00],
+      ["reopened", "two statements later", "2027-04-02", 20_000_00],
+    ] as const)(
+      "is not what a transfer pays when nothing was owed: it is %s when the job comes %s",
+      async (result, _when, day, inBank) => {
         app = await open({ ...start, items: [planned], transactions: [] })
         app.clock.today = day
         await app.assumeBills()
-        expect(await app.rows("settlements")).toMatchObject([
-          { date: "2027-02-19", result: "paid" },
-        ])
-        expect([await held("Main bank"), await held()]).toEqual([17_000_00, 3_000_00])
+        // What was there on a morning that the job has missed, nobody knows any more.
+        expect(await app.rows("settlements")).toMatchObject([{ date: "2027-02-19", result }])
+        expect(await held("Main bank")).toBe(inBank)
       },
     )
 

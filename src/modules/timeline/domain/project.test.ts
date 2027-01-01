@@ -128,7 +128,6 @@ describe("the days ahead", () => {
       {
         accountId: "card",
         bills: [{ ...days, endsOn: "2027-01-01", paidFromId: "bank", reopened: true, overAt: 0 }],
-        tookBefore: [],
         looks: [
           { owed: 1_000_00, date: "2026-12-01", checkedAt: 1, ofStatement: false },
           { owed: 0, date: today, checkedAt: 2, ofStatement: false },

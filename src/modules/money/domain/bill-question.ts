@@ -1,4 +1,4 @@
-import { addMonths, type DateKey } from "@/shared/date"
+import { addDays, type DateKey } from "@/shared/date"
 import type { BillDays } from "./bill-days"
 import { type CardBill, cardBills } from "./card-bills"
 import { billOn, type CardFacts, placeOf } from "./card-facts"
@@ -54,21 +54,12 @@ export function isDoubtful(facts: CardFacts, entry: Entry, today: DateKey): bool
 }
 
 /**
- * Whether the job leaves a planned transfer to a card to a person. It goes by the bills of the
- * morning after it, as if it had run then, also when it runs days later and another statement is out.
+ * Whether the job leaves a planned transfer to a card to a person. It can say what the transfer pays
+ * only on the next morning, by the bills as they are then. Where it missed that one, it asks.
  */
-export function isLeftOpen(facts: CardFacts, entry: Entry, today: DateKey): boolean {
-  if (!isPaidTo(entry, facts.accountId)) return false
-  if (isDoubtful(facts, entry, today)) return true
-  const [oldest] = facts.bills
-  const newest = facts.bills.at(-1)
-  // These two were the last ones on that morning already.
-  if (!oldest || !newest || entry.date >= newest.statementDate) return false
-  let ago = 1
-  while (addMonths(oldest.statementDate, 1 - ago) > entry.date) ago++
-  const before = addMonths(oldest.statementDate, -ago)
-  return facts.tookBefore.some((day) => day > before && day < entry.date)
-}
+export const isLeftOpen = (facts: CardFacts, entry: Entry, today: DateKey): boolean =>
+  isPaidTo(entry, facts.accountId) &&
+  (entry.date < addDays(today, -1) || isDoubtful(facts, entry, today))
 
 /**
  * Whether what was said of a transfer still holds once it is changed: it goes to the same card, in

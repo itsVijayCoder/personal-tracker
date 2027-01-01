@@ -155,8 +155,7 @@ export function withNextBill(
     return taken > 0 ? [takenDay(facts, bill, taken)] : []
   })
   const bills = [...facts.bills.slice(1 - lastBills), next]
-  const tookBefore = [...facts.tookBefore, ...settled.map(({ date }) => date)]
-  return { ...facts, bills, tookBefore, days: [...facts.days, ...settled] }
+  return { ...facts, bills, days: [...facts.days, ...settled] }
 }
 
 /**

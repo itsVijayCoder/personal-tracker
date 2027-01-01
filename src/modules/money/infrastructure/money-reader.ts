@@ -237,10 +237,7 @@ const checksOfCard = rowsOf(
       WHERE one.account_id = ${accounts.id} AND one.date >= start.day`,
   sinceBills,
 )
-/**
- * What a statement left for the next bill counts after it, though it is some days older. And whether
- * a planned transfer paid a bill goes by the payments of two months before, as in `isLeftOpen`.
- */
+/** What a statement left for the next bill counts after it, though it is some days older. */
 const entriesOfCard = rowsOf(
   transactions,
   sql`(
@@ -249,8 +246,7 @@ const entriesOfCard = rowsOf(
         AND gone.date >= date(start.day, ${beforeStatement}) AND (gone.date >= start.day OR gone.next_bill)
       UNION ALL
       SELECT come.* FROM start CROSS JOIN ${transactions} AS come
-      WHERE come.to_account_id = ${accounts.id}
-        AND come.date >= date(start.day, '-62 days') AND come.date <= ${today}
+      WHERE come.to_account_id = ${accounts.id} AND come.date >= start.day AND come.date <= ${today}
     ) AS one`,
   sinceBills,
 )
