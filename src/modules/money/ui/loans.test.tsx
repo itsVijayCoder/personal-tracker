@@ -134,6 +134,21 @@ describe("the page of a loan", () => {
     expect(words(part("Paying it off"))).not.toMatch(/Gone in|never clears|\d,\d/)
   })
 
+  it("says how it is paid off while nothing is owed, as it will be borrowed from again", async () => {
+    const gives = itemRow("Loan pays out", {
+      ...({ entryKind: "move", label: "move", rule: { repeats: "once" } } as const),
+      ...{ accountId: idOf("Bike loan"), toAccountId: idOf("Main bank"), categoryId: null },
+      ...{ amount: 20_000_00, startsOn: "2026-12-28" },
+    })
+    await putBehind({
+      ...{ ...inside, items: [payment, gives] },
+      balanceChecks: [...balanceChecks.slice(0, 2), checkRow("Bike loan", 0)],
+    })
+    await show("Bike loan")
+    await partSays("Paying it off", /Next payment\s*5 Jan/)
+    await partSays("Paying it off", /Gone in June\./)
+  })
+
   it("has nothing to pay off once nothing is owed", async () => {
     await putBehind({
       ...inside,
