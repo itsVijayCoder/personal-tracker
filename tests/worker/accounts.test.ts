@@ -10,9 +10,12 @@ import {
 } from "../../src/modules/money/domain"
 import {
   debtOf,
+  type MoneySnapshot,
   occurrences,
   openOccurrences,
   plannedUntil,
+  planFor,
+  raised,
   safeToSpend,
 } from "../../src/modules/timeline/domain"
 import { addDays, type DateKey } from "../../src/shared/date"
@@ -1206,6 +1209,94 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
         },
       })
       expect(await said()).toEqual({ ...before, safe: before.safe + 100_00 })
+    })
+
+    describe("whose payment was stopped, and starts again on a later day of that month", () => {
+      const nextDay = async () => debtOf(await app.snapshot()).loans[0]?.state?.nextPayment
+      const skipped = {
+        accountTypes: startTypes,
+        accounts: [accountRow("Main bank"), loan],
+        items: [itemRow("Bike loan", { ...payment, startsOn: "2027-01-05", rateBps: 1_200 })],
+        settlements: [settlementRow("Bike loan", "2027-01-05", { result: "skipped" })],
+      } as const
+
+      beforeEach(async () => {
+        app = await open({
+          ...skipped,
+          balanceChecks: [
+            checkRow("Main bank", 45_000_00, { date: "2027-01-05" }),
+            checkRow("Bike loan", 0, { date: "2027-01-05" }),
+          ],
+        })
+        on("2027-01-10")
+        await app.endLoanPayment({ loanId: loan.id, amount: 500_00, to: null })
+        on("2027-01-15")
+        await move("Bike loan", "Main bank", 3_000_00)
+        await withTerms({ paymentDay: 20 })
+        expect(await nextDay()).toBe("2027-01-20")
+      })
+
+      it.each([
+        ["another amount", [{ payment: 700_00 }], "2027-01-20"],
+        ["another rate", [{ rateBps: 2_400 }], "2027-01-20"],
+        ["a later day", [{ paymentDay: 25 }], "2027-01-25"],
+        ["an earlier day", [{ paymentDay: 18 }], "2027-01-18"],
+        ["a day that is over by then", [{ paymentDay: 12 }], "2027-02-12"],
+        ["a later day, and its own again", [{ paymentDay: 25 }, { paymentDay: 20 }], "2027-01-20"],
+      ] as const)("keeps its month with %s", async (_, changes, first) => {
+        for (const details of changes) await withTerms(details)
+        expect(await nextDay()).toBe(first)
+      })
+
+      it("starts on the day that Plan says, with more each month", async () => {
+        const safe = (snapshot: MoneySnapshot) =>
+          safeToSpend({ ...snapshot, mainIncome: { payday: "2027-02-10", late: null } }).raw
+        const snapshot = await app.snapshot()
+        const plan = planFor(debtOf(snapshot), 1_000_00)
+        if (plan === null) throw new Error("nothing to plan")
+        expect(plan).toMatchObject({ was: 500_00, now: 1_500_00, from: "2027-01-20" })
+        const shown = safe(raised(snapshot, { loanId: loan.id, amount: plan.now }))
+        const { was, now, from, payerId } = plan
+        await app.saveLoanPlan({ loanId: loan.id, was, now, from, payerId })
+        expect(await nextDay()).toBe("2027-01-20")
+        expect(safe(await app.snapshot())).toBe(shown)
+      })
+
+      it.each([
+        ["as it was", {}, "2027-01-20"],
+        ["with another amount", { payment: 700_00 }, "2027-01-20"],
+        ["with another day", { paymentDay: 25 }, "2027-01-25"],
+      ] as const)(
+        "keeps its month when it is closed before and comes back %s",
+        async (_, details, first) => {
+          await move("Main bank", "Bike loan", 3_000_00)
+          await close("Bike loan")
+          if (Object.keys(details).length > 0) await withTerms(details)
+          await app.reopenAccount(await app.account("Bike loan"))
+          expect((await items()).at(-1)).toEqual([expect.any(Number), first, null, "active"])
+        },
+      )
+
+      it("does not come twice in a month that was settled, when nobody stopped it", async () => {
+        app = await open({
+          ...skipped,
+          balanceChecks: [
+            checkRow("Main bank", 45_000_00, { date: "2027-01-05" }),
+            checkRow("Bike loan", -3_000_00, { date: "2027-01-05" }),
+          ],
+        })
+        on("2027-01-10")
+        for (const [details, first] of [
+          [{ paymentDay: 20 }, "2027-02-20"],
+          [{ payment: 700_00 }, "2027-02-20"],
+          [{ paymentDay: 25 }, "2027-02-25"],
+          [{ paymentDay: 5 }, "2027-02-05"],
+          [{ paymentDay: 20 }, "2027-02-20"],
+        ] as const) {
+          await withTerms(details)
+          expect(await nextDay()).toBe(first)
+        }
+      })
     })
 
     it("has one payment when it comes back before the first", async () => {

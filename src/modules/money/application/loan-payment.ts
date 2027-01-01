@@ -131,6 +131,15 @@ const firstAfter = (previous: StoredItem | undefined, day: number, after: DateKe
     ? nextOn(day, after)
     : firstDay(nextOn(dayOf(previous), previous.endsOn), day, after)
 
+/** The same for a payment that has not begun. It never leaves out the month in which it was to begin. */
+function firstInstead(
+  { startsOn }: StoredItem,
+  ...[previous, day, after]: Parameters<typeof firstAfter>
+): DateKey {
+  const [own, next] = [firstDay(startsOn, day, after), firstAfter(previous, day, after)]
+  return own < next ? own : next
+}
+
 /**
  * Changes what a loan costs from its next payment on. What was paid and charged before keeps its
  * figures, so the payment that held until then ends, and another one follows it.
@@ -155,7 +164,10 @@ function changePayment(
   if (item.status === "ended") {
     const held = payments.find((one) => !neverHeld(one, today))
     const waits = {
-      ...{ ...columnsOf(terms), startsOn: firstAfter(held, terms.day, done), endsOn: today },
+      ...{ ...columnsOf(terms), endsOn: today },
+      startsOn: neverHeld(item, today)
+        ? firstInstead(item, held, terms.day, done)
+        : firstAfter(held, terms.day, done),
     }
     return neverHeld(item, today)
       ? [update(item, waits)]
@@ -165,7 +177,7 @@ function changePayment(
   // One that has never happened has no past to keep. It stands for the date that the one before it
   // would have had next.
   if (item.startsOn > done) {
-    const startsOn = firstAfter(previous, terms.day, done)
+    const startsOn = firstInstead(item, previous, terms.day, done)
     const endsOn = addDays(startsOn, -1)
     return [
       ...(previous !== undefined && previous.endsOn !== null && endsOn < previous.endsOn
@@ -239,9 +251,8 @@ export function resumePayment(
   if (!neverHeld(item, today)) {
     return [...waiting, startPayment(item.seriesId, terms, later(done, item.endsOn ?? done))]
   }
-  const isKept = item.startsOn > done && dayOf(item) === terms.day
   const held = payments.find((one) => !neverHeld(one, today))
-  const startsOn = isKept ? item.startsOn : firstAfter(held, terms.day, done)
+  const startsOn = firstInstead(item, held, terms.day, done)
   const again = { ...columnsOf(terms), startsOn, endsOn: null, status: "active" } as const
   return [...waiting, update(item, again)]
 }
