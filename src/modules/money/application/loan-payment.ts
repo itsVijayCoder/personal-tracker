@@ -54,8 +54,9 @@ export const ofLoan = ({ accounts }: Pick<StoredLists, "accounts">, loanId: stri
     .filter(({ id }) => id === loanId)
     .map((row): Change<MoneyRows> => ({ op: "update", table: "accounts", before: row, after: row }))
 
-/** Whether it ended before its first day, because its loan was closed. */
-const neverHeld = ({ startsOn, endsOn }: StoredItem) => endsOn !== null && endsOn < startsOn
+/** Whether it ended before its first day, because its loan was closed, and that is still to come. */
+const neverHeld = ({ startsOn, endsOn }: StoredItem, today: DateKey) =>
+  endsOn !== null && endsOn < startsOn && startsOn > today
 
 const later = (one: DateKey, other: DateKey): DateKey => (one > other ? one : other)
 
@@ -68,10 +69,7 @@ export function loanIn(payments: readonly StoredItem[]): Loan | null {
     paymentDay: dayOf(item),
     since: item.startsOn,
   })
-  const earlier = before
-    .toReversed()
-    .flatMap((item) => (item.endsOn === null ? [] : [{ ...costs(item), until: item.endsOn }]))
-  return { ...costs(now), earlier }
+  return { ...costs(now), earlier: before.toReversed().map(costs) }
 }
 
 type ItemChange = Change<Pick<MoneyRows, "items">>
@@ -155,11 +153,11 @@ function changePayment(
 
   // Of a closed loan. The new terms wait until the loan comes back.
   if (item.status === "ended") {
-    const held = payments.find((one) => !neverHeld(one))
+    const held = payments.find((one) => !neverHeld(one, today))
     const waits = {
       ...{ ...columnsOf(terms), startsOn: firstAfter(held, terms.day, done), endsOn: today },
     }
-    return neverHeld(item)
+    return neverHeld(item, today)
       ? [update(item, waits)]
       : [insert({ ...newPayment(item.seriesId, terms, done), ...waits, status: "ended" })]
   }
@@ -238,11 +236,11 @@ export function resumePayment(
         ({ due, reopened }) => reopened || due >= today,
       ))
   const waiting = payments.filter(isWaiting).map(goOn)
-  if (!neverHeld(item)) {
+  if (!neverHeld(item, today)) {
     return [...waiting, startPayment(item.seriesId, terms, later(done, item.endsOn ?? done))]
   }
   const isKept = item.startsOn > done && dayOf(item) === terms.day
-  const held = payments.find((one) => !neverHeld(one))
+  const held = payments.find((one) => !neverHeld(one, today))
   const startsOn = isKept ? item.startsOn : firstAfter(held, terms.day, done)
   const again = { ...columnsOf(terms), startsOn, endsOn: null, status: "active" } as const
   return [...waiting, update(item, again)]

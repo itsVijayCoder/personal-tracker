@@ -93,46 +93,108 @@ describe("what a loan stands at", () => {
 })
 
 describe("a loan whose terms have changed", () => {
-  /** On the 5th at 12% until 4 February, then on the 20th at 24%. */
+  /** On the 5th at 12%, then on the 20th at 24% from 20 February on. */
   const terms: Loan = {
     rateBps: 2400,
     paymentDay: 20,
     since: "2027-02-20",
-    earlier: [{ rateBps: 1200, paymentDay: 5, since: null, until: "2027-02-04" }],
+    earlier: [{ rateBps: 1200, paymentDay: 5, since: null }],
   }
   const changed = { ...loan, loan: terms }
 
-  it("was charged by the old ones up to their last day", () => {
+  it("is charged by the old ones until the new ones begin", () => {
     expect(balanceOf(changed, start, [], "2027-01-05")).toBe(-1_01_000_00)
     // The 20th of January does not count, as the 5th was still the day.
-    expect(balanceOf(changed, start, [], "2027-02-19")).toBe(-1_01_000_00)
+    expect(balanceOf(changed, start, [], "2027-02-04")).toBe(-1_01_000_00)
+    // 1,01,000 × 0.01 = 1,010 on 5 February
+    expect(balanceOf(changed, start, [], "2027-02-19")).toBe(-1_02_010_00)
   })
 
-  it("is charged by the new ones for all that was not added yet, by the day", () => {
-    // 1,01,000 × 0.24 × 46 / 365 = 3,054.90, then 1,04,054.90 × 0.02 = 2,081.10
-    expect(balanceOf(changed, start, [], "2027-02-20")).toBe(-1_04_054_90)
-    expect(balanceOf(changed, start, [], "2027-03-20")).toBe(-1_06_136_00)
+  it("is charged by the new ones for the days since the old day", () => {
+    // 1,02,010 × 0.24 × 15 / 365 = 1,006.13, then 1,03,016.13 × 0.02 = 2,060.32
+    expect(balanceOf(changed, start, [], "2027-02-20")).toBe(-1_03_016_13)
+    expect(balanceOf(changed, start, [], "2027-03-20")).toBe(-1_05_076_45)
   })
 
   it("follows each of several changes in its time", () => {
-    const between = { paymentDay: 1, since: "2027-03-01", until: "2027-03-15" } as const
+    const between = { paymentDay: 1, since: "2027-03-01" } as const
     const twice: Loan = {
       ...terms,
       since: "2027-05-20",
       earlier: [...terms.earlier, { rateBps: 2400, ...between }],
     }
-    const days: DateKey[] = ["2027-01-05", "2027-03-01", "2027-05-20"]
+    const days: DateKey[] = ["2027-01-05", "2027-02-05", "2027-03-01", "2027-05-01", "2027-05-20"]
     for (const day of days) expect(interestAddedUpTo(twice, "2026-12-05", day)).toBe(day)
-    expect(interestAddedUpTo(twice, "2026-12-05", "2027-02-28")).toBe("2027-01-05")
-    // No day comes round between two of them, however long that takes.
-    expect(interestAddedUpTo(twice, "2026-12-05", "2027-05-19")).toBe("2027-03-01")
+    expect(interestAddedUpTo(twice, "2026-12-05", "2027-02-28")).toBe("2027-02-05")
+    // Their day comes round each month until the next ones begin, however long that takes.
+    expect(interestAddedUpTo(twice, "2026-12-05", "2027-05-19")).toBe("2027-05-01")
   })
 
   it("is followed ahead in the same way", () => {
     const pay = followLoan(terms, -1_01_000_00, "2027-01-05")
     expect(pay("2027-02-10", 50_00)).toBe(50_00)
-    // (1,01,000 − 50) × 0.24 × 46 / 365 = 3,053.39
-    expect(pay("2027-02-20", 9_99_999_00)).toBe(1_04_003_39)
+    // (1,01,000 + 1,010 − 50) × 0.24 × 15 / 365 = 1,005.63
+    expect(pay("2027-02-20", 9_99_999_00)).toBe(1_02_965_63)
+  })
+
+  it("held the same before the new ones were known", () => {
+    const old = { ...loan, loan: { rateBps: 1200, paymentDay: 5, since: null, earlier: [] } }
+    const entries = [paid("2027-01-10", 1_000_00), paid("2027-02-07", 300_00)]
+    for (const day of ["2027-01-31", "2027-02-02", "2027-02-10", "2027-02-19"] as const) {
+      expect(balanceOf(changed, start, entries, day)).toBe(balanceOf(old, start, entries, day))
+    }
+  })
+})
+
+describe("a loan that nothing was paid to for a year", () => {
+  /** Paid until February 2027, and again from 5 March 2028 on. */
+  const again: Loan = {
+    ...{ rateBps: 1200, paymentDay: 5, since: "2028-03-05" },
+    earlier: [{ rateBps: 1200, paymentDay: 5, since: null }],
+  }
+  const owes = (owed: number, moves: readonly (readonly [DateKey, number])[], terms = again) => {
+    const about = { ...start, amount: 0 - owed, date: "2027-02-05" as const }
+    const entries = moves.map(([date, amount]) =>
+      amount > 0
+        ? paid(date, amount)
+        : entry({ kind: "move", accountId: "loan", toAccountId: "bank", date, amount: -amount }),
+    )
+    return 0 - balanceOf({ ...loan, loan: terms }, about, entries, terms.since ?? "2028-03-05")
+  }
+
+  it("charges what it gives for its own months", () => {
+    // From 5 February to 5 March: 400 × 0.01
+    expect(owes(0, [["2028-02-05", -400_00]])).toBe(404_00)
+    // Two changes of one day are as one.
+    const both = [-550_00, 150_00].map((amount) => ["2028-02-05", amount] as const)
+    expect(owes(0, both)).toBe(404_00)
+  })
+
+  it("goes on charging what was owed, each month", () => {
+    // 100.00, 101.00, 102.01, 103.03, 104.06, 105.10, 106.15, 107.21, 108.28, 109.36, 110.45, 111.55
+    // and 112.67 on 5 February 2028. Then 512.67 × 0.01 = 5.13
+    expect(owes(100_00, [["2028-02-05", -400_00]])).toBe(517_80)
+  })
+
+  it("charges the days up to a new payment day by the new terms", () => {
+    const moved = { ...again, rateBps: 2400, paymentDay: 20, since: "2028-02-20" } as const
+    // 400 × 0.24 × 15 / 365 = 3.95
+    expect(owes(0, [["2028-02-05", -400_00]], moved)).toBe(403_95)
+  })
+
+  it("charges nothing without a rate", () => {
+    const earlier = [{ rateBps: null, paymentDay: 5, since: null }]
+    const free = { ...again, rateBps: null, earlier }
+    expect(owes(100_00, [["2028-02-05", -400_00]], free)).toBe(500_00)
+  })
+
+  it("is paid off with the interest of its own months", () => {
+    const state = { id: "loan", terms: again, owed: 0, addedUpTo: "2027-02-05" } as const
+    const others = [{ on: "2028-02-05", change: -400_00 }] as const
+    const first = { payment: 500_00, nextPayment: "2028-03-05" } as const
+    expect(payoff({ ...state, ...first, others })).toMatchObject({
+      ...{ ends: "on", date: "2028-03-05", interest: 4_00 },
+    })
   })
 })
 
@@ -321,7 +383,7 @@ describe("when a loan ends whose terms change ahead", () => {
   /** Paid on 5 January, then by the 28th at 24%, which begins on 28 February. */
   const terms: Loan = {
     ...{ rateBps: 2400, paymentDay: 28, since: "2027-02-28" },
-    earlier: [{ rateBps: 2400, paymentDay: 5, since: null, until: "2027-02-04" }],
+    earlier: [{ rateBps: 2400, paymentDay: 5, since: null }],
   }
   const loanWith = (payment: number): LoanState => ({
     ...{
@@ -335,19 +397,11 @@ describe("when a loan ends whose terms change ahead", () => {
   })
 
   it("adds all the interest that is charged before the first payment", () => {
-    // 10,420.82 × 0.24 × 54 / 365 = 370.01, so 0.83 is left, with 0.02 on it a month later.
-    expect(payoff(loanWith(10_790_00))).toMatchObject({
-      ...{ date: "2027-03-28", months: 2, interest: 370_03 },
-    })
-    expect(payoff(loanWith(10_790_83))).toMatchObject({ date: "2027-02-28", interest: 370_01 })
-  })
-
-  it("adds the interest of the old day and of the new one, also in one month", () => {
-    const until = "2027-02-27"
-    const both = { ...terms, earlier: terms.earlier.map((one) => ({ ...one, until }) as const) }
-    // 208.42 for a month by the 5th, then 10,629.24 × 0.24 × 23 / 365 = 160.75.
-    expect(payoff({ ...loanWith(10_789_99), terms: both })).toMatchObject({
-      ...{ ends: "on", date: "2027-02-28", interest: 369_17 },
+    // 10,420.82 × 0.02 = 208.42 by the old day, then 10,629.24 × 0.24 × 23 / 365 = 160.75.
+    expect(payoff(loanWith(10_789_99))).toMatchObject({ date: "2027-02-28", interest: 369_17 })
+    // 0.99 is left, with 0.02 on it a month later.
+    expect(payoff(loanWith(10_789_00))).toMatchObject({
+      ...{ date: "2027-03-28", months: 2, interest: 369_19 },
     })
   })
 
@@ -372,7 +426,7 @@ describe("when a loan ends whose terms change ahead", () => {
               ? { ...old, earlier: [] }
               : {
                   ...{ rateBps: then.rateBps, paymentDay: then.day, since },
-                  earlier: [{ ...old, until: addDays(since, -1) }],
+                  earlier: [old],
                 }
           const nextPayment = since ?? before
           const said = payoff({ id: "loan", terms, owed, addedUpTo: checked, payment, nextPayment })

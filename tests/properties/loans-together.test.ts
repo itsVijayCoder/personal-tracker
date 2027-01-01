@@ -127,6 +127,8 @@ const drawnLoan = fc.record({
   payment: rupees(100, 4_000),
   // Months that are paid already.
   wait: fc.constantFrom(0, 0, 0, 1, 3),
+  /** What it cost before its next payment, when that is another day or rate. */
+  old: fc.option(fc.record({ rateBps: fc.constantFrom(0, 1200), day: fc.constantFrom(5, 15) })),
 })
 /** Out of one of them to any other account, or from one. Between two loans nothing is planned. */
 const drawnMove = fc.record({
@@ -143,7 +145,10 @@ const drawnLoans = fc
     fc.oneof(fc.constant([]), fc.array(drawnMove, { minLength: 1, maxLength: 4 })),
   )
   .map(([loans, moves]) =>
-    loans.map(({ rateBps, day, wait, ...loan }, index): LoanState => {
+    loans.map(({ rateBps, day, wait, old, ...loan }, index): LoanState => {
+      const nextPayment = addMonths(nextOn(day, today), wait)
+      const since = old && nextPayment
+      const earlier = old ? [{ rateBps: old.rateBps, paymentDay: old.day, since: null }] : []
       const others = moves
         .filter(({ of }) => of === index)
         .map(({ isPaid, ahead, amount }) => ({
@@ -151,8 +156,8 @@ const drawnLoans = fc
         }))
       return {
         ...{ ...loan, id: String(index), addedUpTo: today, others: others.sort(inTime) },
-        terms: { rateBps, paymentDay: day, since: null, earlier: [] },
-        nextPayment: addMonths(nextOn(day, today), wait),
+        terms: { rateBps, paymentDay: day, since, earlier },
+        nextPayment,
       }
     }),
   )
