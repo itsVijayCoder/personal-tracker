@@ -1,5 +1,6 @@
 import {
   isPastSettled,
+  occurrences,
   type PayingBack,
   type Settlement,
   type StoredItem,
@@ -11,6 +12,7 @@ import { AppError } from "@/shared/errors"
 import { invariant } from "@/shared/invariant"
 import type { Context } from "@/shared/use-case"
 import { type BillAnswer, type EntryInput, paysTheSame } from "../domain"
+import { itemsOnNewDays } from "./after"
 import { stateOf } from "./items"
 import type { KnownEntry, MoneyRows, StoredLists } from "./ports"
 import { isPersonIn, newRow } from "./rows"
@@ -35,23 +37,39 @@ export function settlementChange(
     : { op: "update", table: "settlements", before, after: { ...before, ...settled, pastSettled } }
 }
 
+/** What was said of the dates of an item and of those that it was before. */
+export const saidInSeries = (
+  { items, settlements }: Pick<StoredLists, "items" | "settlements">,
+  seriesId: string,
+): StoredSettlement[] => {
+  const series = new Set(items.flatMap((one) => (one.seriesId === seriesId ? [one.id] : [])))
+  return settlements.filter(({ itemId }) => series.has(itemId))
+}
+
 /**
- * What somebody said of dates that go to another item, as the one before it ends, or to other days of
- * the same: that they have not gone out yet. Without it time would settle them after all. Whether
- * anything is open before them there, nobody knows any more.
+ * Some changes of items, with what somebody said of a date: that it has not gone out yet. It belongs
+ * to whichever item of the series has that date now, or time would settle it there after all. Whether
+ * anything is open before it there, nobody knows any more. What pays somebody back has no such dates.
  */
-export const reopenedWith = (
-  { settlements }: Pick<StoredLists, "settlements">,
-  ended: Pick<StoredItem, "id">,
-  started: Pick<StoredItem, "id" | "startsOn">,
-): Change<MoneyRows>[] =>
-  settlements
-    .filter(({ itemId, result }) => itemId === ended.id && result === "reopened")
-    .filter(({ date }) => date >= started.startsOn)
-    .map((before) => ({
-      ...{ op: "update", table: "settlements", before },
-      after: { ...before, itemId: started.id, pastSettled: false },
-    }))
+export const withWaiting = (
+  stored: Pick<StoredLists, "items" | "settlements">,
+  changes: readonly Change<MoneyRows>[],
+): Change<MoneyRows>[] => [
+  ...changes,
+  ...itemsOnNewDays(changes)
+    .filter(({ since }) => since === null)
+    .flatMap((item) =>
+      saidInSeries(stored, item.seriesId)
+        .filter(({ result }) => result === "reopened")
+        .filter(({ itemId, date, pastSettled }) =>
+          itemId === item.id ? pastSettled : occurrences(item, date, date).length > 0,
+        )
+        .map((before): Change<MoneyRows> => {
+          const after = { ...before, itemId: item.id, pastSettled: false }
+          return { op: "update", table: "settlements", before, after }
+        }),
+    ),
+]
 
 /** Nothing of it is due any more, also not on the days that are over. */
 export function endWholly(

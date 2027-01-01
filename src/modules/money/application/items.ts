@@ -18,16 +18,13 @@ export function itemOf(row: StoredItem): Item {
   }
 }
 
-/**
- * An item with what became of its dates. What pays somebody back knows of none: it can have
- * repeated before, and its dates were settled then.
- */
+/** An item with what became of its dates. */
 export const stateOf = (
   { settlements }: Pick<StoredLists, "settlements">,
   row: StoredItem,
   today: DateKey,
 ): SettledState => {
-  const own = row.since === null ? settlements.filter(({ itemId }) => itemId === row.id) : []
+  const own = settlements.filter(({ itemId }) => itemId === row.id)
   // All in the lists, which can have an older one.
   return { ...settledState(itemOf(row), own, today), settlements: own }
 }

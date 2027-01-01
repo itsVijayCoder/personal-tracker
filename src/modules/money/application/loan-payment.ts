@@ -14,7 +14,7 @@ import { type Loan, nextOn } from "../domain"
 import { stateOf } from "./items"
 import type { MoneyRows, StoredLists } from "./ports"
 import { newRow } from "./rows"
-import { reopenedWith } from "./settlements"
+import { withWaiting } from "./settlements"
 
 /** What a loan costs. It is stored with its payment, so that the horizon knows it too. */
 export interface Terms {
@@ -203,23 +203,13 @@ function changePayment(
   return [update(item, ended), insert(started)]
 }
 
-/**
- * The same with what somebody said of days that go to the payment that follows, or that are other
- * days now.
- */
-export function withTerms(
-  stored: Settled,
+/** The same with what somebody said of days that go to another payment. */
+export const withTerms = (
+  stored: Pick<StoredLists, "items" | "settlements">,
   payments: readonly [StoredItem, ...StoredItem[]],
   terms: Terms,
   today: DateKey,
-): Change<MoneyRows>[] {
-  return changePayment(stored, payments, terms, today).flatMap((change): Change<MoneyRows>[] => {
-    if (change.op !== "insert" && change.op !== "update") return [change]
-    const next = change.op === "insert" ? change.row : change.after
-    const isMoved = change.op === "insert" || change.before.startsOn !== next.startsOn
-    return [change, ...(isMoved ? reopenedWith(stored, payments[0], next) : [])]
-  })
-}
+): Change<MoneyRows>[] => withWaiting(stored, changePayment(stored, payments, terms, today))
 
 /**
  * The payment of a loan that is closed. It ends today, or with the last of its days of which
@@ -246,7 +236,7 @@ export function resumePayment(
     opened = new Set(),
     terms,
   }: { today: DateKey; opened?: ReadonlySet<string>; terms?: Terms },
-): ItemChange[] {
+): Change<MoneyRows>[] {
   const [item] = payments
   const done = lastDone(stored, payments, today)
   const isWaiting = (one: StoredItem) =>
@@ -258,7 +248,8 @@ export function resumePayment(
   const waiting = payments.filter(isWaiting).map(goOn)
   if (!neverHeld(item, today)) {
     const after = later(done, item.endsOn ?? done)
-    return [...waiting, startPayment(item.seriesId, terms ?? termsIn(item), after)]
+    const next = startPayment(item.seriesId, terms ?? termsIn(item), after)
+    return withWaiting(stored, [...waiting, next])
   }
   const held = payments.find((one) => !neverHeld(one, today))
   const startsOn =
@@ -271,7 +262,7 @@ export function resumePayment(
     endsOn: null,
     status: "active",
   } as const
-  return [...waiting, update(item, again)]
+  return withWaiting(stored, [...waiting, update(item, again)])
 }
 
 /** A payment that has ended waits for a person again, on the days that it had. */

@@ -1,3 +1,4 @@
+import { isSameRule, type StoredItem } from "@/modules/timeline/domain"
 import { BrokenConstraint, type Change, movedVersion, type Stored } from "@/shared/commit"
 import type { DateKey } from "@/shared/date"
 import { invariant } from "@/shared/invariant"
@@ -55,6 +56,13 @@ export const settlementSteps = stepsIn("settlements")
 export const checkSteps = stepsIn("balanceChecks")
 export const statementSteps = stepsIn("cardStatements")
 const itemSteps = stepsIn("items")
+/** Those that are new, or are on other days now. */
+export const itemsOnNewDays = (changes: readonly Change<MoneyRows>[]): readonly StoredItem[] =>
+  itemSteps(changes).flatMap(({ before, after }) =>
+    after === null || (before?.startsOn === after.startsOn && isSameRule(before.rule, after.rule))
+      ? []
+      : [after],
+  )
 const goalSteps = stepsIn("goals")
 
 /** Below zero for what is taken away. */
@@ -158,6 +166,7 @@ export function storedAfter(
   today: DateKey,
 ): StoredLists {
   if (changes.length === 0) return stored
+  const isNew = new Set(itemsOnNewDays(changes).map(({ id }) => id))
   const entries = entrySteps(changes)
   const accounts = accountsAfter(stored, changes)
   const looks = checkSteps(changes)
@@ -221,12 +230,16 @@ export function storedAfter(
       b.startsOn.localeCompare(a.startsOn),
     ),
     payments: rowsAfter(stored.payments, past),
-    // What came before a date that was settled for good is still not among the lists.
+    // What came before a date that was settled for good is still not among the lists. An item that is
+    // on other days now has nothing before them.
     settlements: rowsAfter(
       stored.settlements,
       settlementSteps(changes).map(({ before, after }) => ({
         before,
-        after: after && { ...after, pastSettled: after.pastSettled || !!before?.pastSettled },
+        after: after && {
+          ...after,
+          pastSettled: after.pastSettled || (!!before?.pastSettled && !isNew.has(after.itemId)),
+        },
       })),
     ),
     goals: rowsAfter(stored.goals, goalSteps(changes)),

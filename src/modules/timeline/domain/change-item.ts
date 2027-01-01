@@ -18,7 +18,7 @@ export const neverHappened = (
   today: DateKey,
 ): boolean => settlements.length === 0 && openFrom === undefined && firstDate(item) >= today
 
-const isSameRule = (a: Item["rule"], b: Item["rule"]): boolean =>
+export const isSameRule = (a: Item["rule"], b: Item["rule"]): boolean =>
   a.repeats === b.repeats &&
   (a.repeats === "once" || b.repeats === "once" || a.every === b.every) &&
   (!("day" in a) || !("day" in b) || a.day === b.day)

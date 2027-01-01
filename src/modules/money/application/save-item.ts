@@ -34,7 +34,7 @@ import type { MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
 import { endPlan, leftOf, oldAmount, planChanges, promisedAt, refuseOld } from "./plans"
 import { newRow, refuseProblems, rowToSave, seen } from "./rows"
 import { entryToStore } from "./save-entry"
-import { endWholly, reopenedWith } from "./settlements"
+import { endWholly, saidInSeries, withWaiting } from "./settlements"
 import { nothingStored, storeMoney } from "./store"
 
 type Changes = Change<MoneyRows>[]
@@ -93,7 +93,7 @@ function changesOf(
   const next = nextToChange(state, today)
   if (next === null) throw new AppError("rule", "This is over. Add a new one instead.")
   const { startsOn = next } = change
-  const isSettledLater = state.settlements.some(
+  const isSettledLater = saidInSeries(stored, row.seriesId).some(
     ({ date, result }) => date >= startsOn && result !== "reopened",
   )
   if (isSettledLater) {
@@ -102,12 +102,10 @@ function changesOf(
   const isNew = neverHappened(state, today)
   const wanted = { ...row, ...change, startsOn }
   const { changed, started } = changeItem(row, wanted, { next, isNew, id: newId() })
-  if (started === null) return [update(row, changed)]
-  return [
+  return withWaiting(stored, [
     update(row, changed),
-    { op: "insert", table: "items", row: started },
-    ...reopenedWith(stored, row, started),
-  ]
+    ...(started === null ? [] : [{ op: "insert", table: "items", row: started } as const]),
+  ])
 }
 
 /** There is one main income. Another one that was it goes on as any other from its next date. */

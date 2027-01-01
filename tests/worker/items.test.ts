@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import type { ItemInput, StoredItem } from "../../src/modules/timeline/domain"
 import { openOccurrences } from "../../src/modules/timeline/domain"
+import type { DateKey } from "../../src/shared/date"
 import { newId } from "../../src/shared/id"
 import {
   accountRow,
@@ -87,6 +88,14 @@ describe.each(moneyWorlds)("what repeats, in %s", (_, open) => {
         openOccurrences(state, today, until).map(({ due }) => [due, state.item.amount] as const),
       )
       .sort(([a], [b]) => a.localeCompare(b))
+  }
+
+  /** The rent of a day was paid today, and then it had not gone out. */
+  const notOutYet = async (date: DateKey) => {
+    await app.settle({ itemId: rent.id, date, result: "paid" })
+    const early = (await app.rows("transactions")).find((one) => one.date === app.clock.today)
+    if (early === undefined) throw new Error("not paid")
+    await app.removeEntry({ id: early.id, version: early.version, bill: "reopened" })
   }
 
   describe("a new one", () => {
@@ -301,10 +310,7 @@ describe.each(moneyWorlds)("what repeats, in %s", (_, open) => {
     })
 
     it("comes on an earlier day too once its payment ahead has not gone out", async () => {
-      await app.settle({ itemId: rent.id, date: "2027-01-05", result: "paid" })
-      const early = (await app.rows("transactions")).find(({ date }) => date === app.clock.today)
-      if (early === undefined) throw new Error("not paid")
-      await app.removeEntry({ id: early.id, version: early.version, bill: "reopened" })
+      await notOutYet("2027-01-05")
       const rule = { repeats: "month", every: 1, day: 4 } as const
       await app.saveItem({ ...formOf(rent, "2027-01-04"), rule })
       expect(await ahead("2027-02-04")).toEqual([
@@ -321,6 +327,38 @@ describe.each(moneyWorlds)("what repeats, in %s", (_, open) => {
       expect(await refusal(app.saveItem(input))).toBe(
         "A later date of it is settled already. Choose a day after that.",
       )
+    })
+
+    it("knows a date that is settled, or that waits, also once it had another day between", async () => {
+      const onDay = async (day: number, startsOn: DateKey) => {
+        const row = (await rowsOf("Rent")).at(-1)
+        if (row === undefined) throw new Error("no rent")
+        return app.saveItem({
+          ...formOf(row, startsOn),
+          rule: { repeats: "month", every: 1, day } as const,
+        })
+      }
+      await app.settle({ itemId: rent.id, date: "2027-01-05", result: "skipped" })
+      await onDay(10, "2027-01-10")
+      for (const [day, startsOn] of [
+        [5, "2027-01-05"],
+        [2, "2027-01-02"],
+      ] as const) {
+        expect(await refusal(onDay(day, startsOn))).toBe(
+          "A later date of it is settled already. Choose a day after that.",
+        )
+      }
+
+      app = await open(start)
+      await notOutYet("2027-01-05")
+      await onDay(10, "2027-01-10")
+      await onDay(5, "2027-01-05")
+      app.clock.today = "2027-01-06"
+      expect(await app.assumeBills()).toEqual({ settled: 0 })
+      expect(await ahead("2027-02-05")).toEqual([
+        ["2027-01-05", 22_000_00],
+        ["2027-02-05", 22_000_00],
+      ])
     })
 
     it("of one that has never happened changes it in its place", async () => {

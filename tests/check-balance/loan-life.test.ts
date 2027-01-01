@@ -94,7 +94,7 @@ const terms = fc.record({
   accountId: fc.constantFrom(bank, savings),
 })
 /** Another payment day, for a chain that comes to nothing with most of them. Its steps are on one day. */
-const onDay = (wants: string, ...days: (1 | 5 | 12 | 20 | 28)[]) => ({ wants, days })
+const onDay = (wants: string, ...days: (1 | 5 | 12 | 20 | 28)[]) => ({ wants, days, wait: 0 })
 /** What is done first in most households, as it takes many steps in the right order, within days. */
 const chains: readonly (readonly (string | ReturnType<typeof onDay>)[])[] = [
   ["pay all", "stop", "borrow", "start again", "new terms"],
@@ -116,6 +116,11 @@ const chains: readonly (readonly (string | ReturnType<typeof onDay>)[])[] = [
     ...["pay a date", "delete of a date, reopened", onDay("new terms", 28), "pay a date"],
     ...["make it my plan", onDay("new terms", 1, 5, 12)],
   ],
+  // The same weeks later, when the other day is over in that month, and then it has its day again.
+  [
+    ...[onDay("new terms", 28), { wants: "pay a date", days: [], wait: 22 }],
+    ...["delete of a date, reopened", onDay("new terms", 1, 5, 12), onDay("new terms", 28)],
+  ],
   ["pay all with a date", "stop", "plan to borrow", "the loan gave it as planned"],
   ["pay all with a date", "look at it", "stop", "plan to borrow", "the loan gave it as planned"],
   ["pay all with a date", "move its payment", "it went elsewhere", "make it my plan"],
@@ -133,8 +138,8 @@ const begins = fc
       const step = all[index]
       if (step === undefined) return []
       const isOneDay = chain.some((other) => typeof other !== "string")
-      const wait = isOneDay ? 0 : index === 0 ? after : (waits[index] ?? 0)
-      const { wants, days } = typeof one === "string" ? { wants: one, days: [] } : one
+      const { wants, days, ...own } = typeof one === "string" ? onDay(one) : one
+      const wait = isOneDay ? own.wait : index === 0 ? after : (waits[index] ?? 0)
       const paymentDay = days[step.pick % days.length]
       const terms = paymentDay === undefined ? step.terms : { ...step.terms, paymentDay }
       return [{ ...step, wants, wait, terms, loan: loans[0], undoes: false, looksAhead: false }]
@@ -220,6 +225,15 @@ const paymentsIn = ({ items }: Pick<Rows, "items">, loanId: string): StoredItem[
 const settledIn = ({ items, settlements }: Rows, loanId: string): StoredSettlement[] => {
   const ids = new Set(paymentsIn({ items }, loanId).map(({ id }) => id))
   return settlements.filter(({ itemId, result }) => ids.has(itemId) && result !== "reopened")
+}
+/** The days of which somebody said that they have not gone out yet. */
+const notOutIn = ({ items, settlements }: Rows, loanId: string): ReadonlySet<DateKey> => {
+  const ids = new Set(paymentsIn({ items }, loanId).map(({ id }) => id))
+  return new Set(
+    settlements
+      .filter(({ itemId, result }) => ids.has(itemId) && result === "reopened")
+      .map(({ date }) => date),
+  )
 }
 /**
  * The days of its payments but one that somebody said have not gone out, and that wait for them. What
@@ -551,10 +565,16 @@ function holds(now: Now, asked: ReadonlySet<string>, what: string): void {
       expect(owing?.state === null, `${what}: nothing pays ${name}`).toBe(payment?.stopped)
       expect(goOn.length, `${what}: what pays ${name}`).toBe(payment?.stopped === true ? 0 : 1)
     }
-    const ahead = snapshot.items
+    const open = snapshot.items
       .filter(({ item }) => isLoanPayment(item) && item.toAccountId === id)
       .flatMap((state) => openOccurrences(state, snapshot.today, addDays(snapshot.today, 100)))
-      .map(({ due }) => due)
+    const ahead = open.map(({ due }) => due)
+    // It waits wherever that day is planned, whatever it was planned with when somebody said so.
+    const notOut = notOutIn(rows, id)
+    expect(
+      open.filter(({ reopened }) => reopened).map(({ due }) => due),
+      `${what}: what waits of ${name}`,
+    ).toEqual(ahead.filter((due) => notOut.has(due)))
     const months = [...ahead, ...settledIn(rows, id).map(({ date }) => date)].map(monthOf)
     for (const month of new Set(months)) {
       const most = asked.has(`${id} ${month}`) ? 2 : 1

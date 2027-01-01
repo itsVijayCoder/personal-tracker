@@ -14,6 +14,7 @@ export { cancelledText, cancelPage, isInTrial } from "./cancelled"
 export {
   changeItem,
   hasSameFigures,
+  isSameRule,
   type ItemChange,
   neverHappened,
   nextToChange,

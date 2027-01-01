@@ -456,6 +456,20 @@ describe.each(moneyWorlds)("what is planned once to pay somebody back, in %s", (
     await expectLeft(app, 2_000_00)
   })
 
+  it("B1: what was said of its days while it repeated is said of nothing that it becomes", async () => {
+    const { app, form } = await startPlanned(today, 800_00)
+    await change(app, form.id, { rule: { repeats: "week", every: 1 } })
+    await app.settle({ itemId: form.id, date: today, result: "reopened" })
+    await change(app, form.id, { rule: { repeats: "once" } })
+    const again = (await app.rows("items")).find(
+      ({ since, status }) => since !== null && status === "active",
+    )
+    // Something else, to somebody who has nothing open.
+    await change(app, again?.id ?? "", { toAccountId: meena, amount: 800_00 })
+    await nights(app, 1)
+    expect(await inBank(app)).toBe(32_200_00)
+  })
+
   it("N5: what paid one person can pay the other, with a plan for each", async () => {
     const app = await start([], [-3_000_00, -1_000_00])
     await plan(app, "Back to Ravi", 3_000_00)
