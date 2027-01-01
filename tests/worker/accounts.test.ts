@@ -1299,6 +1299,191 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
       })
     })
 
+    describe("that was paid off and whose payment was stopped, when that was wrong", () => {
+      const car = accountRow("Car loan", { position: 3, typeId: typeOf("Loan").id })
+      const bank = idOf("Main bank")
+      const paidId = idOf("All of it")
+      const typed = (amount: number, toAccountId = loan.id) => ({
+        ...{ id: paidId, version: 0, kind: "move" as const, accountId: bank, toAccountId, amount },
+        ...{ date: app.clock.today, note: "", categoryId: null },
+        ...{ beforeCheck: false, toBeforeCheck: false },
+      })
+      const stop = (to: Parameters<MoneyApp["endLoanPayment"]>[0]["to"] = null) =>
+        app.endLoanPayment({ loanId: loan.id, amount: 500_00, to })
+      const seenOn = (amount: number) =>
+        app.checkBalance({
+          ...{ id: newId(), accountId: loan.id, date: app.clock.today, amount, expected: 0 },
+          ...{ rows: [], missedWithdrawal: null },
+        })
+      const notOut = async () => {
+        const row = (await app.rows("transactions")).find(({ id }) => id === paidId)
+        return app.removeEntry({ id: paidId, version: row?.version ?? 0, bill: "reopened" })
+      }
+      /** When it is gone by what Plan says, and what is safe until 10 February. */
+      const said = (snapshot: MoneySnapshot) => ({
+        gone: debtOf(snapshot).loans.map(({ name, alone }) => [name, alone]),
+        safe: safeToSpend({ ...snapshot, mainIncome: { payday: "2027-02-10", late: null } }).raw,
+      })
+      const stopped = [500_00, "2027-01-05", "2027-01-05", "ended"]
+      const waits = [500_00, "2027-01-05", "2027-01-05", "active"]
+      const goesOn = [500_00, "2027-02-05", null, "active"]
+      let paid: { changeId: string | null }
+
+      const owing = async (owed: number) => {
+        app = await open({
+          accountTypes: startTypes,
+          accounts: [
+            ...[accountRow("Main bank"), accountRow("Second bank", { position: 1 })],
+            ...[loan, car],
+          ],
+          balanceChecks: [
+            checkRow("Main bank", 40_000_00, { date: "2027-01-01" }),
+            checkRow("Second bank", 0, { date: "2027-01-01" }),
+            checkRow("Bike loan", -owed, { date: "2027-01-01" }),
+            checkRow("Car loan", 0, { date: "2027-01-01" }),
+          ],
+          items: [itemRow("Bike loan", { ...payment, startsOn: "2027-01-05", rateBps: 0 })],
+        })
+        on("2027-01-02")
+      }
+      beforeEach(async () => {
+        await owing(3_500_00)
+        const of = { itemId: idOf("Bike loan"), date: "2027-01-05", result: "paid" } as const
+        paid = await app.settle({ ...of, entry: typed(3_500_00) })
+      })
+
+      it.each([
+        ["is deleted, as it has not gone out", notOut],
+        [
+          "went to another account",
+          () =>
+            app.saveEntry({
+              ...{ ...typed(3_500_00, idOf("Second bank")), version: 1, bill: "reopened" },
+            }),
+        ],
+        ["is taken back with Undo", () => app.undo(paid)],
+      ] as const)("goes on with its payment when what paid it %s", async (_, correct) => {
+        await stop()
+        expect(await items()).toEqual([stopped])
+        await correct()
+        expect(await items()).toEqual([waits, goesOn])
+        const snapshot = await app.snapshot()
+        expect(debtOf(snapshot).loans[0]).toMatchObject({
+          ...{ owed: 3_500_00, state: { payment: 500_00, nextPayment: "2027-02-05" } },
+          alone: { ends: "on", date: "2027-07-05" },
+        })
+        expect((await app.account("Bike loan")).payment).toMatchObject({ stopped: false })
+        const plan = planFor(debtOf(snapshot), 1_000_00)
+        if (plan === null) throw new Error("nothing to plan")
+        const { was, now, from, payerId } = plan
+        const shown = said(raised(snapshot, { loanId: loan.id, amount: now }))
+        await app.saveLoanPlan({ loanId: loan.id, was, now, from, payerId })
+        expect(said(await app.snapshot())).toEqual(shown)
+      })
+
+      it("goes on with its payment when what time had paid has not gone out", async () => {
+        await owing(400_00)
+        on("2027-01-07")
+        await app.assumeBills()
+        expect((await app.account("Bike loan")).balance).toBe(0)
+        await stop()
+        await app.settle({ itemId: idOf("Bike loan"), date: "2027-01-05", result: "reopened" })
+        const [, next] = await items()
+        expect(next).toEqual(goesOn)
+        expect(debtOf(await app.snapshot()).loans[0]?.state).toMatchObject({ payment: 500_00 })
+      })
+
+      it("goes on with its payment when what paid it is something that the loan gave", async () => {
+        await stop()
+        await app.saveEntry({
+          ...{ ...typed(1_000_00, bank), accountId: loan.id, version: 1, bill: "reopened" },
+        })
+        expect(await items()).toEqual([waits, goesOn])
+        expect(debtOf(await app.snapshot()).left).toBe(4_500_00)
+      })
+
+      it("goes on with its payment when what paid it is what the loan gave as planned", async () => {
+        await stop()
+        const planned = idOf("To the bank")
+        await app.saveItem({
+          ...{ id: planned, version: 0, entryKind: "move", label: "move", name: "To the bank" },
+          ...{ amount: 1_000_00, accountId: loan.id, toAccountId: bank, startsOn: "2027-01-08" },
+          ...{ rule: { repeats: "once" }, categoryId: null, goalId: null, isMainIncome: false },
+          ...{ trialEnds: null, tracksUse: false, cancelUrl: null },
+        })
+        on("2027-01-09")
+        const given = { ...typed(1_000_00, bank), accountId: loan.id, version: 1 }
+        const of = { itemId: planned, date: "2027-01-08", result: "paid" } as const
+        await app.settle({ ...of, entry: { ...given, bill: "reopened" } })
+        expect((await items()).filter(([amount]) => amount === 500_00)).toEqual([waits, goesOn])
+        expect(debtOf(await app.snapshot()).left).toBe(4_500_00)
+      })
+
+      it("is as it was once Undo takes the correction back", async () => {
+        await stop()
+        const before = [await items(), said(await app.snapshot()), await app.lists()]
+        const { changeId } = await notOut()
+        await app.undo({ changeId })
+        const { accounts, ...lists } = await app.lists()
+        const versions = accounts.map((account) => ({
+          ...account,
+          version: expect.any(Number) as number,
+        }))
+        expect([await items(), said(await app.snapshot()), { ...lists, accounts }]).toEqual([
+          ...before.slice(0, 2),
+          { ...(before[2] as object), accounts: versions },
+        ])
+      })
+
+      it.each([
+        ["nothing is owed on it", 0],
+        ["too much was paid", 200_00],
+      ] as const)("plans nothing when %s all the same", async (_, holds) => {
+        app.clock.now += 1
+        await seenOn(holds)
+        await stop()
+        await notOut()
+        expect(await items()).toEqual([waits, goesOn])
+        const snapshot = await app.snapshot()
+        expect(plannedUntil(snapshot, "2027-12-31")).toEqual([])
+        expect(debtOf(snapshot)).toMatchObject({ left: 0, loans: [] })
+      })
+
+      it("only waits with that date where its payment goes on already", async () => {
+        await move("Bike loan", "Main bank", 1_000_00)
+        await withTerms({ payment: 700_00 })
+        const later = [700_00, "2027-02-05", null, "active"]
+        const before = await items()
+        expect(before[1]).toEqual(later)
+        await notOut()
+        expect(await items()).toEqual([[...(before[0] ?? []).slice(0, 3), "active"], later])
+      })
+
+      it("leaves what it gave to the next loan with that one", async () => {
+        const form = await edit("Car loan", { opening: null })
+        await app.saveAccount({
+          ...form,
+          details: { rateBps: 0, payment: 900_00, paymentDay: 12, paidFromId: bank },
+        })
+        await move("Car loan", "Main bank", 9_000_00)
+        const ofCar = async () => debtOf(await app.snapshot()).loans.find(({ id }) => id === car.id)
+        await stop({ loanId: car.id, was: 900_00, payerId: bank })
+        expect((await ofCar())?.state?.payment).toBe(1_400_00)
+        const ended = await items()
+        const corrected = await notOut()
+        const both = debtOf(await app.snapshot()).loans.map(({ name, state }) => [
+          name,
+          state?.payment,
+        ])
+        expect(both.toSorted()).toEqual([
+          ["Bike loan", 500_00],
+          ["Car loan", 1_400_00],
+        ])
+        await app.undo(corrected)
+        expect(await items()).toEqual(ended)
+      })
+    })
+
     it("has one payment when it comes back before the first", async () => {
       await start("2027-01-05")
       await app.reopenAccount(await app.account("Bike loan"))

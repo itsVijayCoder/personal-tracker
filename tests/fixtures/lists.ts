@@ -118,7 +118,8 @@ export const itemRow = (name: string, change: Partial<StoredItem> = {}): StoredI
   id: idOf(name),
   version: 1,
   updatedAt: 0,
-  seriesId: idOf(name),
+  // A payment of a loan belongs to its loan.
+  seriesId: (change.label === "loan" && change.toAccountId) || idOf(name),
   entryKind: "out",
   label: "bill",
   accountId: idOf("Main bank"),

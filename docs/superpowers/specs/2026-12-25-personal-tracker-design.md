@@ -178,7 +178,7 @@ Each comes from a known UX law. That these make the app easier for the owner is 
 - One shortfall is one question. While an account is short, that card says how far under the cushion you are as well, and its "Got it" counts for both. Two short accounts are two questions.
 - "Got it" remembers the amount it was said at, and the payday that ends it. A new payday is a new question.
 - "Move money" asks for what the other account can give without going short itself, and the card asks again for the rest. The card goes once the transfer is stored, not when the form opens.
-- A loan that owes again takes its card back. A payment that was stopped starts again when the loan is changed and owes something, and the form says so.
+- A loan that owes again takes its card back. A payment that was stopped starts again when the loan is changed and owes something, and the form says so. It goes on by itself, like that of a closed loan, when what paid the loan off has not gone out after all.
 
 ### 4.3 Adding things
 

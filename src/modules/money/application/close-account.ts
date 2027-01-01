@@ -167,8 +167,8 @@ const openedBy = (changes: readonly Change<MoneyRows>[]): ReadonlySet<string> =>
 
 /**
  * Opens the closed accounts that are no longer at zero once some changes are stored, and says which
- * they were. A loan that somebody brought back before takes up the payment of which a date is open
- * again.
+ * they were. A loan that is open takes up the payment of which a date is open again. If its last one
+ * was stopped, it goes on like that of a closed loan: what it was stopped for has not happened.
  */
 export function reopenLeftOver(
   stored: StoredLists,
@@ -187,13 +187,18 @@ export function reopenLeftOver(
     ),
     stored.accounts.filter(({ closedAt }) => closedAt === null),
   ]
-  const back = others
-    .flatMap(({ id }) => paymentsOf(stored, id))
-    .filter(({ id, status }) => status === "ended" && opened.has(id))
+  const back = others.flatMap(({ id }) => {
+    const [last, ...earlier] = paymentsOf(stored, id)
+    if (last === undefined) return []
+    const waiting = [last, ...earlier].filter((one) => one.status === "ended" && opened.has(one.id))
+    return last.status === "active" || waiting.length === 0
+      ? waiting.map(goOn)
+      : resumePayment(stored, [last, ...earlier], { today, opened })
+  })
   return {
     changes: [
       ...closed.flatMap((row) => reopen(stored, row, today, { back: closed, opened })),
-      ...back.map(goOn),
+      ...back,
     ],
     reopened: closed.map(({ name }) => name),
   }
