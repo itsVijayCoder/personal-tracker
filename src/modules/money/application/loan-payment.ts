@@ -1,6 +1,7 @@
 import {
   changeAhead,
   isLoanPayment,
+  occurrences,
   openOccurrences,
   type StoredItem,
 } from "@/modules/timeline/domain"
@@ -226,6 +227,8 @@ export function withTerms(
 export function endPayment({ settlements }: Settled, item: StoredItem, today: DateKey): ItemChange {
   const last = settlements
     .filter(({ itemId }) => itemId === item.id)
+    // One that waited before its day changed is no day of it any more.
+    .filter(({ date, result }) => result !== "reopened" || occurrences(item, date, date).length > 0)
     .reduce((day, { date }) => later(day, date), today)
   const endsOn = item.endsOn !== null && item.endsOn < last ? item.endsOn : last
   return update(item, { status: "ended", endsOn })
