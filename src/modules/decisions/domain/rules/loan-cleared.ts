@@ -1,4 +1,4 @@
-import { moneyContracts } from "@/modules/money/domain"
+import { amountLimits, moneyContracts } from "@/modules/money/domain"
 import { clearedLoans, debtOf, nextToPay } from "@/modules/timeline/domain"
 import { addDays } from "@/shared/date"
 import { act, type DecisionRule, quietly } from "../card"
@@ -22,7 +22,13 @@ export const loanCleared: DecisionRule = {
           `The payment of ${name} stopped`,
         ),
       }
-      if (other?.state == null || other.payerId === null)
+      const was = other?.state?.payment
+      if (
+        other == null ||
+        was === undefined ||
+        other.payerId === null ||
+        was + amount > amountLimits.most
+      )
         return {
           ...about,
           text: `Its payment of ${write(amount)} a month has nothing left to pay.`,
@@ -35,8 +41,7 @@ export const loanCleared: DecisionRule = {
             ),
           },
         }
-      const { payerId, state } = other
-      const was = state.payment
+      const { payerId } = other
       const then = `${write(was + amount)} a month`
       return {
         ...about,

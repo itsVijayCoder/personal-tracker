@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { cardBills } from "../../src/modules/money/domain"
+import { findCards } from "../../src/modules/decisions/domain"
+import { amountLimits, cardBills } from "../../src/modules/money/domain"
 import { debtOf, payoffWith, planFor, raised, safeToSpend } from "../../src/modules/timeline/domain"
 import type { DateKey } from "../../src/shared/date"
 import { newId } from "../../src/shared/id"
@@ -480,6 +481,20 @@ describe.each(moneyWorlds)("the payment of a loan that is paid off, in %s", (_, 
     const before = await app.rows("items")
     expect(await refusal(app.endLoanPayment(input))).toBe(moved)
     expect(await app.rows("items")).toEqual(before)
+  })
+
+  it("does not move where both are more than any payment can be", async () => {
+    const was = amountLimits.most - 1_000_00
+    const items = [pays("Bike loan", was, 1200), pays("Laptop loan", 3_000_00, 2400)]
+    const app = await open(cleared({ items }))
+    const before = await planned(app)
+    expect(await refusal(app.endLoanPayment({ ...toBike, to: { ...toBike.to, was } }))).toBe(
+      "Together they are more than one payment can be.",
+    )
+    expect(await planned(app)).toEqual(before)
+    // So Home offers only to stop it.
+    const [asked] = findCards(await app.home(), String)
+    expect(asked).toMatchObject({ yes: { label: "Stop the payment" }, no: { label: "Got it" } })
   })
 
   it("starts again when the loan is saved once something is owed on it", async () => {

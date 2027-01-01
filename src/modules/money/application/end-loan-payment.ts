@@ -1,7 +1,8 @@
 import { clearedLoans, debtOf, nextToPay } from "@/modules/timeline/domain"
 import { movedVersion } from "@/shared/commit"
+import { AppError } from "@/shared/errors"
 import type { UseCase } from "@/shared/use-case"
-import type { EndLoanPaymentInput, EntrySaved } from "../domain"
+import { amountLimits, type EndLoanPaymentInput, type EntrySaved } from "../domain"
 import { factsOf } from "./facts"
 import { endPayment, ofLoan, paymentsOf, termsIn, withTerms } from "./loan-payment"
 import type { MoneyPorts } from "./ports"
@@ -41,6 +42,9 @@ export const makeEndLoanPayment =
       first?.id === to.loanId && first.payerId === to.payerId && first.state?.payment === to.was
     if (!isAsShown || next === undefined) throw movedVersion()
     const terms = { ...termsIn(next), amount: to.was + amount }
+    if (terms.amount > amountLimits.most) {
+      throw new AppError("rule", "Together they are more than one payment can be.")
+    }
     const more = [
       ...ofLoan(stored, to.loanId),
       ...withTerms(stored, [next, ...earlier], terms, today),
