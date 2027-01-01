@@ -12,10 +12,14 @@
 
 ```ts
 // tables: goals, goal_corrections. New columns that point to them: transactions.goalId, items.goalId
-export const goalHolds: (goal, entries, corrections) => Paise
-export const goalsProblem: (goals, asideTotal: Paise) => { over: Paise } | null
-// use cases: saveGoal, correctGoals, saveBudget, settlePerson, saveLoanPlan, moveToLoan
-// Commit: the change set asks for a correction when goals would hold more than the accounts set aside do
+// One plain sum: opening, entries and corrections. Below nothing the goal holds nothing and is `short`.
+export const heldIn: (goal, facts) => { holds: Paise; short: Paise }
+export const setAsideFor: (facts) => { free: Paise; over: Paise }
+// The one check, on the state after the whole change: what is stored with it, or the question.
+export const keepGoals: (before: GoalFacts, after: GoalFacts, answer) => { steps; emptied; asks: GoalsQuestion | null }
+// use cases: saveGoal, endGoal, reopenGoal, correctGoals, saveBudget, settlePerson, saveLoanPlan, moveToLoan
+// Every money use case takes `fromGoals`. Without an answer that fits, it is refused with the code `goals`
+// and the question. The browser asks, and sends the same change again with the answer.
 ```
 
 ## Tasks

@@ -3,6 +3,7 @@ import {
   isLoanPayment,
   stillHappens,
   type StoredItem,
+  withPlans,
 } from "@/modules/timeline/domain"
 import { invariant } from "@/shared/invariant"
 import type { DateKey } from "@/shared/date"
@@ -14,19 +15,22 @@ import {
   balanceOf,
   behaviourOf,
   changeOf,
+  type GoalFacts,
+  heldIn,
+  isSetAside,
   type ListedAccount,
   type ListedPerson,
   type MoneyLists,
   type OwnAccount,
+  setAsideFor,
   type StoredAccount,
   whatStopsClosing,
   withSums,
 } from "../domain"
-import { upToDate } from "./cards"
-import { stateOf } from "./items"
+import { billsWaitingFor, upToDate } from "./cards"
+import { plansIn, stateOf } from "./items"
 import { loanIn, paymentsOf } from "./loan-payment"
 import type { StoredLists } from "./ports"
-import { entryOf } from "./rows"
 
 /** The payment of a loan, the one that holds now or the last one there was. */
 const paymentOf = (stored: StoredLists, loanId: string) => paymentsOf(stored, loanId)[0] ?? null
@@ -41,16 +45,17 @@ function usesOf(
   stored: StoredLists,
   account: OwnAccount,
   balance: Paise,
-  today: DateKey,
-  spendable: ReadonlySet<string>,
+  {
+    spendable,
+    openIds,
+    today,
+  }: Record<"spendable" | "openIds", ReadonlySet<string>> & { today: DateKey },
 ): AccountUses {
   const { id } = account
   const { accounts, cardEntries, items, settings, usedIds } = stored
   const own = paymentsOf(stored, id)
   const others = items.filter((item) => touches(item, id) && !own.includes(item))
-  const open = others.filter(
-    (item) => item.status === "active" && stillHappens(stateOf(stored, item, today), today),
-  )
+  const open = others.filter((item) => openIds.has(item.id))
   const paidBy = accounts.filter(({ paidFromId }) => paidFromId === id)
   const loans = new Set(open.filter(isLoanPayment).map(({ toAccountId }) => toAccountId))
   return {
@@ -69,7 +74,12 @@ function usesOf(
       ...paidBy.filter(({ closedAt }) => closedAt === null),
       ...accounts.filter((one) => loans.has(one.id)),
     ].map(({ id: paidId, name }) => ({ id: paidId, name })),
-    openItems: open.filter((item) => !isLoanPayment(item)).map(({ name }) => name),
+    openItems: [
+      ...open.filter((item) => !isLoanPayment(item)).map(({ name }) => name),
+      ...billsWaitingFor(stored, (payer) => payer === id, today)
+        .filter(({ card }) => card.closedAt === null)
+        .map(({ card }) => `The bill of ${card.name}`),
+    ],
   }
 }
 
@@ -95,7 +105,7 @@ function ownAccount(stored: StoredLists, row: StoredAccount, type: AccountType):
 export function accountStates(stored: StoredLists, today: DateKey): AccountState[] {
   const types = new Map(stored.types.map((type) => [type.id, type]))
   const checks = new Map(stored.checks.map((check) => [check.accountId, check]))
-  const loanEntries = stored.loanEntries.map(entryOf)
+  const loanEntries = stored.loanEntries
   return stored.accounts.map((row) => {
     const { id, name, typeId } = row
     const closed = row.closedAt !== null
@@ -115,6 +125,18 @@ export function accountStates(stored: StoredLists, today: DateKey): AccountState
   })
 }
 
+/** The accounts of what is set aside. */
+export const asideIn = ({ accounts }: Pick<StoredLists, "accounts">): StoredAccount[] =>
+  accounts.filter(({ behaviour }) => isSetAside(behaviour))
+
+/** What the goals rest on. Gets what is stored with what is assumed, as every figure does. */
+export function goalFacts(stored: StoredLists, today: DateKey): GoalFacts {
+  const { goals, goalSums: sums, goalsCorrected: corrected } = stored
+  const states = accountStates({ ...stored, accounts: asideIn(stored) }, today)
+  const aside = states.map(({ account: { id }, balance }) => ({ id, balance }))
+  return { goals, sums, corrected, aside }
+}
+
 /** What the screens get, on a given day. */
 export function toLists(rows: StoredLists, today: DateKey): MoneyLists {
   const stored = upToDate(rows, today)
@@ -132,6 +154,14 @@ export function toLists(rows: StoredLists, today: DateKey): MoneyLists {
       .map(({ id }) => id),
   )
 
+  const planned = stored.items
+    .filter(({ status }) => status === "active")
+    .map((item) => stateOf(stored, item, today))
+  const open = withPlans({ items: planned, accounts: [...states.values()], ...plansIn(stored) })
+  const openIds = new Set(
+    open.items.filter((state) => stillHappens(state, today)).map(({ item }) => item.id),
+  )
+
   const accounts: ListedAccount[] = []
   const people: ListedPerson[] = []
   for (const row of stored.accounts) {
@@ -145,7 +175,7 @@ export function toLists(rows: StoredLists, today: DateKey): MoneyLists {
     }
     const payment = paymentOf(stored, id)
     const closed = row.closedAt !== null
-    const uses = usesOf(stored, account, amount, today, spendable)
+    const uses = usesOf(stored, account, amount, { spendable, openIds, today })
     accounts.push({
       ...account,
       version,
@@ -153,14 +183,18 @@ export function toLists(rows: StoredLists, today: DateKey): MoneyLists {
       colour: row.colour,
       closed,
       limit: row.limit,
-      payment: payment && { amount: payment.amount, paidFromId: payment.accountId },
+      payment: payment && {
+        ...{ amount: payment.amount, paidFromId: payment.accountId },
+        stopped: payment.status === "ended",
+      },
       balance: amount,
       used: uses.used,
       stops: closed ? [] : whatStopsClosing(account, uses),
     })
   }
 
-  const { payAccountId, incomeAccountId } = stored.settings
+  const facts = goalFacts(stored, today)
+  const { payAccountId, incomeAccountId, monthlyBudget } = stored.settings
   return {
     accounts,
     people,
@@ -173,7 +207,7 @@ export function toLists(rows: StoredLists, today: DateKey): MoneyLists {
       cash,
     })),
     categories: stored.categories.map(
-      ({ id, version, name, kind, parentId, icon, hidden, starter }) => ({
+      ({ id, version, name, kind, parentId, icon, hidden, budget, starter }) => ({
         id,
         version,
         name,
@@ -181,6 +215,7 @@ export function toLists(rows: StoredLists, today: DateKey): MoneyLists {
         parentId,
         icon,
         hidden,
+        budget,
         starter,
         uses:
           stored.items.filter((item) => item.categoryId === id).length + (entriesIn.get(id) ?? 0),
@@ -189,5 +224,14 @@ export function toLists(rows: StoredLists, today: DateKey): MoneyLists {
     words: stored.words.map(({ kind, words, categoryId }) => ({ kind, words, categoryId })),
     payAccountId,
     incomeAccountId,
+    monthlyBudget,
+    goals: stored.goals.map((goal) => {
+      const { id, version, name, target, monthly, status } = goal
+      return {
+        ...{ id, version, name, target, monthly, ...heldIn(goal, facts) },
+        ...{ ended: status === "ended", used: stored.usedGoalIds.includes(id) },
+      }
+    }),
+    setAside: setAsideFor(facts),
   }
 }

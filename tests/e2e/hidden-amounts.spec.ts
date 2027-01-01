@@ -1,5 +1,5 @@
 import type { Browser, Page } from "@playwright/test"
-import { trackedSince, twoMonths } from "../fixtures/two-months"
+import { savedFor, trackedSince, twoMonths } from "../fixtures/two-months"
 import { add, button, field, type } from "../helpers/add-screen"
 import { fixedNow } from "../helpers/clock"
 import { changeSettings } from "../helpers/database"
@@ -12,7 +12,7 @@ import { expect, expectRefusals, test } from "../helpers/story"
 const state = process.env.E2E_STATE ?? ""
 
 test.beforeEach(async () => {
-  await insertMoney(state, twoMonths)
+  await insertMoney(state, { ...twoMonths, goals: savedFor })
   await changeSettings(state, { tracking_since: trackedSince })
 })
 
@@ -149,6 +149,9 @@ test("no page and no sheet has a figure, wherever the links lead", async ({
       "/money/bills",
       "/money/category",
       "/money/entries",
+      "/money/income",
+      "/money/person",
+      "/money/plan",
       "/settings",
       "/settings/look",
       "/settings/privacy",

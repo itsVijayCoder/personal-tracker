@@ -119,6 +119,7 @@ describe.each(moneyWorlds)("entries in %s", (_, open) => {
         updatedAt: contextOf().now,
         enteredAt: contextOf().now,
         note: "Lunch with Meena",
+        goalId: null,
         itemId: null,
         assumed: false,
         beforeCheck: false,
@@ -126,6 +127,7 @@ describe.each(moneyWorlds)("entries in %s", (_, open) => {
         nextBill: false,
         notForBill: false,
         clientId: null,
+        personSince: null,
       })
     })
 
@@ -366,6 +368,70 @@ describe.each(moneyWorlds)("entries in %s", (_, open) => {
       )
       await app.saveEntry(await edit("Tea", { beforeCheck: true }))
       expect(await balanceIn(second)).toBe(1_000_00)
+    })
+
+    describe("of a day on which the account was checked after the form was opened", () => {
+      const noted = "Main bank was checked in the meantime. Say whether this was before that."
+      const look = (amount: number) =>
+        app.checkBalance({
+          ...{ id: newId(), accountId: bank, date: "2026-12-25", amount, rows: [] },
+          ...{ expected: amount - 500_00, missedWithdrawal: null },
+        })
+      beforeEach(async () => {
+        app = await open({
+          accountTypes: startTypes,
+          accounts: [accountRow("Main bank"), accountRow("Second bank", { position: 1 })],
+          balanceChecks: [
+            checkRow("Main bank", 1_000_00, { date: "2026-12-25", checkedAt: 5 }),
+            checkRow("Second bank", 1_000_00, { date: "2026-12-25", checkedAt: 5 }),
+          ],
+          categories: startCategories,
+          transactions: [entryRow("Tea", { date: "2026-12-24", enteredAt: 3, amount: 100_00 })],
+        })
+        app.clock.now += 1
+        await look(1_500_00)
+        app.clock.now += 1
+      })
+      // The check at 5 is all that the form knew, and it says "No" by itself.
+      const typed = (change: Partial<EntryInput> = {}) =>
+        newEntry({ accountId: bank, amount: 100_00, seenCheck: 5, ...change })
+
+      it.each([
+        ["new", () => typed()],
+        [
+          "a transfer to it",
+          () => typed({ kind: "move", categoryId: null, accountId: second, toAccountId: bank }),
+        ],
+        [
+          "moved to that day",
+          () =>
+            edit("Tea", { date: "2026-12-25", accountId: bank, categoryId: food, seenCheck: 5 }),
+        ],
+      ])("is refused, as nobody was asked about that check: %s", async (_, form) => {
+        expect(await refusal(app.saveEntry(await form()))).toBe(noted)
+        expect(await balanceIn(bank)).toBe(1_500_00)
+      })
+
+      it("is stored once somebody has seen it, or has said that an earlier one held it", async () => {
+        await app.saveEntry(typed({ seenCheck: app.clock.now - 1 }))
+        expect(await balanceIn(bank)).toBe(1_400_00)
+        await app.saveEntry(typed({ beforeCheck: true }))
+        expect(await balanceIn(bank)).toBe(1_400_00)
+      })
+
+      it("is stored where the check makes no difference", async () => {
+        await app.saveEntry(typed({ date: "2026-12-24" }))
+        await app.saveEntry(typed({ accountId: second }))
+        expect([await balanceIn(bank), await balanceIn(second)]).toEqual([1_500_00, 900_00])
+      })
+
+      it("brings its answer when it was stored before the check, and only that was lost", async () => {
+        const entry = typed({ seenCheck: app.clock.now })
+        await app.saveEntry(entry)
+        app.clock.now += 1
+        await look(1_900_00)
+        expect(await app.saveEntry(entry)).toMatchObject({ changeId: null })
+      })
     })
 
     it("keeps a hidden category, and cannot choose another hidden one", async () => {

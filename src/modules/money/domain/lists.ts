@@ -2,6 +2,7 @@ import type { Paise } from "@/shared/money"
 import type { OwnAccount, Person } from "./account"
 import type { Obstacle } from "./closing"
 import type { AccountColour } from "./colours"
+import type { Goal, Held, SetAside } from "./goals"
 import type { AccountType, Category, StoredWords } from "./stored"
 
 /* The lists as every screen gets them. The order is the owner's. */
@@ -18,6 +19,8 @@ export interface ListedCategory extends Listed<Category> {
 export interface LoanPayment {
   amount: Paise
   paidFromId: string
+  /** It ended, as nothing was owed any more or the loan was closed. */
+  stopped: boolean
 }
 
 export interface ListedAccount extends OwnAccount {
@@ -28,7 +31,7 @@ export interface ListedAccount extends OwnAccount {
   closed: boolean
   /** Of a card. Null when there is none, or nobody said. */
   limit: Paise | null
-  /** Null for all but a loan that is still paid. */
+  /** Null for all but a loan. */
   payment: LoanPayment | null
   /** Signed: what is owed is below zero. */
   balance: Paise
@@ -43,6 +46,14 @@ export interface ListedPerson extends Person {
   balance: Paise
 }
 
+/** A goal with what it holds now. */
+export interface ListedGoal extends Pick<Goal, "id" | "name" | "target" | "monthly">, Held {
+  version: number
+  ended: boolean
+  /** One that was never used is deleted instead of ended. */
+  used: boolean
+}
+
 export type LearnedWords = Pick<StoredWords, "kind" | "words" | "categoryId">
 
 export interface MoneyLists {
@@ -55,4 +66,8 @@ export interface MoneyLists {
   /** What an expense is paid with unless told otherwise. Null until there is an account for it. */
   payAccountId: string | null
   incomeAccountId: string | null
+  /** For everything that is spent in a month. Null for none. */
+  monthlyBudget: Paise | null
+  goals: readonly ListedGoal[]
+  setAside: SetAside
 }

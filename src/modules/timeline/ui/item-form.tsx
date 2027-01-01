@@ -2,17 +2,18 @@
 
 import { type ReactNode, useState } from "react"
 import { AmountInput } from "@/components/patterns/amount-input"
-import { ChipRow } from "@/components/patterns/chip-row"
 import { ChoicePills } from "@/components/patterns/choice-pills"
 import { FormField } from "@/components/patterns/form-field"
 import { SettingRow } from "@/components/patterns/setting-row"
 import { SheetForm } from "@/components/patterns/sheet-form"
+import { useWriteAmount } from "@/components/patterns/use-write-amount"
+import { dateText } from "@/components/text/day"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { mayPay } from "@/modules/entry/domain"
-import { type MoneyLists, shownCategories, smallerOf } from "@/modules/money/domain"
-import type { DateKey } from "@/shared/date"
-import { lastDayAhead, type Repeating } from "../domain"
+import { mayHaveGoal, type MoneyLists } from "@/modules/money/domain"
+import { lastDayAhead, type MoneySnapshot, type Repeating } from "../domain"
+import { CategoryChoice } from "./category-choice"
 import { CancelLink, HowOften } from "./how-often"
 import {
   categoryOfDraft,
@@ -31,7 +32,7 @@ const accountLabels = { out: "Paid with", in: "Into", move: "From" } as const
 interface ItemFormProps {
   about: Repeating | NewKind
   lists: MoneyLists
-  today: DateKey
+  snapshot: MoneySnapshot
   hasMainIncome: boolean
   onDone: () => void
   /** What takes it away. */
@@ -39,19 +40,33 @@ interface ItemFormProps {
 }
 
 /** Everything about something that repeats, or that happens once on a day to come. */
-export function ItemForm({ about, lists, today, hasMainIncome, onDone, children }: ItemFormProps) {
+export function ItemForm({
+  about,
+  lists,
+  snapshot,
+  hasMainIncome,
+  onDone,
+  children,
+}: ItemFormProps) {
+  const { today } = snapshot
+  const write = useWriteAmount()
   const before = typeof about === "string" ? null : about
   const [draft, setDraft] = useState<ItemDraft>(() =>
     typeof about === "string" ? newItem(about, { lists, today, hasMainIncome }) : startItem(about),
   )
   const [tried, setTried] = useState(false)
   const save = useSaveItem()
-  const { problems: all, input } = checkItem(draft, { before, lists, today })
+  const { problems: all, input } = checkItem(draft, { before, lists, snapshot, write })
   const problems = tried ? all : {}
   const change = (part: Partial<ItemDraft>) => {
     setDraft((now) => ({ ...now, ...part }))
   }
   const { entryKind: kind, label } = draft
+  const { next, changesOn = null } = before ?? {}
+  const keepsOne =
+    next === undefined || changesOn === null || next.due >= changesOn
+      ? undefined
+      : `Another amount or day holds from here on. ${dateText(next.due, today)} is still open and stays at ${write(next.item.amount)}.`
   const errorOf = (field: keyof typeof all) =>
     problems[field] === undefined ? {} : { error: problems[field] }
   const toggle = (title: string, note: string, field: "isMainIncome" | "isTrial" | "tracksUse") => (
@@ -99,7 +114,7 @@ export function ItemForm({ about, lists, today, hasMainIncome, onDone, children 
             }}
           />
         </FormField>
-        <FormField label={dayLabels[kind]} {...errorOf("startsOn")}>
+        <FormField label={dayLabels[kind]} note={keepsOne} {...errorOf("startsOn")}>
           <Input
             type="date"
             min={today}
@@ -132,8 +147,17 @@ export function ItemForm({ about, lists, today, hasMainIncome, onDone, children 
       {kind === "move" ? (
         <Accounts {...{ draft, lists, change }} side="toAccountId" {...errorOf("toAccountId")} />
       ) : (
-        <CategoryChoice {...{ draft, lists, change }} {...errorOf("categoryId")} />
+        <CategoryChoice
+          kind={kind}
+          categories={lists.categories}
+          value={categoryOfDraft(draft, lists)}
+          onChange={(categoryId) => {
+            change({ categoryId })
+          }}
+          {...errorOf("categoryId")}
+        />
       )}
+      <GoalOfItem {...{ draft, lists, change }} />
       {label === "subscription" && (
         <CancelLink
           value={draft.cancelUrl}
@@ -185,40 +209,23 @@ function Accounts({
   )
 }
 
-function CategoryChoice({ draft, lists, change, error }: PartProps) {
-  const { categories } = lists
-  const kind = draft.entryKind === "in" ? "in" : "out"
-  const picked = categories.find(({ id }) => id === categoryOfDraft(draft, lists))
-  const main = categories.find(({ id }) => id === picked?.parentId) ?? picked
-  const all = shownCategories(categories).filter((one) => one.kind === kind)
-  const smaller =
-    main === undefined
-      ? []
-      : smallerOf(categories, main.id).filter(({ id, hidden }) => !hidden || id === picked?.id)
+/** Which goal it saves for, or takes from. Only where it changes what is set aside. */
+function GoalOfItem({ draft, lists: { accounts, goals }, change }: PartProps) {
+  const choices = goals.filter(({ id, ended }) => !ended || id === draft.goalId)
+  if (choices.length === 0 || !mayHaveGoal(draft, accounts)) return null
   return (
-    <div>
-      <FormField label="Category" {...(error !== undefined && { error })}>
-        <ChoicePills
-          label="Category"
-          value={main?.id ?? null}
-          onChange={(categoryId) => {
-            change({ categoryId })
-          }}
-          options={[...all, ...(main && !all.includes(main) ? [main] : [])].map(
-            ({ id, name, icon }) => ({ value: id, label: name, icon: icon ?? "other" }),
-          )}
-        />
-      </FormField>
-      {main !== undefined && smaller.length > 0 && (
-        <ChipRow
-          label={`Smaller categories of ${main.name}`}
-          chips={smaller.map(({ id, name }) => ({ id, name }))}
-          value={picked?.id ?? null}
-          onPress={(id) => {
-            change({ categoryId: id === picked?.id ? main.id : id })
-          }}
-        />
-      )}
-    </div>
+    <FormField label="Goal">
+      <ChoicePills
+        label="Goal"
+        value={draft.goalId ?? "none"}
+        onChange={(id) => {
+          change({ goalId: id === "none" ? null : id })
+        }}
+        options={[
+          { value: "none", label: "No goal" },
+          ...choices.map(({ id, name }) => ({ value: id, label: name })),
+        ]}
+      />
+    </FormField>
   )
 }

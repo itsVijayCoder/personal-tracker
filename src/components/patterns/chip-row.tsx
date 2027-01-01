@@ -3,6 +3,7 @@
 import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Icon, type IconName } from "./icon"
+import { showWhatTabReached } from "./show-what-tab-reached"
 
 interface ChipRowProps {
   label: string
@@ -22,8 +23,9 @@ export function ChipRow({ label, chips, value, onPress, first, children }: ChipR
     <div
       role="group"
       aria-label={label}
-      className="-mx-4 -my-0.5 flex min-h-13 shrink-0 items-center gap-1.75 scroll-px-1 overflow-x-auto overscroll-x-contain px-4 py-1 [scrollbar-width:none] pair:-mx-1 pair:flex-wrap pair:px-1"
+      className="-mx-4 -my-0.5 flex min-h-13 shrink-0 items-center gap-1.75 scroll-px-1 overflow-x-auto overscroll-x-contain px-4 py-1 [scrollbar-width:none] wide:-mx-1 wide:flex-wrap wide:px-1 pair:-mx-1 pair:flex-wrap pair:px-1"
       data-base-ui-swipe-ignore
+      onKeyUp={showWhatTabReached}
     >
       {first}
       {chips.map(({ id, name, icon }) => (

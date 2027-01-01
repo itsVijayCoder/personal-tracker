@@ -35,10 +35,7 @@ const routesWith = (ports: { notes: NoteReader }) => ({
   save: defineRoute(noteContracts.save, () => makeSaveNote({ ...ports, commit })),
   remove: defineRoute(noteContracts.remove, () => makeRemoveNote({ ...ports, commit })),
   undo: defineRoute(settingsContracts.undo, () =>
-    makeUndoChange({
-      ...{ changes: makeChangeReader(database), commit },
-      follow: (list) => Promise.resolve(list),
-    }),
+    makeUndoChange({ changes: makeChangeReader(database), commit }),
   ),
 })
 const routes = routesWith({ notes: reader })

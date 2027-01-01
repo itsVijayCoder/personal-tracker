@@ -21,6 +21,7 @@ import type { DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 import {
   againstLastMonth,
+  budgetTone,
   howPaid,
   type ListedAccount,
   mayBeUsual,
@@ -30,10 +31,11 @@ import {
 } from "../domain"
 import { iconOf } from "./account-type"
 import { Balance } from "./balance"
+import { asAdded } from "./as-added"
+import { useBudgetWords } from "./budget-words"
 import { moreOrLess } from "./change-text"
 import { EntryRow } from "./entry-row"
 import { EntryRows } from "./entry-rows"
-import { RepeatingLink } from "./repeating-link"
 import { useSettled } from "./use-settled"
 import { WithLists } from "./with-lists"
 
@@ -60,9 +62,6 @@ export function SpendingLists({ view, chosen, onWhole }: SpendingListsProps) {
             ) : (
               <Biggest {...{ view, lists }} />
             )}
-            <div className="mt-3.5">
-              <RepeatingLink />
-            </div>
             <div className="wide:grid wide:grid-cols-2 wide:gap-x-8.5">
               <div className="min-w-0">
                 <WhereItWent {...{ view, lists }} />
@@ -190,19 +189,29 @@ function Biggest({ view: { month, today, biggest }, lists }: PartProps) {
 }
 
 /** Main categories, the largest first. More can come back in one than was spent on it. */
-function WhereItWent({ view: { month, totals, after }, lists }: PartProps) {
+function WhereItWent({ view: { month, trackingSince, totals, after }, lists }: PartProps) {
+  const words = useBudgetWords()
+  const known = asAdded(month, trackingSince)
   const rows = totals.byCategory
     .filter(({ amount }) => amount !== 0)
-    .map(({ id, amount }) => {
+    .map(({ id, amount, largestBill }) => {
       const category = lists.categories.find((one) => one.id === id)
+      // Nobody knows what the budget of an older month was.
+      const budget = after === null && category?.hidden === false ? category.budget : null
+      const tone = budget === null ? "plain" : budgetTone(budget, amount, largestBill)
       return {
-        ...{ id: id ?? "none", amount },
+        ...{ id: id ?? "none", amount, icon: category?.icon ?? "other" },
         // What has no category has no page either.
-        ...(category !== undefined && {
-          href: `/money/category?id=${category.id}${after === null ? "" : `&month=${month.start}`}`,
-        }),
-        name: category?.name ?? "No category",
-        icon: category?.icon ?? "other",
+        row: {
+          ...(category !== undefined && {
+            href: `/money/category?id=${category.id}${after === null ? "" : `&month=${month.start}`}`,
+          }),
+          title: category?.name ?? "No category",
+          ...(budget !== null && {
+            used: { value: amount, max: budget, tone },
+            note: `${words(budget, amount, tone)}${known}`,
+          }),
+        },
       }
     })
   return (
@@ -221,13 +230,8 @@ function WhereItWent({ view: { month, totals, after }, lists }: PartProps) {
           </Quiet>
         ) : (
           <ShowMore items={rows} first={4}>
-            {({ name, icon, amount, href }) => (
-              <ListRow
-                {...(href !== undefined && { href })}
-                lead={<RowMark name={icon} />}
-                title={name}
-                value={<Amount value={amount} />}
-              />
+            {({ icon, amount, row }) => (
+              <ListRow {...row} lead={<RowMark name={icon} />} value={<Amount value={amount} />} />
             )}
           </ShowMore>
         )}

@@ -1,19 +1,27 @@
-import { behaviourOf, billOfDay, type Entry, type MoneyLists } from "@/modules/money/domain"
+import {
+  behaviourOf,
+  billOfDay,
+  type Entry,
+  isBetweenLoans,
+  type MoneyLists,
+  movesAlike,
+} from "@/modules/money/domain"
 import {
   everyText,
   type MoneySnapshot,
   safeToSpend,
+  sidesIn,
   type SaveItemInput,
   withEntry,
   withItem,
 } from "@/modules/timeline/domain"
 import type { Paise } from "@/shared/money"
-import { type Draft, mayPlan } from "./draft"
+import { type Draft, isPlanned, mayPlan } from "./draft"
 import { billsOn, toPay } from "./bill-offers"
 import { billAfter, letsGo } from "./let-go"
 import type { Answered } from "./match-items"
 import { askedOf, entryIn, withPaid } from "./offers"
-import { isPlanned, toItem } from "./planned"
+import { toItem } from "./planned"
 import type { Say } from "./say"
 
 type Write = Say["amount"]
@@ -48,6 +56,19 @@ function meaningOf(entry: Entry, { accounts }: MoneySnapshot, write: Write): str
   if (to.account.holder === "person") return betweenYou(to.account.name, to.balance, write)
   if (from.account.holder === "person") return betweenYou(from.account.name, from.balance, write)
   return behaviourOf(to.account.behaviour).whenReached(write(Math.max(0, -to.balance)))
+}
+
+/** What is still planned to be paid back, the way that an entry pays some of it. */
+function staysPlanned(entry: Entry, after: MoneySnapshot, { amount: write, day }: Say) {
+  const { isPerson } = sidesIn(after)
+  const plans = after.items
+    .flatMap(({ item }) => (item.since === null || item.amount === 0 ? [] : [item]))
+    .filter((item) => movesAlike(entry, { ...item, kind: item.entryKind }, isPerson))
+  const days = plans.map(({ startsOn }) => startsOn).toSorted()
+  const [next] = days
+  if (next === undefined) return null
+  const all = write(plans.reduce((sum, { amount }) => sum + amount, 0))
+  return `${all} stays planned${days.length > 1 ? ", next" : ""} for ${day(next)}.`
 }
 
 /** Whether a new entry takes more from an account than there is in it. */
@@ -87,26 +108,35 @@ function whenAhead({ rule, startsOn, trialEnds }: SaveItemInput, day: Say["day"]
 }
 
 /**
- * A loan that was closed, and that a change of an entry opens again as something is owed on it. Its
- * payment comes back with it, from a day that only the server knows.
+ * What a change of an entry does to a loan on which something is owed after all: one that was closed
+ * is open again, and a payment that was stopped goes on. From which day only the server knows.
  */
-const loanBack = ({ accounts }: MoneyLists, after: MoneySnapshot) =>
-  accounts.find(
-    ({ id, closed, loan }) =>
-      closed &&
-      loan !== null &&
-      after.accounts.some(({ account, balance }) => account.id === id && balance !== 0),
-  )
+function loanBack(
+  { accounts }: MoneyLists,
+  { before, after }: Record<"before" | "after", MoneySnapshot>,
+  { entry, editing }: { entry: Entry; editing: Entry | null },
+): string | null {
+  const balanceIn = (facts: MoneySnapshot, id: string) =>
+    facts.accounts.find(({ account }) => account.id === id)?.balance ?? 0
+  // What a loan gives anew is no correction. What pays it can take the place of more, taken as paid.
+  const sides = [editing?.accountId, editing?.toAccountId, entry.toAccountId]
+  const back = accounts.find(({ id, closed, loan, payment }) => {
+    if (loan === null || !sides.includes(id)) return false
+    const now = balanceIn(after, id)
+    return closed ? now !== 0 : payment?.stopped === true && now < 0 && now < balanceIn(before, id)
+  })
+  return back === undefined ? null : `${back.name} is ${back.closed ? "open" : "paid"} again.`
+}
 
 /** The snapshot with what an item will do, as if nothing else came of it. */
-const withPlan = (snapshot: MoneySnapshot, item: SaveItemInput) =>
-  withItem(snapshot, { ...item, seriesId: item.id, goalId: null, endsOn: null })
+const withPlan = (snapshot: MoneySnapshot, item: ReturnType<typeof toItem>) =>
+  withItem(snapshot, { ...item, seriesId: item.id, goalId: item.goalId ?? null, endsOn: null })
 
 /**
  * What an entry will do, in a sentence or two, before it is saved: what it means, and what is safe
  * to spend then. Of an entry that is changed, only the change. When it stops paying something, what
- * is safe depends on what becomes of that, which is asked last. The same when it opens a loan again
- * that was closed. Empty while something is missing, or
+ * is safe depends on what becomes of that, which is asked last. The same when a loan that was
+ * closed is open again, or one whose payment was stopped is paid again. Empty while something is missing, or
  * not known.
  */
 export function effectText(
@@ -124,6 +154,7 @@ export function effectText(
   const { editing, date, repeat } = draft
   const isAhead = date > snapshot.today
   if (isAhead && !mayPlan(draft)) return ""
+  if (isPlanned(draft, snapshot.today) && isBetweenLoans(draft, lists.accounts)) return ""
 
   const { isAsking, match, paysBill, bills, answered } = askedOf(draft, snapshot)
   if (answered !== null) return answeredWords[answered]
@@ -144,9 +175,9 @@ export function effectText(
     const depends = `Safe to spend depends on what you say about ${stopped.name}.`
     return meaning === null ? depends : `${meaning} ${depends}`
   }
-  const back = loanBack(lists, after)
-  if (back !== undefined) {
-    const depends = `${back.name} is open again. Safe to spend depends on its next payment.`
+  const back = loanBack(lists, { before: snapshot, after }, { entry, editing })
+  if (back !== null) {
+    const depends = `${back} Safe to spend depends on its next payment.`
     return meaning === null ? depends : `${meaning} ${depends}`
   }
   const same = meaning === null ? "Safe to spend stays the same." : null
@@ -154,12 +185,15 @@ export function effectText(
     editing === null && !isAhead ? tooLittleIn(entry, [snapshot, after], write) : null,
     item !== null && isAhead ? whenAhead(item, day) : null,
     meaning,
+    isAhead ? null : staysPlanned(entry, after, say),
     billBefore === "" ? null : `${billBefore}.`,
     // Below zero it stays ₹0, which is not the same when more is missing.
     before.raw === now.raw ? same : `Safe to spend: ${write(now.amount)}.`,
-    item !== null && repeat !== null && !isAhead
-      ? `Repeats ${everyText(item.rule) ?? ""}, next on ${day(item.startsOn)}.`
-      : null,
+    item === null || isAhead
+      ? null
+      : repeat === null
+        ? `${item.name} on ${day(item.startsOn)}.`
+        : `Repeats ${everyText(item.rule) ?? ""}, next on ${day(item.startsOn)}.`,
   ]
   return parts.filter((part) => part !== null).join(" ")
 }

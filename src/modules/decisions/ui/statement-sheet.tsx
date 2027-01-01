@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { useAnswer } from "@/client/use-answer"
+import type { Asker } from "@/client/use-change"
 import { AmountInput } from "@/components/patterns/amount-input"
 import { CheckRow } from "@/components/patterns/check-row"
 import { FormField } from "@/components/patterns/form-field"
@@ -12,7 +13,8 @@ import { TryAgain } from "@/components/patterns/try-again"
 import type { Sheet } from "@/components/patterns/use-sheet"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
 import { dateText, shortDayText } from "@/components/text/day"
-import { moneyContracts } from "@/modules/money/domain"
+import { moneyContracts, type StatementInput } from "@/modules/money/domain"
+import { AskingGoals, HeldWords, saveWords, useHeld } from "@/modules/money/ui"
 import type { DateKey } from "@/shared/date"
 import { readAmount } from "@/shared/money"
 import { type Act, act, type Opening } from "../domain"
@@ -28,7 +30,7 @@ interface StatementSheetProps {
   sheet: Sheet<AboutStatement>
   about: AboutStatement
   today: DateKey
-  onSave: (key: string, act: Act) => void
+  onSave: (key: string, act: Act, asker: Asker) => void
 }
 
 /** Takes the amount of the real statement, and asks which late charges are not on it. */
@@ -49,6 +51,16 @@ export function StatementSheet({ sheet, about, today, onSave }: StatementSheetPr
     nextBill: isLower ? notOnIt : [],
     onlyFirst: true,
   })
+  // It can be asked then which goal the payment came from, and what is typed here is still right.
+  const held = useHeld<StatementInput>({
+    mutate: (input, asker = {}) => {
+      onSave(key, act(confirmStatement, input, `${name} bill saved`), asker)
+    },
+    open: sheet.open,
+    onStored: () => {
+      sheet.onOpenChange(false)
+    },
+  })
   const problem = hasTried ? error?.issues[0]?.message : undefined
 
   return (
@@ -59,19 +71,29 @@ export function StatementSheet({ sheet, about, today, onSave }: StatementSheetPr
       description={`The app counted ${write(counted)} up to ${dateText(statementDate, today)}.`}
     >
       <SheetForm
-        save="Save"
+        save={saveWords(held, "Save")}
+        isHeld={held.isHeld}
         onSave={() => {
+          if (held.isHeld) {
+            held.sendAgain()
+            return
+          }
           setTried(true)
           if (data === undefined || (isLower && late.is !== "there")) return
-          onSave(key, act(confirmStatement, data, `${name} bill saved`))
-          sheet.onOpenChange(false)
+          held.send(data)
         }}
       >
         <FormField
           label="Amount on your statement"
           {...(problem !== undefined && { error: problem })}
         >
-          <AmountInput typed={typed} onType={setTyped} />
+          <AmountInput
+            typed={typed}
+            onType={(text) => {
+              setTyped(text)
+              held.forget()
+            }}
+          />
         </FormField>
         {isLower &&
           (late.is === "loading" ? (
@@ -94,13 +116,16 @@ export function StatementSheet({ sheet, about, today, onSave }: StatementSheetPr
                       setNotOnIt((before) =>
                         isOn ? before.filter((one) => one !== id) : [...before, id],
                       )
+                      held.forget()
                     }}
                   />
                 ))}
               </fieldset>
             )
           ))}
+        <HeldWords held={held} />
       </SheetForm>
+      <AskingGoals isOpen={sheet.open} />
     </ResponsiveSheet>
   )
 }

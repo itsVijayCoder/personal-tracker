@@ -3,9 +3,9 @@ import { everyText, type MoneySnapshot } from "@/modules/timeline/domain"
 import { invariant } from "@/shared/invariant"
 import { billAfter } from "./let-go"
 import { askedOf, entryIn, withPaid } from "./offers"
-import type { Draft } from "./draft"
+import { type Draft, isPlanned } from "./draft"
 import { amountOf } from "./keypad"
-import { isPlanned, toItem } from "./planned"
+import { toItem } from "./planned"
 import type { Say } from "./say"
 
 /** What became of an entry, once it is stored. */
@@ -31,7 +31,10 @@ export function savedText(
   }
   const { name, rule, startsOn, entry } = toItem(draft, lists, today)
   const every = everyText(rule)
-  if (entry !== undefined) return `${ofEntry(draft, lists, amount)}. Repeats ${every ?? ""}`
+  if (entry !== undefined) {
+    const then = every === null ? `${name} on ${day(startsOn)}` : `Repeats ${every}`
+    return `${ofEntry(draft, lists, amount)}. ${then}`
+  }
   return `${name} added for ${day(startsOn)}${every === null ? "" : `, then ${every}`}`
 }
 

@@ -1,10 +1,11 @@
 import {
   makeAssumeBills,
   makeCheckBalance,
+  makeCorrectGoals,
   makeCloseAccount,
   makeConfirmStatement,
+  makeEndGoal,
   makeEndItem,
-  makeFollow,
   makeGetAccount,
   makeGetCategory,
   makeGetEntries,
@@ -21,14 +22,21 @@ import {
   makeRemoveType,
   makeReopenAccount,
   makeReopenBill,
+  makeReopenGoal,
   makeReorder,
   makeSaveAccount,
+  makeSaveBudget,
   makeSaveCategory,
   makeSaveEntry,
+  makeSaveGoal,
   makeSaveItem,
   makeSavePerson,
   makeSaveType,
   makeSettle,
+  makeSettlePerson,
+  makeSaveLoanPlan,
+  makeEndLoanPayment,
+  makeMoveToLoan,
   makeShowCategory,
   makeStatements,
   type MoneyReader,
@@ -41,6 +49,7 @@ import { makeGetHome, makeGetMoneySnapshot } from "../../src/modules/timeline/ap
 import type { AnyRows, Committer } from "../../src/shared/commit"
 import type { UseCase } from "../../src/shared/use-case"
 import { contextOf } from "../helpers/context"
+import { inNoOrder } from "./in-no-order"
 import { memoryMoneyReader } from "./money"
 import { memoryChangeReader } from "./settings"
 import { memoryDecisionReader } from "./decisions"
@@ -90,9 +99,18 @@ export function appOn(ports: Ports) {
     reorder: asked(makeReorder(ports)),
     saveType: asked(makeSaveType(ports)),
     removeType: asked(makeRemoveType(ports)),
+    saveGoal: asked(makeSaveGoal(ports)),
+    endGoal: asked(makeEndGoal(ports)),
+    reopenGoal: asked(makeReopenGoal(ports)),
+    correctGoals: asked(makeCorrectGoals(ports)),
+    saveBudget: asked(makeSaveBudget(ports)),
     saveCategory: asked(makeSaveCategory(ports)),
     removeCategory: asked(makeRemoveCategory(ports)),
     savePerson: asked(makeSavePerson(ports)),
+    settlePerson: asked(makeSettlePerson(ports)),
+    saveLoanPlan: asked(makeSaveLoanPlan(ports)),
+    moveToLoan: asked(makeMoveToLoan(ports)),
+    endLoanPayment: asked(makeEndLoanPayment(ports)),
     saveEntry: asked(makeSaveEntry(ports)),
     removeEntry: asked(makeRemoveEntry(ports)),
     checkBalance: asked(makeCheckBalance(ports)),
@@ -109,12 +127,7 @@ export function appOn(ports: Ports) {
     endItem: asked(makeEndItem(ports)),
     showCategory: asked(makeShowCategory(ports)),
     undo: async ({ changeId }: { changeId: string | null }) =>
-      asked(
-        makeUndoChange({
-          ...{ changes: ports.changes, commit: ports.undoCommit },
-          follow: makeFollow(ports),
-        }),
-      )({
+      asked(makeUndoChange({ changes: ports.changes, commit: ports.undoCommit }))({
         changeId: changeId ?? "",
       }),
   }
@@ -123,12 +136,13 @@ export type MoneyApp = ReturnType<typeof appOn>
 
 export const openMoney = (start: Start): Promise<MoneyApp> => {
   const world = openMemory(start)
+  const memory = inNoOrder(world.memory)
   return Promise.resolve(
     appOn({
       ...world,
-      money: memoryMoneyReader(world.memory),
-      changes: memoryChangeReader(world.memory),
-      decisions: memoryDecisionReader(world.memory),
+      money: memoryMoneyReader(memory),
+      changes: memoryChangeReader(memory),
+      decisions: memoryDecisionReader(memory),
       undoCommit: world.memory,
     }),
   )

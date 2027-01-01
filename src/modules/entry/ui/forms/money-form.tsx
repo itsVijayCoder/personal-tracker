@@ -28,13 +28,17 @@ import {
   missing,
   newDraft,
   reduceDraft,
+  withoutBack,
+  tooMuchPlanned,
   withDebt,
+  withGoal,
 } from "../../domain"
 import { kinds } from "../kinds"
 import { useSendEntry } from "../use-send-entry"
 import { BeforeCheck } from "./before-check"
 import { Categories } from "./categories"
 import { LetGoSheet } from "./let-go-sheet"
+import { mayComeBack } from "./back-on"
 import { Panels, type PanelState } from "./panels"
 import { Pays } from "./pays"
 import { Transfer } from "./transfer"
@@ -85,21 +89,27 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
   const { open: isOpen, draft: now, mode, saving, unanswered, said } = useEntryScreen()
   const [id] = useState(newId)
   // What was sent stays as it was until an answer says what became of it.
-  const withDebtNow = (draft: Draft) =>
-    saving || unanswered !== null
-      ? draft
-      : withDebt(draft, isOld || mayChange || isUnknown ? null : { lists, snapshot })
+  const filledIn = (draft: Draft) => {
+    if (saving || unanswered !== null) return draft
+    const figures = isOld || mayChange || isUnknown ? null : { lists, snapshot }
+    return withoutBack(withGoal(withDebt(draft, figures), { lists, snapshot }), lists)
+  }
   // While the sheet goes away, it still shows what was on it.
   const [last, setLast] = useState({ of: now, shown: now })
-  const followed = now && withDebtNow(now)
-  const isNew = now !== last.of || followed?.keypad.written !== last.shown?.keypad.written
+  const followed = now && filledIn(now)
+  const isNew =
+    now !== last.of ||
+    followed?.keypad.written !== last.shown?.keypad.written ||
+    followed?.goalId !== last.shown?.goalId
   if (isOpen && isNew) setLast({ of: now, shown: followed })
   const draft = (isOpen ? followed : last.shown) ?? newDraft({ id, mode, today }, lists)
   const [open, setOpen] = useState<PanelState["open"]>(null)
   const [typedDay, setTypedDay] = useState<string>()
+  const [typedBack, setTypedBack] = useState<string>()
   const panel: PanelState = {
     ...{ open, setOpen, space: useId() },
     day: { typed: typedDay, onType: setTypedDay },
+    back: { typed: typedBack, onType: setTypedBack },
   }
   const { hidden } = usePreferences()
   const write = useWriteAmount()
@@ -115,7 +125,7 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
     useEntryScreen.setState((now) =>
       now.saving
         ? now
-        : { draft: reduceDraft(withDebtNow(now.draft ?? draft), action, lists), said: null },
+        : { draft: reduceDraft(filledIn(now.draft ?? draft), action, lists), said: null },
     )
   }
   const focusAmount = () => {
@@ -130,10 +140,13 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
   }, [])
 
   // A day that is half-typed would be saved as the one before it.
-  const isDayOpen = open?.id === "when" && typedDay !== undefined
+  const isDayOpen =
+    (open?.id === "when" && typedDay !== undefined) ||
+    (open?.id === "back" && typedBack !== undefined && mayComeBack(draft, lists, today) !== null)
   const asked = askedOf(draft, snapshot)
   const need =
     missing(draft, lists, today) ??
+    (unanswered === null ? tooMuchPlanned(draft, { lists, snapshot }, write) : null) ??
     (isDayOpen ? "Choose a day" : asked.isAsking ? "Say what it pays" : null) ??
     // Of what was sent, the last try has to be asked about first.
     (asked.answered !== null && asked.answered !== "stored" && unanswered === null
@@ -173,6 +186,8 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
   const { amount } = amountOf(draft.keypad)
   // What somebody types they see. What the app fills in is as private as where it came from.
   const isConcealed = hidden && draft.filled
+  // What was said with amounts in it goes with them.
+  const isTooOpen = hidden && said?.hidden === false
   const effect =
     unanswered !== null && !saving
       ? // The figures may include it already.
@@ -218,7 +233,7 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
           }}
           wrong={said?.wrong === true ? said.words : undefined}
         >
-          {said?.words ?? effect}
+          {said === null || isTooOpen ? effect : said.words}
         </AmountDisplay>
         <LineInput
           icon="edit"

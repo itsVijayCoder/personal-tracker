@@ -173,6 +173,7 @@ describe.each([
           },
         ],
         undone: false,
+        revision: context.revision + 1,
       },
     ])
   })

@@ -2,7 +2,7 @@
 
 import { cn } from "cn"
 import Link from "next/link"
-import type { ReactNode } from "react"
+import type { CSSProperties, ReactNode } from "react"
 import { MoreButton } from "./more-button"
 
 interface SkyHeaderProps {
@@ -15,10 +15,14 @@ interface SkyHeaderProps {
   children: ReactNode
   /** From edge to edge at the foot. Without one, what comes next stands a little into the sky. */
   chart?: ReactNode
+  /** From 0 for a clear sky to 1, where the figure says that money is tight. */
+  warmth?: number
 }
 
+const warmthOf = (warmth: number) => ({ "--warmth": warmth }) as CSSProperties
+
 /** The sky at the top of a place that has a figure and more than one page. */
-export function SkyHeader({ title, views, current, children, chart }: SkyHeaderProps) {
+export function SkyHeader({ title, views, current, children, chart, warmth }: SkyHeaderProps) {
   const open = views.findIndex(({ href }) => href === current)
   return (
     <header
@@ -28,7 +32,12 @@ export function SkyHeader({ title, views, current, children, chart }: SkyHeaderP
       )}
     >
       <title>{`${open > 0 ? views[open]?.name : title} · Personal tracker`}</title>
-      <div data-slot="sky" aria-hidden className="mark sky absolute inset-0 -z-10" />
+      <div
+        data-slot="sky"
+        aria-hidden
+        {...(warmth !== undefined && { style: warmthOf(warmth) })}
+        className="mark sky absolute inset-0 -z-10"
+      />
       <div className="pt-(--page-top) pr-(--page-right) pl-(--page-left)">
         <div className="mb-3 flex min-h-11 items-center gap-3">
           <h1 className="min-w-0 flex-1 font-display text-3xl wrap-anywhere">{title}</h1>

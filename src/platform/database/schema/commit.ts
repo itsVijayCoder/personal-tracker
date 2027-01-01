@@ -22,6 +22,8 @@ export const changes = sqliteTable("changes", {
   label: text().notNull(),
   list: text({ mode: "json" }).$type<readonly Change<AnyRows>[]>().notNull(),
   undone: integer({ mode: "boolean" }).notNull().default(false),
+  /** What the commit left. Null where it was stored before this was kept. */
+  revision: integer(),
 })
 
 /**

@@ -3,6 +3,7 @@ import type { Paise } from "@/shared/money"
 import {
   type BalanceCheck,
   behaviourOf,
+  changeOf,
   type CheckInput,
   type Entry,
   isGuess,
@@ -12,19 +13,32 @@ import {
   cappedBy,
   heldBy,
   momentIn,
+  type PassedDate,
   type PlannedRow,
   plannedRows,
   rowsShown,
   timePassed,
 } from "./check-rows"
+import { leftOfPlans, paymentsAfter, withPlans } from "./paying-back"
 import { type MoneySnapshot, waitKey } from "./snapshot"
-import { withBillReopened, withCheck, withEntry, withReopened } from "./with-entry"
+import { owedAfterToday, plannedUntil, sidesIn, takenBy } from "./movements"
+import { isFromPerson, openOccurrences } from "./open"
+import {
+  paidDate,
+  withBillReopened,
+  withCheck,
+  withEntry,
+  withReopened,
+  withSkipped,
+} from "./with-entry"
 
 /** What an answer stores, by the same means as anywhere else in the app. */
 export type CheckAct =
   /** A date of an item, a bill or a withdrawal, that had happened. */
   | { do: "pay"; entry: Entry; settles: { itemId: string; date: DateKey } | null }
   | { do: "reopen-date"; itemId: string; date: DateKey }
+  /** A payment of a loan on a day that is over, on which nothing was owed. */
+  | { do: "skip-date"; itemId: string; date: DateKey }
   | { do: "reopen-bill"; cardId: string; statementDate: DateKey }
   /** What was assumed for a bill is a payment like any other from now on, of just that much. */
   | { do: "keep"; cardId: string; entry: Entry }
@@ -94,6 +108,8 @@ function withAct(facts: MoneySnapshot, act: CheckAct): MoneySnapshot {
       })
     case "reopen-date":
       return withReopened(facts, act)
+    case "skip-date":
+      return withSkipped(facts, act)
     case "reopen-bill":
       return withBillReopened(facts, act)
     case "keep": {
@@ -104,6 +120,195 @@ function withAct(facts: MoneySnapshot, act: CheckAct): MoneySnapshot {
       })
     }
   }
+}
+
+type Naming = (key: string) => string
+
+/** What time has settled, stored as if the job had just run. */
+export const settledBy = (
+  { itemId, due: date, entry, waits }: PassedDate,
+  idFor: Naming,
+): CheckAct =>
+  waits
+    ? { do: "reopen-date", itemId, date }
+    : { do: "pay", settles: { itemId, date }, entry: { ...entry, id: idFor(entry.id) } }
+
+/**
+ * The dates of a loan that are over and still open. No figure counts on what a friend is to pay, so
+ * nothing can bring that back, and it can stay open.
+ */
+function openTo(facts: MoneySnapshot, loanId: string) {
+  const sides = sidesIn(facts)
+  return facts.items
+    .filter(({ item }) => item.toAccountId === loanId && !isFromPerson(item, sides))
+    .flatMap((state) => {
+      const { id: itemId, amount } = state.item
+      return openOccurrences(state, facts.today, facts.today)
+        .filter(({ due }) => due < facts.today)
+        .map(({ due, reopened }) => ({ itemId, date: due, amount, reopened }))
+    })
+}
+
+/** Those that took nothing, as nothing was owed then. What paid it may turn out not to have been made. */
+const foundNothing = (facts: MoneySnapshot, loanId: string) =>
+  openTo(facts, loanId).filter(
+    ({ date: due, amount, reopened: waits }) =>
+      takenBy(facts, { loanId, due, amount, waits }) === 0,
+  )
+
+/** A date of an item. */
+interface ItemDate {
+  itemId: string
+  date: DateKey
+}
+
+/** An entry that comes, or takes the place of the one that it was. */
+interface Given {
+  before: Entry | null
+  after: Entry | null
+  /** The date of an item that it pays. */
+  pays: ItemDate | null
+  /** The account of the item that it paid already. One that is long over is not among the facts. */
+  paidFrom?: string | undefined
+}
+
+/** The plans of an account to pay somebody back that go on, of which more is paid with `payments`. */
+function paidBack(
+  facts: MoneySnapshot,
+  accountId: string,
+  payments: MoneySnapshot["payments"],
+): readonly string[] {
+  const [before, after] = [leftOfPlans(facts), leftOfPlans({ ...facts, payments })]
+  return (
+    facts.items
+      // One with nothing left is over.
+      .filter(({ item }) => item.accountId === accountId && item.amount > 0)
+      .map(({ item }) => item.id)
+      .filter((id) => (after.get(id)?.paid ?? 0) > (before.get(id)?.paid ?? 0))
+  )
+}
+
+type TimePassed = ReturnType<typeof timePassed>
+
+/**
+ * Whether a payment takes more by `then` than by `now`: one that time has settled, one that is due by
+ * today, or one of the days ahead, which take what is owed on the loan after those.
+ */
+function takesMore(now: TimePassed, then: TimePassed, loanId: string): boolean {
+  const taken = ({ passed, facts }: TimePassed) =>
+    new Map([
+      ...passed.map(({ itemId, due, entry }) => [waitKey(itemId, due), entry.amount] as const),
+      ...plannedUntil(facts, facts.today).map(
+        ({ item, due, amount }) => [waitKey(item.id, due), amount] as const,
+      ),
+    ])
+  const owed = ({ facts }: TimePassed) => Math.max(0, owedAfterToday(facts).get(loanId) ?? 0)
+  const before = taken(now)
+  return (
+    [...taken(then)].some(([key, amount]) => amount > (before.get(key) ?? 0)) ||
+    owed(then) > owed(now)
+  )
+}
+
+const isOwnLoan = ({ accounts }: Pick<MoneySnapshot, "accounts">, id: string): boolean => {
+  const own = accounts.find(({ account }) => account.id === id)?.account
+  return own?.holder === "me" && own.loan !== null
+}
+
+/**
+ * What is stored before an entry, and the facts after it. What a loan was to give on a day that is
+ * over would be paid back by a payment that found nothing to pay then. The days ahead have never
+ * counted on that, so those are closed first, whichever day the entry has. All that time has settled
+ * for the loan is stored before them, as if the job had just run, or it would work with the entry as
+ * well. What was not planned is new, and then so is what it lets a payment take.
+ *
+ * To change an entry is to delete the old one and enter the new one, with the job in between. The
+ * server does just that for one that is given anew, and a screen asks here. But what the loan gave for
+ * the same plan already is what a payment that waits is to pay back. The days ahead count on that.
+ */
+export function beforeGiven(
+  snapshot: MoneySnapshot,
+  { before, after, pays, paidFrom = before?.accountId }: Given,
+  { now, idFor }: { now: number; idFor: Naming },
+): { acts: readonly CheckAct[]; snapshot: MoneySnapshot; isAnew: boolean } {
+  const nothing = { acts: [], snapshot, isAnew: false }
+  if (after === null) return nothing
+  const { accountId: loanId } = after
+  if (changeOf(after, loanId) >= 0 || !isOwnLoan(snapshot, loanId)) return nothing
+  const is = timePassed(snapshot, now)
+  const itemId = pays?.itemId ?? after.itemId
+  const settledIn = (facts: MoneySnapshot) => facts.items.find(({ item }) => item.id === itemId)
+  // What the app took as made for that date gives way to it, like the entry that it was before.
+  const paid = settledIn(is.facts)?.settlements.find(({ date }) => date === pays?.date)
+  const assumed = is.facts.assumed.find(({ id }) => id === paid?.transactionId)
+  const old = before?.id === assumed?.id ? null : before
+  const undone = old
+    ? timePassed(withEntry(is.facts, { before: old }), now)
+    : { facts: is.facts, passed: [] }
+  const facts = assumed ? withEntry(undone.facts, { before: assumed }) : undone.facts
+  const others = assumed ? withEntry(is.facts, { before: assumed }) : is.facts
+
+  const planned = settledIn(facts)
+  const from = planned?.item.accountId ?? (before?.itemId === itemId ? paidFrom : undefined)
+  /** What the loan was to give an entry for: a date of that item, or to pay somebody back. */
+  const plansOf = (id: string | null, payments: MoneySnapshot["payments"]) => [
+    ...(id !== null && id === itemId && from === loanId ? [id] : []),
+    ...paidBack(facts, loanId, payments),
+  ]
+  const paidThen = paymentsAfter(others, { ...(old && { before: old }), after })
+  const plans = plansOf(itemId, paidThen)
+  if (plans.length === 0) return nothing
+  // What the loan has given for it until now, and all as it is with that.
+  const [given, until] = assumed ? [assumed, undone.facts] : [old, is.facts]
+  const wasGiven =
+    given?.accountId === loanId &&
+    plansOf(given.itemId, until.payments).some((id) => plans.includes(id))
+
+  const paidOn = old && paidDate(is.facts.items, old)
+  const due = pays?.date ?? paidOn
+  const entered = withEntry(facts, {
+    after: { ...after, itemId: due ? itemId : null },
+    ...(due && { due }),
+  })
+  // An entry that is changed goes on paying the plans that it paid, not those of today.
+  const then = withPlans({ ...entered, payments: paidThen })
+  /** The dates on which the days ahead count, which share what the loan can take. */
+  const countedOn = (all: MoneySnapshot) =>
+    new Set(plannedUntil(all, all.today).map((move) => waitKey(move.item.id, move.due)))
+  const known = countedOn(wasGiven ? until : facts)
+  const asleep = openTo(facts, loanId).filter((one) => !known.has(waitKey(one.itemId, one.date)))
+  const closed: ItemDate[] = []
+  // One that is closed leaves its share to the next, which would find that instead.
+  for (;;) {
+    const counted = countedOn(closed.reduce(withSkipped, then))
+    const woken = asleep.find((one) => counted.has(waitKey(one.itemId, one.date)))
+    if (woken === undefined) break
+    closed.push(woken)
+  }
+  // The job works with an answer by itself as long as no payment takes more then. Stored first, those
+  // would keep what they take now, also where the loan gave less.
+  if (assumed && pays && old === null && closed.length === 0) {
+    const isStored = snapshot.assumed.some(({ id }) => id === assumed.id)
+    const answered = withEntry(isStored ? withEntry(snapshot, { before: assumed }) : snapshot, {
+      ...{ after: { ...after, itemId: pays.itemId }, due: pays.date },
+    })
+    const stored = { passed: is.passed, facts: then }
+    if (!takesMore(stored, timePassed(answered, now), loanId)) return nothing
+  }
+  const acts = [
+    ...[...is.passed, ...undone.passed]
+      // What nobody but a person can settle stays so, also when the entry pays the bill it is about.
+      .filter(({ entry, waits }) => waits || [entry.accountId, entry.toAccountId].includes(loanId))
+      .filter((one) => one.itemId !== pays?.itemId || one.due !== pays.date)
+      .map((one) => settledBy(one, idFor)),
+    ...closed.map(({ itemId: id, date }): CheckAct => ({
+      ...{ do: "skip-date", itemId: id, date },
+    })),
+  ]
+  // Another date of the same plan is something else too, and so is the same day of another plan.
+  const isSameDate = old?.itemId === itemId && due === paidOn
+  const isAnew = old !== null && !(wasGiven && (old.itemId === null || isSameDate))
+  return { acts, snapshot: acts.reduce(withAct, snapshot), isAnew }
 }
 
 /**
@@ -158,7 +363,7 @@ function cashShort({ accounts }: MoneySnapshot, accountId: string) {
 export function afterCheck(
   snapshot: MoneySnapshot,
   { accountId, amount, expected, rows, missedWithdrawal }: Asked,
-  known: { now: number; idFor: (key: string) => string },
+  known: { now: number; idFor: Naming },
 ): CheckOutcome | CheckProblem {
   const { today } = snapshot
   const now = momentIn(snapshot, known.now)
@@ -188,18 +393,30 @@ export function afterCheck(
     if (isToCard) believed = withAct(believed, payment(false))
   }
 
-  // What time has settled on this account is stored now. The job would work it out from the new
-  // figure, and take nothing for the last payment of a loan that is known to be cleared.
+  // All that time has settled is stored now, as if the job had just run. It would else work out what
+  // is left from the new figure and the answers: another payment of a loan or of a card bill.
   const said = new Set(answered.map(({ row }) => row.key))
-  for (const { itemId, due: date, entry } of passed) {
-    if (entry.accountId !== accountId && entry.toAccountId !== accountId) continue
-    if (said.has(waitKey(itemId, date))) continue
-    const act: CheckAct = {
-      ...{ do: "pay", settles: { itemId, date } },
-      entry: { ...entry, id: known.idFor(entry.id) },
-    }
+  for (const one of passed) {
+    if (said.has(waitKey(one.itemId, one.due))) continue
+    const act = settledBy(one, known.idFor)
     acts.push(act)
     stored = withAct(stored, act)
+  }
+
+  // What took nothing is open still, as nothing was owed then. From the new figure, or once another
+  // payment was not made, it would take that. What somebody opened again waits for a person, so only
+  // a new figure counts it as missed, or what the loan gave. Each for itself, as two that wait may
+  // both be paid.
+  const touched = new Set([accountId, ...answered.flatMap(({ row }) => row.otherId ?? [])])
+  const gave = new Set(answered.flatMap(({ row }) => (row.happened ? [] : row.entry.accountId)))
+  for (const loanId of touched) {
+    for (const { itemId, date, reopened } of foundNothing(before, loanId)) {
+      if (said.has(waitKey(itemId, date))) continue
+      if (reopened && loanId !== accountId && !gave.has(loanId)) continue
+      const act: CheckAct = { do: "skip-date", itemId, date }
+      acts.push(act)
+      stored = withAct(stored, act)
+    }
   }
 
   for (const { row, beforeOther } of answered) {
@@ -210,7 +427,8 @@ export function afterCheck(
     } else if (row.happened) take({ do: "reopen-date", itemId: id, date })
     else {
       const entry = cappedBy(unchecked, row.entry)
-      if (entry.amount > 0) pay(entry, { beforeOther, settles: { itemId: id, date } })
+      const settles = entry.itemId === null ? null : { itemId: id, date }
+      if (entry.amount > 0) pay(entry, { beforeOther, settles })
     }
   }
   pinned({ before, believed, answered: unchecked }, said).forEach((act) => {

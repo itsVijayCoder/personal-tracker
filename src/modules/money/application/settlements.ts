@@ -1,19 +1,23 @@
 import {
   isPastSettled,
+  occurrences,
+  type PayingBack,
   type Settlement,
   type StoredItem,
   type StoredSettlement,
 } from "@/modules/timeline/domain"
 import type { Change } from "@/shared/commit"
+import { addDays } from "@/shared/date"
 import { AppError } from "@/shared/errors"
 import { invariant } from "@/shared/invariant"
 import type { Context } from "@/shared/use-case"
 import { type BillAnswer, type EntryInput, paysTheSame } from "../domain"
+import { itemsOnNewDays } from "./after"
 import { stateOf } from "./items"
 import type { KnownEntry, MoneyRows, StoredLists } from "./ports"
-import { newRow } from "./rows"
+import { isPersonIn, newRow } from "./rows"
 
-type When = Pick<Context, "now" | "today">
+type When = Pick<Context, "today">
 
 /** Says what became of one date of an item, whether or not something was known of it before. */
 export function settlementChange(
@@ -21,9 +25,9 @@ export function settlementChange(
   item: StoredItem,
   before: StoredSettlement | null,
   settled: Omit<Settlement, "itemId">,
-  { now, today }: When,
+  { today }: When,
 ): Change<MoneyRows> {
-  const pastSettled = isPastSettled(stateOf(stored, item, today), settled.date, now)
+  const pastSettled = isPastSettled(stateOf(stored, item, today), settled.date)
   return before === null
     ? {
         op: "insert",
@@ -33,23 +37,63 @@ export function settlementChange(
     : { op: "update", table: "settlements", before, after: { ...before, ...settled, pastSettled } }
 }
 
+/** What was said of the dates of an item and of those that it was before. */
+export const saidInSeries = (
+  { items, settlements }: Pick<StoredLists, "items" | "settlements">,
+  seriesId: string,
+): StoredSettlement[] => {
+  const series = new Set(items.flatMap((one) => (one.seriesId === seriesId ? [one.id] : [])))
+  return settlements.filter(({ itemId }) => series.has(itemId))
+}
+
 /**
- * What somebody said of dates that go to another item, as the one before it ends, or to other days of
- * the same: that they have not gone out yet. Without it time would settle them after all. Whether
- * anything is open before them there, nobody knows any more.
+ * Some changes of items, with what somebody said of a date: that it has not gone out yet. It belongs
+ * to whichever item of the series has that date now, or time would settle it there after all. Whether
+ * anything is open before it there, nobody knows any more. What pays somebody back has no such dates.
  */
-export const reopenedWith = (
-  { settlements }: Pick<StoredLists, "settlements">,
-  ended: Pick<StoredItem, "id">,
-  started: Pick<StoredItem, "id" | "startsOn">,
-): Change<MoneyRows>[] =>
-  settlements
-    .filter(({ itemId, result }) => itemId === ended.id && result === "reopened")
-    .filter(({ date }) => date >= started.startsOn)
-    .map((before) => ({
-      ...{ op: "update", table: "settlements", before },
-      after: { ...before, itemId: started.id, pastSettled: false },
-    }))
+export const withWaiting = (
+  stored: Pick<StoredLists, "items" | "settlements">,
+  changes: readonly Change<MoneyRows>[],
+): Change<MoneyRows>[] => [
+  ...changes,
+  ...itemsOnNewDays(changes)
+    .filter(({ since }) => since === null)
+    .flatMap((item) =>
+      saidInSeries(stored, item.seriesId)
+        .filter(({ result }) => result === "reopened")
+        .filter(({ itemId, date, pastSettled }) =>
+          itemId === item.id ? pastSettled : occurrences(item, date, date).length > 0,
+        )
+        .map((before): Change<MoneyRows> => {
+          const after = { ...before, itemId: item.id, pastSettled: false }
+          return { op: "update", table: "settlements", before, after }
+        }),
+    ),
+]
+
+/** Nothing of it is due any more, also not on the days that are over. */
+export function endWholly(
+  stored: StoredLists,
+  row: StoredItem,
+  { waiting, next }: Pick<PayingBack, "waiting" | "next">,
+  when: When,
+): Change<MoneyRows>[] {
+  const known = stored.settlements.filter(({ itemId }) => itemId === row.id)
+  const skipped = waiting.map((date) => {
+    const before = known.find((one) => one.date === date) ?? null
+    const settled = { date, result: "skipped", transactionId: null } as const
+    return settlementChange(stored, row, before, settled, when)
+  })
+  if (next === null) return skipped
+  // One that has no past at all is deleted, as when somebody ends it by hand.
+  const hasPast = known.length > 0 || waiting.length > 0 || row.startsOn <= when.today
+  return [
+    ...skipped,
+    hasPast
+      ? { op: "update", table: "items", before: row, after: { ...row, endsOn: addDays(next, -1) } }
+      : { op: "delete", table: "items", before: row },
+  ]
+}
 
 /** What becomes of the bill that an entry paid and pays no more. Nothing when it paid none. */
 export function letGo(
@@ -80,10 +124,10 @@ export function letGo(
 export function turned(
   stored: StoredLists,
   known: KnownEntry | null,
-  { bill, ...after }: Pick<EntryInput, "kind" | "toAccountId" | "bill">,
+  { bill, ...after }: Pick<EntryInput, "kind" | "accountId" | "toAccountId" | "bill">,
   when: When,
 ): Change<MoneyRows>[] {
-  if (known?.settlement && paysTheSame(known.row, after)) {
+  if (known?.settlement && paysTheSame(known.row, after, isPersonIn(stored))) {
     throw new AppError("rule", "This entry pays something else already.")
   }
   return letGo(stored, known, bill, when)

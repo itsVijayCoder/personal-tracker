@@ -40,6 +40,9 @@ describe.each(moneyWorlds)("the lists in %s", (_, open) => {
       words: [],
       payAccountId: null,
       incomeAccountId: null,
+      monthlyBudget: null,
+      goals: [],
+      setAside: { total: 0, free: 0, over: 0 },
     })
   })
 

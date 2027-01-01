@@ -1,7 +1,6 @@
 import { env } from "cloudflare:workers"
 import { beforeAll, describe, expect, it, vi } from "vitest"
 import { makeGetHistory, makeGetMonth } from "../../src/modules/money/application"
-import type { MonthTotals } from "../../src/modules/money/domain"
 import { makeMoneyReader } from "../../src/modules/money/infrastructure"
 import {
   accountRow,
@@ -20,6 +19,7 @@ import {
 import { settingsRow } from "../fixtures/settings"
 import { contextOf } from "../helpers/context"
 import type { Start } from "../memory/world"
+import { inAnyOrder } from "../months/in-any-order"
 import { monthSets } from "../months/month-sets"
 import { plainHistory, plainMonth } from "../months/plain-months"
 import { homeSets } from "./home-sets"
@@ -32,15 +32,6 @@ const context = contextOf({ today })
 
 // Another one in every run. A failure names it, so that it can be put here to look for the cause.
 const seed = Math.floor(Math.random() * 2 ** 31)
-
-const byId = <T extends { id: string | null }>(all: readonly T[]): T[] =>
-  all.toSorted((a, b) => ((a.id ?? "") < (b.id ?? "") ? -1 : 1))
-/** The same amounts, whatever comes first of those that are as large. */
-const inAnyOrder = ({ byCategory, byAccount, ...rest }: MonthTotals) => ({
-  ...rest,
-  byCategory: byId(byCategory).map((one) => ({ ...one, parts: byId(one.parts) })),
-  byAccount: byId(byAccount),
-})
 
 describe.each(moneyWorlds)("the months in %s", (_, open) => {
   const own: Start = {

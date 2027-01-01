@@ -1,8 +1,11 @@
 import * as z from "zod"
 import {
   amountInput,
+  amountLimits,
+  asksGoals,
   entryInput,
   entryProblems,
+  isBetweenLoans,
   type MoneyLists,
   nameInput,
 } from "@/modules/money/domain"
@@ -45,8 +48,13 @@ export const itemInput = z
     /** Where a transfer arrives. Null for everything else. */
     toAccountId: id.nullable(),
     name: nameInput,
-    amount: amountInput("Enter an amount."),
+    /** Left out, it stays what was said before, also when a part of it is paid by now. */
+    amount: amountInput("Enter an amount.").optional(),
+    /** What was left of a plan on the screen that leaves out the amount. A few paise can be. */
+    shown: z.int().min(1).max(amountLimits.most).optional(),
     categoryId: id.nullable(),
+    /** The goal that each of its entries is for. Left out, it stays what it was. */
+    goalId: id.nullable().optional(),
     rule,
     /** The next day on which it happens. A change holds from there on. */
     startsOn: dateKey,
@@ -72,11 +80,20 @@ export const itemInput = z
     (one) => !("day" in one.rule) || addMonths(one.startsOn, 0, one.rule.day) === one.startsOn,
     { path: ["startsOn"], error: "This is not one of its days." },
   )
+  .refine(({ version, amount }) => version > 0 || amount !== undefined, {
+    path: ["amount"],
+    error: "Enter an amount.",
+  })
 export type ItemInput = z.infer<typeof itemInput>
 
 /** The same, with the entry that it repeats, which is new like the item itself. */
 export const saveItemInput = itemInput
-  .safeExtend({ entry: entryInput.optional() })
+  .safeExtend({
+    entry: entryInput.optional(),
+    /** Of something new for a day to come: whose whole amount this is, as for an entry. */
+    fills: id.optional(),
+    ...asksGoals,
+  })
   .refine(({ version, entry }) => entry === undefined || (version === 0 && entry.version === 0), {
     path: ["entry"],
     error: "Only something new comes with its first entry.",
@@ -89,28 +106,32 @@ export const lastDayAhead = (today: DateKey): DateKey => addMonths(today, 120)
 /** What is wrong with it in the lists as they are now, for the form and the server alike. */
 export function itemProblems(
   input: ItemInput,
-  lists: Pick<MoneyLists, "accounts" | "people" | "categories">,
+  lists: Pick<MoneyLists, "accounts" | "people" | "categories" | "goals">,
   { before, today }: { before: Item | null; today: DateKey },
-): Partial<Record<"startsOn" | "accountId" | "toAccountId" | "categoryId", string>> {
-  const { entryKind: kind, accountId, toAccountId, categoryId, startsOn } = input
+): Partial<Record<"startsOn" | "accountId" | "toAccountId" | "categoryId" | "goalId", string>> {
+  const { entryKind: kind, accountId, toAccountId, categoryId, goalId, startsOn } = input
   // The same rules as for the entries that it will make.
-  const entry = { kind, accountId, toAccountId, categoryId, date: today }
+  const entry = { kind, accountId, toAccountId, categoryId, goalId, date: today }
   const {
     accountId: from,
     toAccountId: to,
     categoryId: category,
+    goalId: goal,
   } = entryProblems(entry, lists, {
     before,
     today,
   })
+  const between = isBetweenLoans(input, lists.accounts)
+    ? "Money between two loans is recorded on the day it moves."
+    : undefined
   const problems = {
     startsOn:
-      startsOn < today
+      startsOn < today && (before?.since == null || startsOn !== before.startsOn)
         ? "This day is over. Choose today or a day to come."
         : startsOn > lastDayAhead(today)
           ? "Choose a day within the next ten years."
           : undefined,
-    ...{ accountId: from, toAccountId: to, categoryId: category },
+    ...{ accountId: from, toAccountId: to ?? between, categoryId: category, goalId: goal },
   }
   return Object.fromEntries(Object.entries(problems).filter(([, problem]) => problem !== undefined))
 }

@@ -1,5 +1,5 @@
 import { type Entry, paysTheSame } from "@/modules/money/domain"
-import { type MoneySnapshot, withEntry } from "@/modules/timeline/domain"
+import { type MoneySnapshot, sidesIn, withEntry } from "@/modules/timeline/domain"
 import { billsOn } from "./bill-offers"
 import { type Draft, goalOf, kindOf } from "./draft"
 import type { Say } from "./say"
@@ -10,13 +10,17 @@ import type { Say } from "./say"
  */
 export function letsGo(
   draft: Draft,
-  { items }: Pick<MoneySnapshot, "items">,
+  snapshot: Pick<MoneySnapshot, "accounts" | "items">,
   { isDeleted }: { isDeleted: boolean },
 ): { name: string; isIncome: boolean } | null {
-  const { editing } = draft
+  const { items } = snapshot
+  const { editing, accountId } = draft
   if (editing === null || editing.itemId === null) return null
-  const after = { kind: kindOf(draft), toAccountId: goalOf(draft) }
-  if (!isDeleted && paysTheSame(editing, after)) return null
+  const after = {
+    ...{ kind: kindOf(draft), accountId: accountId ?? editing.accountId },
+    toAccountId: goalOf(draft),
+  }
+  if (!isDeleted && paysTheSame(editing, after, sidesIn(snapshot).isPerson)) return null
   // One that ended long ago is not among the facts any more.
   const name = items.find(({ item }) => item.id === editing.itemId)?.item.name ?? "what it paid"
   return { name, isIncome: editing.kind === "in" }

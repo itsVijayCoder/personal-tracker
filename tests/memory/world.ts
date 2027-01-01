@@ -14,7 +14,7 @@ export interface World {
 }
 
 export const openMemory = (start: Start): World & { memory: MemoryStore<Rows> } => {
-  const memory = memoryStore<Rows>({
+  const tables = {
     settings: [settingsRow()],
     owner: [],
     passkeys: [],
@@ -28,13 +28,24 @@ export const openMemory = (start: Start): World & { memory: MemoryStore<Rows> } 
     categoryWords: [],
     balanceChecks: [],
     cardStatements: [],
+    goals: [],
+    goalCorrections: [],
     items: [],
     transactions: [],
     settlements: [],
     usage: [],
     decisions: [],
     ...start,
-  })
+  }
+  const memory = memoryStore<Rows>(
+    tables,
+    { settlements: [["itemId", "date"], ["transactionId"]] },
+    {
+      settlements: { itemId: "items" },
+      transactions: { itemId: "items" },
+      usage: { itemId: "items" },
+    },
+  )
   return {
     memory,
     commit: memory,

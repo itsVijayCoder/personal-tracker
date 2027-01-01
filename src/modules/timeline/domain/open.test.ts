@@ -4,7 +4,10 @@ import { type Item, mustBeConfirmed, openOccurrences, type Settlement, takenAsPa
 
 const today = "2026-12-25"
 const inThirtyDays = "2027-01-24"
-const counts = (accountId: string) => ["bank", "second", "cash"].includes(accountId)
+const accounts = {
+  counts: (accountId: string) => ["bank", "second", "cash"].includes(accountId),
+  isPerson: (accountId: string) => ["ravi", "meena"].includes(accountId),
+}
 
 /** The internet bill of the 22nd, since October. */
 const internet = (change: Partial<Item> = {}) =>
@@ -78,6 +81,13 @@ describe("what only a person can confirm", () => {
     ["income into savings", { entryKind: "in", accountId: "savings" }, true],
     ["a friend paying back", { entryKind: "move", accountId: "ravi", toAccountId: "bank" }, true],
     [
+      "a friend paying into savings",
+      { entryKind: "move", accountId: "ravi", toAccountId: "savings" },
+      true,
+    ],
+    ["a friend paying a loan", { entryKind: "move", accountId: "ravi", toAccountId: "loan" }, true],
+    ["paying a friend back", { entryKind: "move", accountId: "bank", toAccountId: "ravi" }, false],
+    [
       "money coming out of savings",
       { entryKind: "move", accountId: "savings", toAccountId: "bank" },
       true,
@@ -91,19 +101,19 @@ describe("what only a person can confirm", () => {
       false,
     ],
   ])("%s", (_name, change, expected) => {
-    expect(mustBeConfirmed(item(change), counts)).toBe(expected)
+    expect(mustBeConfirmed(item(change), accounts)).toBe(expected)
   })
 })
 
 describe("what time settles by itself", () => {
   const taken = (change: Partial<Item>, settlements: Settlement[]) =>
-    takenAsPaid({ item: internet(change), settlements }, counts, today)
+    takenAsPaid({ item: internet(change), settlements }, accounts, today)
 
   it("an open bill, from the day after it was due", () => {
     expect(taken({}, [october, november])).toEqual(["2026-12-22"])
     const state = { item: internet(), settlements: [october, november] }
-    expect(takenAsPaid(state, counts, "2026-12-22")).toEqual([])
-    expect(takenAsPaid(state, counts, "2026-12-23")).toEqual(["2026-12-22"])
+    expect(takenAsPaid(state, accounts, "2026-12-22")).toEqual([])
+    expect(takenAsPaid(state, accounts, "2026-12-23")).toEqual(["2026-12-22"])
   })
 
   it("every date that was missed, oldest first", () => {

@@ -74,16 +74,18 @@ describe.each(moneyWorlds)("the cards of Home, in %s", (_, open) => {
 
   it("stay away until the day that somebody said, and come back when that is undone", async () => {
     expect(await kinds()).toEqual(["income", "statement"])
-    const { changeId } = await app.putOff({ key: await keyOf(late), until: "2026-12-26" })
+    const { changeId } = await app.putOff({
+      cards: [{ key: await keyOf(late), until: "2026-12-26", amount: null }],
+    })
     expect(await kinds()).toEqual(["statement"])
     await app.undo({ changeId })
     expect(await kinds()).toEqual(["income", "statement"])
 
-    await app.putOff({ key: await keyOf(late), until: "2026-12-26" })
+    await app.putOff({ cards: [{ key: await keyOf(late), until: "2026-12-26", amount: null }] })
     app.clock.today = "2026-12-26"
     expect(await kinds()).toEqual(["income", "statement"])
     // The same card again, in the same row.
-    await app.putOff({ key: await keyOf(late), until: "2026-12-27" })
+    await app.putOff({ cards: [{ key: await keyOf(late), until: "2026-12-27", amount: null }] })
     expect(await kinds()).toEqual(["statement"])
     expect(await app.rows("decisions")).toMatchObject([{ version: 2, quietUntil: "2026-12-27" }])
   })
@@ -91,12 +93,58 @@ describe.each(moneyWorlds)("the cards of Home, in %s", (_, open) => {
   it("take no answer for a day that has come, or for longer than a year", async () => {
     const key = await keyOf(late)
     const no = "This is not a day to wait for."
-    expect(await refusal(app.putOff({ key, until: "2026-12-25" }))).toBe(no)
-    expect(await refusal(app.putOff({ key, until: addDays("2026-12-25", 367) }))).toBe(no)
-    await app.putOff({ key, until: "2026-12-26" })
+    expect(await refusal(app.putOff({ cards: [{ key, until: "2026-12-25", amount: null }] }))).toBe(
+      no,
+    )
+    expect(
+      await refusal(
+        app.putOff({ cards: [{ key, until: addDays("2026-12-25", 367), amount: null }] }),
+      ),
+    ).toBe(no)
+    await app.putOff({ cards: [{ key, until: "2026-12-26", amount: null }] })
     const before = await app.revision()
-    expect(await app.putOff({ key, until: "2026-12-26" })).toEqual({ changeId: null })
+    expect(await app.putOff({ cards: [{ key, until: "2026-12-26", amount: null }] })).toEqual({
+      changeId: null,
+    })
     expect(await app.revision()).toBe(before)
+  })
+
+  it("keep what was missing when somebody said Got it, and ask again once that has grown", async () => {
+    // Payday is on the 5th. What is planned leaves ₹4,000 of a cushion of ₹10,000.
+    const rent = itemRow("Rent", { amount: 16_000_00, startsOn: "2027-01-02" })
+    const payday = { ...salary, startsOn: "2027-01-05" as const }
+    const pay = { ...payday, rule: { repeats: "month", every: 1, day: 5 } as const }
+    app = await open({
+      ...start,
+      ...{ accounts: [accountRow("Main bank")], transactions: [], items: [pay, rent] },
+      balanceChecks: [checkRow("Main bank", 20_000_00)],
+    })
+    expect(await kinds()).toEqual(["cushion"])
+    const no = (await cards())[0]?.no
+    if (no === undefined || !("does" in no)) throw new Error("nothing to put off")
+    const said = no.does.input as Parameters<typeof app.putOff>[0]
+    expect(said.cards).toEqual([
+      { key: "cushion:2027-01-05", until: "2027-01-05", amount: 6_000_00 },
+    ])
+    await app.undo(await app.putOff(said))
+    expect(await kinds()).toEqual(["cushion"])
+    await app.putOff(said)
+    expect(await app.rows("decisions")).toMatchObject([{ amount: 6_000_00 }])
+    expect(await app.putOff(said)).toEqual({ changeId: null })
+    expect(await kinds()).toEqual([])
+
+    const spend = async (amount: number) => {
+      app.clock.now += 1_000
+      await app.saveEntry({
+        ...{ id: newId(), version: 0, kind: "out", accountId: idOf("Main bank"), amount },
+        ...{ toAccountId: null, date: "2026-12-25", note: "", beforeCheck: false },
+        ...{ toBeforeCheck: false, categoryId: categoryOf("Food").id },
+      })
+    }
+    await spend(999_00)
+    expect(await kinds()).toEqual([])
+    await spend(1_00)
+    expect(await kinds()).toEqual(["cushion"])
   })
 
   it("go once a bill is confirmed, or its real amount is entered, without what came late", async () => {

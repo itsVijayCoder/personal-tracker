@@ -76,12 +76,14 @@ export function useMayChange<I extends z.ZodType, O>(
 
 /**
  * An answer for a form that is open. When it cannot be read again, this keeps the last one, so that
- * nothing that was typed is lost. The server checks what is sent in any case.
+ * nothing that was typed is lost. The server checks what is sent in any case. Nothing is kept for a
+ * form that is closed: the next one would begin with what is old.
  */
-export function useKept<T extends object>(answer: Answer<T>): T | undefined {
+export function useKept<T extends object>(answer: Answer<T>, isOpen = true): T | undefined {
   const [last, setLast] = useState<T>()
   // Locking the app empties the answer, and then it is not kept here either.
-  const now = answer.is === "there" ? answer.data : answer.is === "failed" ? last : undefined
+  const kept = answer.is === "failed" && isOpen ? last : undefined
+  const now = answer.is === "there" ? answer.data : kept
   if (now !== last) setLast(now)
   return now
 }

@@ -17,8 +17,8 @@ interface EntryScreenState {
   unanswered: Sending | null
   /** What was asked for while an entry had no answer yet. It opens once that one is stored. */
   next: (() => void) | null
-  /** What the last try to save came to, until something else is done. */
-  said: { words: string; wrong: boolean } | null
+  /** What the last try to save came to, until something else is done, and how amounts were then. */
+  said: { words: string; wrong: boolean; hidden?: boolean } | null
 }
 
 const atRest = {

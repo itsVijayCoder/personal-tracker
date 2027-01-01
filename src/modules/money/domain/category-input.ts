@@ -1,5 +1,6 @@
 import * as z from "zod"
 import { id } from "@/shared/id"
+import { budgetAmount } from "./budget"
 import { listIcons } from "./icons"
 import type { ListedCategory } from "./lists"
 import { nameInput, nameKey } from "./name"
@@ -15,6 +16,8 @@ export const categoryInput = z.strictObject({
   kind: z.enum(["out", "in"]),
   name: nameInput,
   icon: z.enum(listIcons),
+  /** For a month. Null for none, as income always has. */
+  budget: budgetAmount,
   smaller: z.array(z.strictObject({ id, name: nameInput })).max(50, "Use 50 at most."),
 })
 export type CategoryInput = z.infer<typeof categoryInput>
@@ -48,7 +51,7 @@ export const isUsedCategory = (categories: Categories, mainId: string): boolean 
 export function categoryProblems(
   input: CategoryInput,
   categories: Categories,
-): { name?: string; smaller?: string } {
+): { name?: string; smaller?: string; budget?: string } {
   const before = categories.find((one) => one.id === input.id)
   if (before !== undefined && before.parentId !== null) {
     return { name: isInside }
@@ -68,6 +71,8 @@ export function categoryProblems(
   return {
     ...(isTaken && { name: "You already have a category with that name." }),
     ...(smaller !== null && { smaller }),
+    ...(input.kind === "in" &&
+      input.budget !== null && { budget: "Only expense categories have a budget." }),
   }
 }
 

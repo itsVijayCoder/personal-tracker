@@ -46,7 +46,7 @@ async function changeSmaller(
   const kept = smaller.map(({ id, name }, position): Changes[number] => {
     const before = there.find((one) => one.id === id)
     if (before === undefined) {
-      const fixed = { kind, parentId, icon: null, hidden: false, starter: null }
+      const fixed = { kind, parentId, icon: null, hidden: false, starter: null, budget: null }
       const row = { ...newRow(id), ...named(name), ...fixed, position }
       return { op: "insert", table: "categories", row }
     }
@@ -108,7 +108,7 @@ export const makeSaveCategory =
     if (isRepeated) return { changeId: null, moved: 0 }
     refuseProblems({ ...categoryProblems(input, toLists(stored, context.today).categories) })
 
-    const { id, kind, name, icon } = input
+    const { id, kind, name, icon, budget } = input
     const { changes, moved } = await changeSmaller(stored, input, money)
     const main: Changes =
       before === null
@@ -118,6 +118,7 @@ export const makeSaveCategory =
             kind,
             parentId: null,
             icon,
+            budget,
             hidden: false,
             starter: null,
           })
@@ -126,7 +127,7 @@ export const makeSaveCategory =
               op: "update",
               table: "categories",
               before,
-              after: { ...before, ...named(name), icon },
+              after: { ...before, ...named(name), icon, budget },
             },
           ]
     const about = { label: name, undo: true }

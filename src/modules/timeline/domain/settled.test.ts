@@ -39,7 +39,7 @@ describe("a date whose past is settled for good", () => {
   const october = settled("2026-10-05", "paid")
   const november = settled("2026-11-05", "skipped")
   const isPast = (date: DateKey, now: DateKey, ...settlements: StoredSettlement[]) =>
-    isPastSettled(settledState(internet, settlements, now), date, at(now))
+    isPastSettled(settledState(internet, settlements, now), date)
 
   it("is the first one of an item, and one after others that were settled", () => {
     expect(isPast("2026-10-05", "2026-10-05")).toBe(true)
@@ -49,10 +49,6 @@ describe("a date whose past is settled for good", () => {
     expect(isPast("2026-12-05", "2026-12-05", october)).toBe(false)
     const reopened = settled("2026-11-05", "reopened")
     expect(isPast("2026-12-05", "2026-12-05", october, reopened)).toBe(false)
-  })
-  it("is not one after a date that Undo can still open", () => {
-    const today = settled("2026-11-05", "paid", { updatedAt: at("2026-12-05") })
-    expect(isPast("2026-12-05", "2026-12-05", october, today)).toBe(false)
   })
 })
 
@@ -93,14 +89,12 @@ it("what is left out of a long past never changes an answer", async () => {
       const bill = item({ id: "internet", rule: repeats, startsOn: start })
       let all: readonly StoredSettlement[] = []
       let today: DateKey = start
-      /** What Undo can still take back: everything of this day. */
-      let done: { before: StoredSettlement | undefined; after: StoredSettlement }[] = []
+      let last: { before: StoredSettlement | undefined; after: StoredSettlement } | undefined
       const put = (date: DateKey, row: StoredSettlement | undefined) => {
         all = [...all.filter((one) => one.date !== date), ...(row === undefined ? [] : [row])]
       }
       for (const { days, does, which } of steps) {
         today = addDays(today, days)
-        if (days > 0) done = []
         const known = settledState(bill, all, today)
         const everything = { item: bill, settlements: all }
         const until = addDays(today, 40)
@@ -111,10 +105,9 @@ it("what is left out of a long past never changes an answer", async () => {
         expect(stillHappens(known, today)).toBe(true)
 
         if (does === "undo") {
-          const undone = done[which % Math.max(1, done.length)]
-          if (undone !== undefined && all.includes(undone.after)) {
-            put(undone.after.date, undone.before)
-          }
+          // Only what was done last can be.
+          if (last !== undefined) put(last.after.date, last.before)
+          last = undefined
           continue
         }
         const open = openOccurrences(everything, today, until).map(({ due }) => due)
@@ -122,10 +115,10 @@ it("what is left out of a long past never changes an answer", async () => {
         const date = dates[which % Math.max(1, dates.length)]
         if (date === undefined) continue
         const result = does === "pay" ? "paid" : does === "skip" ? "skipped" : "reopened"
-        const pastSettled = isPastSettled(known, date, at(today))
+        const pastSettled = isPastSettled(known, date)
         const before = all.find((one) => one.date === date)
         const after = settled(date, result, { updatedAt: at(today), pastSettled })
-        done.push({ before, after })
+        last = { before, after }
         put(date, after)
       }
     }),

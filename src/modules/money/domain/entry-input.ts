@@ -2,9 +2,12 @@ import * as z from "zod"
 import { dateKey, type DateKey } from "@/shared/date"
 import { id } from "@/shared/id"
 import type { BalanceCheck } from "./balance"
+import { changeOf } from "./effect"
 import type { Entry } from "./entry"
-import { amountInput } from "./limits"
+import { asksGoals } from "./goal-input"
+import { amountAdvice, amountLeft, amountLimits } from "./limits"
 import type { ListedCategory, MoneyLists } from "./lists"
+import type { StoredEntry } from "./stored"
 
 const mostLetters = 120
 const note = z
@@ -16,8 +19,8 @@ const note = z
 export const billAnswer = z.enum(["reopened", "skipped"])
 export type BillAnswer = z.infer<typeof billAnswer>
 
-/** An entry as a form sends it. A new one has version 0, and names its own id. */
-export const entryInput = z
+/** An entry of which nobody has to have typed the amount. A new one has version 0, and names its own id. */
+export const filledEntry = z
   .strictObject({
     id,
     version: z.int().min(0),
@@ -25,16 +28,25 @@ export const entryInput = z
     accountId: id,
     /** Where a transfer arrives. Null for everything else. */
     toAccountId: id.nullable(),
-    amount: amountInput("Enter an amount."),
+    amount: amountLeft("Enter an amount."),
     date: dateKey,
     note,
     categoryId: id.nullable(),
+    /** The goal whose money it is. Left out, it stays what it was, or is that of what it pays. */
+    goalId: id.nullable().optional(),
     /** The figure that was checked on its day included it already, for `accountId`. */
     beforeCheck: z.boolean(),
     /** The same for `toAccountId`. */
     toBeforeCheck: z.boolean(),
+    /** The moment of the newest check that the form knew. Nobody was asked about a later one. */
+    seenCheck: z.int().min(0).optional(),
     /** Asked when an entry that paid a bill is of another kind now, or goes to another account. */
     bill: billAnswer.optional(),
+    /**
+     * What the amount stands for, as the app filled it in and nobody typed another: a person, a loan,
+     * something planned, or the account that it goes to. When it is another one by now, it is refused.
+     */
+    fills: id.optional(),
     /** The items that somebody was asked about, and that it does not pay. */
     notFor: z.array(id).max(20).optional(),
     /**
@@ -47,11 +59,25 @@ export const entryInput = z
     path: ["toAccountId"],
     error: "Only a transfer goes to another account.",
   })
-export type EntryInput = z.infer<typeof entryInput>
+export type EntryInput = z.infer<typeof filledEntry>
 
-export type EntryField = "date" | "accountId" | "toAccountId" | "categoryId"
-/** An entry before it is given a goal, which comes later. */
-type Written = Omit<Entry, "goalId">
+/** Whether an amount is one that somebody may type. */
+export const isEnough = ({ amount }: Pick<EntryInput, "amount">): boolean =>
+  amount >= amountLimits.least
+export const notEnough = `${amountAdvice["too-little"]}.`
+
+/** Whether nobody can have typed too little. One that is changed may be stored with that, and keep it. */
+export const mayBeSent = (entry: EntryInput): boolean =>
+  entry.fills !== undefined || entry.version > 0 || isEnough(entry)
+
+/** The same as a form sends it. */
+export const entryInput = filledEntry.refine(mayBeSent, { path: ["amount"], error: notEnough })
+
+/** The same as it is sent by itself. */
+export const saveEntryInput = entryInput.safeExtend(asksGoals)
+export type SaveEntryInput = z.infer<typeof saveEntryInput>
+
+export type EntryField = "date" | "accountId" | "toAccountId" | "categoryId" | "goalId"
 
 interface Known {
   /** The moment at which it is stored. */
@@ -70,9 +96,9 @@ interface Known {
  */
 export function entryFrom(
   input: EntryInput,
-  before: Written | null,
+  before: Entry | null,
   { now, checksOf }: Known,
-): Written {
+): Entry {
   const { id: own, kind, accountId, toAccountId, amount, date, note: text, categoryId } = input
   const isWhereItWas = before?.accountId === accountId && before.date === date
   const isWhereItWent = before?.toAccountId === toAccountId && before.date === date
@@ -92,6 +118,7 @@ export function entryFrom(
     enteredAt: isSame ? before.enteredAt : now,
     note: text,
     categoryId,
+    goalId: input.goalId === undefined ? (before?.goalId ?? null) : input.goalId,
     itemId: before?.itemId ?? null,
     assumed: false,
     beforeCheck: input.beforeCheck || (!isSame && isWhereItWas && wasHeld(accountId)),
@@ -111,23 +138,61 @@ const sentFields = [
 
 /** Whether an entry is stored, or was sent before, just as a form sends it. */
 export const isStoredAs = (
-  stored: Pick<Entry, "id" | "note" | (typeof sentFields)[number]>,
+  stored: Pick<Entry, "id" | "note" | (typeof sentFields)[number]> & Pick<EntryInput, "goalId">,
   input: EntryInput,
 ): boolean =>
   stored.id === input.id &&
   note.parse(stored.note) === note.parse(input.note) &&
+  (input.goalId === undefined || (stored.goalId ?? null) === input.goalId) &&
   sentFields.every((field) => stored[field] === input[field])
 
-/** Whether an entry can go on paying what it paid: it is of that kind still, and goes there. */
+type Way = Pick<Entry, "kind" | "accountId" | "toAccountId">
+
+/**
+ * Whether an entry can go on paying what it paid: it is of that kind still, and goes there. Any
+ * account of yours can pay a bill, but what one person owes nobody else pays.
+ */
 export const paysTheSame = (
-  before: Pick<Entry, "kind" | "toAccountId">,
-  after: Pick<Entry, "kind" | "toAccountId">,
-): boolean => before.kind === after.kind && before.toAccountId === after.toAccountId
+  before: Way,
+  after: Way,
+  isPerson: (accountId: string) => boolean,
+): boolean =>
+  before.kind === after.kind &&
+  before.toAccountId === after.toAccountId &&
+  (before.accountId === after.accountId ||
+    !(isPerson(before.accountId) || isPerson(after.accountId)))
 
-type Lists = Pick<MoneyLists, "accounts" | "people" | "categories">
+type Moves = Pick<Entry, "kind" | "accountId" | "toAccountId" | "amount">
 
-/** Accounts and categories that an entry has already may stay, whatever became of them since. */
-type Before = Pick<Entry, "accountId" | "toAccountId" | "categoryId"> | null
+/** Whether an entry goes on moving what is open with a person the way that it did. */
+export const movesAlike = (
+  before: Moves,
+  after: Moves,
+  isPerson: (accountId: string) => boolean,
+): boolean =>
+  [after.accountId, after.toAccountId].some(
+    (id) =>
+      id !== null &&
+      isPerson(id) &&
+      Math.sign(changeOf(before, id)) === Math.sign(changeOf(after, id)),
+  )
+
+/** The moment from which an entry pays a person, or is paid by one. Null when it does neither. */
+export const personSince = (
+  before: (Moves & Pick<StoredEntry, "personSince">) | null,
+  after: Moves,
+  { isPerson, now }: { isPerson: (accountId: string) => boolean; now: number },
+): number | null =>
+  !movesAlike(after, after, isPerson)
+    ? null
+    : before !== null && movesAlike(before, after, isPerson)
+      ? before.personSince
+      : now
+
+type Lists = Pick<MoneyLists, "accounts" | "people" | "categories" | "goals">
+
+/** What an entry has already may stay, whatever became of it since. */
+type Before = Pick<Entry, "accountId" | "toAccountId" | "categoryId" | "goalId"> | null
 
 function accountProblem(accountId: string, { accounts, people }: Lists, before: Before) {
   if (accountId === before?.accountId || accountId === before?.toAccountId) return undefined
@@ -167,8 +232,22 @@ function targetProblem({ kind, accountId, toAccountId }: Placed, lists: Lists, b
   return accountProblem(toAccountId, lists, before)
 }
 
+function goalProblem(
+  { goalId }: Placed,
+  { goals }: Lists,
+  kept: readonly (string | null | undefined)[],
+) {
+  if (goalId == null || kept.includes(goalId)) return undefined
+  const goal = goals.find(({ id }) => id === goalId)
+  if (goal === undefined) return "This goal is not there any more. Pick another one."
+  return goal.ended ? `${goal.name} has ended. Pick another goal.` : undefined
+}
+
 /** What an entry has that depends on the lists and the day. */
-type Placed = Pick<EntryInput, "kind" | "accountId" | "toAccountId" | "categoryId" | "date">
+type Placed = Pick<
+  EntryInput,
+  "kind" | "accountId" | "toAccountId" | "categoryId" | "goalId" | "date"
+>
 
 /** What is wrong with an entry in the lists as they are now, for the form and the server alike. */
 export function entryProblems(
@@ -181,15 +260,16 @@ export function entryProblems(
   }: {
     before: Before
     today: DateKey
-    /** The category of what it pays. */
-    ofItem?: string | null
+    /** What it pays. An entry may have what that has. */
+    ofItem?: Pick<Entry, "categoryId" | "goalId"> | null
   },
 ): Partial<Record<EntryField, string>> {
   const problems = {
     date: input.date > today ? "This day is still to come." : undefined,
     accountId: accountProblem(input.accountId, lists, before),
     toAccountId: targetProblem(input, lists, before),
-    categoryId: categoryProblem(input, lists, [before?.categoryId, ofItem]),
+    categoryId: categoryProblem(input, lists, [before?.categoryId, ofItem?.categoryId]),
+    goalId: goalProblem(input, lists, [before?.goalId, ofItem?.goalId]),
   }
   return Object.fromEntries(Object.entries(problems).filter(([, problem]) => problem !== undefined))
 }

@@ -1,9 +1,9 @@
 import type { DateKey } from "@/shared/date"
 import { addDays, daysBetween } from "@/shared/date"
 import type { Paise } from "@/shared/money"
-import { behaviourOf, type Entry } from "@/modules/money/domain"
+import { behaviourOf, type Entry, paysTheSame } from "@/modules/money/domain"
 import {
-  amountDue,
+  filledIn,
   type Item,
   type ItemState,
   longestGap,
@@ -11,6 +11,7 @@ import {
   openOccurrences,
   plannedUntil,
   settledDays,
+  sidesIn,
   withEntry,
 } from "@/modules/timeline/domain"
 import { wordsOf } from "./words"
@@ -69,14 +70,16 @@ const isOwed = ({ accounts }: MoneySnapshot, id: string | null) =>
       account.id === id && account.holder === "me" && behaviourOf(account.behaviour).owes,
   )
 
-const loanIn = ({ accounts }: MoneySnapshot, id: string | null) =>
+export const loanIn = ({ accounts }: Pick<MoneySnapshot, "accounts">, id: string | null) =>
   accounts.find(({ account }) => account.id === id && account.holder === "me" && account.loan)
 
 function isAbout(draft: MatchDraft, item: Item, facts: MoneySnapshot): boolean {
-  if (draft.kind !== item.entryKind) return false
+  // Whatever is paid back is of what was planned for it, so nobody is asked.
+  if (draft.kind !== item.entryKind || item.since !== null) return false
   if (draft.kind === "move") {
-    const isSameWay = draft.accountId === item.accountId || isOwed(facts, item.toAccountId)
-    return draft.toAccountId === item.toAccountId && isSameWay
+    // What a person pays into a loan is not its payment, which comes from an account of yours.
+    const isPayer = paysTheSame({ ...item, kind: item.entryKind }, draft, sidesIn(facts).isPerson)
+    return isPayer && (draft.accountId === item.accountId || isOwed(facts, item.toAccountId))
   }
   const sharesCategory = draft.categoryId !== null && draft.categoryId === item.categoryId
   return sharesCategory || sharesWord(draft, item)
@@ -122,7 +125,7 @@ function datesOf(state: ItemState, from: DateKey, facts: MoneySnapshot) {
     ...settlements.flatMap(({ date: due, transactionId }) => {
       const replaces = assumed.filter(({ id }) => id === transactionId)
       const late = rule.repeats === "once" ? settledDays : Math.max(nearby, half)
-      return replaces.length > 0 ? [{ due, amount, replaces, reach: late }] : []
+      return replaces.map(({ amount }) => ({ due, amount, replaces, reach: late }))
     }),
   ]
 }
@@ -163,7 +166,7 @@ export function matchItems(draft: MatchDraft, facts: MoneySnapshot): readonly Ma
 }
 
 /** One date of an item that somebody opened the screen for, and which way its money goes. */
-export interface Opened extends Pick<Entry, "kind" | "toAccountId"> {
+export interface Opened extends Pick<Entry, "kind" | "accountId" | "toAccountId"> {
   itemId: string
   due: DateKey
 }
@@ -181,9 +184,10 @@ export function matchOpened(
   opened: Opened,
   snapshot: MoneySnapshot,
 ): Match | Answered | null {
-  const { itemId, due, kind, toAccountId } = opened
+  const { itemId, due } = opened
   const { items, assumed, today } = snapshot
-  if (entry.kind !== kind || entry.toAccountId !== toAccountId || entry.date > today) return null
+  const { isPerson } = sidesIn(snapshot)
+  if (!paysTheSame(opened, entry, isPerson) || entry.date > today) return null
   const state = items.find(({ item }) => item.id === itemId)
   if (state === undefined) return "gone"
 
@@ -194,11 +198,12 @@ export function matchOpened(
   if (settled !== undefined && settled.result !== "reopened" && replaces.length === 0) {
     return settled.transactionId === entry.id ? "stored" : settled.result
   }
-  const amount = replaces.length > 0 ? item.amount : amountDue(snapshot, { itemId, due })
-  if (amount === null) {
-    const isOpen = openOccurrences(state, today, today).some((one) => one.due === due)
-    return isOpen ? "cleared" : "gone"
-  }
+  const [instead] = replaces
+  const isOpen = instead ?? openOccurrences(state, today, today).some((one) => one.due === due)
+  // It may go elsewhere by now.
+  if (!isOpen || !paysTheSame({ ...item, kind: item.entryKind }, entry, isPerson)) return "gone"
+  const amount = filledIn(snapshot, entry, { fills: itemId, due, instead })
+  if (!amount) return "cleared"
   const on = { asks: true, isOn: true, isAlike: isAlike(entry.amount, amount) }
   return { id: item.id, item, due, amount, replaces, ...on }
 }

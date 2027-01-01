@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import type { MoneyLists } from "@/modules/money/domain"
-import { type MoneySnapshot, safeToSpend } from "@/modules/timeline/domain"
+import { type MoneySnapshot, safeToSpend, settleInput } from "@/modules/timeline/domain"
 import type { DateKey } from "@/shared/date"
 import { formatAmount } from "@/shared/money"
 import {
@@ -30,6 +30,7 @@ import {
   isWritten,
   keypadOf,
   letsGo,
+  missing,
   newDraft,
   reduceDraft,
   savedText,
@@ -306,6 +307,31 @@ describe("the effect of a change to a bill that the app took as paid", () => {
   })
 })
 
+describe("a bill of which the app took a planned transfer as a part", () => {
+  const part = itemRow("Card part", {
+    ...{ entryKind: "move", accountId: bank, toAccountId: card, amount: 1_000_00 },
+    ...{ rule: { repeats: "once" }, startsOn: "2027-01-03" },
+  })
+
+  it.each([
+    [true, 2_000_00],
+    [false, 3_000_00],
+  ])(
+    "A62: is paid with the amount on the screen, whether it is that one (%s)",
+    async (is, paid) => {
+      await openOn("2027-01-04", "move", [part])
+      expect(await held()).toEqual({ bank: 49_000_00, card: -2_400_00 })
+      const [bill] = billsToPay(facts)
+      if (bill === undefined) throw new Error("no bill")
+      now = draftToPay(bill, { id: idOf("new"), today: "2027-01-04" })
+      expect(amountOf(shown().keypad).amount).toBe(2_000_00)
+      say(is)
+      await send()
+      expect(await held()).toEqual({ bank: 50_000_00 - paid, card: paid - 3_400_00 })
+    },
+  )
+})
+
 describe("the amount of a bill, once the entry goes elsewhere", () => {
   const elsewhere: [string, DraftAction[]][] = [
     ["to another account", [{ do: "to", accountId: idOf("Savings") }]],
@@ -519,6 +545,33 @@ describe("a bill that the app took as paid", () => {
     )
   })
 
+  it("can lack less than anybody may type, also when a planned transfer pays it", async () => {
+    const few = itemRow("To the card", {
+      ...({ entryKind: "move", label: "move", toAccountId: card } as const),
+      ...{ amount: 1_000_00, startsOn: "2027-01-05", rule: { repeats: "once" } },
+    })
+    await openOn("2027-01-05", "move", [few])
+    act({ do: "account", accountId: bank }, toCard)
+    typed(2_999_50)
+    say(false)
+    sayOfBill(true)
+    await send()
+    await look()
+    const [bill] = billsToPay(facts)
+    if (bill === undefined) throw new Error("no bill")
+    now = draftToPay(bill, { id: idOf("rest"), today: facts.today })
+    say(true)
+    expect(asked()).toEqual([
+      [few.id, "yes"],
+      ["2026-12-20", "yes"],
+    ])
+    expect(missing(shown(), lists, facts.today)).toBeNull()
+    const sent = await send()
+    expect(sent).toMatchObject({ as: "settle", input: { entry: { amount: 50, fills: card } } })
+    expect(settleInput.safeParse(sent.input).success).toBe(true)
+    expect(await held()).toEqual({ bank: 47_000_00, card: -400_00 })
+  })
+
   it("is not asked about by something that lies ahead", () => {
     act(toCard, { do: "date", date: "2027-01-20" })
     typed(3_000_00)
@@ -582,7 +635,7 @@ describe("opened for a payment of a loan", () => {
     const item = facts.items.find((one) => one.item.id === last.id)?.item
     if (item === undefined) throw new Error("no item")
     const about = { due: "2027-01-05", date: facts.today, amount: 500_00 } as const
-    now = draftToSettle(item, { id: idOf("new"), ...about })
+    now = draftToSettle(item, { id: idOf("new"), ...about }, facts)
     expect(asked()).toEqual([[last.id, "yes"]])
   }
   const correct = async (amount: number) => {
@@ -596,20 +649,38 @@ describe("opened for a payment of a loan", () => {
     expect(amountOf(shown().keypad).amount).toBe(200_00)
     expect(offers().match).toMatchObject({ amount: 200_00, isAlike: true })
     // Only of an amount that nobody typed the server has to be sure.
-    expect(sendingOf(shown(), lists, facts)).toMatchObject({ input: { asExpected: true } })
+    expect(sendingOf(shown(), lists, facts)).toMatchObject({ input: { entry: { fills: last.id } } })
     typed(500_00)
     expect(amountOf(shown().keypad).amount).toBe(500_00)
-    expect(sendingOf(shown(), lists, facts).input).not.toHaveProperty("asExpected")
+    expect(sendingOf(shown(), lists, facts)).not.toHaveProperty("input.entry.fills")
   })
 
   it("is refused, and right the next time, when less was owed before it was sent", async () => {
     await openIt()
     await app.saveEntry({ ...paid(2_800_00), version: 1 })
-    await expect(send()).rejects.toThrow("Less is owed on it now.")
+    await expect(send()).rejects.toThrow("Something else is open by now.")
     await look()
     await send()
     const toLoan = (await app.rows("transactions")).filter((row) => row.toAccountId === loan)
     expect(toLoan.map(({ amount }) => amount)).toEqual([2_800_00, 200_00])
+  })
+
+  it("was paid in full where a check of the loan had it already", async () => {
+    await openOn("2027-01-05", "move", [last], {
+      accounts: [accountRow("Bike loan", { position: 3, typeId: typeOf("Loan").id })],
+      checks: [checkRow("Bike loan", -500_00, { date: "2027-01-05" })],
+    })
+    const item = facts.items.find((one) => one.item.id === last.id)?.item
+    if (item === undefined) throw new Error("no item")
+    const about = { due: "2027-01-05", date: facts.today, amount: 500_00 } as const
+    now = draftToSettle(item, { id: idOf("new"), ...about }, facts)
+    expect(amountOf(shown().keypad).amount).toBe(500_00)
+    act({ do: "beforeCheck", side: "to", is: true })
+    expect(amountOf(shown().keypad).amount).toBe(2_000_00)
+    await send()
+    await look()
+    expect(facts.accounts.find(({ account }) => account.id === loan)?.balance).toBe(-500_00)
+    expect((await held()).bank).toBe(48_000_00)
   })
 
   it("leaves out the interest of the days after the one on which it was paid", async () => {
@@ -622,7 +693,7 @@ describe("opened for a payment of a loan", () => {
     const about = { due: "2027-01-05", date: "2027-01-05", amount: 505_00 } as const
     await app.settle({ itemId: last.id, date: "2027-01-05", result: "reopened" })
     await look()
-    now = draftToSettle(item, { id: idOf("new"), ...about })
+    now = draftToSettle(item, { id: idOf("new"), ...about }, facts)
     expect(amountOf(shown().keypad).amount).toBe(505_00)
     act({ do: "date", date: "2027-01-04" })
     expect(amountOf(shown().keypad).amount).toBe(500_00)
@@ -677,7 +748,7 @@ describe("opened for a date of an item", () => {
     await openOn("2027-01-04", "in", [pay])
     const item = facts.items[0]?.item
     if (item === undefined) throw new Error("no item")
-    now = draftToSettle(item, { id: idOf("new"), due, date: due, amount: item.amount })
+    now = draftToSettle(item, { id: idOf("new"), due, date: due, amount: item.amount }, facts)
   }
 
   it("settles that date, with another amount and on another day too", async () => {
@@ -737,7 +808,7 @@ describe("opened for a date of an item", () => {
     const item = facts.items[0]?.item
     if (item === undefined) throw new Error("no item")
     const about = { due: gift.startsOn, date: facts.today, amount: item.amount }
-    now = draftToSettle(item, { id: idOf("new"), ...about })
+    now = draftToSettle(item, { id: idOf("new"), ...about }, facts)
     act({ do: "category", categoryId: categoryOf("Salary").id })
     expect(asked()).toEqual([[gift.id, "yes"]])
     await app.settle({ itemId: gift.id, date: gift.startsOn, result: "paid" })

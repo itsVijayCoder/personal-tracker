@@ -260,6 +260,7 @@ describe("what is saved", () => {
       date: today,
       note: "Lunch",
       categoryId: category("Food"),
+      goalId: null,
       beforeCheck: false,
       toBeforeCheck: false,
     })
@@ -521,6 +522,7 @@ describe("an entry that is changed", () => {
       date: "2026-12-21",
       note: "Lunch",
       categoryId: lunch.id,
+      goalId: null,
       beforeCheck: false,
       toBeforeCheck: false,
     })

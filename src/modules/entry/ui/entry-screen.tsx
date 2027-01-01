@@ -5,6 +5,7 @@ import { closeEntry, holdsWork, useEntryScreen } from "@/client/stores/entry"
 import { ButtonPair } from "@/components/patterns/button-pair"
 import { ResponsiveSheet } from "@/components/patterns/responsive-sheet"
 import { Button } from "@/components/ui/button"
+import { AskingGoals } from "@/modules/money/ui"
 import { forms } from "./forms"
 
 /** Where everything is added. It stands once in the app and opens from anywhere. */
@@ -26,6 +27,7 @@ export function EntryScreen() {
       size="full"
     >
       <Form key={times} />
+      <AskingGoals isOpen={open} />
       <ResponsiveSheet
         open={open && isAsking}
         onOpenChange={setAsking}

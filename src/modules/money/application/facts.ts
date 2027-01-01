@@ -6,13 +6,13 @@ import {
   startSettings,
   stillHappens,
   waitKey,
+  withPlans,
 } from "@/modules/timeline/domain"
 import { addDays, type DateKey, todayIn } from "@/shared/date"
 import { cardsIn, upToDate } from "./cards"
-import { stateOf } from "./items"
+import { plansIn, stateOf } from "./items"
 import { accountStates } from "./listed"
 import type { StoredLists } from "./ports"
-import { entryOf } from "./rows"
 
 /** What a screen needs to change each item. The uses of a series are those of its first item. */
 const detailsOf = ({ items, uses }: StoredLists): MoneySnapshot["details"] =>
@@ -52,24 +52,33 @@ export function factsOf(rows: StoredLists, today: DateKey): MoneySnapshot {
   const accounts = accountStates(stored, today)
   const recent = addDays(today, -settledDays)
   const items = stored.items
-    .filter(({ status }) => status === "active")
-    .map((row) => stateOf(stored, row, today))
+    .map((row) => ({
+      ...stateOf(stored, row, today),
+      ...(row.status === "ended" && { ended: true }),
+    }))
     // One that is over stays while an entry can still take the place of one that was assumed.
     .filter(
-      (state) => stillHappens(state, today) || state.settlements.some(({ date }) => date >= recent),
+      (state) =>
+        stillHappens(state, today) ||
+        state.settlements.some(
+          (one) =>
+            (!state.ended && one.date >= recent) ||
+            stored.assumed.some(({ id }) => id === one.transactionId),
+        ),
     )
   // Those of card bills are among the entries of the cards.
   const ofBills = stored.cardEntries.filter(({ assumed, itemId }) => assumed && itemId === null)
-  return {
+  return withPlans({
     today,
     accounts,
     items,
+    ...plansIn(stored),
     details: detailsOf(stored),
     cards: cardsIn(stored, today),
-    assumed: [...stored.assumed, ...ofBills].map(entryOf),
+    assumed: [...stored.assumed, ...ofBills],
     settings: { ...startSettings, cushion: stored.settings.cushion },
-    everydayToday: spentToday(stored.spentToday.map(entryOf), today),
+    everydayToday: spentToday(stored.spentToday, today),
     waitsSince: waitsSince(stored),
     mainIncome: mainIncomeOf(items, today),
-  }
+  })
 }

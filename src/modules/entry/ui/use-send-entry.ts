@@ -4,8 +4,9 @@ import { useQueryClient } from "@tanstack/react-query"
 import { ApiError, call } from "@/client/api"
 import { type Cached, lockIfTold } from "@/client/changes"
 import { finishEntry, useEntryScreen } from "@/client/stores/entry"
-import { useNotice } from "@/client/stores/notice"
+import { useNotice, wordsOf } from "@/client/stores/notice"
 import { type Asker, useChange } from "@/client/use-change"
+import { usePreferences } from "@/components/preferences/preferences"
 import { dateText } from "@/components/text/day"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
 import {
@@ -117,11 +118,15 @@ export function useSendEntry() {
         const said = `${words()}${notice.message}`
         const { open, next } = getState()
         if (stayFor !== undefined && isStillHere() && open && next === null) {
+          const { hidden } = usePreferences.getState()
           setState({
             draft: stayFor(),
             saving: false,
             unanswered: null,
-            said: { words: `${said}.`, wrong: false },
+            said: {
+              words: `${wordsOf({ ...notice, message: said }, { hidden })}.`,
+              ...{ wrong: false, hidden },
+            },
           })
           return
         }

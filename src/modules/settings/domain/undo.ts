@@ -1,4 +1,5 @@
 import type { AnyRows, Change, ChangeRecord } from "@/shared/commit"
+import type { Context } from "@/shared/use-case"
 
 const oneDay = 86_400_000
 
@@ -21,10 +22,16 @@ export const turnRound = (list: readonly Change<AnyRows>[]): Change<AnyRows>[] =
 /** What was saved by then cannot be undone any more. */
 export const undoEndsBy = (now: number): number => now - oneDay
 
-/** Why something cannot be undone. A record is removed after a day, at the latest by the next job. */
-export function undoProblem(record: ChangeRecord | null, now: number): "late" | "done" | null {
+/**
+ * Why something cannot be undone. Only the last commit of all can be, so that what comes back fits
+ * everything that is there. A record is removed after a day, at the latest by the next job.
+ */
+export function undoProblem(
+  record: ChangeRecord | null,
+  { now, revision }: Pick<Context, "now" | "revision">,
+): "late" | "done" | "changed" | null {
   if (record === null) return "late"
-  // Undoing sets the time of the record again, so this comes first.
   if (record.undone) return "done"
-  return record.updatedAt <= undoEndsBy(now) ? "late" : null
+  if (record.revision === null || record.updatedAt <= undoEndsBy(now)) return "late"
+  return record.revision === revision ? null : "changed"
 }

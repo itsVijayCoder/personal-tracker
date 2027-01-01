@@ -14,12 +14,12 @@ import {
   manyEntries,
   monthsOfOne,
   stepsIn,
+  largestBill,
 } from "../domain"
 import { earlier, type MonthPorts, readCalendar } from "./calendar"
 import { withGuesses } from "./cards"
 import { addedTo, guessesIn } from "./get-months"
 import { accountStates } from "./listed"
-import { entryOf } from "./rows"
 
 /** One of your accounts, closed ones too, on each day of the last months. */
 export const makeGetAccount =
@@ -44,7 +44,7 @@ export const makeGetAccount =
         const moved = [...loanEntries, ...checks].map(({ date }) => date)
         const on = [...new Set([...known, ...moved])].filter((date) => date <= today).sort()
         const each = on.map((date) => ({ start: date, end: date }))
-        const ends = loanBalances(account, checks, loanEntries.map(entryOf), each)
+        const ends = loanBalances(account, checks, loanEntries, each)
         return on.map((date, at) => ({ date, amount: ends[at] ?? null }))
       }
       const added = addedTo(id)
@@ -75,7 +75,7 @@ export const makeGetAccount =
 export const makeGetCategory =
   (ports: MonthPorts<"category">): UseCase<z.output<typeof categoryAsked>, CategoryView> =>
   async ({ id, month: asked }, { today }) => {
-    const { lastMonths, knownSince } = await readCalendar(ports)
+    const { lastMonths, knownSince, trackingSince } = await readCalendar(ports)
     const latest = lastMonths(today, monthsOfOne - 1)
     const [oldest] = latest
     const isOlder = asked !== undefined && oldest !== undefined && asked < oldest.start
@@ -83,7 +83,7 @@ export const makeGetCategory =
     const { categoryId, sums } = await ports.money.category({ id, months, today })
     if (categoryId === null) throw new AppError("not_found", "This category is not there.")
     return {
-      ...{ today, categoryId },
+      ...{ today, categoryId, trackingSince },
       months: months.map((month, at) => {
         const own = sums.filter(({ place, due }) =>
           due === null ? place === at : due >= month.start && due <= month.end,
@@ -101,6 +101,9 @@ export const makeGetCategory =
           ...month,
           amount: isKnown ? parts.reduce((sum, { amount }) => sum + amount, 0) : null,
           parts,
+          largestBill: largestBill(
+            counted.map((sum) => ({ itemId: sum.itemId, amount: addsToCategory(sum) })),
+          ),
           entries: own.reduce((sum, { entries }) => sum + entries, 0),
         }
       }),

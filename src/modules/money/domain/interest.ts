@@ -22,13 +22,18 @@ export function interestBetween(from: DateKey, to: DateKey, owed: Paise, terms: 
   return Math.round((owed * rateOf(terms) * daysBetween(from, to)) / (wholeRate * 365))
 }
 
-/** The next day after `from` on which interest is added, and the terms that hold then. */
+/**
+ * The next day after `from` on which interest is added, and the terms that hold then. Terms go on
+ * until the next ones begin, also while nothing is paid. New ones always begin after the day on which
+ * somebody gives them, so they never move what was added before.
+ */
 export function nextInterest(loan: Loan, from: DateKey): { day: DateKey; terms: LoanTerms } {
-  const dayIn = ({ paymentDay, since }: Loan | Loan["earlier"][number]) =>
+  const dayIn = ({ paymentDay, since }: Loan["earlier"][number]) =>
     since !== null && since > from ? since : nextOn(paymentDay, from)
-  for (const terms of loan.earlier) {
+  for (const [index, terms] of loan.earlier.entries()) {
     const day = dayIn(terms)
-    if (day <= terms.until) return { day, terms }
+    const { since } = loan.earlier[index + 1] ?? loan
+    if (since !== null && day < since) return { day, terms }
   }
   return { day: dayIn(loan), terms: loan }
 }

@@ -5,10 +5,12 @@ import {
   cardRow,
   categoryOf,
   checkRow,
+  goalRow,
   idOf,
   itemRow,
   startCategories,
   startTypes,
+  typeOf,
 } from "../../../../tests/fixtures/lists"
 import { settingsRow } from "../../../../tests/fixtures/settings"
 import { openMoney } from "../../../../tests/memory/money-app"
@@ -29,6 +31,7 @@ const app = await openMoney({
   ],
 })
 const lists: MoneyLists = await app.lists()
+const snapshot = await app.snapshot()
 
 const stored = async (change: Partial<StoredItem>): Promise<Repeating> => {
   const row = itemRow("Rent", { categoryId: house ?? null, startsOn: "2027-01-05", ...change })
@@ -44,7 +47,7 @@ const stored = async (change: Partial<StoredItem>): Promise<Repeating> => {
   return one
 }
 const check = (draft: ItemDraft, before: Repeating | null = null) =>
-  checkItem(draft, { before, lists, today })
+  checkItem(draft, { before, lists, snapshot, write: String })
 
 describe("a new one", () => {
   it("is due in a week as a bill, and in a month as a subscription or income", () => {
@@ -104,8 +107,53 @@ describe("a new one", () => {
   })
 })
 
+it("goes from no loan to another one, which happens on its day", async () => {
+  const ofLoans = { typeId: typeOf("Loan").id }
+  const names = ["Main bank", "Bike loan", "Car loan"] as const
+  const owing = await openMoney({
+    accountTypes: startTypes,
+    accounts: names.map((name) => accountRow(name, name === "Main bank" ? {} : ofLoans)),
+    balanceChecks: names.map((name) => checkRow(name, 0)),
+    items: [
+      itemRow("Drawn", {
+        ...{ entryKind: "move", label: "move", rule: { repeats: "once" }, startsOn: "2027-01-05" },
+        ...{ accountId: idOf("Bike loan"), toAccountId: idOf("Main bank") },
+      }),
+    ],
+  })
+  const seen = await owing.snapshot()
+  const [before] = repeatingIn(seen)
+  if (before === undefined) throw new Error("nothing planned")
+  const about = { before, lists: await owing.lists(), snapshot: seen, write: String }
+  const draft = startItem(before)
+  expect(checkItem(draft, about).problems).toEqual({})
+  expect(checkItem({ ...draft, toAccountId: idOf("Car loan") }, about).problems).toEqual({
+    toAccountId: "Money between two loans is recorded on the day it moves.",
+  })
+})
+
+describe("the goal of one", () => {
+  it("goes with it while its transfer changes the savings, and not to another account", async () => {
+    const goalId = idOf("Bike")
+    const saving = await openMoney({
+      accountTypes: startTypes,
+      accounts: [accountRow("Main bank"), accountRow("Savings", { typeId: typeOf("Savings").id })],
+      balanceChecks: [checkRow("Main bank", 0), checkRow("Savings", 0)],
+      categories: startCategories,
+      goals: [goalRow("Bike")],
+    })
+    const known = { before: null, lists: await saving.lists(), snapshot, write: String }
+    const draft = {
+      ...newItem("bill", { lists, today, hasMainIncome: true }),
+      ...{ name: "Bike shop", amount: "500", categoryId: house ?? null, goalId },
+    }
+    expect(checkItem({ ...draft, accountId: idOf("Savings") }, known).input?.goalId).toBe(goalId)
+    expect(checkItem({ ...draft, accountId: idOf("Main bank") }, known).input?.goalId).toBeNull()
+  })
+})
+
 describe("one that is there", () => {
-  it("opens as it is, and is sent as it is when nothing was touched", async () => {
+  it("opens as it is, and is sent without an amount when nothing was touched", async () => {
     const before = await stored({
       rule: { repeats: "month", every: 1, day: 31 },
       startsOn: "2027-02-28",
@@ -114,10 +162,10 @@ describe("one that is there", () => {
     expect(draft).toMatchObject({ name: "Rent", startsOn: "2027-02-28", amount: undefined })
     expect(check(draft, before).input).toEqual({
       ...{ id: before.item.id, version: 1, entryKind: "out", label: "bill" },
-      ...{ accountId: idOf("Main bank"), toAccountId: null, name: "Rent", amount: 500_00 },
+      ...{ accountId: idOf("Main bank"), toAccountId: null, name: "Rent" },
       ...{ categoryId: house, rule: { repeats: "month", every: 1, day: 31 } },
       ...{ startsOn: "2027-02-28", isMainIncome: false },
-      ...{ trialEnds: null, tracksUse: false, cancelUrl: null },
+      ...{ trialEnds: null, tracksUse: false, cancelUrl: null, goalId: null },
     })
   })
 

@@ -137,10 +137,10 @@ function Smaller({ main, categories, keptId, value, onPick }: SmallerProps) {
   const smaller = smallerOf(categories, main.id)
 
   const add = (typed: string) => {
-    const { id, version, kind, name, icon } = main
+    const { id, version, kind, name, icon, budget } = main
     const made = { id: newId(), name: typed }
     const input: CategoryInput = {
-      ...{ id, version, kind, name, icon: icon ?? "other" },
+      ...{ id, version, kind, name, icon: icon ?? "other", budget },
       smaller: [...smaller.map((one) => ({ id: one.id, name: one.name })), made],
     }
     const read = categoryInput.safeParse(input)

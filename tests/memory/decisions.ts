@@ -5,5 +5,5 @@ import type { memoryStore } from "./store"
 export const memoryDecisionReader = (
   store: Pick<ReturnType<typeof memoryStore<{ decisions: StoredDecision }>>, "rows">,
 ): DecisionReader => ({
-  find: (key) => Promise.resolve(store.rows("decisions").find(({ id }) => id === key) ?? null),
+  find: (keys) => Promise.resolve(store.rows("decisions").filter(({ id }) => keys.includes(id))),
 })

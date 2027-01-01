@@ -4,8 +4,8 @@ A test exists because a realistic mistake would break it. One that repeats the c
 
 | What | Tool | Rule |
 |---|---|---|
-| `domain`, `shared` | Vitest in Node | Test first. Every rule in spec section 5 has a named test. Properties with fast-check where a rule says "never", "always" or "the same". Those about safe to spend are in `tests/properties`, with 2,000 cases each and 60,000 in the gate (`PROPERTY_CASES`). |
-| `application` | Vitest in Node, with in-memory ports and a fixed clock | Test first. Each use case has its refused cases. |
+| `domain`, `shared` | Vitest in Node | Test first. Every rule in spec section 5 has a named test. Properties with fast-check where a rule says "never", "always" or "the same". Those about safe to spend are in `tests/properties`, with 2,000 cases each and 60,000 in the gate (`PROPERTY_CASES`). Those about goals are in `tests/goals`, with as many households in five files that run side by side. |
+| `application` | Vitest in Node, with in-memory ports that give rows in no order, and a fixed clock | Test first. Each use case has its refused cases. |
 | `infrastructure`, `platform`, `server` | Vitest in the Workers runtime, with a real local D1 | Contract tests against both versions of each port. Guards, undo, access. |
 | `components/patterns` | Vitest in a browser page (Playwright) | Behaviour: keys, focus, reduced motion. Looks are checked in the gallery. |
 | Flows | Playwright, on the built app in `wrangler dev`, at 390 and 1100 wide, with axe | One story for each milestone, from start to finish, with Chrome's virtual passkey device. |

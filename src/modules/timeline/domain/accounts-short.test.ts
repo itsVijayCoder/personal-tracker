@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { bank, card, cash, loan, savings, secondBank } from "../../../../tests/fixtures/money"
+import { bank, card, cash, loan, ravi, savings, secondBank } from "../../../../tests/fixtures/money"
 import {
   type Given,
   bill,
@@ -30,6 +30,19 @@ describe("one account short while another covers it", () => {
         toMove: 1_500_00,
         from: [{ accountId: "second", amount: 1_500_00 }],
       },
+    ])
+  })
+
+  it("does not count on what a friend is to pay, on either side", () => {
+    const back = (toAccountId: string) =>
+      once("2026-12-26", {
+        ...{ id: toAccountId, entryKind: "move", label: "move", accountId: "ravi", toAccountId },
+        amount: 50_000_00,
+      })
+    const accounts = [holds(bank, 5_000_00), holds(secondBank, 2_000_00), holds(ravi, 90_000_00)]
+    const found = short({ accounts, items: open(rent, back("bank"), back("second"), salary()) })
+    expect(found).toMatchObject([
+      { accountId: "bank", amount: 1_000_00, from: [{ accountId: "second", amount: 1_000_00 }] },
     ])
   })
 

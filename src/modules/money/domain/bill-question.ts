@@ -1,4 +1,4 @@
-import type { DateKey } from "@/shared/date"
+import { addDays, type DateKey } from "@/shared/date"
 import type { BillDays } from "./bill-days"
 import { type CardBill, cardBills } from "./card-bills"
 import { billOn, type CardFacts, placeOf } from "./card-facts"
@@ -52,6 +52,14 @@ export function isDoubtful(facts: CardFacts, entry: Entry, today: DateKey): bool
       mustAnswer && !(bill.statementDate === own?.statementDate && entry.date <= bill.dueDate),
   )
 }
+
+/**
+ * Whether the job leaves a planned transfer to a card to a person. It can say what the transfer pays
+ * only on the next morning, by the bills as they are then. Where it missed that one, it asks.
+ */
+export const isLeftOpen = (facts: CardFacts, entry: Entry, today: DateKey): boolean =>
+  isPaidTo(entry, facts.accountId) &&
+  (entry.date < addDays(today, -1) || isDoubtful(facts, entry, today))
 
 /**
  * Whether what was said of a transfer still holds once it is changed: it goes to the same card, in

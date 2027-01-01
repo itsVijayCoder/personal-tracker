@@ -1,7 +1,6 @@
-import type { Home } from "@/modules/timeline/domain"
 import type { Area } from "@/shared/area"
 import type { Paise } from "@/shared/money"
-import type { DecisionCard } from "./card"
+import type { DecisionCard, Facts, FoundCard } from "./card"
 import { rules } from "./rules"
 
 const areas: readonly Area[] = ["money", "health", "documents", "ideas"]
@@ -12,15 +11,25 @@ const byDue = (a: DecisionCard, b: DecisionCard): number =>
   areas.indexOf(a.area) - areas.indexOf(b.area) ||
   (a.key < b.key ? -1 : 1)
 
+/** Whether somebody said that it can wait, and nothing has grown too far since. */
+const isQuiet = ({ snapshot, putOff }: Facts, { key, missing }: FoundCard): boolean =>
+  putOff.some(
+    ({ key: said, until, amount }) =>
+      said === key &&
+      until > snapshot.today &&
+      (amount === null || missing === undefined || missing.amount < amount + missing.step),
+  )
+
 /** The questions that somebody has to answer, the first one first. */
-export function findCards(
-  home: Pick<Home, "snapshot" | "putOff">,
-  write: (amount: Paise) => string,
-): readonly DecisionCard[] {
+export function findCards(home: Facts, write: (amount: Paise) => string): readonly DecisionCard[] {
   const { today } = home.snapshot
-  const quiet = new Set(home.putOff.flatMap(({ key, until }) => (until > today ? [key] : [])))
-  return rules
+  const asked = rules
     .flatMap(({ area, find }) => find(home, { today, write }).map((card) => ({ ...card, area })))
-    .filter(({ key }) => !quiet.has(key))
+    .filter((card) => !isQuiet(home, card))
+  return asked
+    .filter(
+      ({ unless }) => unless === undefined || !asked.some(({ key }) => key.startsWith(unless)),
+    )
+    .map(({ key, area, due, title, text, yes, no }) => ({ key, area, due, title, text, yes, no }))
     .toSorted(byDue)
 }

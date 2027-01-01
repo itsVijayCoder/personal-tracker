@@ -2,8 +2,9 @@ import * as z from "zod"
 import { contract } from "@/shared/contract"
 import { id } from "@/shared/id"
 import type { Paise } from "@/shared/money"
-import { accountInput } from "./account-input"
-import { billInput, payBillInput, statementInput } from "./bill-input"
+import { saveAccountInput } from "./account-input"
+import { billInput, payBillInput, reopenBillInput, statementInput } from "./bill-input"
+import { budgetInput } from "./budget"
 import { categoryInput } from "./category-input"
 import { checkInput } from "./check-input"
 import type { SeenEntry } from "./entry"
@@ -20,8 +21,10 @@ import {
 } from "./months"
 import type { DateKey } from "@/shared/date"
 import type { OftenBought } from "./often-bought"
-import { billAnswer, entryInput } from "./entry-input"
-import { personInput } from "./person-input"
+import { billAnswer, saveEntryInput } from "./entry-input"
+import { asksGoals, correctGoalsInput, goalInput } from "./goal-input"
+import { endLoanPaymentInput, moveToLoanInput, saveLoanPlanInput } from "./loan-input"
+import { personInput, settlePersonInput } from "./person-input"
 import { reorderInput } from "./reorder-input"
 import { typeInput } from "./type-input"
 
@@ -37,6 +40,8 @@ export interface EntrySaved extends Saved {
   balances: readonly { accountId: string; balance: Paise }[]
   /** The closed accounts that are open again, by name, as they are no longer at zero. */
   reopened: readonly string[]
+  /** The goals that hold nothing now, by name, as more was taken out of them than they held. */
+  emptied: readonly string[]
 }
 
 /** Something that was bought in the last days of a bill, so it can be on the next one. */
@@ -70,14 +75,14 @@ export const moneyContracts = {
     method: "POST",
     path: "/api/money/save-account",
     access: "unlocked",
-    input: accountInput,
+    input: saveAccountInput,
   }),
   closeAccount: contract<Saved & { deleted: boolean }>()({
     method: "POST",
     path: "/api/money/close-account",
     access: "unlocked",
     // The account that takes over what this one was usually chosen for.
-    input: seen.extend({ insteadId: id.nullable() }),
+    input: seen.extend({ insteadId: id.nullable(), ...asksGoals }),
   }),
   reopenAccount: contract<Saved>()({
     method: "POST",
@@ -109,6 +114,40 @@ export const moneyContracts = {
     access: "unlocked",
     input: seen,
   }),
+  /** The budget of the month and those of any categories, at once. */
+  saveBudget: contract<Saved>()({
+    method: "POST",
+    path: "/api/money/save-budget",
+    access: "unlocked",
+    input: budgetInput,
+  }),
+  saveGoal: contract<Saved>()({
+    method: "POST",
+    path: "/api/money/save-goal",
+    access: "unlocked",
+    input: goalInput,
+  }),
+  /** Ends a goal, or deletes one that nothing was ever put into. */
+  /** `freed` is how much is in no goal because of it. */
+  endGoal: contract<Saved & { deleted: boolean; freed: Paise }>()({
+    method: "POST",
+    path: "/api/money/end-goal",
+    access: "unlocked",
+    input: seen,
+  }),
+  reopenGoal: contract<Saved & Pick<EntrySaved, "emptied">>()({
+    method: "POST",
+    path: "/api/money/reopen-goal",
+    access: "unlocked",
+    input: seen.extend(asksGoals),
+  }),
+  /** What goals hold of the money that is set aside, and how much too much that still is. */
+  correctGoals: contract<Saved & { over: Paise }>()({
+    method: "POST",
+    path: "/api/money/correct-goals",
+    access: "unlocked",
+    input: correctGoalsInput,
+  }),
   saveType: contract<Saved>()({
     method: "POST",
     path: "/api/money/save-type",
@@ -120,6 +159,34 @@ export const moneyContracts = {
     path: "/api/money/save-person",
     access: "unlocked",
     input: personInput,
+  }),
+  /** "Call it even": nothing is open with a person any more. */
+  settlePerson: contract<EntrySaved>()({
+    method: "POST",
+    path: "/api/money/settle-person",
+    access: "unlocked",
+    input: settlePersonInput,
+  }),
+  /** "Make this my plan": something extra each month for the loan that comes first. */
+  saveLoanPlan: contract<EntrySaved>()({
+    method: "POST",
+    path: "/api/money/save-loan-plan",
+    access: "unlocked",
+    input: saveLoanPlanInput,
+  }),
+  /** "Move to a loan": a card owes less, and a loan owes more. */
+  moveToLoan: contract<EntrySaved>()({
+    method: "POST",
+    path: "/api/money/move-to-loan",
+    access: "unlocked",
+    input: moveToLoanInput,
+  }),
+  /** The payment of a loan that is paid off, to the next one or nowhere. */
+  endLoanPayment: contract<EntrySaved>()({
+    method: "POST",
+    path: "/api/money/end-loan-payment",
+    access: "unlocked",
+    input: endLoanPaymentInput,
   }),
   /** The entries a few at a time, the latest first. */
   entries: contract<EntriesPage>()({
@@ -159,18 +226,19 @@ export const moneyContracts = {
     access: "unlocked",
     input: z.object({ id }),
   }),
-  saveEntry: contract<EntrySaved>()({
+  /** `forGoal` is what it put into its goal as it was stored, below zero when it took from it. */
+  saveEntry: contract<EntrySaved & { forGoal: Paise }>()({
     method: "POST",
     path: "/api/money/save-entry",
     access: "unlocked",
-    input: entryInput,
+    input: saveEntryInput,
   }),
   removeEntry: contract<EntrySaved>()({
     method: "POST",
     path: "/api/money/remove-entry",
     access: "unlocked",
     // Asked when it paid a bill.
-    input: seen.extend({ bill: billAnswer.optional() }),
+    input: seen.extend({ bill: billAnswer.optional(), ...asksGoals }),
   }),
   /** "Adjust": the real figure of an account, with what was said about the rows beside it. */
   checkBalance: contract<EntrySaved>()({
@@ -189,7 +257,7 @@ export const moneyContracts = {
     method: "POST",
     path: "/api/money/reopen-bill",
     access: "unlocked",
-    input: billInput,
+    input: reopenBillInput,
   }),
   /** What to ask about when the real statement is lower: "On this bill?" */
   lateCharges: contract<{ charges: readonly LateCharge[] }>()({

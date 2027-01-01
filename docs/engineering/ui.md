@@ -22,7 +22,7 @@ If a screen needs a look that no pattern has, extend a pattern. If two modules d
 | `PageHeader`, `AppShell`, `TabBar`, `SideNav`, `MoreMenu` | Navigation | M2 |
 | `ResponsiveSheet` | A sheet from below on phones, a dialog on desktop. One drawer does both, so that turning a tablet keeps what was typed. | M2 |
 | `Stepper`, `ChoiceRow`, `SettingRow`, `FormField` | Choices and values | M2 |
-| `Meter`, `SplitBar`, `RangeBar` | Parts and limits | M2 |
+| `Meter`, `UsedBar` in a `ListRow`, `SplitBar` with `PartKey`, `RangeBar` | Parts and limits, and the colour of a part beside its name | M2 |
 | `KeyGrid`, `Keypad`, `PinPad` | Keys. The last two are made of the first. | M2 |
 | `UndoToast` | What changed, with Undo and sometimes a link to go on elsewhere, or why it was not saved, with Try again | M2 |
 | `SkyScreen`, `SkyCover`, `FirstRun` | A whole screen under the clear sky: the lock, sign-in and each step of set-up. `SkyCover` hides the page while the app is put away. | M4 |
@@ -33,6 +33,8 @@ If a screen needs a look that no pattern has, extend a pattern. If two modules d
 | `RowsLoading`, `TryAgain` | A list on its way, and what could not be read | M6 |
 | `AmountDisplay`, `CategoryGrid`, `AccountPicker`, `DayPicker` | The money screen: the amount that is typed with what it will do, and what is chosen | M7 |
 | `PanelChips` | Chips that open in one space, which the keypad fills at rest. Whoever opens one keeps the focus, and the form moves only to show what has it. | M7 |
+| `AddButton` | The round plus beside the title of a part, for one more of what is in it | M11 |
+| `Slider` | An amount that is tried out, with what it comes to in words below it | M11 |
 | `ChipRow`, `AddName`, `AddInPlace` | Small things to pick in one line, a field that makes one more, and a button that turns into it | M7 |
 | `TransferSides` | Where money leaves and where it arrives, with a button that swaps them | M7 |
 | `LineInput`, `QuickActions` | A field that may stay empty, and what is done most often on a page | M7 |
@@ -40,6 +42,7 @@ If a screen needs a look that no pattern has, extend a pattern. If two modules d
 | `Horizon`, `SwipeCard`, `DecisionStack`, `GlanceTile` in `GlanceTiles` | Home | M9 |
 | `SkyFrame`, `FlatSky`, `SkyFigure`, `MoreButton` | The sky of Home around its line, the same without a figure, the figure between its words, and More at the top right of every page of a phone | M9 |
 | `SkyHeader`, `BetweenArrows` | The sky at the top of a place with a figure and more than one page, and one of many, such as a month, between two arrows | M10 |
+| `PartsInSky` | What the figure in the sky is part of: one tall bar, and each part with its amount | M11 |
 | `SectionLink` | From the title of a part to the page with all of it | M10 |
 | `ChartFrame` | A chart with all it shows in a table for a screen reader. Every chart stands in one. | M10 |
 | `Skyline`, `PairedBars`, `MonthBars`, `TrendLine` | Days as bars under the sky, two amounts or one for each month, and how something went over time, by month or in steps by day. One scale for all in `chart-scale.ts`, with zero always in it. | M10 |

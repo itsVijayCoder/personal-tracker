@@ -1,10 +1,23 @@
-import { billAnswered, type Entry, entryFrom, paysTheSame, reopened } from "@/modules/money/domain"
-import { knownFrom, type MoneySnapshot, withEntry } from "@/modules/timeline/domain"
+import {
+  billAnswered,
+  type Entry,
+  entryFrom,
+  type MoneyLists,
+  paysTheSame,
+  reopened,
+  withChange,
+} from "@/modules/money/domain"
+import {
+  beforeGiven,
+  knownFrom,
+  type MoneySnapshot,
+  sidesIn,
+  withEntry,
+} from "@/modules/timeline/domain"
 import type { DateKey } from "@/shared/date"
 import { invariant } from "@/shared/invariant"
 import { type BillOffer, billOffersFor, billPaid } from "./bill-offers"
-import { type Draft, toEntry } from "./draft"
-import { amountOf } from "./keypad"
+import { amountIn, cardPaid, type Draft, mayNameGoal, openPaid, toEntry } from "./draft"
 import { type Answered, type Match, matchesOf, matchOpened } from "./match-items"
 
 /** "This is your rent", with what stands as its answer. Null while somebody has to give one. */
@@ -15,23 +28,28 @@ export interface Offer {
 
 /** The entry that a draft will be, or null while something is missing. */
 export function entryIn(draft: Draft, snapshot: MoneySnapshot): Entry | null {
-  const { mode, keypad, categoryId, accountId, toAccountId, payer, editing } = draft
-  const { amount, problem } = amountOf(keypad)
+  const { mode, categoryId, accountId, toAccountId, payer, editing } = draft
+  const { amount, problem } = amountIn(draft)
   if (amount === null || problem !== null || accountId === null) return null
   if (mode === "move" ? toAccountId === null : categoryId === null) return null
   if (mode === "out" && payer?.personId === null) return null
   const entry = entryFrom(toEntry(draft), editing, knownFrom(snapshot))
+  const { isPerson } = sidesIn(snapshot)
   // One that becomes something else pays no more what it paid.
-  const itemId = editing !== null && paysTheSame(editing, entry) ? entry.itemId : null
-  return { ...entry, itemId, goalId: editing?.goalId ?? null }
+  const itemId = editing !== null && paysTheSame(editing, entry, isPerson) ? entry.itemId : null
+  return { ...entry, itemId }
 }
 
-function answerOf({ id, asks, isOn }: Match, draft: Draft): Offer["answer"] {
-  const { pays, notFor, repeat, paysOff } = draft
+function answerOf({ id, asks, isOn, replaces }: Match, draft: Draft): Offer["answer"] {
+  const { pays, notFor, repeat, backOn, openedFor } = draft
   if (pays === id) return "yes"
   if (notFor.includes(id) || !asks) return "no"
-  // Something new that repeats, or everything that is owed, is not meant to be this one.
-  return isOn && repeat === null && paysOff === null ? "yes" : null
+  // Something new that repeats or comes back, or everything that is owed, is not meant to be this
+  // one.
+  const isAllOwed =
+    cardPaid(draft) !== null ||
+    (replaces.length > 0 && openPaid(draft)?.openId === draft.toAccountId && openedFor === null)
+  return isOn && repeat === null && backOn === null && !isAllOwed ? "yes" : null
 }
 
 /**
@@ -45,7 +63,9 @@ function itemOffersFor(
   opened: Match | null,
 ): readonly Offer[] {
   const offers: Offer[] = []
-  const others = matchesOf(entry, draft.editing, snapshot)
+  // What pays off a plan is nothing else.
+  const isPlan = snapshot.plans.some(({ id }) => id === openPaid(draft)?.openId)
+  const others = isPlan ? [] : matchesOf(entry, draft.editing, snapshot)
   for (const match of opened === null ? others : [opened, ...others]) {
     // Of the dates of one item, only the likeliest is offered.
     if (offers.some((offer) => offer.match.id === match.id)) continue
@@ -98,13 +118,26 @@ export function askedOf(draft: Draft, snapshot: MoneySnapshot): Asked {
   return { ...nothingAsked, offers, bills, isAsking, match, paysBill }
 }
 
+/**
+ * Fills in the goal of what it pays, until somebody picks one. An entry that is not complete yet
+ * keeps the goal that it had, as nobody can tell what it will pay.
+ */
+export function withGoal(
+  draft: Draft,
+  { lists, snapshot }: { lists: Pick<MoneyLists, "accounts">; snapshot: MoneySnapshot },
+): Draft {
+  if (draft.goalChosen || entryIn(draft, snapshot) === null) return draft
+  const goalId = askedOf(draft, snapshot).match?.item.goalId ?? null
+  return { ...draft, goalId: mayNameGoal(draft, lists) ? goalId : null }
+}
+
 /** The entries that a new one takes the place of. */
 const replacedBy = (before: Entry | null, match: Match | null): readonly Entry[] => [
   ...(before === null ? [] : [before]),
   ...(match?.replaces ?? []),
 ]
 
-interface Paid extends Pick<Asked, "match" | "paysBill"> {
+export interface Paid extends Pick<Asked, "match" | "paysBill"> {
   /** Null shows the figures without it. */
   entry: Entry | null
   before: Entry | null
@@ -115,17 +148,23 @@ interface Paid extends Pick<Asked, "match" | "paysBill"> {
  * the date of an item is settled.
  */
 export function withPaid(
-  snapshot: MoneySnapshot,
+  known: MoneySnapshot,
   { entry, before, match, paysBill }: Paid,
 ): MoneySnapshot {
   const gone = replacedBy(before, match)
-  const without = gone.reduce((all, one) => withEntry(all, { before: one }), snapshot)
-  if (entry === null) return without
-  const card = without.cards.find(({ accountId }) => accountId === entry.toAccountId)
-  const answer =
-    card && billAnswered(card, { before: gone, after: entry }, paysBill, snapshot.today)
+  if (entry === null) return gone.reduce((all, one) => withEntry(all, { before: one }), known)
+  const { today } = known
+  const card = known.cards.find(({ accountId }) => accountId === entry.toAccountId)
+  const facts = card && gone.reduce((all, one) => withChange(all, { before: one }, today), card)
+  const answer = facts && billAnswered(facts, { before: gone, after: entry }, paysBill, today)
   const { notForBill, reopens } =
     typeof answer === "object" ? answer : { notForBill: false, reopens: null }
+  const after = { ...entry, notForBill }
+  const { snapshot } = beforeGiven(
+    known,
+    { before, after, pays: match && { itemId: match.id, date: match.due } },
+    { now: knownFrom(known).now, idFor: (key) => key },
+  )
   const cards = snapshot.cards.map((facts) =>
     reopens !== null && facts.accountId === entry.toAccountId ? reopened(facts, reopens) : facts,
   )
@@ -139,7 +178,7 @@ export function withPaid(
   )
   return withEntry(open, {
     ...(before && { before }),
-    after: { ...entry, notForBill, ...(match && { itemId: match.id }) },
+    after: { ...after, ...(match && { itemId: match.id }) },
     ...(match && { due: match.due }),
   })
 }

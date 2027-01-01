@@ -9,6 +9,7 @@ import {
   check,
   entry,
   loan,
+  ravi,
   savings,
   secondBank,
   secondCard,
@@ -33,6 +34,7 @@ import {
   safeToSpend,
   withEntry,
 } from "."
+import { plannedUntil } from "./movements"
 
 /** A snapshot whose main income follows from its items. */
 const given = (change: Given) => {
@@ -512,6 +514,33 @@ describe("what is set aside for cards", () => {
   })
 })
 
+describe("money that a friend is to pay", () => {
+  const accounts = [
+    ...[holds(bank, 38_400_00), holds(card, -3_000_00), holds(ravi, 5_000_00)],
+    holds(savings, 0),
+  ]
+  const without = given({ accounts, items: open(bankBills, salary()) })
+  const from = (accountId: string, toAccountId: string) =>
+    once("2026-12-27", {
+      ...{ id: "friend", entryKind: "move", label: "move", amount: 2_000_00 },
+      ...{ accountId, toAccountId },
+    })
+
+  it.each(["bank", "card", "savings"])("changes nothing before it is there, into %s", (into) => {
+    const items = open(bankBills, salary(), from("ravi", into))
+    for (const settings of [without.settings, next]) {
+      const figure = safeToSpend(given({ accounts, items, settings }))
+      expect(figure).toEqual(safeToSpend({ ...without, settings }))
+    }
+  })
+
+  it("leaves like a bill when it is you who pays", () => {
+    const items = open(bankBills, salary(), from("bank", "ravi"))
+    const { amount } = safeToSpend(given({ accounts, items }))
+    expect(amount).toBe(safeToSpend(without).amount - 2_000_00)
+  })
+})
+
 describe("the lowest day", () => {
   const out = (day: DateKey, amount: number) => once(day, { id: `out ${day}`, amount })
   const comes = (day: DateKey, amount: number) =>
@@ -558,6 +587,82 @@ describe("two payments that clear a loan on one day", () => {
     for (const order of [items, items.toReversed()]) {
       expect(safeToSpend(given({ accounts, items: open(...order) })).raw).toBe(5_000_00)
     }
+  })
+
+  it("are taken from a card before an account that does not count, whatever their ids", () => {
+    // The card's part of ₹800 has to be paid back, the ₹700 of the savings do not.
+    const paid = (cardFirst: boolean) => {
+      const [one, other] = cardFirst ? ["a", "b"] : ["b", "a"]
+      const pay = (id: string, accountId: string, amount: number) =>
+        once("2026-12-28", {
+          ...{ id, seriesId: id, entryKind: "move", accountId, toAccountId: "loan", amount },
+        })
+      const accounts = [
+        ...[holds(bank, 16_000_00), holds(savings, 9_000_00), holds(card, 0)],
+        holds(loan, -1_000_00),
+      ]
+      const items = open(pay(one, "card", 800_00), pay(other, "savings", 700_00), salary())
+      return safeToSpend(given({ accounts, items })).raw
+    }
+    expect(paid(true)).toBe(5_200_00)
+    expect(paid(false)).toBe(5_200_00)
+  })
+
+  it("go by what they pay and not by the id of the item, which another amount changes", () => {
+    const pay = (id: string, seriesId: string, amount: number) =>
+      once("2026-12-28", {
+        ...{ id, seriesId, entryKind: "move", accountId: "bank", toAccountId: "loan", amount },
+        goalId: seriesId,
+      })
+    const accounts = [holds(bank, 16_000_00), holds(loan, -1_000_00)]
+    const taken = (first: string, then: string) =>
+      plannedUntil(
+        given({
+          accounts,
+          items: open(pay(first, "one", 700_00), pay(then, "other", 800_00), salary()),
+        }),
+        "2026-12-28",
+      ).flatMap(({ item, amount }) => (item.entryKind === "move" ? [[item.seriesId, amount]] : []))
+    const all = [
+      ["one", 700_00],
+      ["other", 300_00],
+    ]
+    expect(taken("a", "b")).toEqual(all)
+    expect(taken("b", "a")).toEqual(all)
+  })
+
+  it("find less owed once money has come in on the loan", () => {
+    const pay = { entryKind: "move", toAccountId: "loan", amount: 5_000_00 } as const
+    const back = { id: "back", accountId: "loan", entryKind: "in", amount: 300_00 } as const
+    const items = open(once("2026-12-29", { id: "a", ...pay }), once("2026-12-28", back), salary())
+    const accounts = [holds(bank, 16_000_00), holds(loan, -1_000_00)]
+    expect(safeToSpend(given({ accounts, items })).raw).toBe(5_300_00)
+  })
+
+  it("are taken in the order of their days when one was due before today", () => {
+    const pay = (accountId: string, due: DateKey) =>
+      once(due, { id: accountId, entryKind: "move", accountId, toAccountId: "loan" })
+    const lookedAt = (on: DateKey) => [
+      ...[holds(bank, 16_000_00), holds(savings, 900_00), holds(loan, -1_000_00, on)],
+    ]
+    const accounts = lookedAt("2026-12-20")
+    const items = open(
+      { ...pay("savings", "2026-12-24"), amount: 400_00 },
+      { ...pay("bank", "2026-12-25"), amount: 1_000_00 },
+      salary(),
+    )
+    // The savings paid 400 yesterday, so 600 are left for the bank.
+    expect(safeToSpend(given({ accounts, items })).raw).toBe(5_400_00)
+    // Somebody who looked today has seen that already, and still 1,000 were owed.
+    expect(safeToSpend(given({ accounts: lookedAt(today), items })).raw).toBe(5_000_00)
+    expect(assumedPayments(given({ accounts, items }))).toMatchObject([{ amount: 400_00 }])
+    // Said to be waiting, it can come after that of today, which then takes all.
+    const about = { itemId: "savings", date: "2026-12-24", transactionId: null } as const
+    const waits = items.map((state) => {
+      const isIt = state.item.id === about.itemId
+      return { ...state, settlements: isIt ? [{ ...about, result: "reopened" } as const] : [] }
+    })
+    expect(safeToSpend(given({ accounts, items: waits })).raw).toBe(5_000_00)
   })
 
   it("also pay what is added to the loan that day", () => {

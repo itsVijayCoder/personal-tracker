@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { MoneyLists } from "@/modules/money/domain"
+import { moneyContracts, type MoneyLists } from "@/modules/money/domain"
 import {
   accountRow,
   cardRow,
@@ -14,13 +14,16 @@ import { today } from "../../../../tests/fixtures/timeline"
 import { openMoney } from "../../../../tests/memory/money-app"
 import { newId } from "@/shared/id"
 import { cashToExplain, draftOfCashOut } from "./cash-out"
-import { missing } from "./draft"
+import { missing, newDraft, reduceDraft } from "./draft"
+import { withDebt } from "./fill-in"
+import { sendingOf } from "./sending"
+import { shortcutsIn } from "./shortcuts"
 
 const cash = (name: string, position: number) =>
   accountRow(name, { position, typeId: typeOf("Cash").id })
 const nothing = ["Cash", "Cash at home", "Everyday card", "Old bank", "Main bank", "Savings"]
-const holding = async (figures: Record<string, number>, usual = "Main bank") => {
-  const app = await openMoney({
+const opened = async (figures: Record<string, number>, usual = "Main bank") =>
+  openMoney({
     accountTypes: startTypes,
     accounts: [
       cash("Cash", 0),
@@ -34,8 +37,7 @@ const holding = async (figures: Record<string, number>, usual = "Main bank") => 
     categories: startCategories,
     settings: [settingsRow({ payAccountId: idOf(usual), incomeAccountId: idOf("Main bank") })],
   })
-  return app.lists()
-}
+const holding = async (...given: Parameters<typeof opened>) => (await opened(...given)).lists()
 const names = (lists: MoneyLists) =>
   cashToExplain(lists).map(({ account, missing }) => [account.name, missing])
 
@@ -60,4 +62,29 @@ describe("cash below zero", () => {
     })
     expect(missing(draft, lists, today)).toBeNull()
   })
+})
+
+it("A61: moves what cash or a card lacks, however little that is", async () => {
+  const app = await opened({ Cash: -50, "Everyday card": -30, "Main bank": 100_00 })
+  const [lists, snapshot] = [await app.lists(), await app.snapshot()]
+  const [short] = cashToExplain(lists)
+  const shortcut = shortcutsIn(lists, snapshot).find(({ kind }) => kind === "pay")
+  if (short === undefined || shortcut === undefined) throw new Error("nothing is short")
+  const { today } = snapshot
+  const empty = newDraft({ id: newId(), mode: "move", today }, lists)
+  for (const draft of [
+    draftOfCashOut(short, lists, { id: newId(), today }),
+    reduceDraft(empty, { do: "shortcut", shortcut }, lists),
+  ]) {
+    const filled = withDebt(draft, { lists, snapshot })
+    expect(missing(filled, lists, today)).toBeNull()
+    const { input } = sendingOf(filled, lists, snapshot)
+    await app.saveEntry(moneyContracts.saveEntry.input.parse(input))
+  }
+  for (const [name, balance] of [
+    ["Cash", 0],
+    ["Everyday card", 0],
+    ["Main bank", 99_20],
+  ] as const)
+    expect(await app.account(name)).toMatchObject({ balance })
 })

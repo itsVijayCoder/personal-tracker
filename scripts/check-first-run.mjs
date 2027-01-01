@@ -19,7 +19,7 @@ const budgets = {
   "access/state": 20,
   "access/unlock/start": 4.3,
   "access/unlock/finish": 8,
-  "money/lists": 2.3,
+  "money/lists": 2.8,
   "money/save-account": 11,
   "money/save-entry": 1.5,
   "money/confirm-statement": 1.5,
@@ -40,7 +40,7 @@ const budgets = {
   "timeline/log-use": 1.5,
   "settings/start-export": 1.5,
   "settings/export-page": 1.5,
-  "scheduled run": 8.1,
+  "scheduled run": 9.2,
 }
 
 /** @typedef {{ route: string, KB: number }} Row */
@@ -307,7 +307,8 @@ export async function measure({ bundle, migrations }) {
   await step(`money/account?id=${accountId}`)
   await step(`money/category?id=${category?.id}`)
   const tomorrow = new Date(Date.parse(today) + 86_400_000).toISOString().slice(0, 10)
-  await step("decisions/put-off", { key: `income:${itemId}:${today}`, until: tomorrow })
+  const asked = { key: `income:${itemId}:${today}`, until: tomorrow, amount: null }
+  await step("decisions/put-off", { cards: [asked] })
   await step("timeline/settle", {
     ...{ itemId, date: today, result: "paid" },
     entry: {

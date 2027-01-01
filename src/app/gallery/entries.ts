@@ -1,5 +1,6 @@
 import type { GalleryEntry } from "@/components/gallery/entry"
 import { accountPicker } from "@/components/patterns/account-picker.gallery"
+import { addButton } from "@/components/patterns/add-button.gallery"
 import { addName } from "@/components/patterns/add-name.gallery"
 import { amountDisplay } from "@/components/patterns/amount-display.gallery"
 import { amountInput } from "@/components/patterns/amount-input.gallery"
@@ -40,6 +41,7 @@ import { moreMenu } from "@/components/patterns/more-menu.gallery"
 import { nameChips } from "@/components/patterns/name-chips.gallery"
 import { pageHeader } from "@/components/patterns/page-header.gallery"
 import { pairedBars } from "@/components/patterns/paired-bars.gallery"
+import { partsInSky } from "@/components/patterns/parts-in-sky.gallery"
 import { panelChips } from "@/components/patterns/panel-chips.gallery"
 import { pinPad } from "@/components/patterns/pin-pad.gallery"
 import { quickActions } from "@/components/patterns/quick-actions.gallery"
@@ -60,6 +62,7 @@ import { skyFrame } from "@/components/patterns/sky-frame.gallery"
 import { skyHeader } from "@/components/patterns/sky-header.gallery"
 import { skyScreen } from "@/components/patterns/sky-screen.gallery"
 import { skyline } from "@/components/patterns/skyline.gallery"
+import { slider } from "@/components/patterns/slider.gallery"
 import { splitBar } from "@/components/patterns/split-bar.gallery"
 import { stepper } from "@/components/patterns/stepper.gallery"
 import { swipeCard } from "@/components/patterns/swipe-card.gallery"
@@ -73,6 +76,7 @@ import { walletStack } from "@/components/patterns/wallet-stack.gallery"
 /** Every pattern of docs/engineering/ui.md. A test finds the ones that are missing. */
 export const entries: readonly GalleryEntry[] = [
   accountPicker,
+  addButton,
   addName,
   amount,
   amountDisplay,
@@ -113,6 +117,7 @@ export const entries: readonly GalleryEntry[] = [
   nameChips,
   pageHeader,
   pairedBars,
+  partsInSky,
   panelChips,
   pinPad,
   quickActions,
@@ -133,6 +138,7 @@ export const entries: readonly GalleryEntry[] = [
   skyHeader,
   skyline,
   skyScreen,
+  slider,
   splitBar,
   stepper,
   swipeCard,

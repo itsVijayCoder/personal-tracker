@@ -48,6 +48,7 @@ export const startLists = (): { types: AccountType[]; categories: Category[] } =
       parentId: null,
       icon,
       hidden: false,
+      budget: null,
       starter,
     })),
   ),

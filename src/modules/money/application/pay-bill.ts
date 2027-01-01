@@ -7,6 +7,7 @@ import {
   type CardFacts,
   type EntrySaved,
   type PayBillInput,
+  type ReopenBillInput,
 } from "../domain"
 import { toCard } from "./answers"
 import { cardsIn } from "./cards"
@@ -40,7 +41,7 @@ const paidAlready = () =>
  */
 export const makePayBill =
   ({ money, commit }: EntryPorts): UseCase<PayBillInput, EntrySaved> =>
-  async ({ entry: input, ...asked }, context) => {
+  async ({ entry: input, fromGoals: from, ...asked }, context) => {
     const { today } = context
     if (input.kind !== "move" || input.toAccountId !== asked.cardId) {
       throw new AppError("rule", "This does not go to the card.")
@@ -55,13 +56,14 @@ export const makePayBill =
         throw new AppError("conflict", "What is left on this bill has changed. Look at it again.")
       }
     }
-    return storeTyped({ commit }, known, { ...input, paysBill: asked.statementDate }, context)
+    const paid = { ...input, paysBill: asked.statementDate }
+    return storeTyped({ commit }, known, { input: paid, from }, context)
   }
 
 /** Says that a bill is not paid yet: what was assumed is taken back, and is never assumed again. */
 export const makeReopenBill =
-  ({ money, commit }: MoneyPorts): UseCase<BillInput, EntrySaved> =>
-  async (asked, context) => {
+  ({ money, commit }: MoneyPorts): UseCase<ReopenBillInput, EntrySaved> =>
+  async ({ fromGoals: from, ...asked }, context) => {
     const { today } = context
     const stored = await money.lists(today)
     const bill = billIn(cardsIn(stored, today), asked, today)
@@ -71,7 +73,7 @@ export const makeReopenBill =
     return storeMoney(
       { commit },
       stored,
-      { changes: [], reopens: [asked], ...(label !== undefined && { label }) },
+      { changes: [], reopens: [asked], from, ...(label !== undefined && { label }) },
       context,
     )
   }

@@ -126,7 +126,7 @@ function setOf(draw: Draw, index: number): BillSet {
     account: { id: cardId, card: { statementDay, dueDay, paidFromId: bankId } },
     statements,
     checks: checks.filter(({ accountId }) => accountId === cardId),
-    entries: entries.map((row) => ({ ...row, goalId: null })),
+    entries: entries,
   }
   const facts = cardFacts(record, today, (day: DateKey) => startOf(addDays(day, 1), zone))
   return { accounts, statements, checks, entries, expected: cardBills(facts, today) }

@@ -53,3 +53,17 @@ it("takes away what was said when amounts are hidden, and keeps a refusal", asyn
   setPreferences({ hidden: true })
   await expect.element(button("Try again")).toBeVisible()
 })
+
+it("names a goal that holds nothing now, but not while amounts are hidden", async () => {
+  show(<Notices />)
+  const notice = { ...stored(vi.fn()), message: "Undone", emptied: ["Bike", "Trip"] }
+  useNotice.setState({ notice })
+  const said = "Undone. Bike holds nothing now. Trip holds nothing now"
+  await expect.element(page.getByText(said).first()).toBeVisible()
+  setPreferences({ hidden: true })
+  await expect.element(button("Undo")).not.toBeInTheDocument()
+  useNotice.setState({ notice: { ...notice } })
+  await expect.element(button("Undo")).toBeVisible()
+  expect(document.body.textContent).toContain("Undone")
+  expect(document.body.textContent).not.toContain("Bike")
+})

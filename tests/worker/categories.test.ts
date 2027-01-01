@@ -26,6 +26,7 @@ const newCategory = (name: string, change: Partial<CategoryInput> = {}): Categor
   kind: "out",
   name,
   icon: "pet",
+  budget: null,
   smaller: [],
   ...change,
 })
@@ -63,7 +64,7 @@ describe.each(moneyWorlds)("categories in %s", (_, open) => {
     const smaller = categories
       .filter(({ parentId }) => parentId === id)
       .map((one) => ({ id: one.id, name: one.name }))
-    return { id, version, kind, name, icon: icon ?? "food", smaller, ...change }
+    return { id, version, kind, name, icon: icon ?? "food", budget: null, smaller, ...change }
   }
   const main = async (kind = "out") =>
     (await app.lists()).categories
@@ -189,7 +190,7 @@ describe.each(moneyWorlds)("categories in %s", (_, open) => {
       expect(await placed()).toEqual(before)
     })
 
-    it("give back on Undo only what is still where it went", async () => {
+    it("give back on Undo every entry that had moved", async () => {
       const spent = { categoryId: lunch.id }
       app = await open({
         accountTypes: startTypes,
@@ -204,25 +205,11 @@ describe.each(moneyWorlds)("categories in %s", (_, open) => {
         if (row === undefined) throw new Error(`no entry ${name}`)
         return row
       }
-      const [idli, dosa] = [await rowOf("Idli"), await rowOf("Dosa")]
-      const travel = categoryOf("Travel").id
-      await app.commit.commit(
-        [
-          {
-            op: "update",
-            table: "transactions",
-            before: idli,
-            after: { ...idli, categoryId: travel },
-          },
-          { op: "delete", table: "transactions", before: dosa },
-        ],
-        { label: "", undo: false },
-        contextOf({ revision: await app.revision() }),
-      )
+      expect(await rowOf("Idli")).toMatchObject({ categoryId: categoryOf("Food").id })
       await app.undo(saved)
-      expect(await rowOf("Idli")).toMatchObject({ categoryId: travel })
-      expect(await rowOf("Vada")).toMatchObject({ categoryId: lunch.id })
-      expect(await app.rows("transactions")).toHaveLength(2)
+      for (const name of ["Idli", "Dosa", "Vada"]) {
+        expect(await rowOf(name)).toMatchObject({ categoryId: lunch.id })
+      }
     })
 
     it("cannot have their own", async () => {

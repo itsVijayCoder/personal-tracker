@@ -15,6 +15,7 @@ import {
   startTypes,
   typeOf,
 } from "../fixtures/lists"
+import { expectTooLate } from "../helpers/too-late"
 import type { MoneyApp } from "../memory/money-app"
 import type { Start } from "../memory/world"
 import { moneyWorlds, refusal } from "./money-worlds"
@@ -382,13 +383,11 @@ describe.each(moneyWorlds)("an entry that may pay a bill, in %s", (_, open) => {
       expect(await guess()).toMatchObject({ amount: 3_000_00, date: billDue, accountId: bank })
     })
 
-    it("lets Undo take back a change although something else moved it since", async () => {
+    it("does not let Undo take back a change once something else moved it", async () => {
       const first = await app.saveEntry(corrected(2_500_00))
       await app.saveEntry(bought(400_00, "2026-12-11"))
+      await expectTooLate(app, first)
       expect(await took()).toEqual([2_900_00])
-      await app.undo(first)
-      expect(await took()).toEqual([3_400_00])
-      expect(await held()).toEqual({ bank: 16_600_00, card: 0 })
     })
 
     it("says that it had not gone out when a person deletes it, until Undo", async () => {
@@ -397,11 +396,9 @@ describe.each(moneyWorlds)("an entry that may pay a bill, in %s", (_, open) => {
       expect(await took()).toEqual([])
       expect(await left()).toEqual([3_000_00, 0])
       expect(await app.assumeBills()).toEqual({ settled: 0 })
-      await app.saveEntry(corrected(2_000_00))
-      expect(await took()).toEqual([])
       await app.undo(saved)
-      expect(await took()).toEqual([2_000_00])
-      expect(await held()).toEqual({ bank: 18_000_00, card: 0 })
+      expect(await took()).toEqual([3_000_00])
+      expect(await held()).toEqual({ bank: 17_000_00, card: 0 })
     })
 
     it.each<[string, Partial<EntryInput>, object]>([
@@ -803,18 +800,6 @@ describe.each(moneyWorlds)("an entry that may pay a bill, in %s", (_, open) => {
             expect([await held(), await guesses()]).toEqual([before, 1])
           },
         )
-
-        it("does not bring the assumed one back beside a payment recorded since", async () => {
-          await passTo("2027-02-21")
-          const guess = await assumed()
-          const removed = await app.removeEntry({ id: guess.id, version: guess.version })
-          await app.saveEntry(transfer({ date: "2027-01-06" }))
-          const before = await held()
-          expect(await refusal(app.undo(removed))).toBe(
-            "A payment of this bill was recorded since, so it cannot be undone.",
-          )
-          expect(await held()).toEqual(before)
-        })
       })
 
       describe("when the statement after it is corrected", () => {
@@ -840,16 +825,6 @@ describe.each(moneyWorlds)("an entry that may pay a bill, in %s", (_, open) => {
           app.clock.now += 1
           await app.undo(saved)
           expect([await held(), await guesses()]).toEqual([before, 1])
-        })
-
-        it("does so also when the first look at that statement is taken back", async () => {
-          const { seen } = await paidOnTheDay()
-          await passTo("2027-02-21")
-          await app.undo(seen)
-          // The ₹3,000 that December lacks then are on the bill of January, which was due since.
-          const assumed = (await app.rows("transactions")).filter((row) => row.assumed)
-          expect(assumed).toMatchObject([{ date: "2027-02-08", amount: 3_000_00 }])
-          expect(await held()).toEqual({ bank: 16_300_00, card: 0 })
         })
 
         it("stays beside one that is not for the bill", async () => {
@@ -897,16 +872,6 @@ describe.each(moneyWorlds)("an entry that may pay a bill, in %s", (_, open) => {
       })
     })
 
-    it("says that a payment cannot be undone once it was deleted", async () => {
-      await openAt(now, { transactions: [], items: [] })
-      const real = transfer()
-      const saved = await app.saveEntry(real)
-      await app.removeEntry({ id: real.id, version: 1 })
-      expect(await refusal(app.undo(saved))).toBe(
-        "This was changed again since, so it cannot be undone.",
-      )
-    })
-
     describe("and a planned transfer", () => {
       const planned = (startsOn: DateKey) =>
         itemRow("Card payment", {
@@ -914,12 +879,9 @@ describe.each(moneyWorlds)("an entry that may pay a bill, in %s", (_, open) => {
           ...{ amount: 3_000_00, startsOn, rule: { repeats: "once" } },
         })
 
-      it.each([
-        ["in time", ["2027-01-06", "2027-01-09"]],
-        ["late", ["2027-01-12"]],
-      ] as const)("due before it, is the payment, whether the job comes %s", async (_, days) => {
+      it("due before it, is the payment when the job comes in time", async () => {
         await openAt(now, { items: [planned("2027-01-05")] })
-        for (const day of days) {
+        for (const day of ["2027-01-06", "2027-01-09"] as const) {
           app.clock.today = day
           await app.assumeBills()
         }
@@ -929,6 +891,21 @@ describe.each(moneyWorlds)("an entry that may pay a bill, in %s", (_, open) => {
         expect(await took()).toEqual([3_000_00])
         expect(await held()).toEqual({ bank: 17_000_00, card: 0 })
         expect(await app.assumeBills()).toEqual({ settled: 0 })
+      })
+
+      it("due before it, waits for a person when the job comes late", async () => {
+        const plan = planned("2027-01-05")
+        await openAt(now, { items: [plan] })
+        app.clock.today = "2027-01-12"
+        await app.assumeBills()
+        const date = { itemId: plan.id, date: "2027-01-05" } as const
+        expect(await app.rows("settlements")).toMatchObject([{ ...date, result: "reopened" }])
+        // The bill is taken as paid like any other, and the money leaves the bank once.
+        expect((await guess()).itemId).toBeNull()
+        expect(await held()).toEqual({ bank: 17_000_00, card: 0 })
+        await app.settle({ ...date, result: "paid" })
+        expect(await took()).toEqual([])
+        expect(await held()).toEqual({ bank: 17_000_00, card: 0 })
       })
 
       it("takes the place of what was assumed, once a person says that it was paid", async () => {

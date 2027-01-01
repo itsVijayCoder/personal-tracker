@@ -97,6 +97,7 @@ Trade-offs to accept:
 | Money: Accounts | `/money/accounts` | Every account and card, savings and loans, what you have and owe over time |
 | One account | `/money/account?id=` | Its amount, six months, its bill if it is a card, its entries |
 | Money: Plan | `/money/plan` | Safe to spend as one bar, coming up, subscriptions, budgets, goals, lent and borrowed, loans |
+| One person | `/money/person?id=` | What is open between you, what is planned to pay it back, its entries |
 | All entries | `/money/entries` | Every entry, with search and filters |
 | One category | `/money/category?id=` | Its month, six months, budget, smaller categories and entries |
 | Health | `/health` | Weight trend, BMI, waist, sleep |
@@ -158,21 +159,26 @@ Each comes from a known UX law. That these make the app easier for the owner is 
 
 | Card | Appears when | White choice | Dark choice |
 |---|---|---|---|
-| One account short, enough elsewhere | One account would go below zero before payday, but the others cover it | Move money: opens a transfer with both sides and the amount filled in | Got it: quiet unless the gap grows |
+| One account short, enough elsewhere | One account would go below zero before payday, but the others cover it | Move money: opens a transfer with both sides and the amount filled in | Got it: quiet unless the gap grows or payday comes |
 | Possible match | An entry made offline looks like an open bill | Same thing: settles the bill | Separate: keeps both |
 | Bill still waiting | A bill reopened by a balance check is 3 days older. At once for a payment to a card of which the app cannot tell the bill | It has gone out: enter the day. Today is filled in, or the day it was planned for when nobody has said "Not yet" or checked its accounts since | Not yet: asks again in 3 days |
 | Income not confirmed | Any income item is due and not settled | It arrived: enter the amount and the day, prefilled with what was expected | Not yet: asks again tomorrow. After 7 days it becomes "Skip this one". |
 | Card bill ready, one for each card | The day after that card's statement day | It matches | Enter the amount: replaces the app's figure with the statement's |
-| Short of cushion | Lowest − set aside for cards, both from section 5, is under the cushion | See the bills: opens that day | Got it: quiet unless the shortfall grows by ₹500 or a tenth of the cushion, whichever is more |
-| Trial ending | 3 days before a trial ends | Keep it | Cancel it |
+| Short of cushion | Lowest − set aside for cards, both from section 5, is under the cushion, and no account is asked about above | See the bills: opens that day, or the list of bills when it is today or beyond the horizon | Got it: quiet unless the shortfall grows by ₹500 or a tenth of the cushion, whichever is more |
+| Trial ending | From 3 days before the last day of a trial to that day | Keep it: quiet for 90 days | Cancel it: nothing is charged then, also not on that day |
 | Little-used subscription | Charge due within 7 days, use known for at least 3 of the last 4 finished weeks, and fewer than 4 uses lately (4.4) | Keep it: quiet for 90 days | Cancel it |
 | Reminder due | A reminder's date has arrived | Done | Tomorrow |
-| Loan cleared | A loan account reaches zero | Move its payment to the next loan | Stop the payment |
+| Loan cleared | A loan of yours owes nothing and still has a payment | Move its payment to the next loan | Stop the payment. With no other loan to pay, Stop is the white choice and the dark one is Got it: quiet for 90 days |
 | Weigh-in | 7 days since the last weight, only if one has been logged | Log weight | Skip this week |
 | Idea returns | Its return date has arrived | Start it | Park it again: 30 days |
 | Document ending | 30, 12 and 3 days before, and daily once expired | Mark renewed: asks for the new date, default one year on | Remind me later: next threshold |
 
 "Cancel it" ends the subscription in this app only. If a cancel link is saved, the toast offers "Open cancel page". Text always says the provider must be cancelled too.
+
+- One shortfall is one question. While an account is short, that card says how far under the cushion you are as well, and its "Got it" counts for both. Two short accounts are two questions.
+- "Got it" remembers the amount it was said at, and the payday that ends it. A new payday is a new question.
+- "Move money" asks for what the other account can give without going short itself, and the card asks again for the rest. The card goes once the transfer is stored, not when the form opens.
+- A loan that owes again takes its card back. A payment that was stopped starts again when the loan is changed and owes something, and the form says so. It goes on by itself, like that of a closed loan, when the loan owes more after a correction: what paid it off has not gone out after all or was less, or a balance check finds more owed. Before such a change is saved the entry form says that the loan is paid again, and that safe to spend depends on its next payment. What the loan gives anew does not start it.
 
 ### 4.3 Adding things
 
@@ -198,7 +204,7 @@ Each comes from a known UX law. That these make the app easier for the owner is 
 - **Refund** is a button among the income categories. It asks which category the money was first spent on, lowers that, and goes back to your usual card unless you change it. It is not income.
 - **Creating something halfway** (a category, smaller category, account, type or person) returns to the entry with the new thing chosen and nothing lost.
 - **Someone will pay me back** records the whole amount as owed by that person, with its category kept on the entry. It is not your spending. To split a bill, save your share as one entry and theirs as another **(my call)**.
-- **A date ahead** makes a planned bill, expected income or planned transfer on the horizon, and no balance changes until then.
+- **A date ahead** makes a planned bill, expected income or planned transfer on the horizon, and no balance changes until then. Only money from one loan to another cannot be planned and cannot repeat: it is recorded on the day it moves.
 - **Repeat** saves today's entry and starts a subscription, if the category is Subscriptions, or otherwise a bill, regular income or regular transfer from the next date.
 - **Save and next** keeps the kind, account and date, and clears the rest.
 - **On a computer** the number keys, + − * /, Backspace and Enter work without clicking.
@@ -292,10 +298,11 @@ Recognition is a fixed list of written rules that run on the device. There is no
 ### 4.5 Loans
 
 - A loan is an account whose type behaves as "Owed, paid over time". It has a balance, a yearly rate, a monthly payment, its day, and the account it is paid from. The payment is a monthly transfer on the horizon.
-- A credit card balance you are not clearing belongs here. "Move to a loan" on the card's page records a transfer **from the loan to the card**: the card owes less and the loan owes more. Safe to spend then counts only the monthly payment.
-- The slider in Plan shows the effect of paying extra. Extra goes to the highest rate first, and the slider assumes a cleared loan's payment rolls to the next.
-- "Make this my plan" adds the extra to the highest-rate loan's monthly payment, on its normal date. When that loan clears, a card asks before moving the payment. Nothing moves by itself.
-- If a payment does not cover the interest, say "At this payment the loan never clears" and give the smallest payment that would.
+- A credit card balance you are not clearing belongs here. "Move to a loan" on the card's page records a transfer **from the loan to the card**: the card owes less and the loan owes more. Safe to spend then counts only the monthly payment. It goes to a loan that is there, or to a new one that is made with it, and one Undo takes back both.
+- The slider in Plan shows the effect of paying extra. Extra goes to the highest rate first, and the slider assumes that from the month after a loan is cleared, its payment goes to the next. What is left over of a payment stays with you and is in no sum, so the date is the same all through a month. The payment of a loan that is cleared, and of which nobody has said yet where it goes, counts for the next one from the coming month on. It counts from the next payment of that first loan on, as the saved plan does. What else is planned to a loan or out of it counts on its day, as on the horizon.
+- "Make this my plan" adds the extra to the highest-rate loan's monthly payment, on its normal date, from its next payment on. Of loans with the same rate it goes to the one with less left. It is kept there only, so the slider starts at nothing again. Before it is stored, the sheet says which account pays and what safe to spend is then. When that loan clears, a card asks before moving the payment, but not while money planned out of that loan is still open. Nothing moves by itself.
+- If a payment does not cover the interest, say "At this payment the loan never clears" and give the smallest payment that would, however long it takes. Where something extra comes in steps that do not fit into ten years, such as every seven, it can be a little more than that. Where two such things overlap, such as every six and every eight years, it can be a few paise too little. A loan that nothing pays is named, and the slider then says when the others are gone. Without a rate, the interest is counted as nothing, and that is said wherever a date or an interest stands.
+- The page of a loan says what is paid next, when it is gone and the interest until then. A later month that is paid ahead or skipped is not counted as still to come, and something extra begins after it. A next payment within a year is always named, and a later one may be left out. While amounts are hidden, no month is shown, as it would say how much is owed.
 
 ### 4.6 Health
 
@@ -352,7 +359,8 @@ Two separate things. **Signing in** proves who you are on a new device and is ra
 
 **Spending**
 
-- The header shows spending this month, what is left of the budget, and how much of that is for bills still to come. Arrows move between months.
+- The header shows spending this month, what is left of the budget, and how much of that is for bills still to come. A month that is over, and the one in which somebody began, show their days instead: nobody knows what the budget was, or all that was spent. Arrows move between months.
+- A month that was not seen from its first day can miss salaries, expenses and refunds. So the figure above it, here, on Income and of a category, and every budget held against it, says that it is by what was added here, and neither "at most", "at least" nor "since" a day. The bars of six months draw what was added.
 - **The skyline:** one bar for each day's everyday spending, leaving out bills and subscriptions so that rent does not flatten the rest. A dashed line marks a usual day. Drag, tap or use the arrow keys to pick a day; the figure and the list below then show only that day. "Whole month" returns.
 - **Today:** what you spent today against today's share, and today's entries.
 - **Where it went:** categories, largest first. Every bar is the same blue, so no colour has to be learned; the icon and name carry the meaning. Amber means over 90% of a budget, red means over it. A category that is mostly one bill, such as rent, is not marked amber.
@@ -387,7 +395,7 @@ Two separate things. **Signing in** proves who you are on a new device and is ra
 | Owed, paid over time | Loans, an old card balance | Only the monthly payment comes off, on its day |
 
 - A type's behaviour is fixed once an account uses it. An account can change type within the same behaviour, or between "Money I can spend" and "Money set aside"; the app says that past charts will be worked out again. It can never change to or from a card or a loan, because every past payment would change its meaning. A card balance becomes a loan by a transfer (4.5).
-- **Closing an account** needs it to be at zero, not used by an open bill, payment or income, not the account that pays a card or loan, and not your usual account or the one income goes to. If it is not, the app says what is in the way. A closed account leaves every picker and keeps its entries. Changing or deleting one of them so that it is no longer at zero opens it again, and the app says so. One that was never used is deleted instead.
+- **Closing an account** needs it to be at zero, not used by an open bill, payment or income, not the account that pays a card or loan, and not your usual account or the one income goes to. If it is not, the app says what is in the way. A closed account leaves every picker and keeps its entries. Changing or deleting one of them so that it is no longer at zero opens it again, and the app says so. Nothing planned leaves from a closed account or goes to one: what would bring such a thing back, as a correction can, is refused, and the app says which account to show first. One that was never used is deleted instead.
 - The first account cannot be closed until another one exists that you can spend from.
 
 **Plan**
@@ -403,10 +411,11 @@ Two separate things. **Signing in** proves who you are on a new device and is ra
 **Categories**
 
 - Expense and income each have their own list. Ten for expense to start with: House, Food, Groceries, Bills, Subscriptions, Shopping, Travel, Fun, Health, Other. Seven for income: Salary, Freelance, Bonus, Interest, Gift, Sold, Other income.
-- Add, rename, reorder, change the icon, and for expense set a budget.
+- Add, rename, reorder, change the icon, and for expense set a budget. The list says what the budgets add up to, beside the one of the month.
 - **Smaller categories** sit inside an expense category: Lunch and Coffee inside Food. One level only. They are optional on every entry. Totals and budgets belong to the main category, and its page shows how it splits.
 - A category with entries is hidden, not deleted, so old entries keep theirs. One without entries or planned items is deleted. "Other" and "Other income" always stay. A smaller category that is removed leaves its entries in the main one, and the app says how many first.
-- **Budgets start empty.** After one full month, the app offers a budget for each category from what was really spent, rounded up to ₹500 **(my call)**. Nobody has to guess on day one. Budgets can be turned off.
+- **Budgets start empty.** After one full month, Plan offers a budget for each category from what was really spent, rounded up to ₹500 **(my call)**, and one for the month: all of these together, with what was spent outside of them rounded up in the same way. Nothing is stored until somebody has seen them and says so. Nobody has to guess on day one. Budgets can be turned off.
+- A hidden category keeps its budget and shows it again when it comes back. Until then it is in no list and no sum.
 
 **Bringing in your history (my call, optional)**
 
@@ -480,10 +489,12 @@ Everything else is a use of these four:
 **Items and occurrences**
 
 - An item is any entry that repeats weekly, monthly or yearly, every N, or happens once on a day to come: a bill, subscription, income or loan payment, but also a monthly SIP or a repayment you owe a friend. It names its accounts, so the horizon knows where the money leaves.
-- Changing an item's amount or day applies from its next date. The app ends the old item and starts a new one in the same series, so past months keep their figures and their start dates. A day that a month lacks falls on that month's last day.
+- Changing an item's amount or day applies from its next date after all that is settled. A date that is open before one that was paid or skipped ahead keeps its old amount, and the form says so before you save. A new name or category holds at once. The app ends the old item and starts a new one in the same series, so past months keep their figures and their start dates. A day that a month lacks falls on that month's last day.
 - Each occurrence is **open** until it is settled as **paid** or **skipped**. Open bills are always counted as coming, dated today if overdue. A skipped one never comes back.
 - The day after its due date, an open bill is settled as paid and marked **assumed**. You can edit it, or skip it.
-- Income is never assumed. Someone has to confirm it, or add a matching entry. Until then, income due **today or earlier** is left out of safe to spend and the short-of-cushion card, and is drawn on the horizon as a lighter line. Income due later is part of the projection, but joins no balance until it is confirmed.
+- A loan takes no more than is owed on it. **A payment that was due on a day that is over, and on which nothing was owed, stays open**, as what cleared the loan may turn out not to have been made. No figure counts on it. When you say that something planned out of that loan was made, by that loan, also what pays somebody back, whichever day you name, such payments are skipped in the same change, and one Undo takes back both. What time has settled by then for that loan is settled first. Without it they would pay back what the loan gave, and less would be left than was said. A transfer that time settles by itself is among what was counted, so for that one nothing is skipped. What a friend is to pay to the loan stays open.
+- Money planned out of a loan that waits for your word counts as given today, with the interest that it has cost if it was given on its own day. When it goes to one of your accounts that count, only the arriving is left out until you confirm it: the loan is owed it, or its next payment would take more than was said.
+- Income is never assumed. Someone has to confirm it, or add a matching entry. Until then, income due **today or earlier** is left out of safe to spend and the short-of-cushion card, and is drawn on the horizon as a lighter line. Income due later is part of the projection, but joins no balance until it is confirmed. What a person is to pay you, back or into any of your accounts, is never part of it, whatever its day: it is a lighter line from its day on, until you say that it is there.
 - **Any item that brings money into an account that counts from one that does not** follows the same rule as income: a friend paying you back, or money coming out of savings. It is never assumed, is left out once due, and gets the "It arrived" card.
 
 **Balances**
@@ -500,14 +511,15 @@ Everything else is a use of these four:
   | A card bill taken as paid, due in the last 5 days | paid | the same |
 
   Each row starts with what the app believes, so whoever only types the figure and saves stores one check and nothing else. A row **has to be answered** when the figure differs from what the app showed in the direction that a mistake there would give, by at least half of its amount. Then nothing is chosen, and Save waits. Dates of the next 5 days, and card bills taken as paid longer ago, are only listed when they have to be answered. An open card bill is left out while a planned transfer to that card is listed, as they are the same money. So is a transfer to a card that needs another answer first.
-- **What an answer to a row does.** All of it is stored in one change with the check, and one Undo takes it back.
+- **What an answer to a row does.** All of it is stored in one change with the check, and one Undo takes it back. What time has settled by then is settled first, as if the half-hourly job had just run, so an answer changes nothing about another payment.
   - *It has happened, and the app did not know:* it is paid, and counts as before the check. What goes out has the day of today. What comes in has its due day, but today if either account was checked after that day or if the day is still to come. A card bill is paid with what is left of it.
   - *It has not happened, though the app took it as paid:* it is open again, and is never taken as paid again without a word.
   - *The app was right:* nothing is stored for it. An open date of today is taken as paid tomorrow, as always.
+  - *A payment of the checked loan was due on a day that is over, on which nothing was owed:* it is skipped with the check, also when somebody had opened it again. From the new figure it would count as missed. The same is so for a loan that an answer is about, as without the payment that was not made this one would be taken. What somebody opened again stays open there, unless the answer is that this loan has given something. Each day is looked at for itself: two that wait can both be missed, though together they are more than was owed.
   - *The other account of a transfer was checked today too:* "Was this before you checked?" is asked for that one, with No chosen.
 - The gap between the figure and what the account would have shown after the answers is kept for information and never added to anything.
 - For a card or loan you enter what it says you owe. The rule is the same.
-- **Entries typed after a check on the same day.** The app asks one question, "Was this before you checked?", with No already chosen. Yes means the figure included it. A transfer asks once for each of its accounts that was checked that day. First run says "Enter what you have right now. No need to add what you already spent today."
+- **Entries typed after a check on the same day.** The app asks one question, "Was this before you checked?", with No already chosen. Yes means the figure included it. A transfer asks once for each of its accounts that was checked that day. When an account was checked on another device after the form was opened, saving is refused and the question is there. First run says "Enter what you have right now. No need to add what you already spent today."
 - Counting cash replaces the figure and is not spending.
 - **Cash can show below zero.** That means a withdrawal was not recorded. The app still saves the entry, and Accounts asks "Did you take cash out?" While that cash account counts as spendable, safe to spend stays right in the meantime, because a missed withdrawal makes the bank look too high by the same amount. If you check the bank first, and it has less than expected after all answers, the app offers the rest as the missing withdrawal: "Did you take out ₹2,000 in cash?" Nothing is chosen, and it may stay so. A yes is about that amount and that cash account: after another figure it is asked again. It is dated the day before the check, or today and before the check if the cash was counted today, so it is not taken off twice.
 - **Money set aside** is what you have put in, not what an investment is worth today. You can correct it at any time.
@@ -554,7 +566,7 @@ The rules assume that cards, one or several, are cleared in full. So card spendi
 - A card in credit, after a large refund, sets nothing aside and adds nothing to safe to spend.
 - Not covered: interest, minimum payments and instalments on a card. A balance you are not clearing moves to a loan account (4.5).
 
-**Loan balance** is calculated from the last checked figure, monthly interest, and every transfer to the loan since, on its payment day or not. Interest is added by the calculation, not as an entry: once a month on the payment day, before that day's payment, as balance × yearly rate / 12, rounded to the paisa. A first part month is charged by the day, as balance × yearly rate × days / 365. A new rate or day holds from the next payment on, and what was added before stays. The last payment is capped at what is owed. At zero, payments stop being assumed and the "Loan cleared" card appears. Lenders differ slightly, so a check of the loan corrects it. Without a rate, it is treated as zero and the payoff date says so. Editing or skipping a payment corrects it.
+**Loan balance** is calculated from the last checked figure, monthly interest, and every transfer to the loan since, on its payment day or not. Interest is added by the calculation, not as an entry: once a month on the payment day, before that day's payment, as balance × yearly rate / 12, rounded to the paisa. A first part month is charged by the day, as balance × yearly rate × days / 365. A new rate or day holds from the next payment on, and what was added before stays. The old terms go on until the day on which the new ones begin, also while nothing is paid: when the payment day is moved, the month up to the old day is added by the old terms, and the days after it by the new ones. The last payment is capped at what is owed. At zero, payments stop being assumed and the "Loan cleared" card appears. Lenders differ slightly, so a check of the loan corrects it. Without a rate, it is treated as zero and the payoff date says so. Editing or skipping a payment corrects it.
 
 **Spending** (month and week) = expenses less refunds, from any account. Settled bills and subscriptions are expenses. Transfers never count. **Everyday spending** is the part not settled from a bill or subscription. A usual day = everyday spending this month / days so far, counted from the day tracking started if that is later. It shows after seven days.
 
@@ -568,9 +580,18 @@ The rules assume that cards, one or several, are cleared in full. So card spendi
 
 **Budgets** are advice. They never change safe to spend, and going over one sends no notification. Left = budget − spending this month. "Of it for bills" is open bills and subscriptions due before the month ends.
 
-**Goals.** A goal has a target and a monthly amount. What it has = its opening amount + money set aside for it − every entry that took set-aside money out for it, whether moved back or spent straight from savings, ± corrections. All goals together can never hold more than your set-aside accounts do together. Whenever any change, edit, undo or balance check would break that, the app asks which goal it came from and stores the answer as a correction. The monthly amount is a suggestion: it is not set aside until you move it, or until you make it a repeating move.
+**Goals.** A goal has a target and a monthly amount. What it has = its opening amount + money set aside for it − every entry that took set-aside money out for it, whether moved back or spent straight from savings, ± corrections. All goals together can never hold more than your set-aside accounts do together. Whenever any change, edit or balance check would break that, the app asks which goal it came from and stores the answer as a correction, in the same commit, so one Undo takes back both. Without an answer nothing is stored, and what was typed stays. What it has is one plain sum, so no order of days or of typing changes it. When more was taken out for a goal than was put by, the sum is below zero and the goal holds nothing: the rest comes out of what is in no goal, the app says that it holds nothing now, and nothing is stored for it. What is put by next covers that first, and the goal says so. A figure that you give yourself, zero as well, is what it holds from then on, and covers what it was short. An answer can be asked only of a person, so a planned payment that is assumed at night is stored as it is. If the goals then hold too much, Plan says by how much and asks there, and until somebody answers no goal says that it is reached or what is left. When an account changes between "can spend" and "set aside", each goal keeps what it holds. A goal that ends holds nothing, and what it held is free again; it can be opened again. The monthly amount is a suggestion: it is not set aside until you move it, or until you make it a repeating move.
 
-**Lent and borrowed.** Each person is an account with a signed balance. Above zero, they owe you. Below zero, you owe them. So paying back too much simply turns the figure around, and later corrections need no special case. "Call it even" records the rest as an expense from that person, or as income to them. People never count in safe to spend, however much they owe you. When you borrow, the form offers a date to pay it back, which puts the repayment on the horizon.
+**Lent and borrowed.** Each person is an account with a signed balance. Above zero, they owe you. Below zero, you owe them. So paying back too much simply turns the figure around, and later corrections need no special case. "Call it even" records the rest as an expense from that person, or as income to them. What repeats between you would then turn the balance round, so the sheet names it and it ends in the same step; one Undo takes back both. People never count in safe to spend, however much they owe you, and money that a friend is yet to pay back is not counted on before it has come. When you lend or borrow, the form offers a day to pay it back, which puts the repayment on the horizon. Each person has a page with what is open, what is planned and every entry.
+
+**A planned repayment** is a transfer that happens once, between one account of yours and one person, and brings what is open closer to nothing. It says an amount and a day, for no more than what is open and has no day yet. Every entry that moves that balance the same way, stored after it was planned, is a payment of it, by whatever form; nobody is asked which plan it is for, and no link is stored.
+
+- *Left* = the amount less its payments. Each payment goes to the plan with the earliest day among those that were there by then, and what is over to the next. All plans with one person together are never more than is open now, and the latest gives way first.
+- It is worked out each time. So a payment that is corrected, deleted or undone changes what is left by itself, and borrowing more changes nothing of it.
+- Time never pays it. From its day on a card asks, what is left leaves today, and of money that a friend owes you no figure counts before you say that it arrived. After a part the card is quiet for 3 days.
+- "Skip" ends it for good, until Undo. What was paid of it by then pays no other plan.
+- Changing its day, name or payer keeps what was said. Where the new day would give payments to other plans, only the rest moves: what was paid stays on the old day, and waits there again when it turns out not to have been paid. Another amount, person or direction, or that it repeats, is said anew from that moment on.
+- An amount that the app filled in, for all that is open or left or for a loan's payment, is worked out again when it is saved. When it is another amount by now it is refused, and the form shows the new one. An amount that somebody typed is taken.
 
 **Worked example,** with "Money I have now". Accounts that count hold ₹38,400. Bank bills of ₹20,967 before payday, so the lowest is ₹17,433. Cushion ₹10,000. (The prototype starts from ₹41,361 in four accounts and ₹2,961 owed on two cards, which gives the same ₹7,433.)
 
@@ -705,17 +726,17 @@ D1 is SQLite. Drizzle defines the tables and writes the migrations. Ids are UUID
 
 | Table | Fields | Index |
 |---|---|---|
-| `settings` (one row) | Used in rules: timeZone, cushion, monthlyBudget?, budgetsOn, monthStart (`payday` or 1 to 28), cardsPaidFrom (`now`, `next`), payAccountId, incomeAccountId, heightCm?, bmiScale, weighDay?, lockAfter, extraLoanPayment, trackingSince, nudgeAt?, billNoticeDays, quietHours, typeWords, lastNotice (date, card keys), lastNudge, lastReviewNotice. Used only to draw: `look` and `layout`, as JSON checked by Zod. | |
+| `settings` (one row) | Used in rules: timeZone, cushion, monthlyBudget?, budgetsOn, monthStart (`payday` or 1 to 28), cardsPaidFrom (`now`, `next`), payAccountId, incomeAccountId, heightCm?, bmiScale, weighDay?, lockAfter, trackingSince, nudgeAt?, billNoticeDays, quietHours, typeWords, lastNotice (date, card keys), lastNudge, lastReviewNotice. Used only to draw: `look` and `layout`, as JSON checked by Zod. | |
 | `data_state` (one row) | generation, revision | |
 | `account_types` | name, icon, behaviour (`spend`, `aside`, `card`, `loan`), cash (money moved there was withdrawn), position | name unique |
 | `accounts` | holder (`me`, `person`), typeId? and behaviour? (both none for a person, and the behaviour always that of the type), name, colour, position, counts, closedAt?, statementDay?, dueDay?, limit? and paidFromId? (cards only) | name unique among open ones of the same holder |
 | `categories` | kind (`out`, `in`), parentId?, name, icon? (a smaller one has that of its main one), starter? (the key the code knows a starting category by), budget?, position, hidden | name unique among visible ones with the same kind and parent |
 | `category_words` | kind (`out`, `in`), words (of a note, folded like a name), categoryId. Taught by corrections, at most 500, the oldest go first. Rows of their own, so that Undo of an entry takes back only what that entry taught | kind and words unique, categoryId |
 | `balance_checks` | accountId, amount, date, checkedAt, gap, ofStatement (it came with a card's statement) | account, date, checkedAt |
-| `transactions` | kind (`out`, `in`, `back`, `move`), accountId (where it leaves, or arrives for `in` and `back`), toAccountId? (`move` only), amount (above zero), date, enteredAt, note, categoryId?, goalId?, assumed, beforeCheck, toBeforeCheck, nextBill, notForBill (a transfer to a card that somebody said is not for its bill), itemId?, importId?, maybeItemId?, maybeDate?, clientId? | date; account, date; to account, date; category, date; clientId unique |
-| `goals` | name, target, monthly, opening, status | |
-| `goal_corrections` | goalId, amount (signed), date, balanceCheckId? | goal |
-| `items` | seriesId, entryKind (`out`, `in`, `move`), label (`bill`, `subscription`, `income`, `loan`, `move`), accountId, toAccountId?, goalId?, name, amount (above zero), categoryId?, rule (including `once`), startsOn, endsOn?, isMainIncome, trialEnds?, tracksUse, cancelUrl?, rateBps? (loan payments only), status (`active`, `ended`), clientId? | status; clientId unique |
+| `transactions` | kind (`out`, `in`, `back`, `move`), accountId (where it leaves, or arrives for `in` and `back`), toAccountId? (`move` only), amount (above zero), date, enteredAt, note, categoryId?, goalId? (only where it changes what is set aside), assumed, beforeCheck, toBeforeCheck, nextBill, notForBill (a transfer to a card that somebody said is not for its bill), itemId?, importId?, maybeItemId?, maybeDate?, personSince? (since when it moves what is open with a person this way), clientId? | date; account, date; to account, date; category, date; since a person, in part; clientId unique |
+| `goals` | name, target, monthly?, opening, position, status (`active`, `ended`) | name unique among open goals |
+| `goal_corrections` | goalId, amount (signed), date, balanceCheckId?, keeps (made by a new account type, so that the goal holds what it held) | goal; balance check |
+| `items` | seriesId, entryKind (`out`, `in`, `move`), label (`bill`, `subscription`, `income`, `loan`, `move`), accountId, toAccountId?, goalId?, name, amount (above zero), since? (when a repayment was planned with this amount, null for everything else), until? (when it ended; what was paid by then stays of it), categoryId?, rule (including `once`), startsOn, endsOn?, isMainIncome, trialEnds?, tracksUse, cancelUrl?, rateBps? (loan payments only), status (`active`, `ended`), clientId? | status; clientId unique |
 | `settlements` | itemId, date, result (`paid`, `skipped`, `reopened`), transactionId? (`paid` only, and always), pastSettled (every date before it was settled for good when it was stored, so a read can start there) | item, date unique; transaction unique |
 | `card_statements` | accountId, statementDate, dueDate, endsOn? and paidFromId? (its last day and who paid it, once the terms of the card changed), amount, confirmed, reopened, transactionId? (not used) | account, statementDate unique |
 | `usage` | itemId, weekOf, count | item, weekOf unique |
@@ -725,8 +746,8 @@ D1 is SQLite. Drizzle defines the tables and writes the migrations. Ids are UUID
 | `ideas` | title, effort, impact, stage (`now`, `next`, `later`), returnsOn?, clientId? | stage; clientId unique |
 | `reminders` | title, area (`health`, `ideas`), date, doneOn?, clientId? | date; clientId unique |
 | `documents` | name, endsOn, clientId? | endsOn; clientId unique |
-| `decisions` | id (the key of the card), quietUntil. What was put off. Every other answer is in the rows that it changes. | id; quietUntil |
-| `changes` | label, list (each row before and after), undone | |
+| `decisions` | id (the key of the card), quietUntil, amount? (what was missing when "Got it" was said). What was put off. Every other answer is in the rows that it changes. | id; quietUntil |
+| `changes` | label, list (each row before and after), undone, revision (what `data_state` had after it; only the last one can be undone) | |
 | `reviews` | date, steps done | date unique |
 | `push_subscriptions` | deviceId, endpoint, keys | endpoint unique |
 | `owner` (one row) | id, codesSavedAt? (empty until "I have saved these" was ticked for the newest codes) | |
@@ -753,7 +774,7 @@ Calculated, never stored: balances, occurrences, projections, safe to spend, lef
 
 - A `cardKey` names the question. Most include the date, such as `document:<id>:30`, so an answer never hides a later one. Two are deliberately wider: `use:<itemId>`, so "Keep it" stays quiet for 90 days, and `short`, which stores the shortfall it was answered at.
 - **Writes that belong together** commit together. A use case works out its full list of changes and hands it to one port, `commit(changes)`. The D1 version turns the list into a single `batch`, which stores all of it or none. Ports for reading never write. D1 has no open-ended transactions, so this is the one way to change data.
-- **Undo:** each change stores the rows as they were. Undo restores them only if nothing has changed them since; otherwise it says so and does nothing. An assumed payment of a card bill is not among them, as it follows from the rest: it is worked out again in the same save. An update that matches no rows does not make a D1 batch fail, so the batch starts with a statement that does fail when a `version` has moved.
+- **Undo:** each change stores the rows as they were. Undo holds only while nothing else was stored since, whatever it is, and then puts back exactly what was there, with everything that followed from the change, such as the assumed payment of a card bill. Otherwise it says so and does nothing. An update that matches no rows does not make a D1 batch fail, so the batch starts with a statement that does fail when a `version` has moved.
 - **One after the other.** Every commit raises `revision` in `data_state`, and fails if it has moved since the request was let in. Nothing has changed then, and the browser sends the request again, so sign-in is checked again too. So a decision made from several rows, such as "this is not the last passkey" or "the goals fit into the savings", still holds when it is stored.
 - **Guards.** The same failing first statement protects anything that may be used only once: a grant, a recovery code, a challenge, becoming the owner. Two requests racing for one grant cannot both win. Single conditional updates, such as counting an MPIN try, unlocking with the MPIN or reporting a touch, go through a small `AccessStore` port that says whether a row changed. They stand alone: a request that makes one never commits as well, so one MPIN entered is always one try.
 - **Backups:** on the free plan D1 can restore to any minute of the last 7 days. The copy you keep yourself is the real backup, so the Sunday review offers one each month.
@@ -763,7 +784,7 @@ Calculated, never stored: balances, occurrences, projections, safe to spend, lef
 One wrapper, `defineRoute`, handles every `/api` route: session, unlocked, origin check on writes, Zod validation, use case, and one error shape. A route opts out of a check by name, and a test lists every route that does. Limits from 4.3, and the rules about closing accounts and changing types, are checked again here.
 
 - Read: home, lists, money month, six-month totals, one account, entries (search, filters, 40 at a time), health series, ideas, documents, current review, settings, export
-- Write: add entry; save or remove a transaction; save, cancel or settle an item; confirm a card statement; pay or reopen a card bill; save a reminder, measurement or setting; log use; save, reorder, close or hide an account, type, category or measure; save a goal; settle with a person; bring in or remove a file; move an idea; renew a document; answer a decision; check a balance; save a review step; undo; delete everything
+- Write: add entry; save or remove a transaction; save, cancel or settle an item; confirm a card statement; pay or reopen a card bill; save a reminder, measurement or setting; log use; save, reorder, close or hide an account, type, category or measure; save, end or open a goal again; say what goals hold; settle with a person; pay a loan faster; move what a card owes to a loan; bring in or remove a file; move an idea; renew a document; answer a decision; check a balance; save a review step; undo; delete everything
 - Access: sign in, unlock with MPIN, stay active, lock, sign out, set MPIN, passkeys, devices, recovery
 
 ### Sign-in and lock
@@ -788,7 +809,7 @@ One wrapper, `defineRoute`, handles every `/api` route: session, unlocked, origi
 
 Cloudflare schedules run in UTC and India is at a half hour, so the job runs every 30 minutes and acts at the user's local time. It is safe to run twice.
 
-- Every run: settle every open bill due before today as assumed, except those reopened by a balance check or waiting on a possible match. A planned transfer to a card, on a day for which a person would have to say whether it is the bill, may be that payment, so its date is opened for a person and never assumed. The assumed payments of card bills follow in the same save. Then store the card statements whose day has ended. In that order. Most runs find nothing to do, and a missed one is caught up half an hour later.
+- Every run: settle every open bill due before today as assumed, except those reopened by a balance check or waiting on a possible match. A planned transfer to a card, on a day for which a person would have to say whether it is the bill, may be that payment, so its date is opened for a person and never assumed. Where no run came on the morning after such a transfer, its date always waits for a person: what the card owed on that morning is not worked out later. The assumed payments of card bills follow in the same save. Then store the card statements whose day has ended. In that order. A planned repayment is never settled here; one with nothing left ends a year after its day. Most runs find nothing to do, and a missed one is caught up half an hour later.
 - From 09:00: at most one notification a day, only if a card is waiting that was not there at the last notice. `lastNotice` records it before sending, so a repeated run stays quiet.
 - From 09:00 the same notice also covers a bill due in `billNoticeDays`.
 - At `nudgeAt`: "Anything to add today?", only on a day with no entries. `lastNudge` stops a repeat.

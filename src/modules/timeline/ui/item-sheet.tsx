@@ -12,18 +12,29 @@ import { dateText } from "@/components/text/day"
 import { Button } from "@/components/ui/button"
 import { billOffersFor, billPaid, type SaidOfBills, withSaid } from "@/modules/entry/domain"
 import { entryFrom, type MoneyLists } from "@/modules/money/domain"
-import { BeforeCheckRow, useListsOfForm } from "@/modules/money/ui"
+import {
+  AskingGoals,
+  BeforeCheckRow,
+  HeldWords,
+  NotRead,
+  saveWords,
+  useHeld,
+  useLists,
+} from "@/modules/money/ui"
 import type { DateKey } from "@/shared/date"
 import { newId } from "@/shared/id"
 import {
   type AccountState,
   everyText,
+  filledIn,
   isAskedOf,
+  seenChecks,
   knownFrom,
   type MoneySnapshot,
   monthlyPrice,
   type Repeating,
   repeatingIn,
+  type SettleInput,
   timelineContracts,
   usesIn,
 } from "../domain"
@@ -31,7 +42,7 @@ import { ItemForm } from "./item-form"
 import type { NewKind } from "./item-draft"
 import { BillRows } from "./pays-rows"
 import { useEndItem, useLogUse, useSettleItem } from "./use-item-changes"
-import { dueWords, timesText, waitsText } from "./words"
+import { dueWords, timesText, usedLately, waitsText } from "./words"
 
 export type ItemAbout = Repeating | NewKind
 
@@ -40,9 +51,9 @@ const titles = { bill: "New bill", subscription: "New subscription", income: "Ne
 /** Adds a bill, a subscription or income, and changes one, ends it, or says what became of a date. */
 export function ItemSheet({ sheet }: { sheet: Sheet<ItemAbout> }) {
   const { about, times, open, onOpenChange } = sheet
-  const lists = useListsOfForm()
-  const snapshot = useKept(useAnswer(timelineContracts.moneySnapshot, {}))
-  if (lists === undefined || snapshot === undefined || about === undefined) {
+  const [listsNow, figures] = [useLists(), useAnswer(timelineContracts.moneySnapshot, {})] as const
+  const [lists, snapshot] = [useKept(listsNow, open), useKept(figures, open)]
+  if (about === undefined) {
     return (
       <ResponsiveSheet open={false} onOpenChange={onOpenChange} title="">
         {null}
@@ -55,13 +66,18 @@ export function ItemSheet({ sheet }: { sheet: Sheet<ItemAbout> }) {
       onOpenChange={onOpenChange}
       title={typeof about === "string" ? titles[about] : about.next.item.name}
     >
-      <Content
-        key={times}
-        {...{ about, lists, snapshot }}
-        onDone={() => {
-          onOpenChange(false)
-        }}
-      />
+      {lists === undefined || snapshot === undefined ? (
+        <NotRead answers={[listsNow, figures]} />
+      ) : (
+        <Content
+          key={times}
+          {...{ about, lists, snapshot, open }}
+          onDone={() => {
+            onOpenChange(false)
+          }}
+        />
+      )}
+      <AskingGoals isOpen={open} />
     </ResponsiveSheet>
   )
 }
@@ -70,28 +86,34 @@ interface ContentProps {
   about: ItemAbout
   lists: MoneyLists
   snapshot: MoneySnapshot
+  open: boolean
   onDone: () => void
 }
 
-function Content({ about, lists, snapshot, onDone }: ContentProps) {
-  const { today, mainIncome } = snapshot
-  const form = { lists, today, onDone, hasMainIncome: mainIncome !== null }
+function Content({ about, lists, snapshot, open, onDone }: ContentProps) {
+  const form = { lists, snapshot, onDone, hasMainIncome: snapshot.mainIncome !== null }
   if (typeof about === "string") return <ItemForm about={about} {...form} />
   // As it is by now. Once it is over, as it was, while the sheet goes away.
   const seriesOf = ({ item }: Repeating) => item.seriesId
   const now = repeatingIn(snapshot).find((one) => seriesOf(one) === seriesOf(about)) ?? about
-  return <Known one={now} snapshot={snapshot} {...form} />
+  return <Known one={now} open={open} {...form} />
 }
 
 type KnownProps = Omit<ContentProps, "about"> & {
   one: Repeating
-  today: DateKey
   hasMainIncome: boolean
 }
 
-function Known({ one, snapshot, ...form }: KnownProps) {
-  const { today, onDone } = form
-  const [isChanging, setChanging] = useState(one.item.label !== "subscription")
+function Known({ one: now, open, ...form }: KnownProps) {
+  const { snapshot, onDone } = form
+  const { today } = snapshot
+  const [isChanging, setChanging] = useState(now.item.label !== "subscription")
+  // It can be asked then which goal the money came from, and what was said here is still right.
+  const settle = useSettleItem(now, today)
+  const held = useHeld<SettleInput>({ mutate: settle, open, onStored: onDone })
+  // Without an answer the date may be settled by now, and the next one has another question.
+  const [sent, setSent] = useState({ one: now, snapshot })
+  const { one, snapshot: seen } = held.isHeld ? sent : { one: now, snapshot }
   const end = useEndItem(one, today)
   const endAndClose = () => {
     end()
@@ -99,55 +121,76 @@ function Known({ one, snapshot, ...form }: KnownProps) {
   }
   return (
     <div className="grid gap-4">
-      {one.next.due <= today && <HasCome key={one.next.due} {...{ one, snapshot, onDone }} />}
-      {!isChanging ? (
-        <Subscription
-          {...{ one, today, onDone }}
-          lists={form.lists}
-          onEnd={endAndClose}
-          onChange={() => {
-            setChanging(true)
+      {one.next.due <= today && (
+        <HasCome
+          key={one.next.due}
+          {...{ one, held }}
+          snapshot={seen}
+          onSkip={(input) => {
+            settle(input)
+            onDone()
+          }}
+          onPay={(input) => {
+            setSent({ one, snapshot })
+            held.send(input)
           }}
         />
-      ) : (
-        one.changesOn !== null && (
-          <ItemForm about={one} {...form}>
-            {one.goesOn && (
-              <Button variant="destructive" size="wide" onClick={endAndClose}>
-                {one.item.label === "subscription" ? "Cancel it" : "End it"}
-              </Button>
-            )}
-          </ItemForm>
-        )
       )}
+      <div className="contents" inert={held.isHeld}>
+        {!isChanging ? (
+          <Subscription
+            {...{ one, today, onDone }}
+            lists={form.lists}
+            onEnd={endAndClose}
+            onChange={() => {
+              setChanging(true)
+            }}
+          />
+        ) : (
+          one.changesOn !== null && (
+            <ItemForm about={one} {...form}>
+              {one.goesOn && (
+                <Button variant="destructive" size="wide" onClick={endAndClose}>
+                  {one.item.label === "subscription" ? "Cancel it" : "End it"}
+                </Button>
+              )}
+            </ItemForm>
+          )
+        )}
+      </div>
     </div>
   )
 }
 
+interface HasComeProps {
+  one: Repeating
+  snapshot: MoneySnapshot
+  held: ReturnType<typeof useHeld<SettleInput>>
+  onSkip: (input: SettleInput) => void
+  onPay: (input: SettleInput) => void
+}
+
 /** A date that is here or past, and what became of it. */
-function HasCome({
-  one,
-  snapshot,
-  onDone,
-}: Omit<ContentProps, "about" | "lists"> & { one: Repeating }) {
+function HasCome({ one, snapshot, held, onSkip, onPay }: HasComeProps) {
   const { today, accounts } = snapshot
   const write = useWriteAmount()
   const [id] = useState(newId)
-  const [held, setHeld] = useState({ beforeCheck: false, toBeforeCheck: false })
+  const [before, setBefore] = useState({ beforeCheck: false, toBeforeCheck: false })
   const [said, setSaid] = useState<SaidOfBills>({})
-  const { skip, pay } = useSettleItem(one, today)
   const { item, due, waits } = one.next
+  const about = { itemId: item.id, date: due }
   const day = due === today ? "today" : dateText(due, today)
-  const { entryKind: kind, accountId, toAccountId, amount, categoryId } = item
+  const { entryKind: kind, accountId, toAccountId, categoryId } = item
   // Of today, not of the day it was due: a check since then would not know of it.
-  const entry = {
-    ...{ id, version: 0, kind, accountId, toAccountId, amount, categoryId },
-    ...{ date: today, note: item.name, ...held },
+  const whole = {
+    ...{ id, version: 0, kind, accountId, toAccountId, categoryId },
+    ...{ date: today, note: item.name, ...before, amount: item.amount, fills: item.id },
   }
-  const typed = {
-    entry: { ...entryFrom(entry, null, knownFrom(snapshot)), goalId: null },
-    before: [],
-  }
+  const expected = entryFrom(whole, null, knownFrom(snapshot))
+  const amount = filledIn(snapshot, expected, { fills: item.id, due }) ?? 0
+  const isCleared = amount === 0
+  const entry = { ...whole, amount }
+  const typed = { entry: { ...expected, amount }, before: [] }
   const bills = billOffersFor(said, typed, snapshot)
   const paysBill = billPaid(bills, typed, snapshot)
   const isDoubtful = bills.some(({ bill }) => bill.taken > 0)
@@ -158,47 +201,64 @@ function HasCome({
     <section aria-label="What is due">
       <p className="font-semibold">{waits ? `${waitsText(one)}, due ${day}` : `Due ${day}`}</p>
       <p className="mt-0.5 mb-2.5 text-sm text-muted-foreground">
-        {!waits && !isDoubtful && "Without an answer it counts as paid from the day after. "}
-        {dueWords[kind].yes} means {write(amount)} today. For another amount or day, add an entry.
+        {!waits &&
+          !isDoubtful &&
+          !isCleared &&
+          "Without an answer it counts as paid from the day after. "}
+        {isCleared
+          ? "Nothing is owed on this any more."
+          : `${dueWords[kind].yes} means ${write(amount)} today. For another amount or day, add an entry.`}
       </p>
-      {accounts.filter(isAsked).map(({ account }) => {
-        const side = account.id === accountId ? "beforeCheck" : "toBeforeCheck"
-        return (
-          <BeforeCheckRow
-            key={account.id}
-            name={account.name}
-            value={held[side]}
-            onChange={(is) => {
-              setHeld((before) => ({ ...before, [side]: is }))
-            }}
-          />
-        )
-      })}
-      <BillRows
-        {...{ bills, today }}
-        typed={amount}
-        onAnswer={(offer, is) => {
-          setSaid((before) => withSaid(before, offer, is))
-        }}
-      />
+      <div inert={held.isHeld}>
+        {accounts.filter(isAsked).map(({ account }) => {
+          const side = account.id === accountId ? "beforeCheck" : "toBeforeCheck"
+          return (
+            <BeforeCheckRow
+              key={account.id}
+              name={account.name}
+              value={before[side]}
+              onChange={(is) => {
+                setBefore((was) => ({ ...was, [side]: is }))
+                held.forget()
+              }}
+            />
+          )
+        })}
+        <BillRows
+          {...{ bills, today }}
+          typed={amount}
+          onAnswer={(offer, is) => {
+            setSaid((was) => withSaid(was, offer, is))
+            held.forget()
+          }}
+        />
+      </div>
+      <HeldWords held={held} />
       <ButtonPair>
         <Button
           variant="secondary"
+          disabled={held.isHeld}
           onClick={() => {
-            skip()
-            onDone()
+            onSkip({ ...about, result: "skipped" })
           }}
         >
           Skip this one
         </Button>
         <Button
-          disabled={isWaiting}
+          disabled={isWaiting || isCleared}
           onClick={() => {
-            pay({ ...entry, ...(paysBill !== undefined && { paysBill }) })
-            onDone()
+            if (held.isHeld) held.sendAgain()
+            else {
+              const paid = {
+                ...entry,
+                ...seenChecks(snapshot, entry),
+                ...(paysBill !== undefined && { paysBill }),
+              }
+              onPay({ ...about, result: "paid", entry: paid })
+            }
           }}
         >
-          {isWaiting ? "Say what it pays" : dueWords[kind].yes}
+          {isWaiting ? "Say what it pays" : saveWords(held, dueWords[kind].yes)}
         </Button>
       </ButtonPair>
     </section>
@@ -241,6 +301,7 @@ function Subscription({ one, today, lists, onDone, onEnd, onChange }: Subscripti
   const { count } = usesIn(details.uses, today)
   const payer = lists.accounts.find(({ id }) => id === item.accountId)
   const { trialEnds } = item
+  const lately = usedLately(one, today, useWriteAmount())
   return (
     <>
       <div>
@@ -253,6 +314,16 @@ function Subscription({ one, today, lists, onDone, onEnd, onChange }: Subscripti
           <Fact about="Paid with" value={payer?.name} />
           {details.tracksUse && (
             <Fact about="Used this week" value={count === 0 ? "Not yet" : timesText(count)} />
+          )}
+          {lately !== null && (
+            <Fact
+              about="In the last 4 weeks"
+              value={
+                lately.times === 0
+                  ? "Not used"
+                  : [timesText(lately.times), lately.cost].filter(Boolean).join(", ")
+              }
+            />
           )}
           {changesOn !== null && (
             <SettingRow

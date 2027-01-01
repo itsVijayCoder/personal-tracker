@@ -12,12 +12,13 @@ import {
   followLoan,
   interestAddedUpTo,
   isCounted,
-  leastOwed,
+  loanHolds,
   type LoanMove,
+  mostTaken,
 } from "@/modules/money/domain"
 import type { Item } from "./item"
 import { entryFor } from "./item-entry"
-import { mustBeConfirmed, openOccurrences } from "./open"
+import { isFromPerson, mustBeConfirmed, openOccurrences, type Sides } from "./open"
 import type { AccountState, MoneySnapshot } from "./snapshot"
 
 /** Money that will move on a day to come. */
@@ -31,7 +32,7 @@ export interface PlannedMove extends Moves {
   of: "item"
   item: Item
   due: DateKey
-  /** Money that was due by today and that nobody has confirmed. No figure counts on it. */
+  /** Money to come that no figure counts on: due by today and not confirmed, or from a person. */
   awaited: boolean
   /** Somebody said that it has not happened yet, so time does not settle it. */
   waits: boolean
@@ -51,6 +52,14 @@ export function countedIn({ accounts }: Pick<MoneySnapshot, "accounts">) {
   return (accountId: string) => counted.has(accountId)
 }
 
+/** The same, and which of them are people. */
+export function sidesIn(snapshot: Pick<MoneySnapshot, "accounts">): Sides {
+  const people = new Set(
+    snapshot.accounts.flatMap(({ account }) => (account.holder === "person" ? [account.id] : [])),
+  )
+  return { counts: countedIn(snapshot), isPerson: (accountId) => people.has(accountId) }
+}
+
 /** The accounts that behave as cards. */
 export const cardsIn = ({ accounts }: Pick<MoneySnapshot, "accounts">) =>
   accounts.flatMap(({ account, balance }) =>
@@ -65,54 +74,124 @@ const followLoans = (accounts: readonly AccountState[], today: DateKey) =>
     accounts.flatMap(({ account, balance, check, entries }) => {
       const terms = account.holder === "me" ? account.loan : null
       if (terms === null) return []
-      const take = followLoan(terms, balance, interestAddedUpTo(terms, check.date, today))
+      const addedUpTo = interestAddedUpTo(terms, check.date, today)
+      let take = followLoan(terms, balance, addedUpTo)
       const moves: LoanMove[] = entries
         .filter((entry) => entry.date <= today && countsAfter(check, entry))
         .map((entry) => ({ on: entry.date, change: changeOf(entry, account.id) }))
+      /** Whether nothing was owed on it at the end of a day, or of one since. */
+      const wasCleared = (since: DateKey): boolean => {
+        // Interest only adds to it, so only what moves can clear it.
+        const days = [since, ...moves.map(({ on }) => on).filter((on) => on > since)]
+        return days.some((day) => {
+          const until = { moves: moves.filter(({ on }) => on <= day), today: day }
+          return loanHolds(terms, check, until) >= 0
+        })
+      }
+      const holdsWith = (more: readonly LoanMove[]) =>
+        loanHolds(terms, check, { moves: [...moves, ...more], today })
+      const given: LoanMove[] = []
       /** What a date takes. One that was missed never takes more than was missing since its day. */
-      const takes = ({ due, on }: Pick<PlannedMove, "due" | "on">, change: Paise): Paise => {
-        const isLate = due < today && due >= check.date
-        const most = isLate && change > 0 ? leastOwed(terms, check, moves, due) : change
-        const taken = take(on, Math.min(change, most))
-        if (isLate) moves.push({ on: due, change: taken })
+      const takes = (
+        { due, on, waits }: Pick<PlannedMove, "due" | "on" | "waits">,
+        change: Paise,
+      ): Paise => {
+        if (due >= today) return take(on, change)
+        const seen = due < check.date ? check.date : due
+        // It leaves today, so it takes what is owed today, with the interest that was added since.
+        if (waits && change > 0) return wasCleared(seen) ? 0 : take(on, change)
+        // What a loan gives has cost interest since its own day, if somebody says that it was that.
+        if (waits) {
+          const before = holdsWith(given)
+          given.push({ on: due, change })
+          take(on, holdsWith(given) - before)
+          return change
+        }
+        // The last look had all of the days before it, so one of those changes nothing for the next.
+        if (due < check.date) return Math.min(change, Math.max(0, -balance))
+        const payment = { on: due, change }
+        const taken = change > 0 ? mostTaken(terms, check, { moves, payment }) : change
+        moves.push({ on: due, change: taken })
+        // It has saved interest since its own day, or cost some.
+        take = followLoan(terms, loanHolds(terms, check, { moves, today }), addedUpTo)
         return taken
       }
-      return [[account.id, takes] as const]
+      return [[account.id, { takes, owedOn: (day: DateKey) => 0 - take.holds(day) }] as const]
     }),
   )
 
-/** What the items will move up to a day, in order, with everything that is overdue. */
-export function plannedUntil(snapshot: MoneySnapshot, until: DateKey): readonly PlannedMove[] {
+/** What a loan takes for a date that is over, whatever else waits to be paid to it. Undefined for no loan. */
+export const takenBy = (
+  { accounts, today }: Pick<MoneySnapshot, "accounts" | "today">,
+  { loanId, ...date }: { loanId: string } & Pick<PlannedMove, "due" | "amount" | "waits">,
+): Paise | undefined =>
+  followLoans(accounts, today)
+    .get(loanId)
+    ?.takes({ ...date, on: today }, date.amount)
+
+const inTime = (a: DateKey, b: DateKey) => (a < b ? -1 : a > b ? 1 : 0)
+
+type Facts = Pick<MoneySnapshot, "accounts" | "items" | "today">
+
+/** What the items will move up to a day, in order, and the loans as they are by then. */
+function follow(snapshot: Facts, until: DateKey) {
   const { today, accounts, items } = snapshot
-  const counts = countedIn(snapshot)
+  const sides = sidesIn(snapshot)
+  const { counts } = sides
   const loans = followLoans(accounts, today)
-  // On one day a loan grows first, then the accounts that count pay it, so that a last payment is
-  // shared out in one way only, the one that shows less as safe.
-  const rank = ({ accountId }: Item) => (loans.has(accountId) ? 0 : counts(accountId) ? 1 : 2)
+  const cards = new Set(cardsIn(snapshot).map(({ account }) => account.id))
+  // On one day a loan grows first, then the accounts that count pay it, and cards, which they pay
+  // back. So a last payment is shared out in one way only, the one that shows less as safe.
+  const rank = ({ accountId }: Item) =>
+    loans.has(accountId) ? 0 : counts(accountId) ? 1 : cards.has(accountId) ? 2 : 3
+  // What another amount starts anew has an id of its own, and stays in its place.
   const inOrder = items
-    .map((state) => ({ state, order: `${rank(state.item)} ${state.item.id}` }))
+    .map((state) => ({
+      state,
+      order: `${rank(state.item)} ${state.item.seriesId} ${state.item.id}`,
+    }))
     .sort((a, b) => (a.order < b.order ? -1 : 1))
   const dates = inOrder.flatMap(({ state }) => {
-    const confirmed = mustBeConfirmed(state.item, counts)
+    const isAsked = mustBeConfirmed(state.item, sides)
+    const isNeverCounted = isFromPerson(state.item, sides)
     return openOccurrences(state, today, until).map(({ due, on, reopened: waits }) => {
-      return { item: state.item, due, on, awaited: confirmed && due <= today, waits }
+      const awaited = isNeverCounted || (isAsked && due <= today)
+      return { item: state.item, due, on, awaited, waits }
     })
   })
-  return dates
-    .sort((a, b) => (a.on < b.on ? -1 : a.on > b.on ? 1 : 0))
-    .flatMap((date) => {
+  // What time has settled since happened on its own day, before anything of today. What waits did not.
+  const happens = ({ on, due, waits, awaited }: (typeof dates)[number]) =>
+    waits || awaited ? on : due
+  const moves = dates
+    .sort((a, b) => inTime(a.on, b.on) || inTime(happens(a), happens(b)))
+    .flatMap((date): PlannedMove[] => {
       const { entryKind: kind, accountId, toAccountId } = date.item
       let { amount } = date.item
       if (!date.awaited) {
         const paid = toAccountId === null ? undefined : loans.get(toAccountId)
-        amount = paid?.(date, amount) ?? amount
-        loans.get(accountId)?.(date, -amount)
+        amount = paid?.takes(date, amount) ?? amount
+        loans.get(accountId)?.takes(date, kind === "in" ? amount : -amount)
+      } else if (kind === "move") {
+        // What waits to arrive from a loan is owed on it already. Only the arriving is left out.
+        loans.get(accountId)?.takes({ ...date, waits: true }, -amount)
       }
       if (amount === 0) return []
       return [
         { of: "item", ...date, amount, effects: effect({ kind, accountId, toAccountId, amount }) },
       ]
     })
+  return { moves, loans }
+}
+
+/** What the items will move up to a day, in order, with everything that is overdue. */
+export const plannedUntil = (snapshot: Facts, until: DateKey): readonly PlannedMove[] =>
+  follow(snapshot, until).moves
+
+/** What is owed on each loan once everything that is due by today has happened. */
+export function owedAfterToday(snapshot: Facts): ReadonlyMap<string, Paise> {
+  const { today } = snapshot
+  const loans = [...follow(snapshot, today).loans]
+  return new Map(loans.map(([id, { owedOn }]) => [id, owedOn(today)]))
 }
 
 /**

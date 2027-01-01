@@ -100,10 +100,14 @@
   --color-part-2: var(--part-2);
   --color-part-3: var(--part-3);
   --color-part-4: var(--part-4);
+  --color-part-5: var(--part-5);
+  --color-part-6: var(--part-6);
   --color-on-part-1: var(--on-part-1);
   --color-on-part-2: var(--on-part-2);
   --color-on-part-3: var(--on-part-3);
   --color-on-part-4: var(--on-part-4);
+  --color-on-part-5: var(--on-part-5);
+  --color-on-part-6: var(--on-part-6);
 
   --shadow-*: initial;
   --shadow-box: var(--box-shadow);
@@ -158,6 +162,10 @@
     -webkit-text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior: none;
+    /* What the keys reach stops above the bar of a phone, which grows with the text. */
+    @variant max-wide {
+      scroll-padding-bottom: calc(18px + 3.25rem + var(--safe-bottom));
+    }
   }
   body {
     position: relative;
@@ -230,6 +238,50 @@
 @utility edge {
   @media (forced-colors: active) or (prefers-contrast: more) {
     border: 1px solid var(--border);
+  }
+}
+
+/* A knob on a line. Forced colours get the slider of the browser, which knows them. */
+@utility slider {
+  display: block;
+  width: 100%;
+  height: calc(var(--spacing) * 11);
+  margin-block: calc(var(--spacing) * 0.5);
+  border-radius: var(--radius-md);
+  /* Close to it, as there are words right above and below. */
+  outline-offset: 0;
+  @media not (forced-colors: active) {
+    appearance: none;
+    background: none;
+    &::-webkit-slider-runnable-track {
+      height: calc(var(--spacing) * 1.5);
+      border-radius: calc(infinity * 1px);
+      background: var(--track);
+    }
+    &::-moz-range-track {
+      height: calc(var(--spacing) * 1.5);
+      border-radius: calc(infinity * 1px);
+      background: var(--track);
+    }
+    &::-webkit-slider-thumb {
+      appearance: none;
+      width: calc(var(--spacing) * 7);
+      height: calc(var(--spacing) * 7);
+      margin-top: calc(var(--spacing) * -2.75);
+      border: 3px solid var(--card);
+      border-radius: calc(infinity * 1px);
+      background: var(--primary);
+      box-shadow: var(--raised-shadow);
+    }
+    &::-moz-range-thumb {
+      box-sizing: border-box;
+      width: calc(var(--spacing) * 7);
+      height: calc(var(--spacing) * 7);
+      border: 3px solid var(--card);
+      border-radius: calc(infinity * 1px);
+      background: var(--primary);
+      box-shadow: var(--raised-shadow);
+    }
   }
 }
 

@@ -8,6 +8,7 @@ import {
   inNewOrder,
   withAccount,
   withAccountAgain,
+  withBudgets,
   withCategory,
   withCategoryAgain,
   withoutAccount,
@@ -21,7 +22,7 @@ const added = ({ version, name }: { version: number; name: string }, saved: stri
   version === 0 ? `${name} added` : saved
 
 /** A change to the lists: how they look after it, and what is said when it is stored. */
-function useListChange<I extends z.ZodType, O extends { changeId: string | null }>(
+export function useListChange<I extends z.ZodType, O extends { changeId: string | null }>(
   contract: Contract<I, O>,
   preview: (lists: MoneyLists, input: z.input<I>) => MoneyLists,
   message: (result: O, input: z.input<I>) => string,
@@ -59,6 +60,14 @@ export const useRemoveType = () =>
 export const useSaveCategory = () =>
   useListChange(moneyContracts.saveCategory, withCategory, (_, input) =>
     added(input, "Category saved"),
+  )
+export const useSaveBudget = () =>
+  useListChange(moneyContracts.saveBudget, withBudgets, (_, { month, categories }) =>
+    categories.length > 0
+      ? "Budgets saved"
+      : month?.now === null
+        ? "Budget removed"
+        : "Budget saved",
   )
 export const useRemoveCategory = () =>
   useListChange(moneyContracts.removeCategory, withoutCategory, ({ deleted }) =>

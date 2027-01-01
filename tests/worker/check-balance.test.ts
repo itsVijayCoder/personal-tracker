@@ -1,6 +1,11 @@
-import { beforeEach, describe, expect, it } from "vitest"
-import { cardBills, openBill } from "../../src/modules/money/domain"
-import type { StoredItem, StoredSettlement } from "../../src/modules/timeline/domain"
+import { env } from "cloudflare:workers"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { cardBills, openBill, type StoredGoal } from "../../src/modules/money/domain"
+import {
+  safeToSpend,
+  type StoredItem,
+  type StoredSettlement,
+} from "../../src/modules/timeline/domain"
 import { addDays, type DateKey } from "../../src/shared/date"
 import { newId } from "../../src/shared/id"
 import {
@@ -10,6 +15,7 @@ import {
   categoryOf,
   checkRow,
   entryRow,
+  goalRow,
   idOf,
   itemRow,
   personRow,
@@ -19,6 +25,7 @@ import {
   typeOf,
 } from "../fixtures/lists"
 import { checkFor, rowsFor, type Said } from "../helpers/check-balance"
+import { expectTooLate } from "../helpers/too-late"
 import type { MoneyApp } from "../memory/money-app"
 import type { Start } from "../memory/world"
 import { moneyWorlds, refusal } from "./money-worlds"
@@ -56,6 +63,7 @@ interface Given {
   settlements?: StoredSettlement[]
   /** A bill of ₹3,000 of 10 December. */
   billDue?: DateKey
+  goals?: StoredGoal[]
 }
 
 /** What an account opens with so that it holds what is asked for today. */
@@ -66,7 +74,7 @@ function startWith({
   assumed = [],
   ...rest
 }: Given): Start {
-  const { settlements = [], billDue } = rest
+  const { settlements = [], billDue, goals = [] } = rest
   const taken = items.filter(({ name }) => assumed.includes(name))
   const guess = billDue !== undefined && billDue < today ? 3_000 : 0
   const before = (name: string) =>
@@ -102,6 +110,7 @@ function startWith({
             }),
           ],
     items,
+    goals,
     transactions: taken.map(({ id: itemId, name, entryKind: kind, ...item }) =>
       entryRow(`${name} paid ${item.startsOn}`, {
         ...{ itemId, kind, accountId: item.accountId, toAccountId: item.toAccountId },
@@ -118,6 +127,21 @@ function startWith({
 const rent = once("Rent", ago(2), 5_000)
 const electricity = once("Electricity", today, 1_200)
 const salary = once("Salary", ago(1), 80_000, income)
+
+it("a check stores all of a busy day within the statements of one request", async () => {
+  const [, open] = moneyWorlds[0]
+  const many = Array.from({ length: 24 }, (_item, index) =>
+    once(`Bill ${String(index)}`, ago(1), 100, index % 3 === 0 ? { accountId: savings } : {}),
+  )
+  const app = await open(startWith({ holds: { "Main bank": 20_000, Savings: 9_000 }, items: many }))
+  const input = checkFor(await app.snapshot(), { accountId: bank, amount: rupees(18_400) })
+  const batch = vi.spyOn(env.DB, "batch")
+  await app.checkBalance(input)
+  const sent = batch.mock.calls.reduce((sum, [statements]) => sum + statements.length, 0)
+  batch.mockRestore()
+  expect(await app.rows("transactions")).toHaveLength(24)
+  expect(sent).toBeLessThanOrEqual(24)
+})
 
 describe.each(moneyWorlds)("the real figure of an account on %s", (_, open) => {
   let app: MoneyApp
@@ -450,6 +474,68 @@ describe.each(moneyWorlds)("the real figure of an account on %s", (_, open) => {
       expect(await entries()).toHaveLength(1)
     })
 
+    it("takes no payment of a day on which nothing was owed, after what is owed is looked at", async () => {
+      const items = [terms, loanPayment("Early payment", ago(20), 4_000)]
+      await start({
+        ...{ holds: { "Main bank": 20_000 }, checkedOn: { "Bike loan": ago(25) }, items },
+      })
+      await app.saveEntry({
+        ...{ id: newId(), version: 0, kind: "move", accountId: loan, toAccountId: bank },
+        ...{ amount: rupees(3_000), date: ago(15), note: "", categoryId: null },
+        ...{ beforeCheck: false, toBeforeCheck: false },
+      })
+      const before = await app.snapshot()
+      expect(await holds(loan)).toBe(-3_000)
+      const was = safeToSpend(before).raw
+      await check(loan, -3_000)
+      expect(safeToSpend(await app.snapshot()).raw).toBe(was)
+      await app.assumeBills()
+      expect([await holds(loan), await holds(bank)]).toEqual([-3_000, 20_000])
+      expect(await entries()).toHaveLength(1)
+    })
+
+    it("takes no payment that was opened again, of a day before which all was paid", async () => {
+      const items = [terms, loanPayment("Early payment", ago(20), 3_000)]
+      await start({
+        ...{ holds: { "Main bank": 20_000, "Bike loan": -3_000 }, items },
+        checkedOn: { "Main bank": ago(25), "Bike loan": ago(25) },
+      })
+      const day = { itemId: idOf("Early payment"), date: ago(20) }
+      await app.settle({ ...day, result: "reopened" })
+      const move = {
+        ...({ version: 0, kind: "move", amount: rupees(3_000), note: "" } as const),
+        ...{ categoryId: null, beforeCheck: false, toBeforeCheck: false, notFor: [day.itemId] },
+      }
+      const paid = { accountId: bank, toAccountId: loan, date: ago(22) }
+      const lent = { accountId: loan, toAccountId: bank, date: ago(15) }
+      await app.saveEntry({ ...move, id: newId(), ...paid })
+      await app.saveEntry({ ...move, id: newId(), ...lent })
+      expect(await holds(loan)).toBe(-3_000)
+      const was = safeToSpend(await app.snapshot()).raw
+      await check(loan, -3_000)
+      expect(safeToSpend(await app.snapshot()).raw).toBe(was)
+      await app.assumeBills()
+      expect([await holds(loan), await holds(bank)]).toEqual([-3_000, 20_000])
+    })
+
+    it("keeps two payments that both wait, though one of them takes all that was owed", async () => {
+      const items = [
+        terms,
+        loanPayment("Early payment", ago(20), 3_000),
+        loanPayment("Late payment", ago(15), 3_000),
+      ]
+      await start({
+        ...{ holds: { "Main bank": 20_000, "Bike loan": -3_000 }, items },
+        checkedOn: { "Main bank": ago(25), "Bike loan": ago(25) },
+      })
+      await app.settle({ itemId: idOf("Early payment"), date: ago(20), result: "reopened" })
+      await app.settle({ itemId: idOf("Late payment"), date: ago(15), result: "reopened" })
+      const was = safeToSpend(await app.snapshot()).raw
+      // More is owed than the app knew, so both are still to be paid.
+      await check(loan, -6_000)
+      expect(safeToSpend(await app.snapshot()).raw).toBe(was - rupees(3_000))
+    })
+
     it("does not take a card bill as paid because a transfer to that card was not made", async () => {
       const toCard = once("To the card", ago(4), 3_000, {
         ...{ entryKind: "move", label: "move", toAccountId: card },
@@ -464,6 +550,193 @@ describe.each(moneyWorlds)("the real figure of an account on %s", (_, open) => {
       ])
       await nextDay()
       expect([await holds(bank), await holds(card)]).toEqual([20_000, -3_000])
+    })
+
+    describe.each([true, false])("the same, had the job run before the check or not: %s", (ran) => {
+      const move = (name: string, from: string, to: string, startsOn: DateKey, amount: number) =>
+        once(name, startsOn, amount, {
+          ...{ entryKind: "move", label: "move", accountId: from, toAccountId: to },
+        })
+      const checkedOn = { "Main bank": ago(9), "Everyday card": ago(9), Savings: ago(9) }
+      const startAt = async (given: Given) => {
+        await start({ ...given, checkedOn: { ...checkedOn, "Bike loan": ago(9) } })
+        if (ran) await app.assumeBills()
+      }
+      const allHold = async () => {
+        await app.assumeBills()
+        return Promise.all([bank, card, savings, loan].map(holds))
+      }
+
+      it("a transfer that paid the bill still does, as another one was not made", async () => {
+        await startAt({
+          ...{ holds: { "Main bank": 20_000, Savings: 9_000 }, billDue: ago(1) },
+          items: [
+            move("From the bank", bank, card, ago(1), 3_000),
+            move("From savings", savings, card, ago(1), 3_000),
+          ],
+        })
+        await check(bank, 23_000, { answers: { "From the bank": false } })
+        expect(await allHold()).toEqual([23_000, 0, 6_000, 0])
+        expect(await entries()).toMatchObject([{ note: "From savings", assumed: true }])
+      })
+
+      it("a transfer that waits is not taken as made, as the bill was not paid", async () => {
+        await startAt({
+          ...{ holds: { "Main bank": 20_000, Savings: 9_000 }, billDue: ago(5) },
+          items: [move("From savings", savings, card, ago(2), 3_000)],
+        })
+        await check(bank, 23_000, { answers: { "Everyday card": false } })
+        expect(await allHold()).toEqual([23_000, -3_000, 9_000, 0])
+        expect(await leftOnBill()).toBe(3_000)
+      })
+
+      it("a payment of a loan takes what it took, as another one was not made", async () => {
+        await startAt({
+          holds: { "Main bank": 20_000, Savings: 9_000, "Bike loan": -1_500 },
+          items: [
+            terms,
+            move("From the bank", bank, loan, ago(3), 1_000),
+            move("From savings", savings, loan, ago(1), 1_000),
+          ],
+        })
+        await check(bank, 20_000, { answers: { "From the bank": false } })
+        expect(await allHold()).toEqual([20_000, 0, 8_500, -1_000])
+      })
+
+      it("a payment of a loan takes no more than is left with the interest that it saves", async () => {
+        const rule = { repeats: "month", every: 1, day: 25 } as const
+        const monthly = { rule, startsOn: today, amount: rupees(800), rateBps: 1_200 }
+        await start({
+          holds: { "Main bank": 20_000, Savings: 9_000, "Bike loan": -1_000 },
+          checkedOn: { ...checkedOn, "Bike loan": "2026-11-25" },
+          items: [{ ...terms, ...monthly }, move("From savings", savings, loan, ago(1), 500)],
+        })
+        await app.settle({ itemId: terms.id, date: today, result: "paid" })
+        if (ran) await app.assumeBills()
+        await check(bank, 19_200)
+        expect(await allHold()).toEqual([19_200, 0, 9_000 - 207.92, 0])
+      })
+
+      describe("a goal that more was taken out of than it held", () => {
+        const [bike] = [idOf("Bike")]
+        const goals = [goalRow("Bike", { opening: rupees(1_000) })]
+        const forBike = (name: string, day: DateKey, amount: number) =>
+          once(name, day, amount, { accountId: savings, goalId: bike })
+        const byBike = (name: string, day: DateKey, amount: number) => ({
+          ...move(name, bank, savings, day, amount),
+          goalId: bike,
+        })
+        const inGoals = async () => {
+          await app.assumeBills()
+          const { goals, setAside } = await app.lists()
+          return [goals[0]?.holds, setAside.free, setAside.over].map((one) => (one ?? 0) / 100)
+        }
+        const holds = { "Main bank": 20_000, Savings: 9_000 }
+
+        it("holds what it held, as the payment was not made", async () => {
+          await startAt({ holds, goals, items: [forBike("Helmet", ago(2), 4_000)] })
+          const { changeId } = await check(savings, 9_000, { answers: { Helmet: false } })
+          expect(await inGoals()).toEqual([1_000, 8_000, 0])
+          await app.undo({ changeId })
+          expect(await inGoals()).toEqual([0, 5_000, 0])
+        })
+
+        it("pays for the next one, as the first was not made", async () => {
+          const items = [forBike("Helmet", ago(3), 4_000), forBike("Lock", ago(2), 700)]
+          await startAt({ holds, goals, items })
+          const { changeId } = await check(savings, 8_300, {
+            answers: { Helmet: false, Lock: true },
+          })
+          expect(await inGoals()).toEqual([300, 8_000, 0])
+          await app.undo({ changeId })
+          expect(await inGoals()).toEqual([0, 4_300, 0])
+        })
+
+        it("holds what was put by since as well, as the payment was not made", async () => {
+          const items = [forBike("Helmet", ago(3), 4_000), byBike("Put by", ago(1), 2_000)]
+          await startAt({ holds, goals, items })
+          await check(savings, 11_000, { answers: { Helmet: false } })
+          expect(await inGoals()).toEqual([3_000, 8_000, 0])
+        })
+
+        it("is still short, as what somebody says was put by covers that first", async () => {
+          const items = [
+            forBike("Helmet", ago(1), 4_000),
+            { ...once("Gift", ago(2), 2_000, { ...income, accountId: savings }), goalId: bike },
+          ]
+          await startAt({ holds, goals, items })
+          await check(savings, 7_000, { answers: { Gift: true, Helmet: true } })
+          expect(await inGoals()).toEqual([0, 7_000, 0])
+          expect((await app.lists()).goals).toMatchObject([{ short: rupees(1_000) }])
+        })
+      })
+
+      it("a payment that found nothing to pay takes nothing, as the one before was not made", async () => {
+        await startAt({
+          holds: { "Main bank": 20_000, Savings: 9_000, "Bike loan": -1_000 },
+          items: [
+            terms,
+            move("From the bank", bank, loan, ago(1), 1_000),
+            move("From savings", savings, loan, ago(1), 1_000),
+          ],
+        })
+        const { changeId } = await check(bank, 20_000, { answers: { "From the bank": false } })
+        expect(await allHold()).toEqual([20_000, 0, 9_000, -1_000])
+        await app.undo({ changeId })
+        expect(await allHold()).toEqual([19_000, 0, 9_000, 0])
+      })
+
+      it.each([ago(1), ago(3)])(
+        "payments of days that a look at the loan had, on %s",
+        async (day) => {
+          await start({
+            holds: { "Main bank": 20_000, Savings: 9_000, "Bike loan": -1_000 },
+            checkedOn: { ...checkedOn, "Bike loan": today },
+            items: [
+              terms,
+              move("From the bank", bank, loan, day, 1_000),
+              move("From savings", savings, loan, ago(1), 1_000),
+            ],
+          })
+          await app.assumeBills()
+          const once = await Promise.all([bank, card, savings, loan].map(holds))
+          // Whatever time has settled by now is settled in one go.
+          expect(await allHold()).toEqual(once)
+          expect(once).toEqual([19_000, 0, 8_000, -1_000])
+        },
+      )
+
+      it("a payment that somebody said is not paid yet still waits, as another one was not made", async () => {
+        const waits = { result: "reopened", transactionId: null } as const
+        await startAt({
+          holds: { "Main bank": 20_000, Savings: 9_000, "Bike loan": -1_000 },
+          items: [
+            terms,
+            move("From the bank", bank, loan, ago(1), 1_000),
+            move("From savings", savings, loan, ago(1), 1_000),
+          ],
+          settlements: [settlementRow("From savings", ago(1), waits)],
+        })
+        await check(bank, 20_000, { answers: { "From the bank": false } })
+        expect(await allHold()).toEqual([20_000, 0, 9_000, -1_000])
+        const { items } = await app.snapshot()
+        const saved = items.find(({ item }) => item.name === "From savings")
+        expect(saved?.settlements).toMatchObject([waits])
+      })
+
+      it("a payment of a loan takes nothing for a transfer from it that waits", async () => {
+        await startAt({
+          ...{ billDue: ago(5) },
+          holds: { "Main bank": 20_000, Savings: 9_000, "Bike loan": -500 },
+          items: [
+            terms,
+            move("From the loan", loan, card, ago(1), 3_000),
+            move("From savings", savings, loan, ago(1), 1_000),
+          ],
+        })
+        await check(bank, 23_000, { answers: { "Everyday card": false } })
+        expect(await allHold()).toEqual([23_000, -3_000, 8_500, 0])
+      })
     })
   })
 
@@ -582,13 +855,12 @@ describe.each(moneyWorlds)("the real figure of an account on %s", (_, open) => {
       )
     })
 
-    it("also when the account was checked again since", async () => {
+    it("only until the account is checked again", async () => {
       await start({ holds: { "Main bank": 20_000 } })
-      const { changeId } = await check(bank, 18_000)
+      const first = await check(bank, 18_000)
       app.clock.now += 1_000
       await check(bank, 17_000)
-      await app.undo({ changeId })
-      expect(await holds(bank)).toBe(17_000)
+      await expectTooLate(app, first)
     })
   })
 

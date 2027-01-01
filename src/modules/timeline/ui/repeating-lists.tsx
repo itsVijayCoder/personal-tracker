@@ -1,6 +1,5 @@
 "use client"
 
-import type { ReactNode } from "react"
 import { openEntryWith } from "@/client/stores/entry"
 import { useAnswer } from "@/client/use-answer"
 import { Amount } from "@/components/patterns/amount"
@@ -14,17 +13,12 @@ import { dateText } from "@/components/text/day"
 import { Button } from "@/components/ui/button"
 import { billsToPay, draftToPay } from "@/modules/entry/domain"
 import { newId } from "@/shared/id"
-import {
-  type MoneySnapshot,
-  monthlyTotal,
-  type Repeating,
-  repeatingIn,
-  timelineContracts,
-} from "../domain"
+import { type MoneySnapshot, type Repeating, repeatingIn, timelineContracts } from "../domain"
 import type { ItemAbout } from "./item-sheet"
 import { ItemSheet } from "./later"
 import type { NewKind } from "./item-draft"
 import { RepeatingRows } from "./repeating-rows"
+import { RowsOrWhy, Subscriptions } from "./subscriptions"
 
 /** Everything that comes again or lies ahead: bills of cards, bills, subscriptions and income. */
 export function BillsAndSubscriptions() {
@@ -68,35 +62,20 @@ function Lists({ snapshot }: SnapshotProps) {
     <>
       <CardBills snapshot={snapshot} />
       <Section title="Bills" action={add("bill", "Add bill")}>
-        <List rows={rows(of("bill"))} isEmpty={of("bill").length === 0}>
+        <RowsOrWhy rows={rows(of("bill"))} isEmpty={of("bill").length === 0}>
           Rent, electricity, insurance: money for what you add here is kept back before its day.
-        </List>
+        </RowsOrWhy>
       </Section>
-      <Section title="Subscriptions" action={add("subscription", "Add subscription")}>
-        <List
-          rows={
-            <>
-              {rows(subscriptions)}
-              <ListRow
-                title="Together"
-                note="Yearly prices count as one twelfth"
-                value={
-                  <>
-                    <Amount value={monthlyTotal(subscriptions)} /> a month
-                  </>
-                }
-              />
-            </>
-          }
-          isEmpty={subscriptions.length === 0}
-        >
-          Films, music, storage: see what they cost together, and which ones you use.
-        </List>
-      </Section>
+      <Subscriptions
+        all={subscriptions}
+        today={today}
+        onOpen={sheet.show}
+        action={add("subscription", "Add subscription")}
+      />
       <Section title="Salary and other income" action={add("income", "Add income")}>
-        <List rows={rows(of("income"))} isEmpty={of("income").length === 0}>
+        <RowsOrWhy rows={rows(of("income"))} isEmpty={of("income").length === 0}>
           Add your salary, and safe to spend lasts until the day it comes.
-        </List>
+        </RowsOrWhy>
       </Section>
       {moves.length > 0 && (
         <Section title="Transfers">
@@ -107,17 +86,6 @@ function Lists({ snapshot }: SnapshotProps) {
     </>
   )
 }
-
-const List = ({
-  rows,
-  isEmpty,
-  children,
-}: {
-  rows: ReactNode
-  isEmpty: boolean
-  /** What it is good for, while there is nothing in it. */
-  children: string
-}) => <Box>{isEmpty ? <p className="py-3 text-sm text-muted-foreground">{children}</p> : rows}</Box>
 
 /** The bills of cards that are out, each a tap away from being paid. */
 function CardBills({ snapshot }: SnapshotProps) {

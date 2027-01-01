@@ -1,6 +1,7 @@
 import {
   changeAhead,
   isLoanPayment,
+  occurrences,
   openOccurrences,
   type StoredItem,
 } from "@/modules/timeline/domain"
@@ -13,6 +14,7 @@ import { type Loan, nextOn } from "../domain"
 import { stateOf } from "./items"
 import type { MoneyRows, StoredLists } from "./ports"
 import { newRow } from "./rows"
+import { withWaiting } from "./settlements"
 
 /** What a loan costs. It is stored with its payment, so that the horizon knows it too. */
 export interface Terms {
@@ -31,7 +33,7 @@ const dayOf = ({ rule }: StoredItem): number => {
   invariant("day" in rule, "a loan that is not paid once a month")
   return rule.day
 }
-const termsIn = (item: StoredItem): Terms => {
+export const termsIn = (item: StoredItem): Terms => {
   const { name, amount, accountId: paidFromId, rateBps } = item
   return { name, amount, day: dayOf(item), paidFromId, rateBps }
 }
@@ -44,8 +46,18 @@ const columnsOf = ({ name, amount, day, paidFromId, rateBps }: Terms) =>
     rule: { repeats: "month", every: 1, day },
   }) satisfies Partial<StoredItem>
 
-/** Whether it ended before its first day, because its loan was closed. */
-const neverHeld = ({ startsOn, endsOn }: StoredItem) => endsOn !== null && endsOn < startsOn
+/**
+ * A payment is a part of its loan, for whoever has the form of the loan open. So a change of it is
+ * one of the loan too, and that form is refused.
+ */
+export const ofLoan = ({ accounts }: Pick<StoredLists, "accounts">, loanId: string) =>
+  accounts
+    .filter(({ id }) => id === loanId)
+    .map((row): Change<MoneyRows> => ({ op: "update", table: "accounts", before: row, after: row }))
+
+/** Whether it ended before its first day, because its loan was closed, and that is still to come. */
+const neverHeld = ({ startsOn, endsOn }: StoredItem, today: DateKey) =>
+  endsOn !== null && endsOn < startsOn && startsOn > today
 
 const later = (one: DateKey, other: DateKey): DateKey => (one > other ? one : other)
 
@@ -58,10 +70,7 @@ export function loanIn(payments: readonly StoredItem[]): Loan | null {
     paymentDay: dayOf(item),
     since: item.startsOn,
   })
-  const earlier = before
-    .toReversed()
-    .flatMap((item) => (item.endsOn === null ? [] : [{ ...costs(item), until: item.endsOn }]))
-  return { ...costs(now), earlier }
+  return { ...costs(now), earlier: before.toReversed().map(costs) }
 }
 
 type ItemChange = Change<Pick<MoneyRows, "items">>
@@ -75,15 +84,23 @@ const update = (before: StoredItem, change: Partial<StoredItem>): ItemChange => 
 
 type Settled = Pick<StoredLists, "settlements">
 
-/** The last day that is over for a loan: today, or a later one whose payment was made already. */
-const lastDone = (
-  { settlements }: Settled,
-  payments: readonly StoredItem[],
-  today: DateKey,
-): DateKey =>
+/** The days of a payment that are settled, and those that wait for a person. */
+const saidOf = ({ settlements }: Settled, item: StoredItem) =>
   settlements
-    .filter(({ result }) => result !== "reopened")
-    .filter(({ itemId }) => payments.some(({ id }) => id === itemId))
+    .filter(({ itemId }) => itemId === item.id)
+    // One that waited before its day changed is no day of it any more. Its row stays, as a
+    // change of the day can bring it back.
+    .filter(({ date, result }) => result !== "reopened" || occurrences(item, date, date).length > 0)
+
+/**
+ * The last day that is over for a loan: today, or a later one whose payment was made already. So is
+ * one that still waits for a person in a payment that has an end, as that one keeps it.
+ */
+const lastDone = (stored: Settled, payments: readonly StoredItem[], today: DateKey): DateKey =>
+  payments
+    .flatMap((item) =>
+      saidOf(stored, item).filter(({ result }) => result !== "reopened" || item.endsOn !== null),
+    )
     .reduce((last, { date }) => later(last, date), today)
 
 /** A payment that is on its next day after a date for the first time. */
@@ -95,10 +112,13 @@ export function newPayment(loanId: string, terms: Terms, after: DateKey): Stored
     label: "loan",
     toAccountId: loanId,
     categoryId: null,
+    goalId: null,
     startsOn: nextOn(terms.day, after),
     endsOn: null,
     isMainIncome: false,
     trialEnds: null,
+    since: null,
+    until: null,
     tracksUse: false,
     cancelUrl: null,
     status: "active",
@@ -121,11 +141,20 @@ const firstAfter = (previous: StoredItem | undefined, day: number, after: DateKe
     ? nextOn(day, after)
     : firstDay(nextOn(dayOf(previous), previous.endsOn), day, after)
 
+/** The same for a payment that has not begun. It never leaves out the month in which it was to begin. */
+function firstInstead(
+  { startsOn }: StoredItem,
+  ...[previous, day, after]: Parameters<typeof firstAfter>
+): DateKey {
+  const [own, next] = [firstDay(startsOn, day, after), firstAfter(previous, day, after)]
+  return own < next ? own : next
+}
+
 /**
  * Changes what a loan costs from its next payment on. What was paid and charged before keeps its
  * figures, so the payment that held until then ends, and another one follows it.
  */
-export function changePayment(
+function changePayment(
   stored: Settled,
   payments: readonly [StoredItem, ...StoredItem[]],
   terms: Terms,
@@ -143,11 +172,14 @@ export function changePayment(
 
   // Of a closed loan. The new terms wait until the loan comes back.
   if (item.status === "ended") {
-    const held = payments.find((one) => !neverHeld(one))
+    const held = payments.find((one) => !neverHeld(one, today))
     const waits = {
-      ...{ ...columnsOf(terms), startsOn: firstAfter(held, terms.day, done), endsOn: today },
+      ...{ ...columnsOf(terms), endsOn: today },
+      startsOn: neverHeld(item, today)
+        ? firstInstead(item, held, terms.day, done)
+        : firstAfter(held, terms.day, done),
     }
-    return neverHeld(item)
+    return neverHeld(item, today)
       ? [update(item, waits)]
       : [insert({ ...newPayment(item.seriesId, terms, done), ...waits, status: "ended" })]
   }
@@ -155,7 +187,7 @@ export function changePayment(
   // One that has never happened has no past to keep. It stands for the date that the one before it
   // would have had next.
   if (item.startsOn > done) {
-    const startsOn = firstAfter(previous, terms.day, done)
+    const startsOn = firstInstead(item, previous, terms.day, done)
     const endsOn = addDays(startsOn, -1)
     return [
       ...(previous !== undefined && previous.endsOn !== null && endsOn < previous.endsOn
@@ -172,14 +204,20 @@ export function changePayment(
   return [update(item, ended), insert(started)]
 }
 
+/** The same with what somebody said of days that go to another payment. */
+export const withTerms = (
+  stored: Pick<StoredLists, "items" | "settlements">,
+  payments: readonly [StoredItem, ...StoredItem[]],
+  terms: Terms,
+  today: DateKey,
+): Change<MoneyRows>[] => withWaiting(stored, changePayment(stored, payments, terms, today))
+
 /**
  * The payment of a loan that is closed. It ends today, or with the last of its days of which
  * something was said already, so that this is not lost.
  */
-export function endPayment({ settlements }: Settled, item: StoredItem, today: DateKey): ItemChange {
-  const last = settlements
-    .filter(({ itemId }) => itemId === item.id)
-    .reduce((day, { date }) => later(day, date), today)
+export function endPayment(stored: Settled, item: StoredItem, today: DateKey): ItemChange {
+  const last = saidOf(stored, item).reduce((day, { date }) => later(day, date), today)
   const endsOn = item.endsOn !== null && item.endsOn < last ? item.endsOn : last
   return update(item, { status: "ended", endsOn })
 }
@@ -187,15 +225,20 @@ export function endPayment({ settlements }: Settled, item: StoredItem, today: Da
 /**
  * The payment of a loan that comes back, from its next day on. The days that passed while it was
  * closed are left out. One that is not over yet waits for a person, as does one that somebody opened
- * again. `opened` are the payments of which a date is no longer settled by what happens now.
+ * again. `opened` are the payments of which a date is no longer settled by what happens now, and
+ * `terms` what somebody says that it costs when they start it again. It begins on the day that they
+ * say then, also in a month that was paid.
  */
 export function resumePayment(
-  stored: Settled,
+  stored: Pick<StoredLists, "items" | "settlements">,
   payments: readonly [StoredItem, ...StoredItem[]],
-  { today, opened }: { today: DateKey; opened: ReadonlySet<string> },
-): ItemChange[] {
+  {
+    today,
+    opened = new Set(),
+    terms,
+  }: { today: DateKey; opened?: ReadonlySet<string>; terms?: Terms },
+): Change<MoneyRows>[] {
   const [item] = payments
-  const terms = termsIn(item)
   const done = lastDone(stored, payments, today)
   const isWaiting = (one: StoredItem) =>
     opened.has(one.id) ||
@@ -204,11 +247,23 @@ export function resumePayment(
         ({ due, reopened }) => reopened || due >= today,
       ))
   const waiting = payments.filter(isWaiting).map(goOn)
-  if (!neverHeld(item)) {
-    return [...waiting, startPayment(item.seriesId, terms, later(done, item.endsOn ?? done))]
+  if (!neverHeld(item, today)) {
+    const after = later(done, item.endsOn ?? done)
+    const next = startPayment(item.seriesId, terms ?? termsIn(item), after)
+    return withWaiting(stored, [...waiting, next])
   }
-  const startsOn = item.startsOn > done ? item.startsOn : nextOn(terms.day, done)
-  return [...waiting, update(item, { startsOn, endsOn: null, status: "active" })]
+  const held = payments.find((one) => !neverHeld(one, today))
+  const startsOn =
+    terms === undefined
+      ? firstInstead(item, held, dayOf(item), done)
+      : nextOn(terms.day, later(done, held?.endsOn ?? done))
+  const again = {
+    ...(terms && columnsOf(terms)),
+    startsOn,
+    endsOn: null,
+    status: "active",
+  } as const
+  return withWaiting(stored, [...waiting, update(item, again)])
 }
 
 /** A payment that has ended waits for a person again, on the days that it had. */

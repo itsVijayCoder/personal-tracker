@@ -136,7 +136,7 @@ export function teller(app: MoneyApp) {
     said: boolean | undefined,
   ) => {
     const snapshot = await app.snapshot()
-    const entry: Entry = { ...entryFrom(input, before, knownFrom(snapshot)), goalId: null }
+    const entry: Entry = entryFrom(input, before, knownFrom(snapshot))
     const own = input.kind === "move" ? await ownBill(entry) : undefined
     const store = async (paysBill: DateKey | null | undefined) => {
       const { changeId } = await app.saveEntry({
@@ -228,7 +228,7 @@ export function teller(app: MoneyApp) {
           beforeCheck: !isMoved && accountId === row.accountId && beforeCheck,
           toBeforeCheck: !isMoved && toBeforeCheck,
         },
-        { ...row, goalId: null },
+        row,
         forBill,
       )
     } else if ("remove" in step) {

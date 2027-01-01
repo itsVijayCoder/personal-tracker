@@ -3,6 +3,7 @@ import type * as z from "zod"
 import type { Contract } from "@/shared/contract"
 import { ApiError, mayBeStored, mayWorkLater } from "./api"
 import { queryKeys } from "./query-keys"
+import { forgetGoals } from "./stores/asked-goals"
 import { closeEntry, lockEntry } from "./stores/entry"
 import { clearSearch } from "./stores/entry-search"
 import { useLock } from "./stores/lock"
@@ -107,11 +108,14 @@ function takeBack(client: QueryClient, { changes, confirmed }: Line, error: unkn
     refused?.(message, { mayBeStored: place === 0 && mayBeStored(error) })
   })
   if (changes.some(({ refused }) => refused !== undefined)) return
-  const onRetry = mayWorkLater(error)
-    ? () => {
-        for (const change of changes) make(client, change)
-      }
-    : null
+  // It can still be stored once somebody says which goal it came from.
+  const isUnsaid = error instanceof ApiError && error.code === "goals"
+  const onRetry =
+    mayWorkLater(error) || isUnsaid
+      ? () => {
+          for (const change of changes) make(client, change)
+        }
+      : null
   useNotice.setState({ notice: { kind: "refused", message, onRetry } })
 }
 
@@ -183,6 +187,7 @@ export function closeApp(client: QueryClient, state: "locked" | "signed_out"): v
     query.reset()
   }
   useNotice.setState({ notice: null })
+  forgetGoals()
   clearSearch()
   if (state === "locked") lockEntry()
   else closeEntry()

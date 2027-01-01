@@ -56,6 +56,15 @@ export const isAboutChoice = ({ kind }: Obstacle): boolean =>
 
 export const lastSpendable = "It is the only account you can spend from. Add another one first."
 
+/** What is planned and rests on an account that is closed cannot go on before that one is there. */
+export const onClosedText = (
+  name: string,
+  { account, goesTo }: { account: string; goesTo: boolean },
+): string =>
+  goesTo
+    ? `${name} goes to ${account}, which is closed. Show that one first.`
+    : `${account} pays ${name} and is closed. Show that one first.`
+
 /** The sentence for the person. `write` says how an amount is shown, as amounts can be hidden. */
 export function obstacleText(obstacle: Obstacle, write: (amount: Paise) => string): string {
   switch (obstacle.kind) {

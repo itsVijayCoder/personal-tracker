@@ -2,7 +2,7 @@
 
 import { usePreferences } from "@/components/preferences/preferences"
 
-/** Names from tokens.css: an account keeps its own colour, the parts of a plan have four. */
+/** Names from tokens.css: an account keeps its own colour, the parts of one amount have six. */
 const colours = {
   "account-ink": "bg-account-ink text-on-account",
   "account-blue": "bg-account-blue text-on-account",
@@ -16,14 +16,23 @@ const colours = {
   "part-2": "bg-part-2 text-on-part-2",
   "part-3": "bg-part-3 text-on-part-3",
   "part-4": "bg-part-4 text-on-part-4",
+  "part-5": "bg-part-5 text-on-part-5",
+  "part-6": "bg-part-6 text-on-part-6",
 }
 
-interface Part {
+type PartColour = keyof typeof colours
+
+export interface Part {
   key: string
   label: string
   value: number
-  colour: keyof typeof colours
+  colour: PartColour
 }
+
+/** The colour of a part beside its name, in a list or a key. */
+export const PartKey = ({ colour }: { colour: PartColour }) => (
+  <span aria-hidden className={`mark size-2.5 shrink-0 rounded-[3px] ${colours[colour]}`} />
+)
 
 /** Whole percents that make 100 together. What is lost by cutting goes to the largest remainders. */
 function percents(values: readonly number[]): number[] {
@@ -40,11 +49,18 @@ function percents(values: readonly number[]): number[] {
   )
 }
 
+interface SplitBarProps {
+  parts: readonly Part[]
+  label: string
+  /** For the one bar that a page is about. */
+  isTall?: boolean
+}
+
 /**
  * What one amount is made of. The parts are named beside it, so colour is not the only sign. While
  * amounts are hidden, only the shape is left.
  */
-export function SplitBar({ parts, label }: { parts: readonly Part[]; label: string }) {
+export function SplitBar({ parts, label, isTall = false }: SplitBarProps) {
   const { hidden } = usePreferences()
   const percent = percents(parts.map(({ value }) => Math.max(value, 0)))
   const drawn = parts.map((part, index) => ({ ...part, percent: percent[index] ?? 0 }))
@@ -56,7 +72,7 @@ export function SplitBar({ parts, label }: { parts: readonly Part[]; label: stri
     <div
       role="img"
       aria-label={`${label}: ${inWords.join(", ")}`}
-      className="mark flex min-h-7 gap-0.5 overflow-hidden rounded-[9px]"
+      className={`mark flex gap-0.5 overflow-hidden rounded-[9px] ${isTall ? "min-h-8.5" : "min-h-7"}`}
     >
       {drawn
         .filter(({ value }) => value > 0)

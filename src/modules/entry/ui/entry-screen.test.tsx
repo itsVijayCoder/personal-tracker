@@ -57,6 +57,16 @@ describe("an expense", () => {
     expect(await balance("Everyday card")).toBe(-(1_801_00 + 570_00))
   })
 
+  it("says nothing more of the last one once amounts are hidden", async () => {
+    await start()
+    await type("570")
+    await pick("Food")
+    await press("Save and next")
+    await expect.element(effect()).toHaveTextContent("₹570 saved to Food.")
+    setPreferences({ hidden: true })
+    await expect.poll(() => effect().query()?.textContent).not.toContain("570")
+  })
+
   it("names what is missing until it can be saved", async () => {
     await start()
     await expect.element(button("Enter an amount")).toBeDisabled()

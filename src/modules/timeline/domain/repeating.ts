@@ -4,13 +4,17 @@ import { nextToChange } from "./change-item"
 import { monthlyPrice } from "./horizon-sky"
 import type { ItemInput } from "./item-input"
 import { isLoanPayment, type Item, type ItemDetails, type ItemState } from "./item"
-import { countedIn } from "./movements"
+import { sidesIn } from "./movements"
 import { mustBeConfirmed, nextOpen, openOccurrences } from "./open"
 import type { MoneySnapshot } from "./snapshot"
 
 /** An item that is changed by itself. */
 type OwnItem = Item & { label: ItemInput["label"] }
 const isOwn = (item: Item): item is OwnItem => !isLoanPayment(item)
+/** What goes on comes last, also when it was moved to a day before one that ended. */
+const inOrder = ({ item: one }: ItemState, { item: other }: ItemState): number =>
+  Number(one.endsOn === null) - Number(other.endsOn === null) ||
+  one.startsOn.localeCompare(other.startsOn)
 
 /** Something that goes on: a bill, a subscription, income or a transfer, whatever its price was. */
 export interface Repeating {
@@ -33,13 +37,13 @@ export interface Repeating {
 /** What goes on, the next date first. The payment of a loan belongs to its account. */
 export function repeatingIn(snapshot: MoneySnapshot): readonly Repeating[] {
   const { items, details, today } = snapshot
-  const counts = countedIn(snapshot)
+  const sides = sidesIn(snapshot)
   const nextOf = (state: ItemState): readonly Repeating["next"][] => {
     const { item } = state
     const [first] = openOccurrences(state, today, today)
     if (first !== undefined) {
       const { due, reopened } = first
-      return [{ item, due, waits: reopened || mustBeConfirmed(item, counts) }]
+      return [{ item, due, waits: reopened || mustBeConfirmed(item, sides) }]
     }
     const due = nextOpen(state, today)
     return due === null ? [] : [{ item, due, waits: false }]
@@ -53,9 +57,9 @@ export function repeatingIn(snapshot: MoneySnapshot): readonly Repeating[] {
   }
   return [...series.values()]
     .flatMap((states): Repeating[] => {
-      const inOrder = states.toSorted((a, b) => (a.item.startsOn < b.item.startsOn ? -1 : 1))
-      const last = inOrder.at(-1)
-      const [next] = inOrder.flatMap(nextOf)
+      const parts = states.toSorted(inOrder)
+      const last = parts.at(-1)
+      const [next] = parts.flatMap(nextOf)
       const known = last && details[last.item.id]
       if (last === undefined || next === undefined || known === undefined) return []
       return [

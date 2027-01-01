@@ -8,9 +8,6 @@ import { openOccurrences } from "./open"
  */
 export const settledDays = 62
 
-/** Longer than anything can be undone, as Undo takes the row of a date away and opens it again. */
-const forGood = 2 * 86_400_000
-
 /** An item with those of its settlements that can still matter. */
 export interface SettledState extends ItemState {
   settlements: readonly StoredSettlement[]
@@ -36,7 +33,6 @@ export function settledState(
   return { item, settlements, openFrom }
 }
 
-/** Whether every date before this one is settled, and none of them can be undone any more. */
-export const isPastSettled = (state: SettledState, date: DateKey, now: number): boolean =>
-  openOccurrences(state, date, addDays(date, -1)).length === 0 &&
-  state.settlements.every((one) => one.date >= date || one.updatedAt <= now - forGood)
+/** Whether every date before this one is settled. */
+export const isPastSettled = (state: SettledState, date: DateKey): boolean =>
+  openOccurrences(state, date, addDays(date, -1)).length === 0

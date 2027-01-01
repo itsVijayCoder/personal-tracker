@@ -18,5 +18,5 @@ It asks for no version of each row, because the revision already says that nothi
 
 - Removing a category costs the same few statements whether it was used once or for ten years.
 - The ids are read in a batch of their own, and only when a category with entries goes.
-- Undo of a removal can be partial, where every other Undo is all or nothing.
+- Undo of a removal could be partial, where every other Undo is all or nothing. Since M11 only the last commit can be undone, so all of them are still where they went.
 - Look at it again when something else than one column has to change for thousands of rows. An import has its own way (0002).

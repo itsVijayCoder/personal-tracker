@@ -3,7 +3,6 @@ import {
   type Account,
   type BalanceCheck,
   balanceOf,
-  type Entry,
   latestCheck,
   type StoredAccount,
   type StoredCheck,
@@ -171,7 +170,7 @@ function setOf(draw: Draw, index: number): BalanceSet {
       ...{ statementDate: "2026-11-20", dueDate: "2026-12-08" },
     }),
   ]
-  const all = entries.map((row): Entry => ({ ...row, goalId: null }))
+  const all = entries
   const expected = own.map((one) => {
     const last = latestCheck(checks.filter(({ accountId }) => accountId === at(one)))
     if (last === null) throw new Error("an account without a check")

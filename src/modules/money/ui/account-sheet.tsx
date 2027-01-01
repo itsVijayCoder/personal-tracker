@@ -12,7 +12,9 @@ import { type Sheet, useSheet } from "@/components/patterns/use-sheet"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
+  type AccountInput,
   behaviourOf,
+  isSetAside,
   type ListedAccount,
   type ListedType,
   type MoneyLists,
@@ -20,10 +22,13 @@ import {
 } from "../domain"
 import { type AccountDraft, checkDraft, type Problems, startDraft } from "./account-draft"
 import { AccountFields } from "./account-fields"
+import { AskingGoals } from "./asking-goals"
+import { HeldWords, saveWords } from "./held-words"
 import { PutBack } from "./put-back"
 import { TakeAwayAccount } from "./take-away-account"
 import { TypeSheet } from "./type-sheet"
 import { useReopenAccount, useSaveAccount } from "./use-list-changes"
+import { useHeld } from "./use-held"
 import { useListsOfForm } from "./use-lists"
 
 interface AccountSheetProps {
@@ -45,14 +50,17 @@ export function AccountSheet({ sheet, startType, onSaved }: AccountSheetProps) {
       title={account == null ? "New account or card" : "Edit account"}
     >
       {account !== undefined && lists !== undefined && (
-        <AccountForm
-          key={times}
-          account={account}
-          lists={lists}
-          sheet={sheet}
-          startType={startType}
-          {...(onSaved && { onSaved })}
-        />
+        <>
+          <AccountForm
+            key={times}
+            account={account}
+            lists={lists}
+            sheet={sheet}
+            startType={startType}
+            {...(onSaved && { onSaved })}
+          />
+          <AskingGoals isOpen={open} />
+        </>
       )}
     </ResponsiveSheet>
   )
@@ -79,11 +87,19 @@ function AccountForm({ account, lists, sheet, startType, onSaved }: AccountFormP
   const type = lists.types.find(({ id }) => id === draft.typeId)
   const change = (part: Partial<AccountDraft>) => {
     setDraft((now) => ({ ...now, ...part }))
+    held.forget()
   }
   const asker = onSaved && { stored: () => undefined }
   const done = () => {
     sheet.onOpenChange(false)
   }
+  const held = useHeld<AccountInput>({ mutate: save, open: sheet.open, onStored: done })
+  // It is asked then which goal the money came from, and nobody wants to type all of it again.
+  const mayAsk =
+    account !== null &&
+    behaviour !== null &&
+    lists.goals.length > 0 &&
+    isSetAside(account.behaviour) !== isSetAside(behaviour.id)
 
   const before = account && behaviourOf(account.behaviour)
   const now = lists.accounts.find(({ id }) => id === account?.id)
@@ -91,10 +107,22 @@ function AccountForm({ account, lists, sheet, startType, onSaved }: AccountFormP
   const namesake = account === null ? namesakeIn(closed, draft.name) : null
   return (
     <SheetForm
-      save={account === null ? `Add ${inSentence(type?.name ?? "account")}` : "Save changes"}
+      save={saveWords(
+        held,
+        account === null ? `Add ${inSentence(type?.name ?? "account")}` : "Save changes",
+      )}
+      isHeld={held.isHeld}
       onSave={() => {
+        if (held.isHeld) {
+          held.sendAgain()
+          return
+        }
         setTried(true)
         if (input === null) return
+        if (mayAsk) {
+          held.send(input)
+          return
+        }
         save(input, asker)
         onSaved?.(input)
         done()
@@ -194,6 +222,11 @@ function AccountForm({ account, lists, sheet, startType, onSaved }: AccountFormP
           onChange={change}
         />
       )}
+      {account?.payment?.stopped === true && !account.closed && account.balance < 0 && (
+        <p role="status" className="text-sm">
+          Its payment was stopped. Saving this starts it again.
+        </p>
+      )}
       <FormField label="Colour">
         <ColourRow
           label="Colour"
@@ -203,6 +236,7 @@ function AccountForm({ account, lists, sheet, startType, onSaved }: AccountFormP
           }}
         />
       </FormField>
+      {mayAsk && <HeldWords held={held} />}
     </SheetForm>
   )
 }

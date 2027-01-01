@@ -10,7 +10,13 @@ import {
   unique,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core"
-import type { AccountType, Category, StoredAccount, StoredEntry } from "@/modules/money/domain"
+import type {
+  AccountType,
+  Category,
+  StoredAccount,
+  StoredEntry,
+  StoredGoal,
+} from "@/modules/money/domain"
 import type { StoredItem, StoredSettlement } from "@/modules/timeline/domain"
 import type { DateKey } from "@/shared/date"
 import { storedColumns } from "./columns"
@@ -96,6 +102,8 @@ export const categories = sqliteTable(
     parentId: text("parent_id").references((): AnySQLiteColumn => categories.id),
     icon: text().$type<NonNullable<Category["icon"]>>(),
     hidden: flag("hidden"),
+    /** Only a main one for expenses has one. A check would build the table anew, see `0002`. */
+    budget: integer(),
     starter: text().$type<NonNullable<Category["starter"]>>().unique(),
   },
   (table) => [
@@ -149,6 +157,50 @@ export const balanceChecks = sqliteTable(
   (table) => [index("balance_checks_latest").on(table.accountId, table.date, table.checkedAt)],
 )
 
+/** Something that is saved for. What it holds is worked out, never stored. */
+export const goals = sqliteTable(
+  "goals",
+  {
+    ...listColumns,
+    target: integer().notNull(),
+    monthly: integer(),
+    opening: integer().notNull(),
+    status: text().$type<StoredGoal["status"]>().notNull(),
+  },
+  (table) => [
+    uniqueIndex("goals_active_name")
+      .on(table.nameKey)
+      .where(sql`${table.status} = 'active'`),
+    check("goals_status", sql`${table.status} IN ('active', 'ended')`),
+    check("goals_target", sql`${table.target} > 0`),
+    check("goals_monthly", sql`${table.monthly} > 0`),
+    check("goals_opening", sql`${table.opening} >= 0`),
+  ],
+)
+
+/** What changes what a goal holds, and is no entry. */
+export const goalCorrections = sqliteTable(
+  "goal_corrections",
+  {
+    ...storedColumns,
+    goalId: text("goal_id")
+      .notNull()
+      .references(() => goals.id),
+    amount: integer().notNull(),
+    date: date("date").notNull(),
+    balanceCheckId: text("balance_check_id").references(() => balanceChecks.id),
+    keeps: flag("keeps"),
+  },
+  (table) => [
+    index("goal_corrections_goal").on(table.goalId),
+    // Without it, deleting a check would look at every correction there is.
+    index("goal_corrections_check")
+      .on(table.balanceCheckId)
+      .where(sql`${table.balanceCheckId} IS NOT NULL`),
+    check("goal_corrections_amount", sql`${table.amount} <> 0`),
+  ],
+)
+
 export const items = sqliteTable(
   "items",
   {
@@ -171,6 +223,9 @@ export const items = sqliteTable(
     tracksUse: flag("tracks_use"),
     cancelUrl: text("cancel_url"),
     rateBps: integer("rate_bps"),
+    since: integer("since"),
+    until: integer("until"),
+    goalId: text("goal_id").references(() => goals.id),
     status: text().$type<StoredItem["status"]>().notNull(),
     clientId: text("client_id").unique(),
   },
@@ -179,6 +234,9 @@ export const items = sqliteTable(
     index("items_account").on(table.accountId),
     index("items_to_account").on(table.toAccountId),
     index("items_category").on(table.categoryId),
+    index("items_goal")
+      .on(table.goalId)
+      .where(sql`${table.goalId} IS NOT NULL`),
     check("items_kind", sql`${table.entryKind} IN ('out', 'in', 'move')`),
     check("items_label", sql`${table.label} IN ('bill', 'subscription', 'income', 'loan', 'move')`),
     check("items_status", sql`${table.status} IN ('active', 'ended')`),
@@ -209,11 +267,13 @@ export const transactions = sqliteTable(
     note: text().notNull(),
     categoryId: text("category_id").references(() => categories.id),
     itemId: text("item_id").references(() => items.id),
+    goalId: text("goal_id").references(() => goals.id),
     assumed: flag("assumed"),
     beforeCheck: flag("before_check"),
     toBeforeCheck: flag("to_before_check"),
     nextBill: flag("next_bill"),
     notForBill: flag("not_for_bill").default(false),
+    personSince: integer("person_since"),
     clientId: text("client_id").unique(),
   },
   (table) => [
@@ -226,6 +286,14 @@ export const transactions = sqliteTable(
     index("transactions_category").on(table.categoryId, table.date),
     // Without it, deleting an item would look at every entry there is.
     index("transactions_item").on(table.itemId),
+    // All that is added up for a goal, so that no entry is read for it.
+    index("transactions_goal")
+      .on(table.goalId, table.kind, table.accountId, table.toAccountId, table.date, table.amount)
+      .where(sql`${table.goalId} IS NOT NULL`),
+    // The few that were stored since the oldest plan with a person.
+    index("transactions_person")
+      .on(table.personSince)
+      .where(sql`${table.personSince} IS NOT NULL`),
     check("transactions_kind", sql`${table.kind} IN ('out', 'in', 'back', 'move')`),
     check("transactions_amount", sql`${table.amount} > 0`),
     check("transactions_move", sql`(${table.kind} = 'move') = (${table.toAccountId} IS NOT NULL)`),

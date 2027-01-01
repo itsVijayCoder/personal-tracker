@@ -6,9 +6,15 @@ import {
   type StoredAccount,
   type StoredCheck,
   type StoredEntry,
+  type StoredGoal,
   type StoredStatement,
 } from "../../src/modules/money/domain"
-import type { StoredItem, StoredSettlement, StoredUse } from "../../src/modules/timeline/domain"
+import type {
+  ItemInput,
+  StoredItem,
+  StoredSettlement,
+  StoredUse,
+} from "../../src/modules/timeline/domain"
 import type { DateKey } from "../../src/shared/date"
 
 /* Rows of the lists that a person owns, as the database holds them. */
@@ -102,6 +108,7 @@ export const categoryRow = (name: string, change: Partial<Category> = {}): Categ
   parentId: null,
   icon: change.parentId == null ? "food" : null,
   hidden: false,
+  budget: null,
   starter: null,
   ...change,
 })
@@ -111,7 +118,8 @@ export const itemRow = (name: string, change: Partial<StoredItem> = {}): StoredI
   id: idOf(name),
   version: 1,
   updatedAt: 0,
-  seriesId: idOf(name),
+  // A payment of a loan belongs to its loan.
+  seriesId: (change.label === "loan" && change.toAccountId) || idOf(name),
   entryKind: "out",
   label: "bill",
   accountId: idOf("Main bank"),
@@ -119,6 +127,9 @@ export const itemRow = (name: string, change: Partial<StoredItem> = {}): StoredI
   name,
   amount: 500_00,
   categoryId: null,
+  goalId: null,
+  since: null,
+  until: null,
   rule: { repeats: "month", every: 1, day: 5 },
   startsOn: "2026-10-05",
   endsOn: null,
@@ -175,6 +186,16 @@ export const billRow = (name: string, change: Partial<StoredStatement> = {}): St
   ...change,
 })
 
+/** A goal of ₹50,000 with nothing in it, unless told otherwise. */
+export const goalRow = (name: string, change: Partial<StoredGoal> = {}): StoredGoal => ({
+  ...row(name),
+  target: 50_000_00,
+  monthly: null,
+  opening: 0,
+  status: "active",
+  ...change,
+})
+
 /** An expense of ₹200 from the main bank on 21 December 2026, unless told otherwise. */
 export const entryRow = (name: string, change: Partial<StoredEntry> = {}): StoredEntry => ({
   id: idOf(name),
@@ -188,12 +209,25 @@ export const entryRow = (name: string, change: Partial<StoredEntry> = {}): Store
   enteredAt: 1,
   note: "",
   categoryId: null,
+  goalId: null,
   itemId: null,
   assumed: false,
   beforeCheck: false,
   toBeforeCheck: false,
   nextBill: false,
+  personSince: null,
   notForBill: false,
   clientId: null,
   ...change,
 })
+
+/** What the sheet of an item sends when nothing was changed on it. */
+export const formOf = (row: StoredItem, startsOn: ItemInput["startsOn"]): ItemInput => {
+  const { id, version, entryKind, label, accountId, toAccountId, name, amount } = row
+  const { categoryId, rule, isMainIncome, trialEnds, tracksUse, cancelUrl } = row
+  if (label === "loan") throw new Error("a loan has a form of its own")
+  return {
+    ...{ id, version, entryKind, label, accountId, toAccountId, name, amount, categoryId },
+    ...{ rule, startsOn, isMainIncome, trialEnds, tracksUse, cancelUrl },
+  }
+}

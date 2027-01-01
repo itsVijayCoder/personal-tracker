@@ -12,8 +12,29 @@ export const HowSheet = dynamic(() => import("./how-sheet").then((file) => file.
   ssr: false,
 })
 
+export const EvenSheet = dynamic(() => import("./even-sheet").then((file) => file.EvenSheet), {
+  ssr: false,
+})
+
+export const LoanPlanSheet = dynamic(
+  () => import("./loan-plan-sheet").then((file) => file.LoanPlanSheet),
+  { ssr: false },
+)
+
+/** What is below the name of a person. */
+export const OnePerson = dynamic(() => import("./one-person").then((file) => file.OnePerson), {
+  ssr: false,
+  loading: RowsLoading,
+})
+
 /** What is below the horizon. The figure comes first. */
 export const HomeLists = dynamic(() => import("./home-lists").then((file) => file.HomeLists), {
+  ssr: false,
+  loading: RowsLoading,
+})
+
+/** What is below the bar of Plan. */
+export const PlanLists = dynamic(() => import("./plan-lists").then((file) => file.PlanLists), {
   ssr: false,
   loading: RowsLoading,
 })

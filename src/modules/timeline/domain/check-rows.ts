@@ -9,6 +9,7 @@ import {
   countsAfter,
   type Entry,
   isDoubtful,
+  isLeftOpen,
   isGuess,
   loanTakes,
   openBill,
@@ -57,12 +58,19 @@ export interface PlannedRow extends CheckRow {
 const stateOf = ({ accounts }: MoneySnapshot, id: string | null) =>
   accounts.find(({ account }) => account.id === id)
 
-/** What an entry really is, as a loan takes no more than is owed on it. */
-export function cappedBy(snapshot: MoneySnapshot, entry: Entry): Entry {
-  const to = stateOf(snapshot, entry.toAccountId)
+/**
+ * What an entry really is, as a loan takes no more than is owed on it. The one that it stands
+ * `instead` of is not among what the loan has then.
+ */
+export function cappedBy(
+  { accounts, today }: Pick<MoneySnapshot, "accounts" | "today">,
+  entry: Entry,
+  instead?: Entry | null,
+): Entry {
+  const to = accounts.find(({ account }) => account.id === entry.toAccountId)
   if (to?.account.holder !== "me" || to.account.loan === null) return entry
-  if (to.balance >= 0) return { ...entry, amount: 0 }
-  return { ...entry, amount: loanTakes(to, entry, snapshot.today) }
+  const entries = to.entries.filter(({ id }) => id !== instead?.id)
+  return { ...entry, amount: loanTakes({ ...to, entries }, entry, today) }
 }
 
 /**
@@ -76,35 +84,47 @@ function waitsForMore(entry: Entry, { cards, today }: MoneySnapshot): boolean {
 }
 
 /** A date of an item that time has settled, with the entry that the next run of the job stores. */
-interface PassedDate {
+export interface PassedDate {
   itemId: string
   due: DateKey
   entry: Entry
+  /** The job stores no entry and opens the date, as only a person can say which bill it pays. */
+  waits: boolean
 }
 
-/** What time has settled before today and the job has not stored yet, and the facts with it. */
+/**
+ * What time has settled before today and the job has not stored yet, and the facts with it. Of all of
+ * it, or of the oldest `most`.
+ */
 export function timePassed(
   snapshot: MoneySnapshot,
   now: number,
+  most = Number.POSITIVE_INFINITY,
 ): { facts: MoneySnapshot; passed: readonly PassedDate[] } {
   const passed: PassedDate[] = []
   let facts = snapshot
-  for (const { item, due, amount } of assumedPayments(snapshot)) {
+  while (passed.length < most) {
+    // Each rests on all that is settled before it. A loan may have grown by then, or not after all.
+    const [next] = assumedPayments(facts)
+    if (next === undefined) break
+    const { item, due, amount } = next
     const id = waitKey(item.id, due)
     const entry = entryFor(item, { id, amount, date: due, now, assumed: true })
-    if (facts.cards.some((card) => isDoubtful(card, entry, facts.today))) {
-      facts = withReopened(facts, { itemId: item.id, date: due })
-    } else {
-      facts = withEntry(facts, { after: entry, due })
-      passed.push({ itemId: item.id, due, entry })
-    }
+    const waits = facts.cards.some((card) => isLeftOpen(card, entry, facts.today))
+    facts = waits
+      ? withReopened(facts, { itemId: item.id, date: due })
+      : withEntry(facts, { after: entry, due })
+    passed.push({ itemId: item.id, due, entry, waits })
   }
   return { facts, passed }
 }
 
 /** The facts that a check of a balance rests on, or it would not ask about a bill of yesterday. */
-export const withTimePassed = (snapshot: MoneySnapshot, now: number): MoneySnapshot =>
-  timePassed(snapshot, now).facts
+export const withTimePassed = (
+  snapshot: MoneySnapshot,
+  now: number,
+  most?: number,
+): MoneySnapshot => timePassed(snapshot, now, most).facts
 
 interface Asked {
   accountId: string

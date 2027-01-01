@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { page, userEvent } from "vitest/browser"
 import { useNotice } from "@/client/stores/notice"
+import type { DateKey } from "@/shared/date"
 import {
   amountIs,
   balance,
@@ -20,9 +21,16 @@ import {
   cardRow,
   categoryOf,
   checkRow,
+  goalRow,
   idOf,
   itemRow,
+  personRow,
+  settlementRow,
+  typeOf,
 } from "../../../../tests/fixtures/lists"
+import { refuse } from "../../../../tests/helpers/fake-server"
+import { answer as answerOf } from "../../../../tests/helpers/money-server"
+import { AskingGoals } from "@/modules/money/ui"
 import { type ItemInput, timelineContracts } from "../domain"
 import { BillsAndSubscriptions } from "./repeating-lists"
 
@@ -137,7 +145,11 @@ describe("a subscription", () => {
     await press("Save changes")
     await gone("Films")
     await expect.poll(message).toBe("Films saved")
-    expect(saved()).toMatchObject([{ tracksUse: false, amount: 649_00, startsOn: "2027-01-09" }])
+    // Nobody typed an amount, so the one that is stored stays.
+    expect(saved()).toMatchObject([{ tracksUse: false, startsOn: "2027-01-09" }])
+    expect(saved()[0]).not.toHaveProperty("amount")
+    const items = await behind.app.rows("items")
+    expect(items.filter(({ name }) => name === "Films")).toMatchObject([{ amount: 649_00 }])
     await userEvent.click(row(/Films/))
     await expect.element(sheet("Films")).toBeVisible()
     expect(button("Used it today").elements()).toEqual([])
@@ -175,6 +187,22 @@ describe("a bill", () => {
     await says(part("Bills"), /5 Jan.*Rent.*₹24,000/)
   })
 
+  it("says which open day keeps its price, when a later one is paid", async () => {
+    const paidAhead = settlementRow("Rent", "2027-02-05", { result: "skipped" })
+    await putBehind({ items: [rent], settlements: [paidAhead] })
+    await show()
+    await userEvent.click(row(/Rent/))
+    await expect.element(field("Due next on")).toHaveValue("2027-03-05")
+    await says(
+      sheet("Rent"),
+      "Another amount or day holds from here on. Tue, 5 Jan is still open and stays at ₹22,000.",
+    )
+    await userEvent.fill(field("Amount"), "24000")
+    await press("Save changes")
+    await gone("Rent")
+    await says(part("Bills"), /5 Jan.*Rent.*₹22,000/)
+  })
+
   it("ends, and is there again after Undo", async () => {
     await show()
     await userEvent.click(row(/Rent/))
@@ -184,6 +212,34 @@ describe("a bill", () => {
     const { notice } = useNotice.getState()
     if (notice?.kind === "stored") notice.onUndo?.()
     await expect.element(row(/Rent/)).toBeVisible()
+  })
+})
+
+describe("a planned transfer into the savings", () => {
+  const goals = [goalRow("Bike"), goalRow("Trip", { position: 1 })]
+  const putBy = itemRow("Put by", {
+    ...({ entryKind: "move", label: "move", toAccountId: idOf("Savings") } as const),
+    ...{ amount: 1_000_00, startsOn: "2027-01-05", goalId: idOf("Bike") },
+  })
+  const goal = page.getByRole("radiogroup", { name: "Goal" })
+
+  it("has a goal, which can be another", async () => {
+    await putBehind({ items: [putBy], goals })
+    await show()
+    await userEvent.click(row(/Put by/))
+    await expect.element(goal.getByRole("radio", { name: "Bike" })).toBeChecked()
+    await userEvent.click(goal.getByRole("radio", { name: "Trip" }))
+    await press("Save changes")
+    await gone("Put by")
+    expect(saved()).toMatchObject([{ goalId: idOf("Trip") }])
+  })
+
+  it("is not asked for a goal by a bill that the bank pays", async () => {
+    await putBehind({ items: [rent], goals })
+    await show()
+    await userEvent.click(row(/Rent/))
+    await expect.element(field("Name")).toBeVisible()
+    expect(goal.elements()).toEqual([])
   })
 })
 
@@ -230,6 +286,28 @@ describe("a salary that has not come", () => {
     expect(page.getByText("Was this before you checked?").elements()).toEqual([])
   })
 
+  it("stands still after a lost answer, and sends the very same once more", async () => {
+    const before = (await balance("Main bank")) ?? 0
+    await openSalary()
+    behind.server.on(timelineContracts.settle, async (input) => {
+      await behind.app.settle(input)
+      return refuse("unexpected", "Something broke.")
+    })
+    await press("It came in")
+    await says(sheet("Salary"), "The last try may have worked. Try again to be sure.")
+    // The list knows by now that the next one is in January.
+    await expect.poll(() => document.body.textContent).toMatch(/20 Jan.*Salary/)
+    await expect.element(button("Skip this one")).toBeDisabled()
+    behind.server.on(timelineContracts.settle, answerOf(behind.app.settle))
+    await press("Try again")
+    await gone("Salary")
+    await expect.poll(message).toBe("Salary came in")
+    const [first, again, ...more] = behind.server.asked(timelineContracts.settle)
+    expect(again).toEqual(first)
+    expect(more).toEqual([])
+    expect(await balance("Main bank")).toBe(before + 80_000_00)
+  })
+
   it("is skipped, and the next one stays", async () => {
     const before = await balance("Main bank")
     await openSalary()
@@ -237,6 +315,185 @@ describe("a salary that has not come", () => {
     await expect.poll(message).toBe("Salary skipped for Sun, 20 Dec")
     expect(await balance("Main bank")).toBe(before)
     await says(part("Salary and other income"), /20 Jan.*Salary/)
+  })
+})
+
+describe("a move that repeats for a goal", () => {
+  it("gives it what is moved, also when that is said by hand", async () => {
+    await putBehind({
+      goals: [goalRow("Bike")],
+      items: [
+        itemRow("Put by", {
+          ...({ entryKind: "move", label: "move", toAccountId: idOf("Savings") } as const),
+          ...{ amount: 1_000_00, rule: monthly(24), startsOn: "2026-12-24", goalId: idOf("Bike") },
+        }),
+      ],
+    })
+    await show()
+    await userEvent.click(row(/Put by/))
+    await press("It is done")
+    await gone("Put by")
+    await expect.poll(async () => (await behind.app.lists()).goals[0]?.holds).toBe(1_000_00)
+  })
+
+  it("keeps what was said about it when nobody wants to say which goal it came from", async () => {
+    await putBehind({
+      goals: [goalRow("Bike", { opening: 10_000_00 })],
+      accounts: [
+        accountRow("Main bank"),
+        accountRow("Savings", { position: 1, typeId: typeOf("Savings").id }),
+      ],
+      balanceChecks: [
+        checkRow("Main bank", 90_000_00, { date: "2026-12-25" }),
+        checkRow("Savings", 10_000_00),
+      ],
+      items: [
+        itemRow("To the bank", {
+          ...({ entryKind: "move", label: "move", accountId: idOf("Savings") } as const),
+          ...{ toAccountId: idOf("Main bank"), amount: 1_000_00 },
+          ...{ rule: monthly(25), startsOn: "2026-12-25" },
+        }),
+      ],
+    })
+    open([<BillsAndSubscriptions key="lists" />, <AskingGoals key="asks" />])
+    await expect.element(part("Bills")).toBeVisible()
+    await userEvent.click(row(/To the bank/))
+    const wasBefore = page
+      .getByRole("radiogroup", { name: "Was this before you checked?" })
+      .getByRole("radio", { name: "Yes" })
+    await userEvent.click(wasBefore)
+    await press("It is done")
+    const question = page.getByRole("dialog", { name: "This comes out of Bike" })
+    await expect.element(question).toBeVisible()
+    await userEvent.keyboard("{Escape}")
+    await expect.element(question).not.toBeInTheDocument()
+    await says(sheet("To the bank"), "Not saved. Say which goal it came from")
+    await expect.element(wasBefore).toBeChecked()
+    expect(await balance("Savings")).toBe(10_000_00)
+
+    await press("It is done")
+    await userEvent.click(question.getByRole("button", { name: "Save", exact: true }))
+    await gone("To the bank")
+    await expect.poll(message).toBe("To the bank is done")
+    expect(await balance("Savings")).toBe(9_000_00)
+    expect(await balance("Main bank")).toBe(90_000_00)
+  })
+})
+
+describe("a planned transfer to a loan", () => {
+  const extra = itemRow("Extra", {
+    ...({ entryKind: "move", label: "move", toAccountId: idOf("Bike loan") } as const),
+    ...{ amount: 5_000_00, rule: monthly(25), startsOn: "2026-12-25" },
+  })
+  const monthlyPayment = itemRow("Bike loan payment", {
+    ...({ entryKind: "move", label: "loan", toAccountId: idOf("Bike loan") } as const),
+    ...{ seriesId: idOf("Bike loan"), amount: 2_000_00, rateBps: 0, rule: monthly(5) },
+    ...{ startsOn: "2027-01-05", categoryId: null },
+  })
+  const owing = (owed: number, checked: { date?: DateKey } = {}) =>
+    putBehind({
+      accounts: [
+        accountRow("Main bank"),
+        accountRow("Bike loan", { position: 1, typeId: typeOf("Loan").id }),
+      ],
+      balanceChecks: [checkRow("Main bank", 40_000_00), checkRow("Bike loan", 0 - owed, checked)],
+      items: [extra, monthlyPayment],
+    })
+
+  it("takes no more than is owed on it", async () => {
+    await owing(1_000_00)
+    await show()
+    await userEvent.click(row(/Extra/))
+    await says(sheet("Extra"), "It is done means ₹1,000 today.")
+    await press("It is done")
+    await gone("Extra")
+    expect(await balance("Bike loan")).toBe(0)
+    expect(await balance("Main bank")).toBe(39_000_00)
+  })
+
+  it("takes the last paise, which are less than anybody may type", async () => {
+    await owing(50)
+    await show()
+    await userEvent.click(row(/Extra/))
+    await says(sheet("Extra"), "It is done means ₹0.50 today.")
+    await press("It is done")
+    await gone("Extra")
+    expect(await balance("Bike loan")).toBe(0)
+  })
+
+  it.each([
+    [0, "Nothing is owed on this any more."],
+    [1_000_00, "It is done means ₹1,000 today."],
+  ])("was paid in full where a check of the loan had it: %s", async (owed, words) => {
+    await owing(owed, { date: "2026-12-25" })
+    await show()
+    await userEvent.click(row(/Extra/))
+    await says(sheet("Extra"), words)
+    const question = page.getByRole("radiogroup", { name: "Was this before you checked?" })
+    await userEvent.click(question.getByRole("radio", { name: "Yes" }))
+    await says(sheet("Extra"), "It is done means ₹5,000 today.")
+    await press("It is done")
+    await gone("Extra")
+    expect(await balance("Bike loan")).toBe(0 - owed)
+    expect(await balance("Main bank")).toBe(35_000_00)
+  })
+
+  it("still says what was sent after a lost answer, though the loan is cleared by now", async () => {
+    await owing(1_000_00)
+    await show()
+    await userEvent.click(row(/Extra/))
+    behind.server.on(timelineContracts.settle, async (input) => {
+      await behind.app.settle(input)
+      return refuse("unexpected", "Something broke.")
+    })
+    await press("It is done")
+    await says(sheet("Extra"), "The last try may have worked. Try again to be sure.")
+    // The next one is in January by now.
+    await expect.poll(() => document.body.textContent).toMatch(/25 Jan.*Extra/)
+    await says(sheet("Extra"), "It is done means ₹1,000 today.")
+    behind.server.on(timelineContracts.settle, answerOf(behind.app.settle))
+    await press("Try again")
+    await gone("Extra")
+    expect(await balance("Main bank")).toBe(39_000_00)
+  })
+
+  it("that somebody else pays takes no more either, and the rest stays planned", async () => {
+    const back = itemRow("Ravi pays back", {
+      ...({ entryKind: "move", label: "move", accountId: idOf("Ravi") } as const),
+      ...{ toAccountId: idOf("Bike loan"), amount: 5_000_00, since: 1 },
+      ...({ rule: { repeats: "once" }, startsOn: "2026-12-24" } as const),
+    })
+    await putBehind({
+      accounts: [
+        accountRow("Main bank"),
+        accountRow("Bike loan", { position: 1, typeId: typeOf("Loan").id }),
+        personRow("Ravi"),
+      ],
+      balanceChecks: [
+        ...[checkRow("Main bank", 40_000_00), checkRow("Bike loan", -1_000_00)],
+        checkRow("Ravi", 5_000_00),
+      ],
+      items: [back, monthlyPayment],
+    })
+    await show()
+    await userEvent.click(row(/Ravi pays back/))
+    await says(sheet("Ravi pays back"), "It is done means ₹1,000 today.")
+    await press("It is done")
+    await gone("Ravi pays back")
+    expect(await balance("Bike loan")).toBe(0)
+    expect(await balance("Ravi")).toBe(4_000_00)
+    await says(part("Transfers"), /Ravi pays back.*₹4,000/)
+  })
+
+  it("can only be skipped once nothing is owed any more", async () => {
+    await owing(0)
+    await show()
+    await userEvent.click(row(/Extra/))
+    await says(sheet("Extra"), "Nothing is owed on this any more.")
+    await expect.element(button("It is done")).toBeDisabled()
+    await press("Skip this one")
+    await gone("Extra")
+    expect(await balance("Main bank")).toBe(40_000_00)
   })
 })
 

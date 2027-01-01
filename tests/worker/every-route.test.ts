@@ -34,7 +34,8 @@ const entry = (kind: "out" | "move", more: object = {}) => ({
   ...{ id: newId(), version: 0, kind, accountId: bank, toAccountId: null, amount: 250_00 },
   ...{ date: today, note: "", categoryId: food, beforeCheck: false, toBeforeCheck: false, ...more },
 })
-const [made, person, account, category, type, item] = [0, 0, 0, 0, 0, 0].map(() => newId()) as [
+const [made, person, account, category, type, item, goal] = Array.from({ length: 7 }, newId) as [
+  string,
   string,
   string,
   string,
@@ -51,17 +52,22 @@ let changeId: string | null = null
 const lists = async () => (await phone.send(moneyContracts.lists, {})).body
 /** The version that a row has by now. */
 const seen = async (id: string) => {
-  const { accounts, categories, types } = await lists()
-  const row = [...accounts, ...categories, ...types].find((one) => one.id === id)
+  const { accounts, categories, types, goals } = await lists()
+  const row = [...accounts, ...categories, ...types, ...goals].find((one) => one.id === id)
   return { id, version: row?.version }
 }
 const ownAccount = {
   ...{ id: account, version: 0, name: "Wallet", typeId: typeOf("Cash").id, behaviour: "spend" },
   ...{ colour: "teal", opening: 0, details: { counts: true } },
 }
+const ownLoan = {
+  ...{ id: newId(), version: 0, name: "Card balance", typeId: typeOf("Loan").id },
+  ...{ behaviour: "loan", colour: "ink", opening: 0 },
+  details: { rateBps: 1_400, payment: 1_00, paymentDay: 7, paidFromId: bank },
+}
 const ownType = { id: type, version: 0, name: "Meal card", icon: "food", behaviour: "spend" }
 const ownCategory = {
-  ...{ id: category, version: 0, kind: "out", name: "Pets", icon: "pet" },
+  ...{ id: category, version: 0, kind: "out", name: "Pets", icon: "pet", budget: 500_00 },
   smaller: Array.from({ length: 10 }, (_, index) => ({ id: newId(), name: `Pet ${index}` })),
 }
 const ownItem = {
@@ -70,6 +76,9 @@ const ownItem = {
   ...{ rule: { repeats: "month", every: 1, day: 25 }, isMainIncome: false },
   ...{ trialEnds: null, tracksUse: true, cancelUrl: null },
 }
+const ownGoal = { id: goal, version: 0, name: "Trip", target: 9_000_00, monthly: null, opening: 0 }
+/** Of those that all the years were saved for. */
+const first = idOf("Goal 0")
 const nextBill: string[] = []
 
 type AnyContract = Contract<z.ZodType, object>
@@ -105,9 +114,69 @@ const tries: [string, Try][] = [
   ["POST /api/money/remove-entry", { input: () => ({ id: made, version: 1 }), rows: 6_000 }],
   ["POST /api/settings/undo", { input: () => ({ changeId }), rows: 6_000 }],
   ["POST /api/money/save-person", { input: () => ({ id: person, name: "Ravi" }), rows: 3_000 }],
+  [
+    "POST /api/money/save-entry",
+    { input: () => entry("move", { toAccountId: person, categoryId: null }), rows: 6_000 },
+  ],
+  [
+    "POST /api/money/settle-person",
+    {
+      input: () => ({
+        ...{ id: newId(), personId: person, balance: 250_00, categoryId: food, ends: [] },
+      }),
+      rows: 6_000,
+    },
+  ],
+  [
+    "POST /api/money/move-to-loan",
+    {
+      input: () => ({
+        ...{ id: newId(), cardId: card, loanId: ownLoan.id, amount: 1_00, newLoan: ownLoan },
+      }),
+      rows: 6_000,
+    },
+  ],
+  [
+    "POST /api/money/save-loan-plan",
+    {
+      input: () => ({
+        ...{ loanId: ownLoan.id, was: 1_00, now: 2_00, payerId: bank, from: "2027-01-07" },
+      }),
+      rows: 3_000,
+    },
+  ],
+  [
+    // It has been paid off in the meantime.
+    "POST /api/money/save-entry",
+    {
+      input: () => entry("move", { toAccountId: ownLoan.id, categoryId: null, amount: 1_00 }),
+      rows: 6_000,
+    },
+  ],
+  [
+    "POST /api/money/end-loan-payment",
+    { input: () => ({ loanId: ownLoan.id, amount: 2_00, to: null }), rows: 3_000 },
+  ],
   ["POST /api/money/save-type", { input: () => ownType, rows: 3_000 }],
   ["POST /api/money/remove-type", { input: () => seen(type), rows: 3_000 }],
   ["POST /api/money/save-category", { input: () => ownCategory, rows: 3_000 }],
+  [
+    "POST /api/money/save-budget",
+    {
+      input: () => ({
+        month: { was: null, now: 9_000_00 },
+        categories: [{ id: food, was: null, now: 900_00 }],
+      }),
+      rows: 3_000,
+    },
+  ],
+  ["POST /api/money/save-goal", { input: () => ownGoal, rows: 3_000 }],
+  ["POST /api/money/end-goal", { input: () => seen(first), rows: 3_000 }],
+  ["POST /api/money/reopen-goal", { input: () => seen(first), rows: 3_000 }],
+  [
+    "POST /api/money/correct-goals",
+    { input: () => ({ goals: [{ id: newId(), goalId: goal, was: 0, now: 500_00 }] }), rows: 3_000 },
+  ],
   ["POST /api/money/remove-category", { input: () => seen(food), rows: 3_000 }],
   ["POST /api/money/show-category", { input: () => seen(food), rows: 3_000 }],
   ["POST /api/money/save-account", { input: () => ownAccount, rows: 3_000 }],
@@ -144,7 +213,11 @@ const tries: [string, Try][] = [
   ["POST /api/timeline/end-item", { input: () => ({ id: item, version: 1 }), rows: 6_000 }],
   [
     "POST /api/decisions/put-off",
-    { input: () => ({ key: `card-bill:${card}:2026-12-20`, until: "2026-12-26" }) },
+    {
+      input: () => ({
+        cards: [{ key: `card-bill:${card}:2026-12-20`, until: "2026-12-26", amount: 1_00 }],
+      }),
+    },
   ],
   [
     "POST /api/money/confirm-statement",

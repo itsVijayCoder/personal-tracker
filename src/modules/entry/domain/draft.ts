@@ -5,24 +5,17 @@ import {
   behaviourOf,
   type EntryInput,
   type EntryKind,
-  entryFrom,
+  isBetweenLoans,
   isHidden,
+  mayHaveGoal,
   isStoredAs,
-  loanTakes,
   type ListedAccount,
   type ListedPerson,
   type MoneyLists,
   type OftenBought,
   type SeenEntry,
 } from "@/modules/money/domain"
-import {
-  amountDue,
-  cancelLink,
-  knownFrom,
-  type MoneySnapshot,
-  type Repeat,
-} from "@/modules/timeline/domain"
-import type { Paise } from "@/shared/money"
+import { cancelLink, type Repeat } from "@/modules/timeline/domain"
 import { categoryMeant } from "./categories"
 import {
   amountOf,
@@ -33,16 +26,27 @@ import {
   type SumKey,
   type SumResult,
 } from "./keypad"
-import { type BillOffer, billsOn, type SaidOfBills, toPay, withSaid } from "./bill-offers"
+import { type BillOffer, type SaidOfBills, withSaid } from "./bill-offers"
 import type { Match, Opened } from "./match-items"
+import { wayBack } from "./pay-back"
 import type { Shortcut } from "./shortcuts"
 
 /** All that a card owes, or what is left on one of its bills. */
-interface PaysOff {
+export interface CardDebt {
   cardId: string
   statementDate: DateKey | null
   /** The bill that the screen was opened to pay, if that was one. */
   opened: DateKey | null
+}
+
+/** All that is open with a person, what is left of a plan with them, or a month's payment of a loan. */
+interface OpenDebt {
+  /** The person, the loan, or what is planned. */
+  openId: string
+  /** It is what another account of yours is short of, and only the card that said so knows that. */
+  stays?: true
+  /** The note that came with it. */
+  note: string
 }
 
 /** An entry while it is written, new or changed. */
@@ -54,7 +58,9 @@ export interface Draft {
   /** The amount came from what is stored, and not from the keys. */
   filled: boolean
   /** The debt that the amount is. It follows the figures until somebody types another. */
-  paysOff: PaysOff | null
+  paysOff: CardDebt | OpenDebt | null
+  /** The same while the entry goes elsewhere: that debt, and the way to it (`wayTo`). */
+  paidOff?: { debt: CardDebt | OpenDebt; way: string } | null
   note: string
   /** The category came from a word in the note, and changes with it until a person picks one. */
   noteChoseCategory: boolean
@@ -65,6 +71,10 @@ export interface Draft {
   /** A person chose the account, so another kind keeps it if it can. */
   accountChosen: boolean
   toAccountId: string | null
+  /** The goal whose money it is, where it changes what is set aside. */
+  goalId: string | null
+  /** Somebody picked it, or picked none. Until then it is that of what the entry pays. */
+  goalChosen: boolean
   /** Set when an expense will be paid back, with nobody until one is chosen. */
   payer: { personId: string | null } | null
   /** What was answered to "Was this before you checked?", for each side. No until somebody says so. */
@@ -74,6 +84,8 @@ export interface Draft {
   date: DateKey
   /** How often it comes again, counted from its day. */
   repeat: Repeat | null
+  /** The day on which what is lent or borrowed is to be paid back. */
+  backOn: DateKey | null
   /** The item that somebody said it pays, and those that it does not. */
   pays: string | null
   notFor: readonly string[]
@@ -90,6 +102,14 @@ export interface Draft {
   editing: SeenEntry | null
 }
 
+/** The debt of a card that the amount is. Null for that of a person, and for any other amount. */
+export const cardPaid = ({ paysOff }: Pick<Draft, "paysOff">): CardDebt | null =>
+  paysOff !== null && "cardId" in paysOff ? paysOff : null
+
+/** The same for any other debt. */
+export const openPaid = ({ paysOff }: Pick<Draft, "paysOff">): OpenDebt | null =>
+  paysOff !== null && "openId" in paysOff ? paysOff : null
+
 export type DraftAction =
   | { do: "mode"; mode: EntryKind }
   /** `afresh` starts again, for an amount that was filled in and cannot be seen. */
@@ -99,10 +119,12 @@ export type DraftAction =
   | { do: "account"; accountId: string }
   | { do: "to"; accountId: string | null }
   | { do: "swap" }
+  | { do: "goal"; goalId: string | null }
   | { do: "shortcut"; shortcut: Shortcut }
   | { do: "payer"; payer: Draft["payer"] }
   | { do: "date"; date: DateKey }
   | { do: "repeat"; repeat: Repeat | null }
+  | { do: "backOn"; backOn: DateKey | null }
   /** The answer to "This is your rent". */
   | { do: "pays"; match: Match; is: boolean }
   | { do: "paysBill"; offer: Pick<BillOffer, "cardId" | "bill" | "during">; is: boolean }
@@ -221,7 +243,7 @@ function withShortcut(draft: Draft, { kind, fromId, toId }: Shortcut): Draft {
   const isFree =
     editing === null &&
     (filled || keypad.written === "") &&
-    (paysOff === null || paysOff.cardId !== draft.paysOff?.cardId)
+    (paysOff === null || paysOff.cardId !== cardPaid(draft)?.cardId)
   return {
     ...draft,
     accountId: fromId ?? (accountId === toId ? null : accountId),
@@ -231,63 +253,24 @@ function withShortcut(draft: Draft, { kind, fromId, toId }: Shortcut): Draft {
   }
 }
 
-interface Figures {
-  lists: Pick<MoneyLists, "accounts">
-  snapshot: MoneySnapshot
-}
-
 /** Whether the amount stands for what the date takes that the screen was opened for. */
-export const isAsExpected = ({
-  openedFor,
-  filled,
-  mode,
-  toAccountId,
-  notFor,
-  editing,
-}: Draft): boolean =>
-  openedFor?.fills === true &&
-  filled &&
-  editing === null &&
-  mode === openedFor.kind &&
-  toAccountId === openedFor.toAccountId &&
-  !notFor.includes(openedFor.itemId)
+export const isAsExpected = ({ openedFor: opened, notFor, ...draft }: Draft): boolean =>
+  opened?.fills === true &&
+  draft.filled &&
+  draft.editing === null &&
+  draft.mode === opened.kind &&
+  draft.toAccountId === opened.toAccountId &&
+  !notFor.includes(opened.itemId)
 
-function withDue(draft: Draft, snapshot: MoneySnapshot | undefined): Draft {
-  const { openedFor } = draft
-  if (openedFor === null || !snapshot || !isAsExpected(draft)) return draft
-  const due = amountDue(snapshot, openedFor)
-  if (due === null) return draft
-  const filled = { ...draft, keypad: keypadOf(due) }
-  const loan = snapshot.accounts.find(
-    ({ account }) => account.id === draft.toAccountId && account.holder === "me" && account.loan,
-  )
-  if (loan === undefined || draft.accountId === null) return filled
-  const written = entryFrom(toEntry(filled), null, knownFrom(snapshot))
-  const payment = { ...written, goalId: null }
-  const taken = loanTakes(loan, payment, snapshot.today)
-  return taken === 0 ? filled : { ...draft, keypad: keypadOf(taken) }
-}
-
-/**
- * Fills in what is owed now, where the amount stands for that. Gets no figures while they may have
- * changed since they were read, and then there is no amount for a debt.
- */
-export function withDebt(draft: Draft, figures: Figures | null): Draft {
-  const { paysOff } = draft
-  if (paysOff === null) return withDue(draft, figures?.snapshot)
-  const owed = figures === null ? 0 : debtOf(paysOff, figures)
-  return { ...draft, keypad: owed > 0 ? keypadOf(owed) : emptyKeypad, filled: owed > 0 }
-}
-
-function debtOf(
-  { cardId, statementDate }: Omit<PaysOff, "opened">,
-  { lists, snapshot }: Figures,
-): Paise {
-  if (statementDate !== null) {
-    const bill = billsOn(snapshot, cardId).find((one) => one.statementDate === statementDate)
-    return bill === undefined ? 0 : toPay(bill)
-  }
-  return 0 - (lists.accounts.find(({ id }) => id === cardId)?.balance ?? 0)
+/** What the amount comes to. What the app filled in can be less than anybody may type. */
+export function amountIn(draft: Draft): SumResult {
+  const sum = amountOf(draft.keypad)
+  // One that was so little when it was stored may stay so.
+  const isLeft =
+    sum.amount === draft.editing?.amount ||
+    isAsExpected(draft) ||
+    (draft.filled && draft.paysOff !== null)
+  return isLeft && sum.problem === "too-little" && sum.amount > 0 ? { ...sum, problem: null } : sum
 }
 
 /** A yes takes the place of any other answer. What somebody plans anew is not what they pay. */
@@ -295,7 +278,7 @@ function withAnswer(draft: Draft, { id }: Match, is: boolean): Draft {
   const notFor = draft.notFor.filter((one) => one !== id)
   return {
     ...draft,
-    ...(is ? { pays: id, notFor, repeat: null } : { notFor: [...notFor, id] }),
+    ...(is ? { pays: id, notFor, repeat: null, backOn: null } : { notFor: [...notFor, id] }),
     ...(!is && draft.pays === id && { pays: null }),
   }
 }
@@ -311,7 +294,7 @@ function withBillAnswer(
 ): Draft {
   const { cardId, bill } = offer
   const { statementDate } = bill
-  const { paysOff } = draft
+  const paysOff = cardPaid(draft)
   const opened = paysOff?.opened === statementDate ? null : (paysOff?.opened ?? null)
   const isFilled = is || paysOff?.statementDate === statementDate
   return {
@@ -324,7 +307,7 @@ function withBillAnswer(
 
 /** What every entry that is not stored yet starts with. */
 const unsaid = {
-  ...{ repeat: null, pays: null, notFor: [], openedFor: null, bills: {} },
+  ...{ repeat: null, backOn: null, pays: null, notFor: [], openedFor: null, bills: {} },
   ...{ isTrial: false, cancelUrl: "", editing: null },
 } satisfies Partial<Draft>
 
@@ -343,6 +326,8 @@ export function blankDraft({
     categoryId: null,
     accountChosen: false,
     toAccountId: null,
+    goalId: null,
+    goalChosen: false,
     payer: null,
     beforeCheck: false,
     toBeforeCheck: false,
@@ -358,7 +343,7 @@ export const newDraft = (
 
 /** An entry that is there already, opened to be changed. */
 export function draftOf(entry: SeenEntry): Draft {
-  const { id, kind, accountId, toAccountId, amount, date, note, categoryId } = entry
+  const { id, kind, accountId, toAccountId, goalId, amount, date, note, categoryId } = entry
   const { beforeCheck, toBeforeCheck } = entry
   // Only what somebody pays back is a transfer with a category.
   const isOwed = kind === "move" && toAccountId !== null && categoryId !== null
@@ -374,6 +359,8 @@ export function draftOf(entry: SeenEntry): Draft {
     accountId,
     accountChosen: true,
     toAccountId: isOwed ? null : toAccountId,
+    goalId,
+    goalChosen: goalId !== null,
     payer: isOwed ? { personId: toAccountId } : null,
     beforeCheck,
     toBeforeCheck,
@@ -420,11 +407,31 @@ function withAgain(draft: Draft, again: OftenBought, lists: MoneyLists): Draft {
   }
 }
 
-/** An amount that was filled in for a card stays, but stands for no bill once it goes elsewhere. */
-const withoutBill = (draft: Draft): Draft =>
-  draft.paysOff === null || goalOf(draft) === draft.paysOff.cardId
-    ? draft
-    : { ...draft, paysOff: null }
+/** Whoever pays an account of yours. With a person it counts who pays whom, and not from where. */
+function wayTo(debt: CardDebt | OpenDebt, draft: Draft, { accounts, people }: MoneyLists): string {
+  const { mode, accountId, toAccountId, openedFor } = draft
+  const paid = "cardId" in debt ? debt.cardId : (openedFor?.toAccountId ?? debt.openId)
+  if (accounts.some(({ id }) => id === paid)) return goalOf(draft) ?? ""
+  const sides = [accountId, toAccountId].map((id) =>
+    people.some((one) => one.id === id) ? id : "one of yours",
+  )
+  return [mode, ...sides].join()
+}
+
+/**
+ * An amount that was filled in for a debt stays, but stands for nothing while the entry goes
+ * elsewhere. It is still not typed, so it stands for that debt again once it goes there.
+ */
+function withDebtOf(before: Draft, after: Draft, lists: MoneyLists): Draft {
+  const { paysOff, paidOff } = after
+  const isAnother = after.keypad !== before.keypad || paysOff !== before.paysOff
+  const debt = paysOff ?? paidOff?.debt
+  if (isAnother || debt === undefined) return paidOff ? { ...after, paidOff: null } : after
+  const way = paidOff?.way ?? wayTo(debt, before, lists)
+  return wayTo(debt, after, lists) === way
+    ? { ...after, paysOff: debt, paidOff: null }
+    : { ...after, paysOff: null, paidOff: { debt, way } }
+}
 
 /** An amount that came another way, such as with something bought again, is not that of the date. */
 const withoutDue = (before: Draft, after: Draft): Draft =>
@@ -432,9 +439,38 @@ const withoutDue = (before: Draft, after: Draft): Draft =>
     ? after
     : { ...after, openedFor: { ...after.openedFor, fills: false } }
 
+/** Whether a goal can be named. Lent money is of none, unless it leaves the savings. */
+export const mayNameGoal = (draft: Draft, { accounts }: Pick<MoneyLists, "accounts">): boolean =>
+  mayHaveGoal({ accountId: draft.accountId, toAccountId: goalOf(draft) }, accounts)
+
+/** The goals that an entry can be for. One that has ended stays with an entry that it has. */
+export const goalsFor = (
+  draft: Draft,
+  lists: Pick<MoneyLists, "accounts" | "goals">,
+): MoneyLists["goals"] =>
+  mayNameGoal(draft, lists)
+    ? lists.goals.filter(({ id, ended }) => !ended || id === draft.goalId)
+    : []
+
+/** What moves between other accounts by now is of no goal. */
+const withoutGoal = (draft: Draft, lists: MoneyLists): Draft =>
+  (draft.goalId === null && !draft.goalChosen) || mayNameGoal(draft, lists)
+    ? draft
+    : { ...draft, goalId: null, goalChosen: false }
+
+/** Nothing comes back of what is not lent any more. */
+export const withoutBack = (draft: Draft, lists: MoneyLists): Draft =>
+  draft.backOn === null || wayBack(draft, lists) !== null ? draft : { ...draft, backOn: null }
+
 /** The entry after one thing was done on the screen. */
 export const reduceDraft = (draft: Draft, action: DraftAction, lists: MoneyLists): Draft =>
-  withoutDue(draft, withoutBill(withAnswers(draft, reduce(draft, action, lists))))
+  withoutBack(
+    withoutGoal(
+      withoutDue(draft, withDebtOf(draft, withAnswers(draft, reduce(draft, action, lists)), lists)),
+      lists,
+    ),
+    lists,
+  )
 
 function reduce(draft: Draft, action: DraftAction, lists: MoneyLists): Draft {
   switch (action.do) {
@@ -454,6 +490,8 @@ function reduce(draft: Draft, action: DraftAction, lists: MoneyLists): Draft {
       return withSide(draft, "to", action.accountId)
     case "swap":
       return draft.toAccountId === null ? draft : withSide(draft, "from", draft.toAccountId)
+    case "goal":
+      return { ...draft, goalId: action.goalId, goalChosen: true }
     case "shortcut":
       return withShortcut(draft, action.shortcut)
     case "payer":
@@ -462,7 +500,17 @@ function reduce(draft: Draft, action: DraftAction, lists: MoneyLists): Draft {
       return { ...draft, date: action.date }
     case "repeat":
       // What it pays is asked again, as something new was meant once it repeats.
-      return { ...draft, repeat: action.repeat, ...(action.repeat !== null && { pays: null }) }
+      return {
+        ...draft,
+        repeat: action.repeat,
+        ...(action.repeat !== null && { pays: null, backOn: null }),
+      }
+    case "backOn":
+      return {
+        ...draft,
+        backOn: action.backOn,
+        ...(action.backOn !== null && { pays: null, repeat: null }),
+      }
     case "pays":
       return withAnswer(draft, action.match, action.is)
     case "paysBill":
@@ -498,7 +546,7 @@ const aboutAmount: Record<NonNullable<SumResult["problem"]>, string> = {
 function isChanged(draft: Draft, entry: SeenEntry): boolean {
   const before = draftOf(entry)
   const fields = [
-    ...(["mode", "note", "categoryId", "accountId", "toAccountId", "date"] as const),
+    ...(["mode", "note", "categoryId", "accountId", "toAccountId", "goalId", "date"] as const),
     ...(["beforeCheck", "toBeforeCheck"] as const),
   ]
   return (
@@ -510,19 +558,27 @@ function isChanged(draft: Draft, entry: SeenEntry): boolean {
 }
 
 /** Whether there is something that nobody wants to type again. */
-export const isWritten = (draft: Draft): boolean =>
-  draft.editing === null
-    ? (draft.keypad.written !== "" && !draft.filled) ||
-      !["", draft.openedFor?.note].includes(draft.note.trim())
-    : isChanged(draft, draft.editing)
+export function isWritten(draft: Draft): boolean {
+  const { editing, keypad, filled, openedFor } = draft
+  if (editing !== null) return isChanged(draft, editing)
+  const came = (openPaid(draft) ?? openedFor)?.note
+  return (keypad.written !== "" && !filled) || !["", came].includes(draft.note.trim())
+}
 
 /** Nobody knows a refund before it is there, and an entry that is stored has happened. */
 export const mayPlan = ({ mode, editing }: Draft): boolean => mode !== "back" && editing === null
 
+/** Whether it repeats, comes back or lies ahead, so that something of it is still to come. */
+export const isPlanned = ({ repeat, backOn, date }: Draft, today: DateKey): boolean =>
+  repeat !== null || backOn !== null || date > today
+
 /** What still has to be done before it can be saved, the first thing first. Null when it can be. */
 export function missing(draft: Draft, lists: MoneyLists, today: DateKey): string | null {
-  const { mode, keypad, categoryId, accountId, toAccountId, payer, date, editing } = draft
-  const { amount, problem } = amountOf(keypad)
+  const { mode, categoryId, accountId, toAccountId, payer, date, editing } = draft
+  const { backOn } = draft
+  // What is planned is typed like any other amount, however little is owed now.
+  const isAhead = mayPlan(draft) && isPlanned(draft, today)
+  const { amount, problem } = isAhead ? amountOf(draft.keypad) : amountIn(draft)
   if (amount === 0) return "Enter an amount"
   if (problem !== null) return aboutAmount[problem]
   if (mode !== "move") {
@@ -536,9 +592,11 @@ export function missing(draft: Draft, lists: MoneyLists, today: DateKey): string
     return mode === "move" ? "Choose where it comes from" : "Choose an account"
   }
   if (mode === "move" && !canStand("to", toAccountId, draft, lists)) return "Choose where it goes"
+  if (isAhead && isBetweenLoans(draft, lists.accounts)) return "Record this on the day it moves"
   const isPaidBack = payer === null || lists.people.some(({ id }) => id === payer.personId)
   if (mode === "out" && !isPaidBack) return "Choose who pays"
   if (date > today && !mayPlan(draft)) return "Choose a day that has come"
+  if (backOn !== null && date <= today && backOn <= today) return "Choose a later day to pay back"
   if (!isForSubscription(draft, lists)) return null
   if (draft.isTrial && date <= today) return "Choose when the trial ends"
   return linkOf(draft) === undefined ? "Check the link" : null
@@ -568,7 +626,7 @@ export const kindOf = ({ mode, payer }: Pick<Draft, "mode" | "payer">): EntryKin
 /** What is sent to be stored. Only for a draft that nothing is missing from. */
 export function toEntry(draft: Draft): EntryInput {
   const { id, mode, keypad, note, categoryId, accountId, toAccountId, payer, date, editing } = draft
-  const { beforeCheck, toBeforeCheck, notFor } = draft
+  const { beforeCheck, toBeforeCheck, notFor, goalId, paysOff } = draft
   const { amount } = amountOf(keypad)
   invariant(amount !== null && accountId !== null, "an entry that is saved before it is complete")
   const isOwed = mode === "out" && payer !== null
@@ -582,9 +640,11 @@ export function toEntry(draft: Draft): EntryInput {
     date,
     note,
     categoryId: mode === "move" ? null : categoryId,
+    goalId,
     beforeCheck,
     toBeforeCheck,
     ...(notFor.length > 0 && { notFor: [...notFor] }),
+    ...(paysOff !== null && { fills: "cardId" in paysOff ? paysOff.cardId : paysOff.openId }),
   }
 }
 
@@ -602,5 +662,5 @@ export function afterNoAnswer(draft: Draft, sent: EntryInput, stored: SeenEntry 
     isStoredAs({ ...stored, beforeCheck, toBeforeCheck }, sent)
   if (!isOurs) return draft
   const editing = isStoredAs(stored, toEntry(draft)) ? draft.editing : stored
-  return { ...draft, editing, paysOff: null }
+  return { ...draft, editing, paysOff: null, paidOff: null }
 }

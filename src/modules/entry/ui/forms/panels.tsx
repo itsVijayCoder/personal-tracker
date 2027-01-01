@@ -19,13 +19,15 @@ import { AccountSheet } from "@/modules/money/ui"
 import { lastDayAhead } from "@/modules/timeline/domain"
 import { repeatName } from "@/modules/timeline/ui"
 import type { DateKey } from "@/shared/date"
-import { choicesFor, mayPay, mayPlan } from "../../domain"
+import { choicesFor, goalsFor, mayPay, mayPlan } from "../../domain"
+import { BackOn, mayComeBack, nameOfBack } from "./back-on"
+import { GoalChoice, nameOfGoal } from "./goal-choice"
 import { Held } from "./held"
 import type { PartProps } from "./part"
 import { RepeatChoice } from "./repeat"
 import { useAddPerson } from "./use-add-person"
 
-type PanelId = "account" | "from" | "to" | "when" | "more"
+type PanelId = "account" | "from" | "to" | "when" | "more" | "back" | "goal"
 interface OpenPanel {
   id: PanelId
   /** The list of accounts opens at the people below it. */
@@ -38,6 +40,8 @@ export interface PanelState {
   space: string
   /** What stands in the field for the day while it is none that can be picked. */
   day: Pick<ComponentProps<typeof DayPicker>, "typed" | "onType">
+  /** The same in the field for the day on which it is paid back. */
+  back: Pick<ComponentProps<typeof DayPicker>, "typed" | "onType">
 }
 
 /** What is chosen in the space of the keypad. */
@@ -47,7 +51,7 @@ export function Panels({
   today,
   isOld,
   change,
-  panel: { open, setOpen, space, day },
+  panel: { open, setOpen, space, day, back },
   children,
 }: PartProps & { today: DateKey; isOld: boolean; panel: PanelState; children?: ReactNode }) {
   const sheet = useSheet<ListedAccount | null>()
@@ -55,6 +59,8 @@ export function Panels({
   const { mode, date, payer, filled, repeat } = draft
   const isPlannable = mayPlan(draft)
   const isMove = mode === "move"
+  const goals = goalsFor(draft, lists)
+  const way = mayComeBack(draft, lists, today)
 
   const accountPanel = (id: "account" | "from" | "to", label: string, width: number) => {
     const side = id === "to" ? "to" : "from"
@@ -152,6 +158,40 @@ export function Panels({
                       {isPlannable && <RepeatChoice {...{ draft, lists, change, today }} />}
                       {mode === "out" && <Payback {...{ draft, lists, change }} />}
                     </>
+                  ),
+                },
+              ]
+            : []),
+          ...(way !== null
+            ? [
+                {
+                  id: "back" as const,
+                  label: "Paid back",
+                  value: nameOfBack(draft, today),
+                  width: 0.85,
+                  ...(isMove && { opensElsewhere: "phone" as const }),
+                  content: () => <BackOn {...{ draft, change, today, way }} {...back} />,
+                },
+              ]
+            : []),
+          ...(goals.length > 0
+            ? [
+                {
+                  id: "goal" as const,
+                  label: "Goal",
+                  value: nameOfGoal(draft, lists),
+                  width: 1,
+                  ...(isMove && { opensElsewhere: "phone" as const }),
+                  content: (close: () => void) => (
+                    <GoalChoice
+                      {...{ goals, isOld }}
+                      isUnsure={lists.setAside.over > 0}
+                      value={draft.goalId}
+                      onPick={(goalId) => {
+                        change({ do: "goal", goalId })
+                        close()
+                      }}
+                    />
                   ),
                 },
               ]

@@ -7,6 +7,7 @@ import { cardBills, withoutOldDays } from "../../src/modules/money/domain/card-b
 import { afterCheck } from "../../src/modules/timeline/domain"
 import { idOf } from "../fixtures/lists"
 import { expectedOn, rowsFor } from "../helpers/check-balance"
+import { expectTooLate } from "../helpers/too-late"
 import { type MoneyApp, openMoney } from "../memory/money-app"
 import { cases, time } from "../properties/check-rows"
 import { factsOf } from "./facts-of"
@@ -152,7 +153,13 @@ function actorFor(app: MoneyApp, from: DateKey) {
   let today: DateKey = "2027-01-04"
   let typed = 0
   const present = new Set<string>(["shoes"])
-  const undo: { changeId: string; without: readonly Step[]; were: ReadonlySet<string> }[] = []
+  interface Last {
+    changeId: string
+    revision: number
+    without: readonly Step[]
+    were: ReadonlySet<string>
+  }
+  let last: Last | null = null
   const dayBack = (days: number) => {
     const day = addDays(today, -days)
     return day < from ? from : day
@@ -271,7 +278,7 @@ function actorFor(app: MoneyApp, from: DateKey) {
     const steps: Step[] = []
     for (const one of after.acts) {
       if (one.do === "reopen-bill") steps.push({ notOut: one.statementDate })
-      else if (one.do !== "reopen-date") {
+      else if (one.do !== "reopen-date" && one.do !== "skip-date") {
         const { amount: paid, date, beforeCheck, toBeforeCheck } = one.entry
         const name = names[++typed]
         if (name === undefined) return null
@@ -303,15 +310,17 @@ function actorFor(app: MoneyApp, from: DateKey) {
 
   return async (act: Act, steps: readonly Step[]): Promise<readonly Step[] | null> => {
     if (act.act === "undo") {
-      const last = undo.pop()
-      if (last === undefined) return null
-      // What was done before one that cannot be taken back stays too.
-      const older = undo.splice(0)
-      await app.undo(last)
-      undo.push(...older)
+      const one = last
+      last = null
+      if (one === null) return null
+      if (one.revision !== (await app.revision())) {
+        await expectTooLate(app, one)
+        return null
+      }
+      await app.undo(one)
       present.clear()
-      for (const name of last.were) present.add(name)
-      return last.without
+      for (const name of one.were) present.add(name)
+      return one.without
     }
     const were = new Set(present)
     const done = await doneBy(act)
@@ -319,10 +328,11 @@ function actorFor(app: MoneyApp, from: DateKey) {
     for (const step of done.steps) {
       if ("type" in step) present.add(step.name)
       if ("remove" in step) present.delete(step.remove)
-      // Time goes on, and what was done before it can still be taken back.
-      if ("on" in step) for (const one of undo) one.without = [...one.without, step]
+      // Time goes on, and the last thing can still be taken back while the job has stored nothing.
+      if (last !== null && "on" in step) last = { ...last, without: [...last.without, step] }
     }
-    if (done.changeId !== null) undo.push({ changeId: done.changeId, without: steps, were })
+    const { changeId } = done
+    if (changeId !== null) last = { changeId, revision: await app.revision(), without: steps, were }
     return [...steps, ...done.steps]
   }
 }

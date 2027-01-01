@@ -3,6 +3,7 @@ import { page, userEvent } from "vitest/browser"
 import { useNotice } from "@/client/stores/notice"
 import { setPreferences } from "@/components/preferences/preferences"
 import { moneyContracts } from "@/modules/money/domain"
+import { AskingGoals } from "@/modules/money/ui"
 import { timelineContracts } from "@/modules/timeline/domain"
 import { HomeScreen } from "@/modules/timeline/ui"
 import {
@@ -11,8 +12,11 @@ import {
   categoryOf,
   checkRow,
   entryRow,
+  goalRow,
   idOf,
   itemRow,
+  personRow,
+  typeOf,
 } from "../../../../tests/fixtures/lists"
 import { runJob } from "../../../../tests/card-bills/play"
 import {
@@ -132,7 +136,9 @@ describe("an answer", () => {
 
   it("that was given on another device takes the card away here", async () => {
     await show()
-    await behind.app.putOff({ key: `income:${salary.id}:2026-12-24`, until: "2026-12-26" })
+    await behind.app.putOff({
+      cards: [{ key: `income:${salary.id}:2026-12-24`, until: "2026-12-26", amount: null }],
+    })
     document.dispatchEvent(new Event("visibilitychange", { bubbles: true }))
     await topIs(billCard)
   })
@@ -320,6 +326,44 @@ describe("the amount of the real statement", () => {
     expect(await balance("Everyday card")).toBe(-2_301_00)
   })
 
+  it("keeps what was typed when nobody wants to say which goal the payment came from", async () => {
+    const card = { statementDay: 1, dueDay: 10, paidFromId: idOf("Savings") }
+    await putBehind({
+      accounts: [
+        accountRow("Main bank"),
+        accountRow("Savings", { position: 1, typeId: typeOf("Savings").id }),
+        cardRow("Everyday card", { position: 2, ...card }),
+      ],
+      balanceChecks: [
+        checkRow("Main bank", 50_000_00),
+        checkRow("Savings", 10_000_00, { date: "2026-11-30" }),
+        checkRow("Everyday card", -801_00, { date: "2026-11-30" }),
+      ],
+      goals: [goalRow("Bike", { opening: 9_199_00 })],
+    })
+    await runJob(behind.app)
+    expect(await balance("Savings")).toBe(9_199_00)
+    open([<HomeScreen key="home" />, <AskingGoals key="asks" />])
+    await topIs(billCard)
+    await press("Enter the amount")
+    const form = sheet("Everyday card bill")
+    await userEvent.fill(amount, "1,801")
+    await press("Save")
+    const question = sheet("This comes out of Bike")
+    await expect.element(question).toBeVisible()
+    await userEvent.keyboard("{Escape}")
+    await expect.element(question).not.toBeInTheDocument()
+    await expect.element(form.getByText(/^Not saved\. Say which goal/)).toBeVisible()
+    await expect.element(amount).toHaveValue("1,801")
+    await topIs(billCard)
+
+    await press("Save")
+    await userEvent.click(question.getByRole("button", { name: "Save", exact: true }))
+    await gone("Everyday card bill")
+    await expect.poll(message).toBe("Everyday card bill saved")
+    expect(await balance("Savings")).toBe(8_199_00)
+  })
+
   it("stores nothing before it is known what may be missing", async () => {
     await openSheet(() => {
       behind.server.on(moneyContracts.lateCharges, () => refuse("busy", "The app is busy."))
@@ -355,6 +399,32 @@ it("a bill that was still waiting goes out today, unless another day is chosen",
   await press("Save ₹8,000")
   await topIs("Nothing needs you")
   expect(await balance("Main bank")).toBe(42_000_00)
+})
+
+it("what is to be paid back asks once its day has come, and opens what is left of it", async () => {
+  const plan = itemRow("Pay Ravi back", {
+    ...({ entryKind: "move", label: "move" } as const),
+    ...{ accountId: idOf("Main bank"), toAccountId: idOf("Ravi"), amount: 3_000_00, since: 1 },
+    ...{ startsOn: "2026-12-24", rule: { repeats: "once" } },
+  })
+  await putBehind({
+    accounts: [accountRow("Main bank"), personRow("Ravi")],
+    balanceChecks: [
+      checkRow("Main bank", 50_000_00, { date: "2026-12-20" }),
+      checkRow("Ravi", -3_000_00, { date: "2026-12-20" }),
+    ],
+    items: [plan],
+  })
+  await show("Pay Ravi back was due yesterday")
+  await press("It has gone out")
+  await amountIs("₹3,000")
+  await press("Save ₹3,000")
+  await topIs("Nothing needs you")
+  expect(await balance("Ravi")).toBe(0)
+  expect(await behind.app.rows("transactions")).toMatchObject([
+    { date: "2026-12-24", amount: 3_000_00, note: "Pay Ravi back" },
+  ])
+  expect(await behind.app.rows("settlements")).toEqual([])
 })
 
 describe("a payment that nobody was asked about", () => {

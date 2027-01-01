@@ -1,9 +1,14 @@
 import type { EntryInput, MoneyLists, PayBillInput } from "@/modules/money/domain"
-import type { MoneySnapshot, SaveItemInput, SettleInput } from "@/modules/timeline/domain"
+import {
+  type MoneySnapshot,
+  type SaveItemInput,
+  seenChecks,
+  type SettleInput,
+} from "@/modules/timeline/domain"
 import { invariant } from "@/shared/invariant"
-import { type Draft, isAsExpected, toEntry } from "./draft"
+import { cardPaid, type Draft, isAsExpected, isPlanned, toEntry } from "./draft"
 import { askedOf } from "./offers"
-import { isPlanned, toItem } from "./planned"
+import { toItem } from "./planned"
 
 /** What goes to the server for a draft: an entry, by itself or with what it plans or pays. */
 export type Sending =
@@ -15,7 +20,10 @@ export type Sending =
 /** Only for a draft that nothing is missing from, and with every question answered. */
 export function sendingOf(draft: Draft, lists: MoneyLists, snapshot: MoneySnapshot): Sending {
   const { match, paysBill, answered } = askedOf(draft, snapshot)
-  const said = paysBill === undefined ? {} : { paysBill }
+  const said = {
+    ...(paysBill !== undefined && { paysBill }),
+    ...seenChecks(snapshot, toEntry(draft)),
+  }
   if (isPlanned(draft, snapshot.today)) {
     const item = toItem(draft, lists, snapshot.today)
     const { entry } = item
@@ -25,12 +33,13 @@ export function sendingOf(draft: Draft, lists: MoneyLists, snapshot: MoneySnapsh
   invariant(answered === null, "something that is not open any more")
   const entry = { ...toEntry(draft), ...said }
   if (match !== null) {
-    const expected = isAsExpected(draft) && { asExpected: true as const }
     const about = { itemId: match.id, date: match.due, result: "paid" } as const
-    return { as: "settle", input: { ...about, entry, ...expected } }
+    const isOpened = match.id === draft.openedFor?.itemId
+    const expected = isOpened && isAsExpected(draft) && { fills: match.id }
+    return { as: "settle", input: { ...about, entry: { ...entry, ...expected } } }
   }
   // An amount that was filled in is all that is left. One that was typed is what was paid.
-  const { paysOff } = draft
+  const paysOff = cardPaid(draft)
   return paysOff !== null && paysOff.statementDate === paysBill && typeof paysBill === "string"
     ? { as: "pay-bill", input: { cardId: paysOff.cardId, statementDate: paysBill, entry } }
     : { as: "entry", input: entry }

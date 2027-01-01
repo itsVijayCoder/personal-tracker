@@ -1,17 +1,17 @@
 "use client"
 
-import type { ReactNode } from "react"
 import type { Answer } from "@/client/use-answer"
 import { Amount } from "@/components/patterns/amount"
 import { Box } from "@/components/patterns/box"
-import { ListRow } from "@/components/patterns/list-row"
 import { Meter } from "@/components/patterns/meter"
 import { RowShapes } from "@/components/patterns/rows-loading"
 import { Section } from "@/components/patterns/section"
 import { usePreferences } from "@/components/preferences/preferences"
 import { TryAgain } from "@/components/patterns/try-again"
+import { useSheet } from "@/components/patterns/use-sheet"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
 import { plainDayText } from "@/components/text/day"
+import { Button } from "@/components/ui/button"
 import type { Home, MoneySnapshot } from "@/modules/timeline/domain"
 import type { Paise } from "@/shared/money"
 import {
@@ -22,6 +22,8 @@ import {
   nextBill,
   openBill,
 } from "../domain"
+import { Fact } from "./fact"
+import { MoveToLoanSheet } from "./later"
 
 const factsOf = (cardId: string, snapshot: MoneySnapshot | null) =>
   snapshot?.cards.find(({ accountId }) => accountId === cardId)
@@ -76,9 +78,33 @@ export const CardBill = (props: CardBillProps) => (
     <Box>
       <LimitUsed account={props.account} />
       <Bills {...props} />
+      <ToLoan card={props.account} />
     </Box>
   </Section>
 )
+
+/** For a balance that is paid back month by month from now on. */
+function ToLoan({ card }: { card: ListedAccount }) {
+  const sheet = useSheet<string>()
+  return (
+    <>
+      {card.balance < 0 && (
+        <div className="py-3">
+          <Button
+            variant="secondary"
+            size="wide"
+            onClick={() => {
+              sheet.show(card.id)
+            }}
+          >
+            Move to a loan
+          </Button>
+        </div>
+      )}
+      <MoveToLoanSheet sheet={sheet} />
+    </>
+  )
+}
 
 /** How much of the limit is used, for a card that has one. */
 function LimitUsed({ account: { limit, balance } }: { account: ListedAccount }) {
@@ -128,7 +154,3 @@ function Bills({ account, home, lists }: CardBillProps) {
     </>
   )
 }
-
-const Fact = ({ name, children }: { name: string; children: ReactNode }) => (
-  <ListRow isSlim tone="sum" title={name} value={children} />
-)

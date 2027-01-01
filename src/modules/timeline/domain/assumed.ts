@@ -1,7 +1,7 @@
 import type { DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 import type { Item } from "./item"
-import { countedIn, plannedUntil } from "./movements"
+import { plannedUntil, sidesIn } from "./movements"
 import { takenAsPaid } from "./open"
 import type { MoneySnapshot } from "./snapshot"
 
@@ -15,11 +15,11 @@ export interface AssumedPayment {
 
 /** What time has settled by today, the oldest first. A loan that is cleared takes nothing more. */
 export function assumedPayments(snapshot: MoneySnapshot): readonly AssumedPayment[] {
-  const counts = countedIn(snapshot)
+  const sides = sidesIn(snapshot)
   const taken = new Map(
     snapshot.items.map((state) => [
       state.item.id,
-      new Set(takenAsPaid(state, counts, snapshot.today)),
+      new Set(takenAsPaid(state, sides, snapshot.today)),
     ]),
   )
   return plannedUntil(snapshot, snapshot.today)

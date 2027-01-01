@@ -92,7 +92,7 @@ describe("the sentence before it is saved", () => {
       checksOf: (id: string) =>
         facts.accounts.filter(({ account }) => account.id === id).map(({ check }) => check),
     }
-    const after = { ...entryFrom(toEntry(one), one.editing, known), goalId: null }
+    const after = entryFrom(toEntry(one), one.editing, known)
     const change = { after, ...(one.editing && { before: one.editing }) }
     return withEntry(facts, change).accounts.map(({ balance }) => balance / 100)
   }

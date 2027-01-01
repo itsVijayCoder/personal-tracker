@@ -42,6 +42,9 @@ import { today } from "./random-world"
  *   be settled by the other, so later days may turn out higher and never lower (the same).
  * - Safe to spend from payday on, and the warning about one account after it: both look at the days
  *   up to payday only.
+ * - Money planned out of a loan after a day on which a payment to it was missed: a payment that had
+ *   found nothing to pay takes it then. It has to be typed with a past day, for a loan that owes
+ *   nothing, as the job settles each day the night after it and a look at the loan the others.
  * - A due day after the next statement day: there is none, as a bill ends on the first statement day
  *   that is not before it is due.
  */
@@ -101,8 +104,8 @@ function comparedDays(
 ): Path {
   const until = addDays(mornings.at(-1)?.date ?? today, -1)
   const said = saidOf(snapshot, until)
-  /** The most that waited on one evening so far. */
-  let waited = 0
+  /** The most that waited on each card so far, as each may have waited at another time. */
+  let waited = cards.map(() => 0)
   const path = [{ date: since, held: heldIn(snapshot) }]
   if (!mornings.some(({ date }) => date === addDays(since, 1))) {
     path.push({ date: since, held: withoutWaiting(heldIn(snapshot), household, since) })
@@ -123,7 +126,7 @@ function comparedDays(
     const waits = cards.map((id) => leftWaiting(household, id, { since, until, after }))
     const waiting = waits.reduce((sum, { most }) => sum + most, 0)
     if (waiting > 0) seen.waiting++
-    waited = Math.max(waited, waiting)
+    waited = waited.map((before, index) => Math.max(before, waits[index]?.most ?? 0))
     if (hasOnePayer(household) && waits.every(({ least, most }) => least === most)) {
       expect(line, about).toEqual(withRestsPaid(now, then, waits))
       path.push({ date: evening, held: now })
@@ -138,7 +141,9 @@ function comparedDays(
     }
     // A bill of the bank stays off it, also when savings have paid it with their next one: while it
     // waits the bank is still asked for it.
-    expect(line.balance, about).toBeGreaterThanOrEqual(now.balance - waited)
+    expect(line.balance, about).toBeGreaterThanOrEqual(
+      waited.reduce((left, rest) => left - rest, now.balance),
+    )
     if (waiting === 0 && counts(household.payers[1])) {
       expect(line.balance, about).toBe(now.balance)
     }

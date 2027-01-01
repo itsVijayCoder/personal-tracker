@@ -5,7 +5,7 @@ import { Amount } from "@/components/patterns/amount"
 import { AreaDot } from "@/components/patterns/area-dot"
 import { Box } from "@/components/patterns/box"
 import { GlanceTiles } from "@/components/patterns/glance-tile"
-import { ListRow, RowDay } from "@/components/patterns/list-row"
+import { ListRow } from "@/components/patterns/list-row"
 import { RowsLoading } from "@/components/patterns/rows-loading"
 import { Section } from "@/components/patterns/section"
 import { ShowMore } from "@/components/patterns/show-more"
@@ -14,8 +14,8 @@ import { Button } from "@/components/ui/button"
 import { Decisions } from "@/modules/decisions/ui"
 import type { DateKey } from "@/shared/date"
 import { type ComingRow, comingIn, type DayProjection, type Home, project } from "../domain"
+import { ComingLine } from "./coming-line"
 import { tiles } from "./tiles"
-import { dueWords } from "./words"
 
 /** Below the horizon. The days are worked out here, once for all that a finger may choose. */
 export function HomeLists({ home }: { home: Home | null }) {
@@ -71,7 +71,7 @@ function OnDay({ date, rows }: { date: DateKey; rows: readonly ComingRow[] }) {
         {rows.length === 0 ? (
           <p className="py-3 text-muted-foreground">Nothing planned.</p>
         ) : (
-          rows.map((row) => <Coming key={row.id} row={row} />)
+          rows.map((row) => <ComingLine key={row.id} row={row} href="/money/bills" />)
         )}
       </Box>
     </Section>
@@ -107,18 +107,5 @@ function ComingUp({ rows }: { rows: readonly ComingRow[] }) {
         href="/money/bills"
       />
     )
-  return <ShowMore items={rows}>{(row) => <Coming row={row} />}</ShowMore>
-}
-
-/** Something that will happen. Where it is changed is the page of all that repeats. */
-function Coming({ row: { date, name, amount, tone, waits } }: { row: ComingRow }) {
-  return (
-    <ListRow
-      lead={<RowDay date={date} />}
-      title={name}
-      {...(waits !== null && { note: dueWords[waits].waits })}
-      value={<Amount value={amount} tone={tone} sign={tone === "moved" ? "auto" : "always"} />}
-      href="/money/bills"
-    />
-  )
+  return <ShowMore items={rows}>{(row) => <ComingLine row={row} href="/money/bills" />}</ShowMore>
 }

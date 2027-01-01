@@ -2,14 +2,19 @@ import {
   type AccountInput,
   alwaysStays,
   behaviourOf,
+  type BudgetInput,
   type CategoryInput,
+  type CorrectGoalsInput,
+  type GoalInput,
   inOrder,
+  isSetAside,
   isUsedCategory,
   type ListedAccount,
   type ListedCategory,
   type MoneyLists,
   type PersonInput,
   type ReorderInput,
+  setAside,
   signedOpening,
   smallerOf,
   type TypeInput,
@@ -31,6 +36,15 @@ const withRow = <Row extends { id: string }>(rows: readonly Row[], row: Row): re
 
 const without = <Row extends { id: string }>(rows: readonly Row[], gone: string): readonly Row[] =>
   rows.filter(({ id }) => id !== gone)
+
+/** What is in no goal follows from the accounts and the goals. */
+const withFree = (lists: MoneyLists): MoneyLists => ({
+  ...lists,
+  setAside: setAside(
+    lists.goals.reduce((sum, { holds }) => sum + holds, 0),
+    { aside: lists.accounts.filter(({ behaviour }) => isSetAside(behaviour)) },
+  ),
+})
 
 const unknown = { since: null, earlier: [] }
 
@@ -67,10 +81,16 @@ export function withAccount(lists: MoneyLists, input: AccountInput): MoneyLists 
         ? null
         : { ...(before?.loan ?? unknown), rateBps: rateBps ?? null, paymentDay },
     payment:
-      payment === undefined || paidFromId === undefined ? null : { amount: payment, paidFromId },
+      payment === undefined || paidFromId === undefined
+        ? null
+        : {
+            ...{ amount: payment, paidFromId },
+            // It starts again only for something that is owed.
+            stopped: before?.payment?.stopped === true && before.balance >= 0,
+          },
   }
   const accounts = withRow(lists.accounts, account)
-  return { ...lists, accounts, ...usualIn(accounts, lists) }
+  return withFree({ ...lists, accounts, ...usualIn(accounts, lists) })
 }
 
 export function withoutAccount(
@@ -81,12 +101,12 @@ export function withoutAccount(
   const account = accounts.find((one) => one.id === id)
   if (account === undefined) return lists
   const closed = { ...account, version: account.version + 1, closed: true, stops: [] }
-  return {
+  return withFree({
     ...lists,
     accounts: account.used ? withRow(accounts, closed) : without(accounts, id),
     payAccountId: payAccountId === id ? insteadId : payAccountId,
     incomeAccountId: incomeAccountId === id ? insteadId : incomeAccountId,
-  }
+  })
 }
 
 export const withAccountAgain = (lists: MoneyLists, { id }: Seen): MoneyLists => ({
@@ -134,7 +154,7 @@ function apart(categories: readonly ListedCategory[], kind: ListedCategory["kind
 
 /** A new one stands in front of "Other". */
 export function withCategory(lists: MoneyLists, input: CategoryInput): MoneyLists {
-  const { id, version, kind, name, icon, smaller } = input
+  const { id, version, kind, name, icon, budget, smaller } = input
   const all = lists.categories
   const before = all.find((one) => one.id === id)
   const inside = smallerOf(all, id)
@@ -146,6 +166,7 @@ export function withCategory(lists: MoneyLists, input: CategoryInput): MoneyList
     kind,
     name,
     icon,
+    budget,
     uses: gone.reduce((sum, { uses }) => sum + uses, before?.uses ?? 0),
   }
   const [mains, others] = apart(
@@ -162,12 +183,52 @@ export function withCategory(lists: MoneyLists, input: CategoryInput): MoneyList
       ...others,
       ...smaller.map((one) => {
         const known = inside.find((other) => other.id === one.id)
-        const fixed = { kind, parentId: id, icon: null, hidden: false, starter: null }
+        const fixed = { kind, parentId: id, icon: null, hidden: false, starter: null, budget: null }
         return { uses: 0, ...known, ...fixed, ...one, version: (known?.version ?? 0) + 1 }
       }),
     ],
   }
 }
+
+export function withGoal(lists: MoneyLists, input: GoalInput): MoneyLists {
+  const { id, version, name, target, monthly, opening = 0 } = input
+  const before = lists.goals.find((one) => one.id === id)
+  const goal = {
+    ...(before ?? { holds: opening, short: 0, ended: false, used: false }),
+    ...{ id, version: version + 1, name, target, monthly },
+  }
+  return withFree({ ...lists, goals: withRow(lists.goals, goal) })
+}
+
+export function withoutGoal(lists: MoneyLists, { id }: Seen): MoneyLists {
+  const goals = lists.goals.flatMap((goal) => {
+    if (goal.id !== id) return [goal]
+    return goal.used
+      ? [{ ...goal, version: goal.version + 1, holds: 0, short: 0, ended: true }]
+      : []
+  })
+  return withFree({ ...lists, goals })
+}
+
+export const withGoalsHeld = (lists: MoneyLists, { goals }: CorrectGoalsInput): MoneyLists =>
+  withFree({
+    ...lists,
+    goals: lists.goals.map((goal) => {
+      const now = goals.find(({ goalId }) => goalId === goal.id)?.now
+      return now === undefined ? goal : { ...goal, holds: now, short: 0, used: true }
+    }),
+  })
+
+export const withBudgets = (lists: MoneyLists, { month, categories }: BudgetInput): MoneyLists => ({
+  ...lists,
+  monthlyBudget: month === null ? lists.monthlyBudget : month.now,
+  categories: lists.categories.map((one) => {
+    const change = categories.find(({ id }) => id === one.id)
+    return change === undefined || change.now === one.budget
+      ? one
+      : { ...one, version: one.version + 1, budget: change.now }
+  }),
+})
 
 export function withoutCategory(lists: MoneyLists, { id }: Seen): MoneyLists {
   const { categories } = lists

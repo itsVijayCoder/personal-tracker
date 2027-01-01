@@ -15,13 +15,16 @@ import type {
   EntryFilter,
   EntryPlace,
   EntrySum,
+  GoalSum,
   MonthEntry,
   OftenBought,
   Span,
   SearchWord,
   StoredAccount,
   StoredCheck,
+  StoredCorrection,
   StoredEntry,
+  StoredGoal,
   StoredStatement,
   StoredWords,
 } from "../domain"
@@ -54,10 +57,23 @@ export interface StoredLists {
   settlements: StoredSettlement[]
   /** The payments that the app took for made, for the dates of items since `settledDays`. */
   assumed: StoredEntry[]
+  /**
+   * The entries that move what is open with somebody, up to today: all that were stored since the
+   * oldest plan that goes on, or that another one began before when it ended. None without a plan.
+   */
+  payments: StoredEntry[]
   /** The last weeks of each item in which its use was counted. */
   uses: StoredUse[]
   /** The expenses of today that paid no item. */
   spentToday: StoredEntry[]
+  /** Active and ended, in the order in which they were added. */
+  goals: StoredGoal[]
+  /** What their entries come to, up to today. */
+  goalSums: GoalSum[]
+  /** What the corrections of each come to. */
+  goalsCorrected: { goalId: string; amount: Paise }[]
+  /** The goals that an entry, an item or a correction points to. */
+  usedGoalIds: string[]
   /** What corrections have taught, the oldest first. */
   words: StoredWords[]
   settings: StoredSettings
@@ -179,7 +195,7 @@ interface StoredAccountPast extends Pick<StoredHistory, "stored" | "checks" | "l
   entries: number
 }
 
-/** What a category came to, by month, kind and part. */
+/** What a category came to, by month, kind, part and item. */
 interface StoredCategoryPast {
   /** The main category, or null when it is not there. */
   categoryId: string | null
@@ -189,6 +205,7 @@ interface StoredCategoryPast {
     due: DateKey | null
     kind: StoredEntry["kind"]
     categoryId: string
+    itemId: string | null
     amount: Paise
     entries: number
   }[]
@@ -230,11 +247,6 @@ export interface MoneyReader {
   statementsAbout: (accountId: string) => Promise<StoredStatement[]>
   /** The bill that an assumed payment was for, however old, with what went to its card since. */
   billPaidBy: (assumed: StoredEntry) => Promise<PaidBill | null>
-  /** The look at an account before this one, with what came after it. Null when it was the first. */
-  lookBefore: (
-    check: Pick<StoredCheck, "id" | "accountId">,
-    today: DateKey,
-  ) => Promise<(Pick<StoredLists, "sums" | "loanEntries"> & { check: StoredCheck }) | null>
   /** Which entries are in some categories. There can be thousands. */
   entriesIn: (categoryIds: readonly string[]) => Promise<{ id: string; categoryId: string }[]>
   /** Expenses that a category still offers and one of your accounts paid, the newest first. */
@@ -272,6 +284,8 @@ export interface MoneyRows {
   items: StoredItem
   transactions: StoredEntry
   settlements: StoredSettlement
+  goals: StoredGoal
+  goalCorrections: StoredCorrection
   usage: StoredUse
   settings: StoredSettings
 }

@@ -90,10 +90,14 @@
   --part-2: light-dark(#476384, #93a9c4);
   --part-3: light-dark(#7f97ae, #5d7288);
   --part-4: light-dark(#1f5eff, #6b9bff);
+  --part-5: light-dark(#4b5f9e, #93a1dc);
+  --part-6: light-dark(#4a90d9, #3b6fae);
   --on-part-1: light-dark(#ffffff, #0b0f13);
   --on-part-2: light-dark(#ffffff, #0b0f13);
   --on-part-3: light-dark(#0b0f13, #ffffff);
   --on-part-4: light-dark(#ffffff, #0b0f13);
+  --on-part-5: light-dark(#ffffff, #0b0f13);
+  --on-part-6: light-dark(#0b0f13, #ffffff);
 
   /* A box has a faint shadow by day and a faint edge by night. Otherwise only what floats has one. */
   --box-shadow:

@@ -23,13 +23,15 @@ interface MonthBarsProps {
   months: readonly MonthBar[]
   value: string
   onChange: (key: string) => void
+  /** An amount that stands across all months, with its name. */
+  guide?: { amount: Paise; label: string } | undefined
 }
 
 const above = 34
 const least = 2
 
 /** One amount for each month. A month is chosen by a press or with the arrow keys. */
-export function MonthBars({ title, months, value, onChange }: MonthBarsProps) {
+export function MonthBars({ title, months, value, onChange, guide }: MonthBarsProps) {
   const plot = useRef<HTMLDivElement>(null)
   const room = useRoom(plot)
   const write = useWriteAmount()
@@ -37,7 +39,7 @@ export function MonthBars({ title, months, value, onChange }: MonthBarsProps) {
   const foot = room?.height ?? 0
   const top = heightsBetween(
     // A bar rises from the foot, so more that came back than went out leaves the others as they are.
-    months.map((month) => Math.max(0, month.value ?? 0)),
+    [guide?.amount ?? 0, ...months.map((month) => month.value ?? 0)].map((one) => Math.max(0, one)),
     { foot, top: above },
   )
   return (
@@ -64,6 +66,24 @@ export function MonthBars({ title, months, value, onChange }: MonthBarsProps) {
                   className="fill-money opacity-42 data-on:opacity-100"
                 />
               ),
+            )}
+            {guide && (
+              <g data-slot="guide">
+                <line
+                  x2={room.width}
+                  y1={top(guide.amount)}
+                  y2={top(guide.amount)}
+                  className="stroke-muted-foreground stroke-[1.5px] [stroke-dasharray:6_4]"
+                />
+                <text
+                  x={room.width}
+                  y={top(guide.amount) - 6}
+                  textAnchor="end"
+                  className="fill-muted-foreground stroke-card stroke-4 text-xs [paint-order:stroke] [stroke-linejoin:round]"
+                >
+                  {guide.label}
+                </text>
+              </g>
             )}
           </svg>
         )}

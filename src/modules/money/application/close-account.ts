@@ -4,6 +4,7 @@ import { AppError } from "@/shared/errors"
 import type { UseCase } from "@/shared/use-case"
 import {
   type EntrySaved,
+  type FromGoal,
   isAboutChoice,
   isToSpend,
   nameKey,
@@ -11,9 +12,12 @@ import {
   type StoredAccount,
   type StoredStatement,
 } from "../domain"
-import { settlementSteps } from "./after"
+import { settlementSteps, storedAfter } from "./after"
+import { refuseOnClosedOf } from "./closed"
+import { askGoalsOf } from "./goals"
 import { toLists } from "./listed"
 import { endPayment, goOn, paymentsOf, resumePayment } from "./loan-payment"
+import { endPlan, plansOnClosed } from "./plans"
 import type { MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
 import { seen } from "./rows"
 
@@ -60,8 +64,11 @@ export const makeCloseAccount =
     commit,
   }: Pick<MoneyPorts, "commit"> & {
     money: Pick<MoneyReader, "lists" | "statementsAbout">
-  }): UseCase<Seen & { insteadId: string | null }, { changeId: string | null; deleted: boolean }> =>
-  async ({ id, version, insteadId }, context) => {
+  }): UseCase<
+    Seen & { insteadId: string | null; fromGoals?: readonly FromGoal[] | undefined },
+    { changeId: string | null; deleted: boolean }
+  > =>
+  async ({ id, version, insteadId, fromGoals: from }, context) => {
     const { today, now } = context
     const stored = await money.lists(today)
     const before = seen(stored.accounts, { id, version })
@@ -106,11 +113,16 @@ export const makeCloseAccount =
       for (const item of paymentsOf(stored, id).filter(({ status }) => status === "active")) {
         changes.push(endPayment(stored, item, today))
       }
+      const then = storedAfter(stored, changes, today)
+      changes.push(...plansOnClosed(then).map((row) => endPlan(row, context)))
     } else {
       changes.push(...removeAll(stored, before, await money.statementsAbout(id)))
     }
+    // One that is deleted takes with it what it was added with.
+    const kept = askGoalsOf(stored, changes, { today, from })
     const about = { label: account.name, undo: true }
-    return { ...(await commit.commit(changes, about, context)), deleted: !account.used }
+    const { changeId } = await commit.commit([...changes, ...kept.changes], about, context)
+    return { changeId, deleted: !account.used }
   }
 
 interface Together {
@@ -134,11 +146,6 @@ function reopen(
   }
 
   const [payment, ...earlier] = paymentsOf(stored, before.id)
-  const payerId = payment?.accountId ?? before.paidFromId
-  const payer = stored.accounts.find(({ id }) => id === payerId)
-  if (payer !== undefined && !isOpen(payer)) {
-    throw new AppError("rule", `${payer.name} pays it and is closed. Show that one first.`)
-  }
   return [
     { op: "update", table: "accounts", before, after: { ...before, closedAt: null } },
     ...(payment === undefined
@@ -157,15 +164,22 @@ const openedBy = (changes: readonly Change<MoneyRows>[]): ReadonlySet<string> =>
 
 /**
  * Opens the closed accounts that are no longer at zero once some changes are stored, and says which
- * they were. A loan that somebody brought back before takes up the payment of which a date is open
- * again.
+ * they were. A loan that is open takes up the payment of which a date is open again. If its last one
+ * was stopped, it goes on like that of a closed loan, as what it was stopped for has not happened:
+ * also when any other correction has the loan owe more. What the loan gives anew starts nothing.
  */
 export function reopenLeftOver(
   stored: StoredLists,
   {
     changes,
     balances,
-  }: { changes: readonly Change<MoneyRows>[]; balances: EntrySaved["balances"] },
+    owesMore = () => false,
+  }: {
+    changes: readonly Change<MoneyRows>[]
+    balances: EntrySaved["balances"]
+    /** Whether a loan owes more than before, as something was not what it seemed to be. */
+    owesMore?: (loanId: string) => boolean
+  },
   today: DateKey,
 ): { changes: Change<MoneyRows>[]; reopened: string[] } {
   const opened = openedBy(changes)
@@ -177,13 +191,18 @@ export function reopenLeftOver(
     ),
     stored.accounts.filter(({ closedAt }) => closedAt === null),
   ]
-  const back = others
-    .flatMap(({ id }) => paymentsOf(stored, id))
-    .filter(({ id, status }) => status === "ended" && opened.has(id))
+  const back = others.flatMap(({ id }) => {
+    const [last, ...earlier] = paymentsOf(stored, id)
+    if (last === undefined) return []
+    const waiting = [last, ...earlier].filter((one) => one.status === "ended" && opened.has(one.id))
+    return last.status === "ended" && (waiting.length > 0 || owesMore(id))
+      ? resumePayment(stored, [last, ...earlier], { today, opened })
+      : waiting.map(goOn)
+  })
   return {
     changes: [
       ...closed.flatMap((row) => reopen(stored, row, today, { back: closed, opened })),
-      ...back.map(goOn),
+      ...back,
     ],
     reopened: closed.map(({ name }) => name),
   }
@@ -197,5 +216,6 @@ export const makeReopenAccount =
     const before = seen(stored.accounts, given)
     if (before.closedAt === null) return { changeId: null }
     const changes = reopen(stored, before, context.today)
+    refuseOnClosedOf(stored, changes, context.today)
     return commit.commit(changes, { label: before.name, undo: true }, context)
   }

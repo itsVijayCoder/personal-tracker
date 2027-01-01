@@ -24,7 +24,20 @@ export {
   behaviours,
 } from "./behaviours"
 export { type BillAhead, billsAhead } from "./bills-ahead"
-export { budgetTone, leftOfBudget, suggestedBudget } from "./budget"
+export {
+  budgetAmount,
+  type BudgetInput,
+  budgetInput,
+  type BudgetLine,
+  budgetLines,
+  type BudgetOffer,
+  budgetsToOffer,
+  budgetTone,
+  budgetWarmth,
+  leftOfBudget,
+  mayHaveBudget,
+  suggestedBudget,
+} from "./budget"
 export {
   billAtStart,
   type BillDays,
@@ -40,6 +53,7 @@ export {
   billOfDay,
   billsAsked,
   isDoubtful,
+  isLeftOpen,
   keepsAnswer,
 } from "./bill-question"
 export {
@@ -66,7 +80,12 @@ export {
   withoutSpending,
 } from "./card-facts"
 export { type AnsweredRow, type CheckInput, checkInput } from "./check-input"
-export { type BillInput, type PayBillInput, type StatementInput } from "./bill-input"
+export {
+  type BillInput,
+  type PayBillInput,
+  type ReopenBillInput,
+  type StatementInput,
+} from "./bill-input"
 export type { Loan } from "./account"
 export { changeOf, type Effect, effect } from "./effect"
 export type { Entry, EntryKind, SeenEntry } from "./entry"
@@ -87,15 +106,32 @@ export {
 } from "./entry-page"
 export { digitsOf, isFound, searchFor, type SearchWord } from "./entry-search"
 export { interestAddedUpTo } from "./interest"
-export { followLoan, leastOwed, type LoanMove } from "./loan-ahead"
+export { followLoan, loanHolds, type LoanMove, loanPayment, mostTaken } from "./loan-ahead"
 export { amountAdvice, amountInput, amountLimits, zeroOrMore } from "./limits"
-export { type LoanState, type Payoff, payoff, payoffTogether } from "./loans"
+export {
+  type MoveToLoanInput,
+  type EndLoanPaymentInput,
+  endLoanPaymentInput,
+  moveToLoanInput,
+  type SaveLoanPlanInput,
+  saveLoanPlanInput,
+} from "./loan-input"
+export {
+  inPayoffOrder,
+  isOwed,
+  type LoanState,
+  mostMonths,
+  type Payoff,
+  payoff,
+  payoffTogether,
+} from "./loans"
 export { type EntryFound, type EntrySaved, type LateCharge, moneyContracts } from "./contracts"
 export {
   type AccountDetails,
   type AccountFormField,
   type AccountInput,
   accountInput,
+  type SaveAccountInput,
   accountProblems,
   canPay,
   fieldsOf,
@@ -108,12 +144,57 @@ export {
   type EntryInput,
   entryFrom,
   entryInput,
+  filledEntry,
+  isEnough,
+  mayBeSent,
+  notEnough,
+  type SaveEntryInput,
   entryProblems,
   isHidden,
   isStoredAs,
+  movesAlike,
   paysTheSame,
+  personSince,
 } from "./entry-input"
-export { personCalled, type PersonInput, personInput } from "./person-input"
+export {
+  answers,
+  asideChange,
+  type FromGoal,
+  type Goal,
+  type GoalFacts,
+  type GoalsKept,
+  type GoalsQuestion,
+  type GoalSum,
+  type Held,
+  heldIn,
+  inOneYear,
+  isSetAside,
+  keepGoals,
+  leftToSave,
+  mayHaveGoal,
+  monthsToGoal,
+  type SetAside,
+  setAside,
+  setAsideFor,
+  touchesAside,
+} from "./goals"
+export {
+  asksGoals,
+  type CorrectGoalsInput,
+  type GoalInput,
+  goalInput,
+  goalProblems,
+  moreThanFree,
+  questionAsked,
+  questionIn,
+} from "./goal-input"
+export {
+  personCalled,
+  type PersonInput,
+  personInput,
+  type SettlePersonInput,
+  settlePersonInput,
+} from "./person-input"
 export { inOrder, type ReorderInput } from "./reorder-input"
 export { type TypeInput, typeInput, typeProblems, usesOfType } from "./type-input"
 export {
@@ -122,6 +203,7 @@ export {
   isToSpend,
   type Obstacle,
   obstacleText,
+  onClosedText,
   whatStopsClosing,
 } from "./closing"
 export {
@@ -137,12 +219,13 @@ export {
 } from "./category-input"
 export { nextOn } from "./month-day"
 export { daysLate } from "./next-bill"
-export { mayBeUsual, usualIn } from "./usual"
+export { isBetweenLoans, mayBeUsual, usualIn } from "./usual"
 export { type OftenBought, oftenDays, oftenIn } from "./often-bought"
 export type {
   LearnedWords,
   ListedAccount,
   ListedCategory,
+  ListedGoal,
   ListedPerson,
   ListedType,
   LoanPayment,
@@ -153,12 +236,19 @@ export { type ListIcon, listIcons } from "./icons"
 export { type AccountColour, accountColours } from "./colours"
 export { type MoneyMonth, moneyMonth, monthNamed, type MonthStart } from "./money-month"
 export { balancesBack, balancesByDay, loanBalances, type Span, stepsIn } from "./history"
-export { addUpMonth, type MonthEntry, type MonthTotals, usualDay } from "./month-totals"
+export {
+  addUpMonth,
+  largestBill,
+  type MonthEntry,
+  type MonthTotals,
+  usualDay,
+} from "./month-totals"
 export {
   type AccountView,
   type CategoryMonth,
   type CategoryView,
   type HistoryMonth,
+  isWholeMonth,
   manyEntries,
   type MoneyHistory,
   type categoryAsked,
@@ -167,7 +257,14 @@ export {
   mostBiggest,
 } from "./months"
 export { differenceOf, haveIn, oweIn, overTime, type Wealth, wealthIn } from "./wealth"
-export { againstLastMonth, howPaid, type MonthDay, monthDays } from "./month-view"
+export {
+  againstLastMonth,
+  howPaid,
+  type IncomePart,
+  type MonthDay,
+  monthDays,
+  whereItGoes,
+} from "./month-view"
 export { startLists } from "./start-lists"
 export type {
   AccountType,
@@ -175,7 +272,9 @@ export type {
   StarterKey,
   StoredAccount,
   StoredCheck,
+  StoredCorrection,
   StoredEntry,
+  StoredGoal,
   StoredStatement,
   StoredWords,
 } from "./stored"

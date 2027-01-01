@@ -7,14 +7,17 @@ import { newId } from "../../src/shared/id"
 import { runJob } from "../card-bills/play"
 import {
   accountRow,
+  billRow,
   cardRow,
   checkRow,
   entryRow,
+  idOf,
   itemRow,
   startCategories,
   startTypes,
   typeOf,
 } from "../fixtures/lists"
+import { everyPageOpens } from "../helpers/every-page"
 import { type MoneyApp, openMoney } from "../memory/money-app"
 import type { Start } from "../memory/world"
 import { cases, time } from "../properties/check-rows"
@@ -35,14 +38,18 @@ import { momentOf, today } from "./random-world"
  */
 
 const answers = ["this bill", "the earlier one", "not for the bill", "skipped"] as const
+type Answer = (typeof answers)[number]
 interface Manner {
-  answer: (typeof answers)[number]
+  answer: Answer
+  /** What is said of the first payment, of the second and so on, where they differ. */
+  each?: readonly Answer[]
   /** Once the bill in whose time it is was due, so that the job has taken all of it. */
   isLate: boolean
   /** What somebody says of the day of the payment: that it was the planned one, or this one. */
   onItsDay: boolean
 }
 
+const some = fc.integer({ min: 1, max: 40 }).map((hundreds) => hundreds * 100_00)
 const total = (all: readonly number[]) => all.reduce((sum, one) => sum + one, 0)
 const until = addDays(today, 135)
 const inHand = (snapshot: MoneySnapshot) => holdsIn(snapshot, bank) + holdsIn(snapshot, cash)
@@ -159,7 +166,9 @@ async function live(start: Start, now: number, manner: Manner) {
         return (answerOn.get(key) ?? date) <= date
       })
       if (next === undefined) break
-      given.push(await give(app, next, manner))
+      const answer = manner.each?.[given.length] ?? manner.answer
+      given.push(await give(app, next, { ...manner, answer }))
+      await everyPageOpens(app)
     }
     if (given.length > before) await runJob(app)
   }
@@ -194,6 +203,67 @@ function morningsOf({ accounts = [], items = [] }: Start): DateKey[] {
   }
   return [...days].filter((day) => day > today && day <= until).toSorted()
 }
+
+/**
+ * A card whose older bill was just taken as paid, perhaps from another account than pays the card now.
+ * So every payment to it in the days after is asked about.
+ */
+const justTaken: fc.Arbitrary<Start> = fc
+  .record({
+    ...{ older: some, dueDay: fc.integer({ min: 14, max: 23 }) },
+    // Before the newer statement and after it.
+    bought: fc.array(fc.record({ amount: some, on: fc.integer({ min: 9, max: 25 }) }), {
+      ...{ minLength: 1, maxLength: 3 },
+    }),
+    madeFor: fc.constantFrom("Savings", "Savings", "Cash", "Main bank"),
+    payer: fc.constantFrom("Main bank", "Main bank", "Savings", "Cash"),
+    planned: fc.array(
+      fc.record({
+        from: fc.constantFrom("Main bank", "Main bank", "Cash", "Savings"),
+        ...{ amount: some, ahead: fc.integer({ min: 0, max: 45 }) },
+      }),
+      { minLength: 1, maxLength: 3 },
+    ),
+  })
+  .map(({ older, bought, dueDay, madeFor, payer, planned }) => {
+    const [statementDate, dueDate] = [
+      addMonths("2026-11-01", 0, dueDay + 1),
+      addMonths("2026-12-01", 0, dueDay),
+    ]
+    const [opened, checkedAt] = ["2026-12-01", 1] as const
+    return {
+      accountTypes: startTypes,
+      accounts: [
+        accountRow("Main bank"),
+        accountRow("Cash", { typeId: typeOf("Cash").id }),
+        accountRow("Savings", { typeId: typeOf("Savings").id }),
+        cardRow("Everyday card", { statementDay: dueDay + 1, dueDay, paidFromId: idOf(payer) }),
+      ],
+      balanceChecks: [
+        checkRow("Main bank", 90_000_00, { date: opened, checkedAt }),
+        checkRow("Cash", 90_000_00, { date: opened, checkedAt }),
+        checkRow("Savings", 90_000_00, { date: opened, checkedAt }),
+        checkRow("Everyday card", -older, { date: "2026-11-10", checkedAt }),
+      ],
+      cardStatements: [
+        billRow("Everyday card", {
+          ...{ statementDate, dueDate, endsOn: addDays(dueDate, 1), paidFromId: idOf(madeFor) },
+          ...{ amount: 0, confirmed: false },
+        }),
+      ],
+      transactions: bought.map(({ amount, on }, index) =>
+        entryRow(`Shoes ${String(index)}`, {
+          ...{ accountId: cards[0], amount, date: addMonths("2026-12-01", 0, on) },
+        }),
+      ),
+      items: planned.map(({ from, amount, ahead }, index) =>
+        itemRow(`Payment ${String(index)}`, {
+          ...{ entryKind: "move", label: "move", accountId: idOf(from), toAccountId: cards[0] },
+          ...{ amount, startsOn: addDays(today, ahead), rule: { repeats: "once" } },
+        }),
+      ),
+    }
+  })
 
 describe("a payment to a card that is asked about", () => {
   // The bank holds ₹2,500 once ₹2,000 was taken for December. ₹3,000 is owed since, and ₹1,000 of it
@@ -273,7 +343,7 @@ describe("a payment to a card that is asked about", () => {
     }
   })
 
-  it.for(answers)(
+  it.for([...answers, "any of them"] as const)(
     "ends with no less than was said after the answer %s",
     time,
     async (answer, { annotate }) => {
@@ -281,19 +351,30 @@ describe("a payment to a card that is asked about", () => {
       const settled = anyHousehold.filter(({ world }) =>
         world.plans.every(({ is }) => is !== "waits"),
       )
+      const any = settled.map(({ world, start }) => ({ start, now: momentOf(world) }))
+      const starts = fc.oneof(
+        { weight: 2, arbitrary: any },
+        { weight: 1, arbitrary: justTaken.map((start) => ({ start, now })) },
+      )
       const seen: Partial<Record<string, number>> = {}
       const count = (what: string) => (seen[what] = (seen[what] ?? 0) + 1)
       const manner: fc.Arbitrary<Manner> = fc.record({
-        ...{ answer: fc.constant(answer), isLate: fc.boolean(), onItsDay: fc.boolean() },
+        ...{ isLate: fc.boolean(), onItsDay: fc.boolean() },
+        ...(answer === "any of them"
+          ? {
+              answer: fc.constantFrom(...answers),
+              each: fc.array(fc.constantFrom(...answers), { maxLength: 6, size: "max" }),
+            }
+          : { answer: fc.constant(answer) }),
       })
       await fc.assert(
-        fc.property(settled, manner, async ({ world, start }, how) => {
-          const { said, held, given } = await live(start, momentOf(world), how)
+        fc.property(starts, manner, async ({ start, now }, how) => {
+          const { said, held, given } = await live(start, now, how)
           for (const { answer } of given) count(answer)
           if (held < said) count(`less after ${how.answer}`)
           const known = total(given.map(({ credit, notBack }) => credit + notBack))
           expect(held, JSON.stringify(given)).toBeGreaterThanOrEqual(said - known)
-          if (how.answer === "skipped") expect(held).toBeGreaterThanOrEqual(said)
+          if (answer === "skipped") expect(held).toBeGreaterThanOrEqual(said)
         }),
         { numRuns: Math.ceil(cases / 20 / answers.length) },
       )

@@ -12,7 +12,6 @@ import {
   isNotNull,
   isNull,
   lte,
-  ne,
   not,
   notInArray,
   or,
@@ -32,6 +31,8 @@ import {
   cardStatements,
   categories,
   categoryWords,
+  goalCorrections,
+  goals,
   items,
   settlements,
   transactions,
@@ -48,6 +49,7 @@ import {
   type EntryPlace,
   daysLate,
   endOfRow,
+  type GoalSum,
   lastBills,
   manyEntries,
   manyUses,
@@ -152,6 +154,58 @@ const usesOfItem = rowsOf(
     ORDER BY used.week_of DESC LIMIT ${weeksOfUse}
   ) AS one`,
 )
+
+const listOf = <T>(json: string) => JSON.parse(json) as T[]
+/**
+ * What moved what is open with somebody since the oldest plan that goes on. One that ended after that
+ * plan began took its share of the payments before, so these are needed from its own beginning on.
+ */
+const ofPlans = {
+  payments: rowsOf(
+    transactions,
+    sql`${transactions} AS one WHERE one.date <= ${today} AND one.person_since > (
+      WITH RECURSIVE oldest(at) AS (
+        SELECT min(plan.since) FROM ${items} AS plan WHERE plan.status = 'active'
+        UNION
+        SELECT over.since FROM oldest INNER JOIN ${items} AS over
+          ON over.status = 'ended' AND over.since < oldest.at AND over.until > oldest.at
+      )
+      SELECT min(at) FROM oldest
+    )`,
+  ),
+}
+/** Everything about goals, in the values of another row. */
+const ofGoals = {
+  goals: rowsOf(goals, sql`${goals} AS one`),
+  /** Entries of one kind between the same accounts are one row, so that `effect` can finish it. */
+  goalSums: sql`(
+    SELECT json_group_array(json_array(goal_id, kind, account_id, to_account_id, total)) FROM (
+      SELECT put.goal_id, put.kind, put.account_id, put.to_account_id, sum(put.amount) AS total
+      FROM ${transactions} AS put WHERE put.goal_id IS NOT NULL AND put.date <= ${today}
+      GROUP BY put.goal_id, put.kind, put.account_id, put.to_account_id
+    )
+  )`.mapWith((json: string) =>
+    listOf<[string, GoalSum["kind"], string, string | null, number]>(json).map(
+      ([goalId, kind, accountId, toAccountId, amount]): GoalSum => ({
+        ...{ goalId, kind, accountId, toAccountId, amount },
+      }),
+    ),
+  ),
+  goalsCorrected: sql`(
+    SELECT json_group_array(json_array(goal_id, total)) FROM (
+      SELECT one.goal_id, sum(one.amount) AS total FROM ${goalCorrections} AS one GROUP BY one.goal_id
+    )
+  )`.mapWith((json: string) =>
+    listOf<[string, number]>(json).map(([goalId, amount]) => ({ goalId, amount })),
+  ),
+  /** Those that something points to. */
+  usedGoalIds: sql`(
+    SELECT json_group_array(own.id) FROM ${goals} AS own
+    WHERE EXISTS (SELECT 1 FROM ${transactions} AS one WHERE one.goal_id = own.id)
+      OR EXISTS (SELECT 1 FROM ${items} AS one WHERE one.goal_id = own.id)
+      OR EXISTS (SELECT 1 FROM ${goalCorrections} AS one WHERE one.goal_id = own.id)
+  )`.mapWith((json: string) => listOf<string>(json)),
+}
 
 /** How far from a statement a charge can be that it left for the next one, as in `movedPast`. */
 const beforeStatement = sql.raw(`'-${String(daysLate)} days'`)
@@ -387,8 +441,9 @@ const listReads = (database: Database) => {
           sql`+${transactions.itemId} IS NULL`,
         ),
       ),
-    // The one row of settings brings what was asked for, so that it is no statement of its own.
-    database.select({ settings, ...askedRows }).from(settings),
+    // The one row of settings brings the goals, what was paid back and what was asked for, so that
+    // these are no statements of their own.
+    database.select({ settings, ...askedRows, ...ofGoals, ...ofPlans }).from(settings),
   ] as const
 }
 
@@ -429,8 +484,8 @@ const cameOutside = and(
 
 const monthReads = (database: Database) => {
   const { id, holder, behaviour } = accounts
-  const itemId = sql<string | null>`max(${transactions.itemId})`
-  const rest = { categoryId: transactions.categoryId, itemId, ...addedUp }
+  const { categoryId, itemId } = transactions
+  const rest = { categoryId, itemId, ...addedUp }
   // The month before is only compared as a whole.
   const day = sql<DateKey>`CASE ${spanPlace} WHEN 0 THEN coalesce(${dueDate}, ${transactions.date})
     ELSE ${spanStart} END`
@@ -441,7 +496,7 @@ const monthReads = (database: Database) => {
         .from(spans)
         .crossJoin(transactions)
         .where(inSpan(transactions.date))
-        .groupBy(sql`1, 2, 4, 5, 6, ${transactions.itemId} IS NULL`),
+        .groupBy(sql`1, 2, 3, 4, 5, 6`),
       database
         .select({ date: sql<DateKey>`${settlements.date}`.as("date"), ...rest })
         .from(items)
@@ -636,6 +691,7 @@ const categoryPastReads = (database: Database) => {
   const rest = {
     kind: transactions.kind,
     categoryId: sql<string>`${transactions.categoryId}`.as("part"),
+    itemId: transactions.itemId,
     amount: addedUp.amount,
     entries: sql<number>`count(*)`.as("entries"),
   }
@@ -658,7 +714,7 @@ const categoryPastReads = (database: Database) => {
             inSpan(transactions.date),
           ),
         )
-        .groupBy(sql`1, 2, 3, 4`),
+        .groupBy(sql`1, 2, 3, 4, 5`),
       database
         .select({
           place: sql<number | null>`NULL`.as("place"),
@@ -675,13 +731,17 @@ const categoryPastReads = (database: Database) => {
   ] as const
 }
 
-/** The entries of a category that count on some days: a salary that came, on the day it was due. */
-function ofCategory(
-  database: Database,
-  main: string,
-  days: { from: DateKey; to: DateKey; today: DateKey } | null,
-  isWanted?: SQL,
-) {
+/** The day that an entry counts on: that of a salary is the one it was due on. */
+const countedOn = sql`coalesce(${dueDate}, ${transactions.date})`
+type Days = { from: DateKey; to: DateKey; today: DateKey } | null
+/** What is there by today, and counts on one of these days. */
+const isWithin = (date: SQL, days: Days) =>
+  days === null
+    ? undefined
+    : and(between(date, days.from, days.to), lte(transactions.date, days.today))
+
+/** The entries of a category that count on some days. */
+function ofCategory(database: Database, main: string, days: Days, isWanted?: SQL) {
   // The name keeps the order from meaning the id of the category.
   const entry = {
     ...getTableColumns(transactions),
@@ -697,16 +757,11 @@ function ofCategory(
           inCategory(main),
           eq(categories.kind, kind),
           eq(transactions.categoryId, categories.id),
-          days === null
-            ? undefined
-            : and(between(date, days.from, days.to), lte(transactions.date, days.today)),
+          isWithin(date, days),
           isWanted,
         ),
       )
-  return unionAll(
-    part("out", sql`${transactions.date}`),
-    part("in", sql`coalesce(${dueDate}, ${transactions.date})`),
-  )
+  return unionAll(part("out", sql`${transactions.date}`), part("in", countedOn))
 }
 
 /** The same with what Home shows beside its figure. */
@@ -737,7 +792,7 @@ const homeReads = (database: Database) => {
       )
       .groupBy(date, kind),
     database
-      .select({ key: decisions.id, until: decisions.quietUntil })
+      .select({ key: decisions.id, until: decisions.quietUntil, amount: decisions.amount })
       .from(decisions)
       .where(gt(decisions.quietUntil, sql.placeholder("putOffSince"))),
   ] as const
@@ -781,8 +836,13 @@ function toStored([
     items: planned.map(({ item }) => item),
     settlements: planned.flatMap(({ settlements: some }) => some),
     assumed: planned.flatMap(({ assumed }) => assumed),
+    payments: row.payments,
     uses: planned.flatMap(({ uses }) => uses),
     spentToday,
+    goals: row.goals.sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : 1)),
+    goalSums: row.goalSums,
+    goalsCorrected: row.goalsCorrected,
+    usedGoalIds: row.usedGoalIds,
     words: all
       .flatMap(({ words }) => words)
       .toSorted((one, other) => one.updatedAt - other.updatedAt || (one.id < other.id ? -1 : 1)),
@@ -796,9 +856,10 @@ function toBalances(
   loanEntries: StoredEntry[],
 ): StoredLists {
   invariant(settings !== undefined, "a database without its first rows")
-  const payments = planned.map((item) => ({ item, settlements: [], assumed: [], uses: [] }))
-  const known = { settings, ...nothingFound }
-  return toStored([types, own, [], looks, sums, loanEntries, payments, [], [known]])
+  const loanPayments = planned.map((item) => ({ item, settlements: [], assumed: [], uses: [] }))
+  const noGoals = { goals: [], goalSums: [], goalsCorrected: [], usedGoalIds: [] }
+  const known = { settings, ...nothingFound, ...noGoals, payments: [] }
+  return toStored([types, own, [], looks, sums, loanEntries, loanPayments, [], [known]])
 }
 
 function toAsked(reads: Reads) {
@@ -943,24 +1004,6 @@ export function makeMoneyReader(database: Database): MoneyReader {
       ])
       return { statement, checks, transfers }
     },
-    lookBefore: async ({ id, accountId }, today) => {
-      const [check] = await database
-        .select()
-        .from(balanceChecks)
-        .where(and(eq(balanceChecks.accountId, accountId), ne(balanceChecks.id, id)))
-        .orderBy(desc(balanceChecks.date), desc(balanceChecks.checkedAt))
-        .limit(1)
-      if (check === undefined) return null
-      const look = { accountId, checkId: check.id }
-      const [sums, loanEntries] = await prepareBatch(database, [
-        unionAll(sumsOf(database, "accountId", look), sumsOf(database, "toAccountId", look)),
-        union(
-          loanEntriesOf(database, "accountId", look),
-          loanEntriesOf(database, "toAccountId", look),
-        ),
-      ])({ today })
-      return { check, sums, loanEntries }
-    },
     entriesIn: async (categoryIds) => {
       const rows = await database
         .select({ id: transactions.id, categoryId: transactions.categoryId })
@@ -998,16 +1041,17 @@ export function makeMoneyReader(database: Database): MoneyReader {
       )
     },
     entriesFrom: async ({ show, words, byAmount, on, category, days, after, most }) => {
-      const parts = partsOf(show)
-      const isWanted = and(
+      const isNext = and(
         after === null ? undefined : isAfter(after),
         on === null ? undefined : eq(transactions.date, on),
       )
       // A page of one category, which has neither a filter nor a search.
       if (category !== null) {
-        const all = ofCategory(database, category, days, isWanted)
+        const all = ofCategory(database, category, days, isNext)
         return { entries: await all.orderBy(...latestFirst).limit(most), found: null }
       }
+      const parts = partsOf(show)
+      const isWanted = and(isNext, isWithin(countedOn, days))
       if (words.length === 0) {
         const [first, second] = parts.map((part) =>
           database.select().from(transactions).where(and(part, isWanted)),

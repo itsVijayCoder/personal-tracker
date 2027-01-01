@@ -53,12 +53,14 @@ describe.each(moneyWorlds)("the facts of the figures in %s", (_, open) => {
         cardRow("Everyday card", { position: 1 }),
         accountRow("Bike loan", { position: 2, typeId: typeOf("Loan").id }),
         personRow("Ravi"),
+        personRow("Meena"),
       ],
       balanceChecks: [
         checkRow("Main bank", 25_000_00),
         checkRow("Everyday card", -1_000_00),
         checkRow("Bike loan", -60_000_00),
         checkRow("Ravi", 0),
+        checkRow("Meena", -3_000_00),
       ],
       categories: startCategories,
       items: [
@@ -67,6 +69,10 @@ describe.each(moneyWorlds)("the facts of the figures in %s", (_, open) => {
           label: "loan",
           toAccountId: loan,
           rateBps: 1200,
+        }),
+        itemRow("Back to Meena", {
+          ...{ entryKind: "move", label: "move", toAccountId: idOf("Meena"), amount: 3_000_00 },
+          ...{ rule: { repeats: "once" }, startsOn: "2027-01-05" },
         }),
       ],
     })
@@ -94,10 +100,21 @@ describe.each(moneyWorlds)("the facts of the figures in %s", (_, open) => {
       { kind: "move", accountId: bank, toAccountId: loan, categoryId: null, notFor: [loan] },
     ],
     ["a share", { kind: "move", accountId: card, toAccountId: ravi }],
+    [
+      "a part of what is planned to pay somebody back",
+      { kind: "move", accountId: bank, toAccountId: idOf("Meena"), categoryId: null },
+    ],
+    [
+      "all of it",
+      {
+        ...{ kind: "move", accountId: bank, toAccountId: idOf("Meena"), categoryId: null },
+        amount: 3_000_00,
+      },
+    ],
   ])("become after %s what the screen said before it was saved", async (_kind, change) => {
     const input = newEntry(change)
     const said = withEntry(await app.snapshot(), {
-      after: { ...entryFrom(input, null, storedAt(Number.MAX_SAFE_INTEGER)), goalId: null },
+      after: entryFrom(input, null, storedAt(Number.MAX_SAFE_INTEGER)),
     })
     await app.saveEntry(input)
     const now = await app.snapshot()

@@ -75,12 +75,40 @@ describe("a month added up", () => {
 
   it("splits it by category, largest first, with smaller ones inside", () => {
     expect(month.byCategory).toEqual([
-      { id: "house", amount: 22_000_00, parts: [{ id: "house", amount: 22_000_00 }] },
-      { id: "shopping", amount: 1_700_00, parts: [{ id: "shopping", amount: 1_700_00 }] },
-      { id: "groceries", amount: 1_200_00, parts: [{ id: "groceries", amount: 1_200_00 }] },
-      { id: "fun", amount: 500_00, parts: [{ id: "fun", amount: 500_00 }] },
-      { id: "food", amount: 240_00, parts: [{ id: "lunch", amount: 240_00 }] },
+      {
+        id: "house",
+        amount: 22_000_00,
+        largestBill: 22_000_00,
+        parts: [{ id: "house", amount: 22_000_00 }],
+      },
+      {
+        id: "shopping",
+        amount: 1_700_00,
+        largestBill: 0,
+        parts: [{ id: "shopping", amount: 1_700_00 }],
+      },
+      {
+        id: "groceries",
+        amount: 1_200_00,
+        largestBill: 0,
+        parts: [{ id: "groceries", amount: 1_200_00 }],
+      },
+      { id: "fun", amount: 500_00, largestBill: 0, parts: [{ id: "fun", amount: 500_00 }] },
+      { id: "food", amount: 240_00, largestBill: 0, parts: [{ id: "lunch", amount: 240_00 }] },
     ])
+  })
+
+  it("knows what the largest bill of a category came to", () => {
+    const paid = (itemId: string | null, amount: number, change?: Partial<Entry>) =>
+      entry({ itemId, amount, categoryId: "bills", ...change })
+    const { byCategory } = total([
+      paid("power", 900_00),
+      paid("phone", 600_00),
+      // A second one in the same month.
+      paid("phone", 600_00, { date: "2026-12-20", accountId: "card" }),
+      paid(null, 5_000_00),
+    ])
+    expect(byCategory).toMatchObject([{ id: "bills", amount: 7_100_00, largestBill: 1_200_00 }])
   })
 
   it("splits it by the account that paid, with refunds and write-offs beside them", () => {
@@ -91,6 +119,24 @@ describe("a month added up", () => {
     ])
     expect(month.refunds).toBe(300_00)
     expect(month.writtenOff).toBe(500_00)
+  })
+
+  it("has equal parts in one order, in whatever order the entries come", () => {
+    const spent = ["bank", "card"].map((accountId) =>
+      entry({ accountId, amount: 700_00, date: "2026-12-06", categoryId: "lunch" }),
+    )
+    for (const entries of [spent, spent.toReversed()]) {
+      expect(total(entries).byAccount.map(({ id }) => id)).toEqual(["bank", "card"])
+    }
+  })
+
+  it("has equal main categories in one order, in whatever order the entries come", () => {
+    const spent = ["bills", "food", null].map((categoryId) =>
+      entry({ categoryId, amount: 700_00, date: "2026-12-06" }),
+    )
+    for (const entries of [spent, spent.toReversed()]) {
+      expect(total(entries).byCategory.map(({ id }) => id)).toEqual([null, "bills", "food"])
+    }
   })
 
   it("splits it by day, with the part of each day that is everyday spending", () => {
@@ -158,7 +204,7 @@ describe("what counts in a month", () => {
 
   it("an entry without a category stays in the total", () => {
     expect(total([entry()]).byCategory).toEqual([
-      { id: null, amount: 200_00, parts: [{ id: null, amount: 200_00 }] },
+      { id: null, amount: 200_00, largestBill: 0, parts: [{ id: null, amount: 200_00 }] },
     ])
   })
 })

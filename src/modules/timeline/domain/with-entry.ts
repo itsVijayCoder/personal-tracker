@@ -11,6 +11,7 @@ import {
   withChange,
 } from "@/modules/money/domain"
 import type { Item, ItemState, Settlement } from "./item"
+import { paymentsAfter, roomFor, withPlans } from "./paying-back"
 import type { AccountState, MoneySnapshot } from "./snapshot"
 import { withSpending } from "./spent-today"
 import { mainIncomeOf } from "./window"
@@ -70,7 +71,7 @@ function spentAfter(
 }
 
 /** The date of its item that an entry pays. */
-const paidDate = (items: readonly ItemState[], { id, itemId }: Entry) =>
+export const paidDate = (items: readonly ItemState[], { id, itemId }: Entry) =>
   items
     .find(({ item }) => item.id === itemId)
     ?.settlements.find(({ transactionId }) => transactionId === id)?.date
@@ -129,18 +130,20 @@ export interface EntryChange {
  * The snapshot as it will be once an entry is added, changed or deleted: `before` is taken out and
  * `after` put in. The preview on the Add screen is safe to spend of this. A bill that it pays is
  * settled in it, and one that it no longer pays is open again, so nothing is counted twice. What is
- * assumed for the bill of a card follows.
+ * assumed for the bill of a card follows, and so does what is left of what pays somebody back.
  */
 export function withEntry(snapshot: MoneySnapshot, change: EntryChange): MoneySnapshot {
   const { today } = snapshot
-  const now = followed({
-    ...applied(snapshot, change),
-    cards: snapshot.cards.map((facts) => withChange(facts, change, today)),
-    everydayToday: spentAfter(snapshot, change),
-  })
   const items = itemsAfter(snapshot, change)
-  if (items === snapshot.items) return now
-  return { ...now, items, mainIncome: mainIncomeOf(items, snapshot.today) }
+  return withPlans({
+    ...followed({
+      ...applied(snapshot, change),
+      cards: snapshot.cards.map((facts) => withChange(facts, change, today)),
+      everydayToday: spentAfter(snapshot, change),
+    }),
+    payments: paymentsAfter(snapshot, change),
+    ...(items !== snapshot.items && { items, mainIncome: mainIncomeOf(items, today) }),
+  })
 }
 
 /** The snapshot once somebody has said of a date of an item that it has not happened yet. */
@@ -155,6 +158,16 @@ export function withReopened(
   if (before !== undefined) return withEntry(snapshot, { before })
   const reopened = { itemId, date, result: "reopened", transactionId: null } as const
   const items = settle(snapshot.items, reopened)
+  return { ...snapshot, items, mainIncome: mainIncomeOf(items, snapshot.today) }
+}
+
+/** The snapshot once a date of an item is known to have come to nothing. */
+export function withSkipped(
+  snapshot: MoneySnapshot,
+  { itemId, date }: Pick<Settlement, "itemId" | "date">,
+): MoneySnapshot {
+  const skipped = { itemId, date, result: "skipped", transactionId: null } as const
+  const items = settle(snapshot.items, skipped)
   return { ...snapshot, items, mainIncome: mainIncomeOf(items, snapshot.today) }
 }
 
@@ -187,7 +200,14 @@ export function withCheck(snapshot: MoneySnapshot, check: BalanceCheck): MoneySn
 }
 
 /** The snapshot as it will be once something new repeats or lies ahead. */
-export function withItem(snapshot: MoneySnapshot, item: Item): MoneySnapshot {
-  const items = [...snapshot.items, { item, settlements: [] }]
-  return { ...snapshot, items, mainIncome: mainIncomeOf(items, snapshot.today) }
+export function withItem(snapshot: MoneySnapshot, item: Omit<Item, "since">): MoneySnapshot {
+  // The server stores it after everything that is there.
+  const since = roomFor(snapshot, item) === null ? null : Number.MAX_SAFE_INTEGER
+  const items = [...snapshot.items, { item: { ...item, since }, settlements: [] }]
+  const plans = since === null ? [] : [{ ...item, since, until: null }]
+  return withPlans({
+    ...snapshot,
+    ...{ items, plans: [...snapshot.plans, ...plans] },
+    mainIncome: mainIncomeOf(items, snapshot.today),
+  })
 }

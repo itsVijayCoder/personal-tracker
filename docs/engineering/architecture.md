@@ -151,7 +151,7 @@ export type Change<R> = { [T in keyof R & string]:
   | { op: "repoint"; table: T; column: keyof R[T] & string; ids: readonly string[]; from: string; to: string } }[keyof R & string]
 export interface Once { kind: "grant" | "challenge" | "recovery" | "owner"; key: string } // the key is a hash or an id
 export type Committer<R> = {
-  commit: (changes: readonly Change<R>[], about: { label: string; undo: boolean; once?: readonly Once[] }, context: Context) => Promise<{ changeId: string | null }>
+  commit: (changes: readonly Change<R>[], about: { label: string; undo: boolean; once?: readonly Once[]; isUndo?: boolean }, context: Context) => Promise<{ changeId: string | null }>
 }
 ```
 
@@ -163,12 +163,13 @@ export type Committer<R> = {
 - A job that found nothing to do is not run again until something is saved or the day is another (`quiet_jobs`). So its answer may rest on the stored rows and on `today`, and on nothing else. One that goes by the clock always says that it found something.
 - `version` on a row answers a different question: did somebody change this row since the person opened the screen?
 - `once` names things that may be used a single time, such as a grant or a recovery code. They are kept in `used_once`, whose key is unique, so the second use breaks the batch.
-- A use case makes a new row with version 0. `commit` stores every row with the next version and the time of the context, also in undo, so an old version never fits again. `stamp` gives a use case the row as it will be stored.
+- A use case makes a new row with version 0. `commit` stores every row with the next version and the time of the context, so an old version never fits again. Undo raises the version too, and keeps the time that the row had, except for the settings, whose time is the clock of the lock. `stamp` gives a use case the row as it will be stored.
 - `repoint` is for rows by the thousand that point to one row and are to point to another, such as the entries of a category that goes. It is one statement, and names the rows by id only ([0007](../adr/0007-many-rows-that-point-elsewhere.md)).
 - One commit changes a row at most once. The order of the list is the order in which it is stored.
-- `BrokenConstraint` means that the database refused a row. A use case checks first, so it is a bug there and answers `unexpected`. Undo turns it into a sentence.
+- `BrokenConstraint` means that the database refused a row. A use case checks first, so it is a bug there and answers `unexpected`.
 - A new table is one line in `platform/database/tables.ts`.
-- Undo is the same list turned round: insert becomes delete, `before` and `after` swap. No use case writes its own undo.
+- Undo is the same list turned round: insert becomes delete, `before` and `after` swap. The record of a commit keeps the `revision` that it left, and Undo is refused once that is another one. So it gives back a state that was right, asks no rule and works out nothing anew. What time has brought since is the job's. No use case writes its own undo.
+- `AppError("goals")` is a question, not a failure: the change would leave the goals with more than there is. Its detail says how much and which goals. `use-change.ts` asks, and sends the same change again with `fromGoals`. So no form has a check or a question of its own.
 - A moved version is `AppError("conflict")`. The screen says what happened and shows the current values.
 - Readers never write.
 
@@ -178,7 +179,7 @@ export type Committer<R> = {
 // shared/errors.ts
 export const STATUS = {
   invalid: 422, signed_out: 401, locked: 423, needs_fresh: 403, wrong_origin: 403, not_found: 404,
-  conflict: 409, busy: 409, rule: 422, too_large: 413, too_many: 429, unavailable: 503, unexpected: 500,
+  conflict: 409, busy: 409, goals: 409, rule: 422, too_large: 413, too_many: 429, unavailable: 503, unexpected: 500,
 } as const
 export type ErrorCode = keyof typeof STATUS
 export class AppError extends Error { constructor(readonly code: ErrorCode, message: string, readonly detail?: Record<string, string>) }

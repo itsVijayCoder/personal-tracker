@@ -154,6 +154,29 @@ describe("an account that was checked today", () => {
     expect(await balance("Cash")).toBe(500_00)
   })
 
+  it("is asked about where the account was checked on another device since", async () => {
+    await start()
+    await type("100")
+    await pick("Food")
+    await press(/^Paid with/)
+    await press(/^Cash/)
+    await expect.element(answer(0, "No")).toBeChecked()
+    behind.app.clock.now += 1_000
+    await behind.app.checkBalance({
+      ...{ id: idOf("elsewhere"), accountId: idOf("Cash"), date: today, amount: 400_00, rows: [] },
+      ...{ expected: 500_00, missedWithdrawal: null },
+    })
+    behind.app.clock.now += 1_000
+    await press("Save ₹100")
+    await expect
+      .element(page.getByRole("alert").first())
+      .toHaveTextContent("Cash was checked in the meantime. Say whether this was before that.")
+    await userEvent.click(answer(0, "Yes"))
+    await press("Save ₹100")
+    await gone()
+    expect(await balance("Cash")).toBe(400_00)
+  })
+
   it("is asked about for each side of a transfer", async () => {
     await start("move")
     await type("100")

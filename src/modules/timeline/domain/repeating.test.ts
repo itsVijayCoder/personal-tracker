@@ -43,6 +43,43 @@ describe("repeatingIn", () => {
     )
   })
 
+  it("goes on as what was moved to an earlier day, though the row before it is still known", () => {
+    const back = {
+      name: "Back",
+      seriesId: "back",
+      entryKind: "move",
+      toAccountId: "savings",
+    } as const
+    const before = once("2026-12-29", { ...back, id: "back", endsOn: "2026-12-25" })
+    const after = once("2026-12-27", { ...back, id: "back 2" })
+    for (const items of [open(before, after), open(after, before)]) {
+      expect(repeatingIn(having(...items))).toMatchObject([
+        {
+          item: { id: "back 2" },
+          next: { due: "2026-12-27" },
+          changesOn: "2026-12-27",
+          goesOn: true,
+        },
+      ])
+    }
+  })
+
+  it("goes on as what was moved to a day before one that was paid early and is over", () => {
+    const back = { seriesId: "back", entryKind: "move", toAccountId: "savings" } as const
+    const over = item({ ...back, id: "back", startsOn: "2026-12-29", endsOn: "2026-12-29" })
+    const after = once("2026-12-27", { ...back, id: "back 2" })
+    const paidEarly = {
+      itemId: "back",
+      date: "2026-12-29",
+      result: "paid",
+      transactionId: "a",
+    } as const
+    const items = [...open(after), { item: over, settlements: [paidEarly] }]
+    expect(repeatingIn(having(...items))).toMatchObject([
+      { item: { id: "back 2" }, next: { due: "2026-12-27" }, goesOn: true },
+    ])
+  })
+
   it("is one line for a series, though a new price begins with its next date", () => {
     const before = item({ startsOn: "2026-12-05", endsOn: "2027-01-04" })
     const after = item({ id: "rent 2", startsOn: "2027-01-05", amount: 24_000_00 })
@@ -58,6 +95,15 @@ describe("repeatingIn", () => {
         changesOn: "2027-01-05",
       },
     ])
+  })
+
+  it("changes after all that is settled, and the day that is open before it comes first", () => {
+    const settled = { itemId: "rent", result: "paid", transactionId: "one" } as const
+    const state = {
+      item: item({ startsOn: "2027-01-05" }),
+      settlements: [{ ...settled, date: "2027-02-05" }],
+    } as const
+    expect(next(state)).toMatchObject([{ due: "2027-01-05", changes: "2027-03-05" }])
   })
 
   it("says what waits for a person: income that is due, and what was said not to be paid", () => {

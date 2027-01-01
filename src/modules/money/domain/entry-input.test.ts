@@ -35,6 +35,11 @@ describe("what a request may say of an entry", () => {
     expect(problem({ amount })).toEqual([message])
   })
 
+  it("takes the last paise of a debt, which nobody types", () => {
+    expect(problem({ amount: 50, fills: id })).toBeUndefined()
+    expect(problem({ amount: 0, fills: id })).toEqual(["Use ₹1 or more."])
+  })
+
   it.each([
     ["half a paisa", { amount: 100.5 }],
     ["a day that does not exist", { date: "2026-02-30" }],
@@ -57,7 +62,7 @@ describe("an entry that was typed before a check of its day, and is changed afte
   const checked = (accountId: string) =>
     check({ accountId, amount: 5_000_00, date: today, checkedAt: 100 })
   const known = { now: 200, checksOf: (id: string) => [checked(id)] }
-  const { goalId, ...typed } = entry({
+  const typed = entry({
     accountId: "bank",
     kind: "move",
     toAccountId: "cash",
@@ -78,7 +83,7 @@ describe("an entry that was typed before a check of its day, and is changed afte
       categoryId,
     }
     const flags = { beforeCheck: false, toBeforeCheck: false }
-    return { ...entryFrom({ ...form, ...flags, ...to, ...answers }, typed, about), goalId }
+    return entryFrom({ ...form, ...flags, ...to, ...answers }, typed, about)
   }
   const counts = (one: ReturnType<typeof change>, ...accounts: string[]) =>
     accounts.map((account) => countsAfter(checked(account), one))
@@ -112,7 +117,7 @@ describe("an entry that was typed before a check of its day, and is changed afte
     const { id: own, kind, accountId, toAccountId, amount, note, categoryId } = early
     const form = { id: own, version: 1, kind, accountId, toAccountId, amount, note, categoryId }
     const flags = { beforeCheck: false, toBeforeCheck: false }
-    const after = { ...entryFrom({ ...form, ...flags, date: today }, early, known), goalId }
+    const after = entryFrom({ ...form, ...flags, date: today }, early, known)
     expect(counts(after, "bank", "cash")).toEqual([true, true])
   })
 })

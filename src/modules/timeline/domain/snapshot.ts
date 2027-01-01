@@ -2,6 +2,7 @@ import type { DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 import type { Account, BalanceCheck, CardFacts, Entry, MonthStart } from "@/modules/money/domain"
 import type { ItemDetails, ItemState } from "./item"
+import type { Payment, Plan } from "./paying-back"
 
 /** An account as it stands today. */
 export interface AccountState {
@@ -45,6 +46,9 @@ export interface MoneySnapshot {
   today: DateKey
   accounts: readonly AccountState[]
   items: readonly ItemState[]
+  /** What was planned to pay somebody back, also what ended since, and the payments of that time. */
+  plans: readonly Plan[]
+  payments: readonly Payment[]
   /** Of each item, by its id. One that was only just added on this device has none. */
   details: Readonly<Partial<Record<string, ItemDetails>>>
   /** What the bills of each card are worked out from, by `cardBills`. */

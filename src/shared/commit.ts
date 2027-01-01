@@ -1,4 +1,5 @@
 import { AppError } from "./errors"
+import { newId } from "./id"
 import { invariant } from "./invariant"
 import type { Context } from "./use-case"
 
@@ -14,8 +15,7 @@ export type AnyRows = Record<string, Stored>
 
 /**
  * Rows that point to one row and are to point to another, by one of their columns. There can be
- * thousands, so they are named by id only. One that points elsewhere by the time it is stored, or is
- * gone, stays as it is: that way Undo takes back what is still where it went.
+ * thousands, so they are named by id only.
  */
 interface Repoint<Table extends string, Column extends string> {
   op: "repoint"
@@ -41,22 +41,19 @@ export interface Once {
   key: string
 }
 
-interface About<OneChange> {
+interface About {
   /** Says in words what changed. */
   label: string
   undo: boolean
   once?: readonly Once[]
-  /**
-   * Changes that the rules make of the others, stored after them. Undo leaves them out: it takes
-   * back the others, and the rules follow again.
-   */
-  following?: readonly OneChange[]
+  /** The rows are as they were before, so they keep the time that they have. */
+  isUndo?: boolean
 }
 
 interface CommitterOf<OneChange> {
   commit: (
     changes: readonly OneChange[],
-    about: About<OneChange>,
+    about: About,
     context: Context,
   ) => Promise<{ changeId: string | null }>
 }
@@ -70,16 +67,25 @@ interface CommitterOf<OneChange> {
  */
 export type Committer<R> = CommitterOf<Change<R>>
 
-/** What is kept to undo a commit: its list, as it was stored, without what followed from it. */
+/** What is kept to undo a commit. */
 export interface ChangeRecord extends Stored {
   label: string
+  /** All of it, as it was stored. */
   list: readonly Change<AnyRows>[]
   undone: boolean
+  /** What the commit left. Null in a record that is older than this. */
+  revision: number | null
 }
 
+/** A record of a commit that is let in with this context, as far as it is always the same. */
+export const newRecord = ({ revision }: Pick<Context, "revision">) => ({
+  ...{ id: newId(), version: 0, updatedAt: 0, undone: false },
+  revision: revision + 1,
+})
+
 /**
- * The database refused a row, such as a second one with the same id. A use case checks before it
- * commits, so this is a bug there. In undo it means that something else depends on the row by now.
+ * The database refuses a row, such as a second one with the same id. A use case checks before it
+ * commits, so this is a bug.
  */
 export class BrokenConstraint extends Error {
   override readonly name = "BrokenConstraint"
@@ -93,7 +99,14 @@ export const stamp = <Row extends Stored>(row: Row, { now }: Pick<Context, "now"
 })
 
 /** The list as it is stored, the same for every version of `commit`. */
-export function stampAll(changes: readonly Change<AnyRows>[], context: Context): Change<AnyRows>[] {
+export function stampAll(
+  changes: readonly Change<AnyRows>[],
+  { now }: Pick<Context, "now">,
+  { isUndo = false }: Pick<About, "isUndo"> = {},
+): Change<AnyRows>[] {
+  // The time of the settings is the clock of the lock, so it is always the true one (migration 0002).
+  const stamped = (table: string, row: Stored) =>
+    stamp(row, { now: isUndo && table !== "settings" ? row.updatedAt : now })
   const rows = changes.flatMap((change) => {
     const { table } = change
     if (change.op === "repoint") return change.ids.map((id) => `${table} ${id}`)
@@ -104,10 +117,10 @@ export function stampAll(changes: readonly Change<AnyRows>[], context: Context):
 
   return changes.map((change) => {
     if (change.op === "delete" || change.op === "repoint") return change
-    if (change.op === "insert") return { ...change, row: stamp(change.row, context) }
+    if (change.op === "insert") return { ...change, row: stamped(change.table, change.row) }
     const { before, after } = change
     invariant(before.id === after.id, "a change of the id of a row")
-    return { ...change, after: stamp({ ...after, version: before.version }, context) }
+    return { ...change, after: stamped(change.table, { ...after, version: before.version }) }
   })
 }
 

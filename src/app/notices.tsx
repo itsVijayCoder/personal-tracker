@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect } from "react"
-import { type Notice, useNotice } from "@/client/stores/notice"
+import { type Notice, useNotice, wordsOf } from "@/client/stores/notice"
 import { usePreferences } from "@/components/preferences/preferences"
 import {
   hideToast,
@@ -13,8 +13,8 @@ import {
 
 function say(notice: Notice | null): void {
   if (notice === null) hideToast()
-  else if (notice.kind === "stored") showUndo(notice)
-  else showRefusal(notice)
+  else if (notice.kind === "refused") showRefusal(notice)
+  else showUndo({ ...notice, message: wordsOf(notice, usePreferences.getState()) })
 }
 
 /** Says at the bottom of the screen what a change came to. */

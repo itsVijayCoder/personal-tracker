@@ -6,7 +6,7 @@ import { runJob } from "../card-bills/play"
 import { billRow, cardRow, checkRow, idOf, itemRow } from "../fixtures/lists"
 import { type MoneyApp, openMoney } from "../memory/money-app"
 import type { Start } from "../memory/world"
-import { billsOut, type PlainWorld } from "./plain-check"
+import { billsOut, type PlainWorld, timePassed } from "./plain-check"
 import { anyWorld, momentOf, names, startOfWorld, today } from "./random-world"
 
 /* Households that nobody touches for ten weeks, and what the app itself makes of them each night. */
@@ -92,11 +92,22 @@ function householdOf(draw: Drawn): Household {
     const date = addMonths(today, day.month, day.on === "due" ? dueDay : statementDay)
     return date > today ? date : addMonths(date, 1)
   }
+  // A payment of a day that is over and that found nothing to pay takes it once the loan grows.
+  const isToLoan = ({ to }: PlainPlan) => to === names.loan
+  // What a loan still takes depends on whether the payment before it was made.
+  const asUsed = (plan: PlainPlan): PlainPlan =>
+    mayWait && !isToLoan(plan) ? plan : { ...plan, is: "open" }
+  const { plans: settled } = timePassed({ ...base, plans: base.plans.map(asUsed) })
+  const foundNothing = settled.filter((plan) => {
+    return isToLoan(plan) && plan.is === "open" && plan.due < today
+  })
+  const mayGrow = ({ due }: PlainPlan) => !foundNothing.some((one) => one.due < due)
   const cardOf = (to: number) => (to === 0 ? other : names.card)
   const plans: PlainPlan[] = [
     ...base.plans
       // Money that comes in joins a balance only once a person says that it is there.
       .filter(({ from, to }) => from !== null && !(counts(to && idOf(to)) && !counts(idOf(from))))
+      .filter((plan) => plan.from !== names.loan || mayGrow(plan))
       .map((plan) => {
         const ahead = daysBetween(today, plan.due)
         return ahead > 0 ? { ...plan, due: addDays(today, ahead * step) } : plan
@@ -115,8 +126,7 @@ function householdOf(draw: Drawn): Household {
       },
       due: dayOfPlan(day, to),
     })),
-    // What a loan still takes depends on whether the payment before it was made.
-  ].map((plan) => (mayWait && plan.to !== names.loan ? plan : { ...plan, is: "open" }))
+  ].map(asUsed)
 
   const readsOf = (name: string, amount: number) => {
     const account = base.accounts[name]
@@ -134,6 +144,12 @@ function householdOf(draw: Drawn): Household {
       billRow(names.card, { statementDate, dueDate, endsOn, amount: 0, confirmed: false }),
     )
   const [older, since] = [idOf(payers[0]), idOf(payers[1])]
+  // Until a bill is due it goes to the account that pays the card now, so nobody else is stored for it.
+  const cardStatements = [...known, ...last].map((one) => ({
+    ...one,
+    paidFromId: one.dueDate < today ? older : null,
+  }))
+  const isOlderLeft = cardStatements.some(({ paidFromId }) => paidFromId !== null)
   const looks = world.card.reads.at(-1)
   const start: Start = {
     ...rows,
@@ -158,7 +174,7 @@ function householdOf(draw: Drawn): Household {
           ]
         : []),
     ],
-    cardStatements: [...known, ...last].map((one) => ({ ...one, paidFromId: older })),
+    cardStatements,
     items: [...(rows.items ?? []), ...(standing === null ? [] : [standingRow(standing)])],
   }
 
@@ -193,7 +209,7 @@ function householdOf(draw: Drawn): Household {
     .map(({ from, to, due: on, amount }) => ({
       ...{ from: idOf(from ?? ""), to: to === null ? null : idOf(to), on, amount: amount * 100 },
     }))
-  return { world, start, payers: [older, since], payments, waiting, mornings }
+  return { world, start, payers: [isOlderLeft ? older : since, since], payments, waiting, mornings }
 }
 
 /** The days of a transfer that comes again and again. */

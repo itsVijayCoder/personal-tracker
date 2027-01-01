@@ -1,19 +1,20 @@
 import {
   type Item,
+  type MoneySnapshot,
   type SettledState,
   settledState,
   type StoredItem,
 } from "@/modules/timeline/domain"
-import type { DateKey } from "@/shared/date"
+import { type DateKey, todayIn } from "@/shared/date"
 import type { StoredLists } from "./ports"
 
 /** An item as the rules know it. */
 export function itemOf(row: StoredItem): Item {
-  const { id, seriesId, entryKind, label, accountId, toAccountId, name, amount } = row
-  const { categoryId, rule, startsOn, endsOn, isMainIncome, trialEnds } = row
+  const { id, seriesId, entryKind, label, accountId, toAccountId, goalId, name, amount } = row
+  const { categoryId, rule, startsOn, endsOn, isMainIncome, trialEnds, since } = row
   return {
-    ...{ id, seriesId, entryKind, label, accountId, toAccountId, goalId: null, name, amount },
-    ...{ categoryId, rule, startsOn, endsOn, isMainIncome, trialEnds },
+    ...{ id, seriesId, entryKind, label, accountId, toAccountId, goalId, name, amount },
+    ...{ categoryId, rule, startsOn, endsOn, isMainIncome, trialEnds, since },
   }
 }
 
@@ -22,9 +23,33 @@ export const stateOf = (
   { settlements }: Pick<StoredLists, "settlements">,
   row: StoredItem,
   today: DateKey,
-): SettledState =>
-  settledState(
-    itemOf(row),
-    settlements.filter(({ itemId }) => itemId === row.id),
-    today,
-  )
+): SettledState => {
+  const own = settlements.filter(({ itemId }) => itemId === row.id)
+  // All in the lists, which can have an older one.
+  return { ...settledState(itemOf(row), own, today), settlements: own }
+}
+
+/** What was planned to pay somebody back, with the payments since. No payments when none of it goes on. */
+export function plansIn({
+  items,
+  payments,
+  settings,
+}: Pick<StoredLists, "items" | "payments" | "settings">): Pick<
+  MoneySnapshot,
+  "plans" | "payments"
+> {
+  const plans = items.flatMap((row) => {
+    const { id, seriesId, accountId, toAccountId, amount, startsOn, since, until } = row
+    if (since === null) return []
+    return [{ id, seriesId, accountId, toAccountId, amount, startsOn, since, until }]
+  })
+  if (plans.every(({ until }) => until !== null)) return { plans, payments: [] }
+  return {
+    plans,
+    payments: payments.flatMap(({ id, kind, accountId, toAccountId, amount, personSince }) => {
+      if (personSince === null) return []
+      const when = { since: personSince, on: todayIn(personSince, settings.timeZone) }
+      return [{ id, kind, accountId, toAccountId, amount, ...when }]
+    }),
+  }
+}

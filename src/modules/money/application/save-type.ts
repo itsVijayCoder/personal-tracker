@@ -1,6 +1,6 @@
 import { AppError } from "@/shared/errors"
 import type { UseCase } from "@/shared/use-case"
-import { type AccountType, type TypeInput, typeProblems, usesOfType } from "../domain"
+import { type AccountType, behaviourOf, type TypeInput, typeProblems, usesOfType } from "../domain"
 import { toLists } from "./listed"
 import type { MoneyPorts } from "./ports"
 import { lastOf, named, newRow, refuseProblems, rowToSave, seen } from "./rows"
@@ -15,7 +15,9 @@ export const makeSaveType =
 
     const { id, name, icon, behaviour } = input
     const start = { ...newRow(id), position: lastOf(stored.types), cash: false }
-    const row: AccountType = { ...(before ?? start), ...named(name), icon, behaviour }
+    // Nobody takes cash out into what is a card, a loan or set aside by now.
+    const cash = before?.cash === true && behaviourOf(behaviour).mayCount
+    const row: AccountType = { ...(before ?? start), ...named(name), icon, behaviour, cash }
     return commit.commit(
       [
         before === null

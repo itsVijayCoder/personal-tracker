@@ -11,7 +11,7 @@ import { useSheet } from "@/components/patterns/use-sheet"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
 import { usePreferences } from "@/components/preferences/preferences"
 import { monthText, plainDayText, shortMonthText } from "@/components/text/day"
-import { timelineContracts } from "@/modules/timeline/domain"
+import { debtOf, nextPayment, timelineContracts } from "@/modules/timeline/domain"
 import { type DateKey, daysBetween } from "@/shared/date"
 import {
   type AccountView,
@@ -27,6 +27,7 @@ import { CardBill } from "./card-bill"
 import { changeText } from "./change-text"
 import { EntryRows } from "./entry-rows"
 import { AccountSheet } from "./later"
+import { LoanPayoff } from "./loan-payoff"
 
 interface OneAccountProps {
   account: ListedAccount
@@ -42,13 +43,19 @@ export function OneAccount({ account, lists }: OneAccountProps) {
   const past = useAnswerOfToday(moneyContracts.account, { id })
   const sheet = useSheet<ListedAccount | null>()
   const snapshot = home.is === "there" ? home.data.snapshot : null
-  const { owes } = behaviourOf(behaviour)
+  const { owes, addsInterest } = behaviourOf(behaviour)
   // While it is hidden, only what every account of this kind would say.
   const isOwed = owes && (hidden || balance < 0)
   const about = [
     isOwed && "Owed now",
     accountNote(account, snapshot, { write, hidden }) ?? (balance > 0 && !hidden && "In credit"),
   ].filter((words) => words !== false)
+  // One at zero that will be borrowed from again, also today, has something to pay off as well.
+  const paysOff =
+    balance < 0 ||
+    (snapshot !== null &&
+      (debtOf(snapshot).loans.some(({ id: loanId }) => loanId === id) ||
+        nextPayment(snapshot, id) !== null))
   const count = past.is === "there" ? past.data.entries : undefined
 
   return (
@@ -78,6 +85,7 @@ export function OneAccount({ account, lists }: OneAccountProps) {
             </Box>
           </Section>
           {card !== null && !closed && <CardBill {...{ account, home, lists }} />}
+          {addsInterest && !closed && paysOff && <LoanPayoff {...{ account, home, lists }} />}
         </div>
         <div className="min-w-0">
           <Section title="Entries" action={count === undefined ? undefined : countText(count)}>

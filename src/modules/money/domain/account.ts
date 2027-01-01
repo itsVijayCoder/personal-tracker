@@ -25,8 +25,8 @@ interface TermsInTime extends LoanTerms {
 }
 /** What a loan costs now, and what it did before. Interest that was added stays as it was. */
 export interface Loan extends TermsInTime {
-  /** One after the other, each up to its last day. */
-  earlier: readonly (TermsInTime & { until: DateKey })[]
+  /** One after the other, each until the next one begins. */
+  earlier: readonly TermsInTime[]
 }
 
 export interface OwnAccount extends Named {
