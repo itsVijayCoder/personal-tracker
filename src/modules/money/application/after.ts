@@ -178,11 +178,11 @@ export function storedAfter(
 
   const known = new Map([...stored.checks, ...stored.cardChecks].map((one) => [one.id, one]))
   const allChecks = rowsAfter([...known.values()], looks)
+  const lastOf = (id: string, some = allChecks) =>
+    latestCheck(some.filter(({ accountId }) => accountId === id))
   /** Whether an account still counts from the same look, as it was an older one that changed. */
   const isAsBefore = (id: string) => {
-    const [last, now] = [stored.checks, allChecks].map((some) =>
-      latestCheck(some.filter(({ accountId }) => accountId === id)),
-    )
+    const [last, now] = [lastOf(id, stored.checks), lastOf(id)]
     return now != null && now.id === last?.id && !looks.some(({ after }) => after?.id === now.id)
   }
   // An account that is looked at again counts from there. The entries since then are at hand for a
@@ -194,11 +194,7 @@ export function storedAfter(
   )
   const checks = [
     ...stored.checks.filter(({ accountId }) => !looked.has(accountId)),
-    ...[...looked].flatMap((id) => {
-      const own = allChecks.filter(({ accountId }) => accountId === id)
-      const last = latestCheck(own)
-      return own.filter((one) => one === last)
-    }),
+    ...[...looked].flatMap((id) => lastOf(id) ?? []),
   ]
   const counts = (id: string) => !loans.has(id) && !looked.has(id)
   const moved = past.flatMap(({ before, after }) => [
