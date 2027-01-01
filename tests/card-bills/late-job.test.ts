@@ -1,6 +1,6 @@
 import * as fc from "fast-check"
 import { expect, it } from "vitest"
-import { addDays, type DateKey } from "../../src/shared/date"
+import { addDays, addMonths, type DateKey } from "../../src/shared/date"
 import {
   accountRow,
   cardRow,
@@ -20,7 +20,8 @@ import { runJob } from "./play"
  * A card that is used for months, with transfers to it that were planned. The job runs every morning
  * in one household and misses some days in the other, and the card gets other days. What it stores is
  * the same once it has run again, until it has missed the morning after a transfer: what was there on
- * it nobody knows any more, so that transfer waits for a person.
+ * it nobody knows any more, so that transfer waits for a person. And where two statements were missed
+ * a bill is not known any more: what it asked for is in the next one, and is paid once.
  */
 
 const first: DateKey = "2026-11-02"
@@ -38,7 +39,7 @@ const drawn = fc.record({
   /** When the card gets other days. */
   terms: fc.array(
     fc.record({ day, statementDay: fc.constantFrom(5, 12, 28), dueDay: fc.constantFrom(1, 11) }),
-    { maxLength: 1 },
+    { minLength: 1, maxLength: 3 },
   ),
   /** When somebody looks at the card, and it owes what the app says. */
   looks: fc.array(day, { maxLength: 3 }),
@@ -92,6 +93,14 @@ const stored = async (app: MoneyApp) => ({
     .sort(),
 })
 
+const toCard = async (app: MoneyApp) =>
+  (await app.rows("transactions")).filter(({ toAccountId }) => toAccountId === card)
+const sentTo = async (app: MoneyApp) =>
+  (await toCard(app)).reduce((sum, { amount: sent }) => sum + sent, 0)
+/** The days on which a bill was taken as paid. */
+const dueIn = async (app: MoneyApp) =>
+  (await toCard(app)).flatMap(({ itemId, date }) => (itemId === null ? [date] : []))
+
 const giveDays = async (app: MoneyApp, days: { statementDay: number; dueDay: number }) => {
   const {
     id,
@@ -112,10 +121,12 @@ const giveDays = async (app: MoneyApp, days: { statementDay: number; dueDay: num
 }
 
 it("the job stores the same when it missed some days, or asks", time, async () => {
-  const seen = { waits: 0, missed: 0, compared: 0, terms: 0 }
+  const seen = { waits: 0, missed: 0, older: 0, compared: 0, terms: 0 }
   await fc.assert(
     fc.property(drawn, async (draw) => {
       const [daily, late] = [await open(draw), await open(draw)]
+      const waiting = async () =>
+        (await stored(daily)).days.filter((one) => one.includes("reopened")).length
       const isMissed = (today: DateKey) =>
         draw.gaps.some(({ of, after, days }) => {
           const from = addDays(draw.planned[of % draw.planned.length]?.day ?? first, after)
@@ -132,6 +143,15 @@ it("the job stores the same when it missed some days, or asks", time, async () =
         expect(passed.filter(({ result }) => result !== "reopened")).toEqual([])
         if (passed.length > 0) {
           seen.missed++
+          seen.waits += await waiting()
+          return
+        }
+        if ((await dueIn(daily)).some((due) => isMissed(due) && addMonths(due, 1) < today)) {
+          const [one, other] = [await stored(late), await stored(daily)]
+          const isPaid = (said: string) => said.includes(" paid ")
+          expect(other.days).toEqual(expect.arrayContaining(one.days.filter(isPaid)))
+          expect(await sentTo(late)).toBeLessThanOrEqual(await sentTo(daily))
+          seen.older++
           return
         }
         expect(await stored(late), `on ${today}`).toEqual(await stored(daily))
@@ -159,10 +179,12 @@ it("the job stores the same when it missed some days, or asks", time, async () =
             })
         }
       }
-      seen.waits += (await stored(daily)).days.filter((one) => one.includes("reopened")).length
+      seen.waits += await waiting()
     }),
-    { numRuns: Math.ceil(cases / 40) },
+    { numRuns: Math.ceil(cases / 20) },
   )
   if (cases < 2_000) return
-  for (const [what, times] of Object.entries(seen)) expect(times, what).toBeGreaterThan(10)
+  const { older, ...often } = seen
+  for (const [what, times] of Object.entries(often)) expect(times, what).toBeGreaterThan(10)
+  if (cases >= 60_000) expect(older).toBeGreaterThan(10)
 })

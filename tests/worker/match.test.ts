@@ -879,12 +879,9 @@ describe.each(moneyWorlds)("an entry that may pay a bill, in %s", (_, open) => {
           ...{ amount: 3_000_00, startsOn, rule: { repeats: "once" } },
         })
 
-      it.each([
-        ["in time", ["2027-01-06", "2027-01-09"]],
-        ["late", ["2027-01-12"]],
-      ] as const)("due before it, is the payment, whether the job comes %s", async (_, days) => {
+      it("due before it, is the payment when the job comes in time", async () => {
         await openAt(now, { items: [planned("2027-01-05")] })
-        for (const day of days) {
+        for (const day of ["2027-01-06", "2027-01-09"] as const) {
           app.clock.today = day
           await app.assumeBills()
         }
@@ -894,6 +891,21 @@ describe.each(moneyWorlds)("an entry that may pay a bill, in %s", (_, open) => {
         expect(await took()).toEqual([3_000_00])
         expect(await held()).toEqual({ bank: 17_000_00, card: 0 })
         expect(await app.assumeBills()).toEqual({ settled: 0 })
+      })
+
+      it("due before it, waits for a person when the job comes late", async () => {
+        const plan = planned("2027-01-05")
+        await openAt(now, { items: [plan] })
+        app.clock.today = "2027-01-12"
+        await app.assumeBills()
+        const date = { itemId: plan.id, date: "2027-01-05" } as const
+        expect(await app.rows("settlements")).toMatchObject([{ ...date, result: "reopened" }])
+        // The bill is taken as paid like any other, and the money leaves the bank once.
+        expect((await guess()).itemId).toBeNull()
+        expect(await held()).toEqual({ bank: 17_000_00, card: 0 })
+        await app.settle({ ...date, result: "paid" })
+        expect(await took()).toEqual([])
+        expect(await held()).toEqual({ bank: 17_000_00, card: 0 })
       })
 
       it("takes the place of what was assumed, once a person says that it was paid", async () => {

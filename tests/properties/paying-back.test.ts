@@ -123,6 +123,22 @@ const oldChange = fc.record({
   ...{ in: maybe(fc.nat(9)), who: as(null), isTurned: as(true), repeats: as(null) },
   isByFriend: as(false),
 })
+const again = { do: "change", isOld: false, mine: null, amount: null, who: null } as const
+/** The first of two plans is paid in part, and then it goes to a day after the other one. */
+const movedBehind = fc.record({ who, mine, isFor: fc.boolean() }).map(({ isFor, ...own }) => [
+  { do: "plan" as const, ...own, amount: 1_000_00, isBack: true, in: 0 },
+  { do: "plan" as const, ...own, amount: 1_000_00, isBack: true, in: 3 },
+  { do: "pay" as const, ...own, amount: 400_00, isBack: true, isFor },
+  { ...again, which: 1, in: 9, isTurned: false, repeats: null, isByFriend: false },
+])
+/** A plan repeats, one day of that is paid early, and it is a plan and repeats once more. */
+const paidEarly = fc.record({ who, mine, amount }).map((own) => [
+  { do: "plan" as const, ...own, isBack: true, in: 0 },
+  { ...again, which: 0, in: 0, isTurned: false, repeats: "other" as const, isByFriend: false },
+  { do: "pay" as const, ...own, isBack: true, isFor: true },
+  { ...again, which: 0, in: 7, isTurned: false, repeats: "other" as const, isByFriend: false },
+  { ...again, which: 0, in: 0, isTurned: false, repeats: "other" as const, isByFriend: false },
+])
 const steps = fc
   .array(
     fc.oneof(
@@ -136,6 +152,8 @@ const steps = fc
         ),
       },
       { weight: 1, arbitrary: fc.tuple(repeat, repeat) },
+      { weight: 1, arbitrary: movedBehind },
+      { weight: 1, arbitrary: paidEarly },
     ),
     { minLength: 3, maxLength: 12 },
   )
@@ -400,11 +418,13 @@ it("what is planned to pay somebody back is what the books say", time, async ({ 
                 if (most !== null) books.promise(promiseOf(form, one.amount))
               },
             )
+            // Of what was lent nothing comes back when it only paid what was open.
             expect(isStored, `planned ${String(one.amount)} of ${String(most)}`).toBe(
-              most === null || one.amount <= most,
+              most === null ? one.do === "plan" : one.amount <= most,
             )
             if (isStored) expectSame(said, await app.snapshot(), "a plan")
-            count(!isStored ? "too much" : most === null ? "lends more" : "plan")
+            if (most === null) count(isStored ? "lends more" : "nothing comes back")
+            else count(isStored ? "plan" : "too much")
             count("lend and plan", one.do === "lend" && isStored && most !== null)
           } else if (one.do === "fill ahead") {
             const filled = fillFrom(shown, { who: one.who, which: 0, isAll: true })
@@ -558,6 +578,16 @@ it("what is planned to pay somebody back is what the books say", time, async ({ 
               promiseOf(form, 0).person === person &&
               promiseOf(form, 0).way === (row.toAccountId === person ? 1 : -1)
             const isStale = form.version !== row.version
+            // It repeated once, and a day from then on was paid already. That one would be there twice.
+            const parts = (await app.rows("items")).filter((it) => it.seriesId === row.seriesId)
+            const isTwice =
+              most === null &&
+              (await app.rows("settlements")).some(
+                ({ itemId, date, result }) =>
+                  result !== "reopened" &&
+                  date >= startsOn &&
+                  parts.some(({ id }) => id === itemId),
+              )
             const isStored = await story.act(
               () => app.saveItem(form),
               async () => {
@@ -578,7 +608,9 @@ it("what is planned to pay somebody back is what the books say", time, async ({ 
               const isRight = isKept || most === null || wanted <= most
               const isLate = startsOn < before.today && most === null
               const isOther = !isKept && one.amount === null && about.amount !== left
-              if (isPlan) expect(isStored).toBe(left > 0 && isRight && !isLate && !isOther)
+              if (isPlan)
+                expect(isStored).toBe(left > 0 && isRight && !isLate && !isOther && !isTwice)
+              count("paid already", isPlan && isTwice)
               count("said anew from an old screen", isPlan && isOther)
             }
             count(isStored ? (isKept ? "move" : "say anew") : "not changed")
@@ -657,6 +689,7 @@ it("what is planned to pay somebody back is what the books say", time, async ({ 
   await annotate(JSON.stringify(Object.fromEntries(seen)))
   const often = [
     ...["plan", "too much", "lends more", "lend and plan", "pay", "a part", "filled"],
+    ...["nothing comes back", "paid already"],
     ...["something else is left", "edit", "less after all", "somebody else after all", "remove"],
     ...["move", "say anew", "not changed", "it repeats", "it does not repeat", "skip", "undo"],
     ...["even", "check", "days", "a long time", "same in the morning"],
