@@ -56,10 +56,15 @@ export const settlementSteps = stepsIn("settlements")
 export const checkSteps = stepsIn("balanceChecks")
 export const statementSteps = stepsIn("cardStatements")
 const itemSteps = stepsIn("items")
-/** Those that are new, or are on other days now. */
+/** Those that are new, or are on other days now: also one that had ended before its first day. */
 export const itemsOnNewDays = (changes: readonly Change<MoneyRows>[]): readonly StoredItem[] =>
   itemSteps(changes).flatMap(({ before, after }) =>
-    after === null || (before?.startsOn === after.startsOn && isSameRule(before.rule, after.rule))
+    after === null ||
+    (before?.startsOn === after.startsOn &&
+      isSameRule(before.rule, after.rule) &&
+      (before.endsOn === after.endsOn ||
+        before.endsOn === null ||
+        before.endsOn >= before.startsOn))
       ? []
       : [after],
   )

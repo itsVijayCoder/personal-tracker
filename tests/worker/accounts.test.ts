@@ -850,6 +850,35 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
       expect(await items()).toEqual([past, [800_00, "2027-01-09", null, "active"]])
     })
 
+    it("waits on the day of which somebody said so, once it is open again with its old day", async () => {
+      app = await open({
+        accountTypes: startTypes,
+        accounts: [accountRow("Main bank"), loan],
+        balanceChecks: [checkRow("Main bank", 9_000_00), checkRow("Bike loan", -900_00)],
+        items: [itemRow("Bike loan", { ...payment, startsOn: "2027-01-05" })],
+      })
+      on("2026-12-26")
+      const paid = async (date: DateKey, amount: number) => {
+        const entry = {
+          ...{ id: newId(), version: 0, kind: "move" as const, amount, date: app.clock.today },
+          ...{ accountId: idOf("Main bank"), toAccountId: loan.id, note: "", categoryId: null },
+          ...{ beforeCheck: false, toBeforeCheck: false },
+        }
+        const itemId = (await app.rows("items")).at(-1)?.id ?? ""
+        await app.settle({ itemId, date, result: "paid", entry })
+        return entry
+      }
+      const early = await paid("2027-01-05", 500_00)
+      await app.removeEntry({ id: early.id, version: 1, bill: "reopened" })
+      await withTerms({ paymentDay: 28 })
+      const all = await paid("2026-12-28", 900_00)
+      await close("Bike loan")
+      await withTerms({ paymentDay: 5 })
+      await app.saveEntry({ ...all, version: 1, amount: 800_00 })
+      const ahead = plannedUntil(await app.snapshot(), "2027-02-28")
+      expect(ahead.map(({ due, waits }) => [due, waits])).toEqual([["2027-01-05", true]])
+    })
+
     describe.each(["2027-01-05", "2027-02-05"] as const)(
       "whose payment of 5 February was made before that, since %s",
       (startsOn) => {
