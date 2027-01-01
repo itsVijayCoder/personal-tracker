@@ -4,8 +4,7 @@ import type { Paise } from "@/shared/money"
 import type { Account } from "./account"
 import { changeOf } from "./effect"
 import type { Entry } from "./entry"
-import { interestBetween, nextInterest } from "./interest"
-import { mostTaken } from "./loan-ahead"
+import { grownTo, mostTaken, type Standing } from "./loan-ahead"
 import { movedPast } from "./next-bill"
 
 /** The real figure of an account, as somebody read it. */
@@ -73,23 +72,18 @@ export function balanceFrom(
     .toSorted((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
     .values()
   let entry = waiting.next().value
-  let balance = check.amount
-  let next = loan && { from: check.date, ...nextInterest(loan, check.date) }
+  let now: Standing = { balance: check.amount, from: check.date }
+  const growTo = (day: DateKey) => {
+    if (loan !== null) now = grownTo(loan, now, day)
+  }
 
   return (today) => {
-    const addWhile = (isIn: (date: DateKey) => boolean) => {
-      for (; entry !== undefined && isIn(entry.date); entry = waiting.next().value) {
-        balance += changeOf(entry, account.id)
-      }
+    for (; entry !== undefined && entry.date <= today; entry = waiting.next().value) {
+      growTo(entry.date)
+      now.balance += changeOf(entry, account.id)
     }
-    while (loan !== null && next !== null && next.day <= today) {
-      const { from, day, terms } = next
-      addWhile((date) => date < day)
-      balance -= interestBetween(from, day, Math.max(0, -balance), terms)
-      next = { from: day, ...nextInterest(loan, day) }
-    }
-    addWhile((date) => date <= today)
-    return balance
+    growTo(today)
+    return now.balance
   }
 }
 

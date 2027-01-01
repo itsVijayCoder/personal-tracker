@@ -17,13 +17,13 @@ export interface LoanMove {
 }
 
 /** What a loan holds, signed, and up to which day its interest is in it. */
-interface Standing {
+export interface Standing {
   balance: Paise
   from: DateKey
 }
 
 /** The same with the interest that is added up to a day. */
-function grownTo(loan: Loan, { balance, from }: Standing, on: DateKey): Standing {
+export function grownTo(loan: Loan, { balance, from }: Standing, on: DateKey): Standing {
   const { day, terms } = nextInterest(loan, from)
   if (day > on) return { balance, from }
   const interest = interestBetween(from, day, Math.max(0, -balance), terms)
