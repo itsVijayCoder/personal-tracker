@@ -2,6 +2,7 @@ import { addMonths, type DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 import type { Loan } from "./account"
 import { interestBetween, monthInterest, nextInterest, rateOf } from "./interest"
+import { amountLimits } from "./limits"
 import { type LoanMove, loanPayment } from "./loan-ahead"
 
 /** A loan as it stands, with the payment that repeats. */
@@ -155,7 +156,7 @@ const allRatesKnown = (loans: readonly LoanState[]) =>
 /**
  * When all loans are gone if the same sum is paid every month, that of their payments.
  * From the month after a loan was cleared, its payment goes to the next one, on the day of that one.
- * What is left over of a payment stays with the person.
+ * What is left over of a payment stays with the person, as does what is more than one can be.
  *
  * Next is the highest rate, then as they stand in the lists. What is owed does not count there: it
  * changes with each payment, and then the day would too, though nothing but that was paid.
@@ -223,7 +224,8 @@ function payInMonth(month: number, open: readonly LoanInMonths[]): void {
       on,
       is: "payment",
       happens: () => {
-        pay(loan, loan.payment + (loan === next ? handedOn : 0), on)
+        const more = loan === next ? handedOn : 0
+        pay(loan, Math.min(amountLimits.most, loan.payment + more), on)
       },
     }
     return [...stepsOf(loan, month), ...(loan.paidFrom > month ? [] : [payment])]

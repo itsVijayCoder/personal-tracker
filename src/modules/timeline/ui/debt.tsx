@@ -11,9 +11,10 @@ import { useWriteAmount } from "@/components/patterns/use-write-amount"
 import { usePreferences } from "@/components/preferences/preferences"
 import { monthText } from "@/components/text/day"
 import { Button } from "@/components/ui/button"
+import { amountLimits } from "@/modules/money/domain"
 import { usePayoffWords } from "@/modules/money/ui"
 import { type Paise, rupees } from "@/shared/money"
-import { type Debt, debtOf, type MoneySnapshot, payoffWith, planFor } from "../domain"
+import { type Debt, debtOf, type MoneySnapshot, nextToPay, payoffWith, planFor } from "../domain"
 import { LoanPlanSheet } from "./later"
 
 const most = 20_000
@@ -71,20 +72,26 @@ function PayExtra({ debt, snapshot }: PayExtraProps) {
         Show amounts to see what paying more each month would do.
       </p>
     )
-  const amount = rupees(extra)
+  // No more than one payment can be.
+  const room = amountLimits.most - (nextToPay(debt)?.state?.payment ?? 0)
+  const max = Math.min(most, Math.floor(room / rupees(step)) * step)
+  const amount = rupees(Math.min(extra, max))
   return (
     <div className="pt-3 pb-3.5">
-      <p className="text-sm text-muted-foreground">
-        Pay <b className="text-foreground">{write(amount)}</b> extra each month
-      </p>
-      <Slider
-        label="Extra debt payment each month"
-        value={extra}
-        max={most}
-        step={step}
-        onChange={setExtra}
-        valueText={write(amount)}
-      />
+      {max > 0 && (
+        <>
+          <p className="text-sm text-muted-foreground">
+            Pay <b className="text-foreground">{write(amount)}</b> extra each month
+          </p>
+          <Slider
+            label="Extra debt payment each month"
+            value={Math.min(extra, max)}
+            {...{ max, step }}
+            onChange={setExtra}
+            valueText={write(amount)}
+          />
+        </>
+      )}
       <p role="status" className="font-medium">
         {whatItDoes(debt, amount, { write, snapshot })}
       </p>

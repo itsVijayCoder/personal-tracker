@@ -101,6 +101,23 @@ describe("debt on Plan", () => {
     await debtSays(/Debt-free \d+ months sooner, in \w+ \d{4}\. Saves ₹[\d,.]+\./)
   })
 
+  it("offers no more than one payment can be", async () => {
+    await putBehind(
+      owing([pays("Bike loan", 4_000_00, 1200), pays("Laptop loan", 99_97_500_00, 2400)]),
+    )
+    show()
+    await slide(1)
+    await userEvent.keyboard("{End}")
+    await debtSays(/Pay ₹2,000 extra/)
+  })
+
+  it("offers nothing extra for a payment that can be no more", async () => {
+    await putBehind(owing([pays("Laptop loan", 99_99_500_00, 2400)]))
+    show()
+    await debtSays(/The others are gone/)
+    await expect.element(slider).not.toBeInTheDocument()
+  })
+
   it("is not there without a loan", async () => {
     await putBehind({
       accounts: [accountRow("Main bank")],

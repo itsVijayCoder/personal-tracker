@@ -501,6 +501,14 @@ describe("what paying extra changes", () => {
     expect(payoff(next)).toMatchObject({ months: 11, date: "2027-11-05" })
   })
 
+  it("hands on no more than one payment can be", () => {
+    const free = { ...at12, rateBps: 0 }
+    const first = small({ owed: 60_00_000_00, payment: 60_00_000_00, terms: free })
+    const next = small({ owed: 2_80_00_000_00, payment: 60_00_000_00, terms: free })
+    // 280 lakh − 60, and then the 100 that a payment can be, and not 120: 120, 20 and nothing left.
+    expect(payoffTogether([first, next])).toMatchObject({ months: 4, date: "2027-04-05" })
+  })
+
   it.each([
     [2400, 600],
     [600, 2400],
