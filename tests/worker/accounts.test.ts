@@ -2029,6 +2029,18 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
       expect((await typeNames()).at(-1)).toBe("Food card")
     })
 
+    it("are of cash only while money is spent from them", async () => {
+      const isCash = async () =>
+        (await app.lists()).types.find(({ id }) => id === typeOf("Cash").id)?.cash
+      const cash = { ...typeOf("Cash"), name: "Purse" }
+      await app.saveType(cash)
+      expect(await isCash()).toBe(true)
+      const saved = await app.saveType({ ...cash, version: 2, behaviour: "loan" })
+      expect(await isCash()).toBe(false)
+      await app.undo(saved)
+      expect(await isCash()).toBe(true)
+    })
+
     it("have names of their own", async () => {
       expect(await refusal(app.saveType(mealCard({ name: "WALLET" })))).toBe(
         "You already have a type with that name.",
