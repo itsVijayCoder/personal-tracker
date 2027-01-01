@@ -32,9 +32,12 @@ export const planWaits: DecisionRule = {
         const last = paid.get(id)?.lastPaid ?? null
         const isPart = last !== null && last >= due
         if (isPart && addDays(last, quietDays) > today) return []
-        const key = `plan:${id}:${due}`
         const isIn = isFromPerson(item, sides)
-        const own = isIn ? toAccountId : accountId
+        const [own, side] = isIn
+          ? [toAccountId, `from:${accountId}`]
+          : [accountId, `to:${String(toAccountId)}`]
+        // Whoever said "Not yet" of one person said nothing of another.
+        const key = `plan:${id}:${side}:${due}`
         // What was not there yet when somebody looked, or said so, moved after that.
         const check = accounts.find(({ account }) => account.id === own)?.check
         const wasAsked = isPart || putOff.some((one) => one.key === key)

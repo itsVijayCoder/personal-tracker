@@ -412,7 +412,7 @@ describe("what is planned to pay somebody back", () => {
       details: { plan: { version: 4, tracksUse: false, cancelUrl: null, uses: [] } },
     }
   }
-  const key = `plan:plan:${due}`
+  const key = `plan:plan:to:ravi:${due}`
 
   it("asks from its day on, and opens the transfer with what is left", () => {
     expect(cardsOn("2026-12-27", facts())).toEqual([])
@@ -433,6 +433,17 @@ describe("what is planned to pay somebody back", () => {
     expect(cardsOn("2026-12-31", facts(), cards)).toMatchObject([
       { yes: { opens: { date: "2026-12-31" } }, no: { label: "Not yet" } },
     ])
+  })
+
+  it("asks at once when it goes to somebody else, or the other way", () => {
+    const no = cardsOn(due, facts())[0]?.no
+    const { cards } = no && "does" in no ? (no.does.input as PutOffInput) : { cards: [] }
+    const meena: Account = { id: "meena", name: "Meena", holder: "person" }
+    const toMeena = facts({ toAccountId: "meena", name: "Pay Meena back" })
+    const accounts = [...toMeena.accounts, holds(meena, -9_000_00)]
+    expect(cardsOn(due, { ...toMeena, accounts }, cards)).toHaveLength(1)
+    expect(cardsOn(due, facts({ accountId: "ravi", toAccountId: "bank" }), cards)).toHaveLength(1)
+    expect(cardsOn(due, facts({ amount: 2_000_00 }), cards)).toEqual([])
   })
 
   it("is quiet for three days after a part, but on its day it asks for the rest", () => {
