@@ -136,7 +136,7 @@ describe("debt on Plan", () => {
   it("names a loan that nothing pays, and does not call you debt-free without it", async () => {
     await putBehind(owing([pays("Laptop loan", 3_000_00, 2400)]))
     show()
-    await debtSays(/Bike loan Nothing is planned to pay it\./)
+    await debtSays(/Bike loan No monthly payment is planned for it\./)
     await debtSays(/The others are gone in \d+ months/)
     expect(words(debt)).not.toContain("Debt-free")
   })
@@ -167,7 +167,7 @@ describe("debt on Plan", () => {
     setPreferences({ hidden: true })
     await putBehind(owing([pays("Laptop loan", 3_000_00, 2400)]))
     show()
-    await debtSays(/Bike loan Nothing is planned to pay it\./)
+    await debtSays(/Bike loan No monthly payment is planned for it\./)
   })
 })
 

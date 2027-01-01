@@ -124,7 +124,16 @@ describe("the page of a loan", () => {
   it("says that nothing pays it", async () => {
     await putBehind({ ...inside, items: [] })
     await show("Bike loan")
-    await partSays("Paying it off", "Nothing is planned to pay it.")
+    await partSays("Paying it off", "No monthly payment is planned for it.")
+  })
+
+  it("says that no month pays it, also beside a transfer that is planned to it", async () => {
+    const once = { rateBps: null, rule: { repeats: "once" }, startsOn: "2027-01-10" } as const
+    const transfer = { ...payment, ...once, id: idOf("Transfer"), seriesId: idOf("Transfer") }
+    await putBehind({ ...inside, items: [{ ...transfer, label: "move", amount: 5_000_00 }] })
+    await show("Bike loan")
+    await partSays("Paying it off", "No monthly payment is planned for it.")
+    expect(words(part("Paying it off"))).not.toContain("Nothing is planned")
   })
 
   it("says nothing of how long it takes while amounts are hidden", async () => {

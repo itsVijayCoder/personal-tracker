@@ -21,7 +21,7 @@ export function usePayoffWords(today: DateKey) {
       text: rateKnown ? text : `${text} ${noRate}`,
       needsYou,
     })
-    if (alone === null) return said("Nothing is planned to pay it.", true)
+    if (alone === null) return said("No monthly payment is planned for it.", true)
     if (hidden) return { text: rateKnown ? "" : "Its rate is not known.", needsYou: !rateKnown }
     switch (alone.ends) {
       case "on":
