@@ -1362,7 +1362,7 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
       const goesOn = [500_00, "2027-02-05", null, "active"]
       let paid: { changeId: string | null }
 
-      const owing = async (owed: number) => {
+      const owing = async (owed: number, startsOn: DateKey = "2027-01-05") => {
         app = await open({
           accountTypes: startTypes,
           accounts: [
@@ -1375,7 +1375,10 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
             checkRow("Bike loan", -owed, { date: "2027-01-01" }),
             checkRow("Car loan", 0, { date: "2027-01-01" }),
           ],
-          items: [itemRow("Bike loan", { ...payment, startsOn: "2027-01-05", rateBps: 0 })],
+          items: [itemRow("Bike loan", { ...payment, startsOn, rateBps: 0 })],
+          ...(startsOn < "2027-01-01" && {
+            settlements: [settlementRow("Bike loan", startsOn, { result: "skipped" })],
+          }),
         })
         on("2027-01-02")
       }
@@ -1490,6 +1493,52 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
         expect(before[1]).toEqual(later)
         await notOut()
         expect(await items()).toEqual([[...(before[0] ?? []).slice(0, 3), "active"], later])
+      })
+
+      it.each([
+        ["before its first day, while the loan is open", "2027-01-05", false],
+        ["before its first day, while the loan is closed", "2027-01-05", true],
+        ["later, while the loan is open", "2026-12-05", false],
+        ["later, while the loan is closed", "2026-12-05", true],
+      ] as const)(
+        "keeps the day that waits when the next one moves before it: paid %s",
+        async (_, startsOn, isClosed) => {
+          await owing(3_500_00, startsOn)
+          const of = { itemId: idOf("Bike loan"), date: "2027-01-05", result: "paid" } as const
+          await app.settle({ ...of, entry: typed(3_500_00) })
+          await stop()
+          await move("Bike loan", "Main bank", 1_000_00)
+          await withTerms({ paymentDay: 20 })
+          await notOut()
+          const isWaiting = [500_00, startsOn, "2027-01-05", "active"]
+          expect(await items()).toEqual([isWaiting, [500_00, "2027-01-20", null, "active"]])
+          if (isClosed) {
+            await move("Main bank", "Bike loan", 4_500_00)
+            await close("Bike loan")
+          }
+          await withTerms({ paymentDay: 3 })
+          if (isClosed) await app.reopenAccount(await app.account("Bike loan"))
+          expect(await items()).toEqual([isWaiting, [500_00, "2027-02-03", null, "active"]])
+          const days = plannedUntil(await app.snapshot(), "2027-02-28").map(({ due }) => due)
+          if (!isClosed) expect(days).toEqual(["2027-01-05", "2027-02-03"])
+        },
+      )
+
+      it("forgets the day that waited once the next one came in its place", async () => {
+        await owing(3_500_00, "2026-12-05")
+        const of = { itemId: idOf("Bike loan"), date: "2027-01-05", result: "paid" } as const
+        await app.settle({ ...of, entry: typed(3_500_00) })
+        await notOut()
+        for (const [paymentDay, last, first] of [
+          [20, "2027-01-04", "2027-01-20"],
+          [4, "2027-01-03", "2027-01-04"],
+        ] as const) {
+          await withTerms({ paymentDay })
+          expect(await items()).toEqual([
+            [500_00, "2026-12-05", last, "active"],
+            [500_00, first, null, "active"],
+          ])
+        }
       })
 
       it("leaves what it gave to the next loan with that one", async () => {

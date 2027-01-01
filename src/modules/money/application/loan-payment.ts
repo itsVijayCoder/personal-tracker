@@ -83,15 +83,22 @@ const update = (before: StoredItem, change: Partial<StoredItem>): ItemChange => 
 
 type Settled = Pick<StoredLists, "settlements">
 
-/** The last day that is over for a loan: today, or a later one whose payment was made already. */
+/**
+ * The last day that is over for a loan: today, or a later one whose payment was made already. So is
+ * one that still waits for a person in a payment that has an end, as that one keeps it.
+ */
 const lastDone = (
   { settlements }: Settled,
   payments: readonly StoredItem[],
   today: DateKey,
 ): DateKey =>
   settlements
-    .filter(({ result }) => result !== "reopened")
-    .filter(({ itemId }) => payments.some(({ id }) => id === itemId))
+    .filter(({ itemId, date, result }) =>
+      payments.some(
+        ({ id, endsOn }) =>
+          id === itemId && (result !== "reopened" || (endsOn !== null && date <= endsOn)),
+      ),
+    )
     .reduce((last, { date }) => later(last, date), today)
 
 /** A payment that is on its next day after a date for the first time. */
