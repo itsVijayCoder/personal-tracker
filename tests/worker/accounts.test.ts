@@ -814,7 +814,7 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
       (startsOn) => {
         let early: { changeId: string | null }
         /** The last ₹500 are paid three days early, and that closes it. */
-        const clear = async (day: DateKey = "2027-02-02") => {
+        const clear = async (day: DateKey = "2027-02-02", rateBps: number | null = null) => {
           app = await open({
             accountTypes: startTypes,
             accounts: [accountRow("Main bank"), loan],
@@ -822,7 +822,7 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
               checkRow("Main bank", 5_000_00, { date: "2027-02-01" }),
               checkRow("Bike loan", -500_00, { date: "2027-02-01" }),
             ],
-            items: [itemRow("Bike loan", { ...payment, startsOn })],
+            items: [itemRow("Bike loan", { ...payment, startsOn, rateBps })],
             settlements:
               startsOn === "2027-01-05"
                 ? [settlementRow("Bike loan", "2027-01-05", { result: "skipped" })]
@@ -954,6 +954,15 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
           await close("Bike loan")
           await app.undo(other)
           expect(await openUntil("2027-03-05")).toHaveLength(2)
+        })
+
+        it("says what it owes as it is read after that, with interest", async () => {
+          const paid = await clear("2027-02-02", 1_200)
+          app.clock.today = "2027-04-10"
+          const saved = await app.removeEntry({ ...paid, bill: "reopened" })
+          const { id, balance } = await app.account("Bike loan")
+          expect(saved.reopened).toEqual(["Bike loan"])
+          expect(saved.balances).toContainEqual({ accountId: id, balance })
         })
 
         it("does not open what was paid when it comes back after a year", async () => {

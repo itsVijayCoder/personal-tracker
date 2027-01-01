@@ -76,7 +76,7 @@ export function rowsAfter<Row extends Stored>(
   const known = new Set(rows.map(({ id }) => id))
   return [
     ...rows.flatMap((row) => (changed.has(row.id) ? (changed.get(row.id) ?? []) : [row])),
-    // One that comes to these rows with its change was not among them before.
+    // One that comes with its change was not among them before.
     ...steps.flatMap(({ after }) => (after === null || known.has(after.id) ? [] : [after])),
   ]
 }
@@ -216,7 +216,10 @@ export function storedAfter(
     ...{ accounts, checks, sums, cardEntries },
     assumed: rowsAfter(stored.assumed, past).filter((one) => one.assumed && one.itemId !== null),
     statements: rowsAfter(stored.statements, statementSteps(changes)),
-    items: rowsAfter(stored.items, itemSteps(changes)),
+    // The payment of a loan that holds now comes first.
+    items: rowsAfter(stored.items, itemSteps(changes)).toSorted((a, b) =>
+      b.startsOn.localeCompare(a.startsOn),
+    ),
     payments: rowsAfter(stored.payments, past),
     // What came before a date that was settled for good is still not among the lists.
     settlements: rowsAfter(
