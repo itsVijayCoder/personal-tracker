@@ -814,7 +814,10 @@ it("answers about what it took as given as if that entry was changed", time, asy
       if (date < "2026-12-20" || date > gift.due) return
       // Otherwise no more than what the loan gave differently. When that was less it may have cleared the
       // loan, and then what waits since before does not pay what else the loan is to give.
-      const planned = rest.filter(({ from }) => from === "Bike loan").map((one) => one.amount)
+      // What pays Meena back is planned from it, whatever was drawn.
+      const planned = rest
+        .filter(({ from, to }) => from === "Bike loan" || to === "Meena")
+        .map((one) => one.amount)
       const besides = amount < gift.amount ? planned.reduce((sum, one) => sum + one, 0) : 0
       const most = interest + besides + Math.abs(amount - gift.amount)
       for (const { then, before } of [soon, late]) {
