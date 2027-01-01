@@ -82,7 +82,7 @@ function whatCounts(payer: ListedAccount | undefined, loan: string, isPaid: bool
     return `No monthly payment is planned for ${loan}, so safe to spend keeps none aside.`
   if (payer !== undefined && !(payer.counts && behaviourOf(payer.behaviour).mayCount))
     return `${payer.name} pays ${loan}, and is not counted in safe to spend.`
-  return "Of the loan, only its monthly payment comes off safe to spend."
+  return `Safe to spend counts the monthly payment of ${loan}, not all that it owes.`
 }
 
 interface MoveFormProps {

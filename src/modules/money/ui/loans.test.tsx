@@ -271,6 +271,8 @@ describe("Move to a loan", () => {
     await userEvent.click(loanChoice("Bike loan"))
     await userEvent.fill(typed("Amount to move"), "5000")
     await formSays(/Everyday card owes ₹15,000 then, and Bike loan ₹95,000/)
+    // Another transfer that is planned to the loan counts as well, so this does not say "only".
+    await formSays("Safe to spend counts the monthly payment of Bike loan, not all that it owes.")
     await expect.element(typed("Name")).not.toBeInTheDocument()
     await store()
     await gone("Move to a loan")
