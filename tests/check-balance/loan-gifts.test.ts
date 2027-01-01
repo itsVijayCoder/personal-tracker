@@ -1,9 +1,13 @@
 import * as fc from "fast-check"
 import { expect, it } from "vitest"
+import type { MoneyRows, StoredLists } from "../../src/modules/money/application/ports"
+import { storedAfter } from "../../src/modules/money/application/after"
+import { factsOf } from "../../src/modules/money/application/facts"
 import { withPaid } from "../../src/modules/entry/domain/offers"
 import {
   billOn,
   billsAsked,
+  cardBills,
   type Entry,
   type EntryInput,
   isBetweenLoans,
@@ -13,10 +17,13 @@ import {
   debtOf,
   type Item,
   type MoneySnapshot,
+  openOccurrences,
   project,
   safeToSpend,
   withTimePassed,
 } from "../../src/modules/timeline/domain"
+import { leftOfPlans } from "../../src/modules/timeline/domain/paying-back"
+import { type Change, stampAll } from "../../src/shared/commit"
 import { addDays, type DateKey } from "../../src/shared/date"
 import { AppError } from "../../src/shared/errors"
 import { newId } from "../../src/shared/id"
@@ -222,6 +229,42 @@ const typedOn = (app: MoneyApp, date: DateKey) => ({
   },
 })
 
+/** What the rules read of the lists. What an account paid today is not among it. */
+const factsIn = (lists: StoredLists, on: DateKey) => {
+  const facts = factsOf(lists, on)
+  const states = facts.items.map((state) => [
+    state.item.id,
+    openOccurrences(state, on, addDays(on, 60)).map(({ due }) => due),
+  ])
+  return {
+    ...{ said: said({ ...facts, everydayToday: {} }), dates: states.sort() },
+    balances: facts.accounts.map(({ account, balance }) => [account.id, balance]),
+    bills: facts.cards.map((card) => cardBills(card, on)),
+    left: [...leftOfPlans(facts)].sort(),
+    assumed: facts.assumed.map(({ id }) => id).sort(),
+  }
+}
+
+/**
+ * Each save works with lists that it changes in memory, step after step. So after each one these have
+ * to say the same as when all is read anew.
+ */
+function watched(app: MoneyApp): MoneyApp {
+  const { commit, money } = app
+  const store = commit.commit.bind(commit)
+  commit.commit = async (changes, about, context) => {
+    const before = await money.lists(context.today)
+    const done = await store(changes, about, context)
+    const all = stampAll([...changes, ...(about.following ?? [])], context) as Change<MoneyRows>[]
+    const carried = factsIn(storedAfter(before, all, context.today), context.today)
+    expect(carried, "as it is read anew").toEqual(
+      factsIn(await money.lists(context.today), context.today),
+    )
+    return done
+  }
+  return app
+}
+
 /** Says that a planned transfer was made, as the Add screen does, which shows what will be stored. */
 async function give(
   app: MoneyApp,
@@ -392,6 +435,8 @@ const wrong = fc.record({
   /** What is planned for Meena was said after somebody had entered it. */
   isPlanLater: fc.boolean(),
   ...{ amount: hundreds(6), beforeCheck: fc.boolean(), onItsDay: fc.boolean() },
+  /** Whether each save is compared with what is read after it, which takes a while. */
+  isWatched: fc.constantFrom(true, false, false, false),
   /** Whether it was said to be the first planned payment of the loan, which is then not made. */
   isPayment: fc.boolean(),
   /** Or the payment that the loan has each month, when one of its days is over. */
@@ -408,6 +453,8 @@ const wrong = fc.record({
       plan: fc.constantFrom(...(["goes on", "is over", "has ended", "was ended by hand"] as const)),
       ...{ amount: hundreds(10), onItsDay: fc.boolean() },
       due: fc.constantFrom<DateKey>("2026-10-05", "2026-11-05", "2026-11-25"),
+      /** The first of its dates was opened again since. Those after it are settled and left out. */
+      isFirstOpen: fc.boolean(),
       /** Of the last day of one that has ended nobody said anything, so it is open once that goes on. */
       isLastOpen: fc.boolean(),
       /** The plan was for the loan to give it to Savings. That it did not come from there was wrong. */
@@ -436,9 +483,11 @@ function planOfOld({
       ? ["Bike loan", "Savings"]
       : [from, to]
   const last = old.due === "2026-11-25" ? today : "2026-12-05"
+  const isFirstOpen = old.isFirstOpen && old.plan !== "is over" && old.due.endsWith("-05")
   const item = itemRow("Old", {
     ...{ entryKind: "move", accountId: idOf(payer), toAccountId: idOf(target), amount: old.amount },
-    ...{ label: isPayment ? "loan" : "move", rateBps: isPayment ? 0 : null, startsOn: old.due },
+    ...{ label: isPayment ? "loan" : "move", rateBps: isPayment ? 0 : null },
+    startsOn: isFirstOpen ? "2026-07-05" : old.due,
     ...(old.plan === "is over" && { rule: { repeats: "once" } }),
     ...(old.plan.includes("ended") && { status: "ended", endsOn: last }),
   })
@@ -455,7 +504,18 @@ function planOfOld({
     ...(old.due === "2026-10-05" ? (["2026-11-05"] as const) : []),
     ...(isLastOpen ? [] : ([last] as const)),
   ].filter(() => old.plan !== "is over")
+  const before = (["2026-08-05", "2026-09-05", "2026-10-05"] as const).filter(
+    (due) => due < old.due,
+  )
   const settlements = [
+    ...(isFirstOpen
+      ? [
+          settlementRow("Old", "2026-07-05", { result: "reopened", pastSettled: true }),
+          ...before.map((due) =>
+            settlementRow("Old", due, { result: "skipped", pastSettled: true }),
+          ),
+        ]
+      : []),
     settlementRow("Old", old.due, { transactionId: entry.id, pastSettled: true }),
     ...later.map((due) => settlementRow("Old", due, { result: "skipped", pastSettled: true })),
   ]
@@ -482,10 +542,10 @@ function rareHouseholds(): [Drawn, Wrong][] {
   const entry: Wrong = {
     ...{ way: ["Savings", "Bike loan"], amount: 100_00, beforeCheck: false, onItsDay: false },
     ...{ isPayment: false, isMonthly: false, isEarly: false, bill: "reopened", date: today },
-    ...{ isRegularTaken: false, isPlanLater: false, old: null },
+    ...{ isRegularTaken: false, isPlanLater: false, isWatched: true, old: null },
   }
   const old: Omit<Old, "plan"> = {
-    ...{ amount: 100_00, onItsDay: false, isKept: false, isLastOpen: false },
+    ...{ amount: 100_00, onItsDay: false, isKept: false, isLastOpen: false, isFirstOpen: false },
     due: "2026-10-05",
   }
   const given: Drawn["gifts"][number] = {
@@ -527,6 +587,14 @@ function rareHouseholds(): [Drawn, Wrong][] {
         old: { ...old, plan: "has ended", due: "2026-11-25", isLastOpen: true },
       },
     ],
+    // The first date of its plan is open again, and the others before it are left out of the lists.
+    [
+      one,
+      {
+        ...entry,
+        old: { ...old, plan: "has ended", due: "2026-11-05", isLastOpen: true, isFirstOpen: true },
+      },
+    ],
   ]
 }
 
@@ -552,7 +620,7 @@ it("changes an entry into a gift as if it was deleted and the gift entered", tim
           ),
         }
         const past = typed.old && planOfOld({ ...typed, old: typed.old, way: [from, to] })
-        const app = await openMoney({
+        const opened = await openMoney({
           ...start,
           ...(past && {
             items: [...start.items, past.item],
@@ -560,6 +628,7 @@ it("changes an entry into a gift as if it was deleted and the gift entered", tim
             transactions: [past.entry],
           }),
         })
+        const app = typed.isWatched ? watched(opened) : opened
         app.clock.today = today
         app.clock.now = Date.parse(`${today}T06:30:00Z`)
         // Without it the loan is still to be paid, by a payment that finds more once the old one is gone.
