@@ -667,6 +667,39 @@ describe("when all loans are gone", () => {
   })
 })
 
+describe("a loan of which a later month is settled, and an earlier one is open", () => {
+  // What was paid ahead for January and April has not gone out, and February is skipped.
+  const facts = snapshot({
+    accounts: [holds(bank, 38_400_00), holds(loan, -15_000_00)],
+    items: [
+      {
+        ...settled(payment()),
+        settlements: [
+          { itemId: "pays-loan", date: "2027-01-05", result: "reopened", transactionId: null },
+          { itemId: "pays-loan", date: "2027-02-05", result: "skipped", transactionId: null },
+          { itemId: "pays-loan", date: "2027-04-05", result: "reopened", transactionId: null },
+        ],
+      },
+    ],
+  })
+
+  it("is gone on the day of its last payment ahead", () => {
+    const ahead = plannedUntil(facts, "2027-12-31").map(({ due }) => due)
+    expect(ahead).toEqual(["2027-01-05", "2027-03-05", "2027-04-05", "2027-05-05"])
+    expect(debtOf(facts).loans[0]?.alone).toMatchObject({ ends: "on", date: "2027-05-05" })
+    expect(payoffWith(facts, 0)).toMatchObject({ ends: "on", date: "2027-05-05" })
+  })
+
+  it("gets something extra once what is settled is over", () => {
+    expect(planFor(debtOf(facts), 1_000_00)).toMatchObject({ from: "2027-03-05" })
+    const then = plannedUntil(raised(facts, { loanId: "loan", amount: 6_000_00 }), "2027-03-31")
+    expect(then.map(({ due, amount }) => [due, amount])).toEqual([
+      ["2027-01-05", 5_000_00],
+      ["2027-03-05", 6_000_00],
+    ])
+  })
+})
+
 describe("what is paid extra", () => {
   it("goes to the loan with the highest rate", () => {
     expect(planFor(debtOf(both()), 3_000_00)).toMatchObject({

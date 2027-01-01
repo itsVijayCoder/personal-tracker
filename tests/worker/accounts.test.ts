@@ -1455,6 +1455,28 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
         expect(debtOf(await app.snapshot()).left).toBe(4_500_00)
       })
 
+      it("is gone, and gets something extra, after the month that is skipped ahead", async () => {
+        await owing(1_200_00)
+        const of = (date: DateKey) => ({ itemId: idOf("Bike loan"), date })
+        await app.settle({ ...of("2027-01-05"), result: "paid", entry: typed(1_200_00) })
+        await app.settle({ ...of("2027-02-05"), result: "skipped" })
+        await notOut()
+        const snapshot = await app.snapshot()
+        const days = plannedUntil(snapshot, "2027-12-31").map(({ due }) => due)
+        expect(days).toEqual(["2027-01-05", "2027-03-05", "2027-04-05"])
+        const debt = debtOf(snapshot)
+        expect(debt.loans[0]?.alone).toMatchObject({ ends: "on", date: "2027-04-05" })
+
+        const plan = planFor(debt, 200_00)
+        if (plan === null) throw new Error("nothing to plan")
+        const { was, now, from, payerId } = plan
+        expect(from).toBe("2027-03-05")
+        const shown = said(raised(snapshot, { loanId: loan.id, amount: now }))
+        await app.saveLoanPlan({ loanId: loan.id, was, now, from, payerId })
+        expect((await items())[1]).toEqual([700_00, from, null, "active"])
+        expect(said(await app.snapshot())).toEqual(shown)
+      })
+
       it("is as it was once Undo takes the correction back", async () => {
         await stop()
         const before = [await items(), said(await app.snapshot()), await app.lists()]

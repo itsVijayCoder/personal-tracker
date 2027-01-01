@@ -15,6 +15,8 @@ export interface LoanState {
   payment: Paise
   /** The day its next open payment is due, also when that has passed. */
   nextPayment: DateKey
+  /** Its later days that are settled already, as they were paid ahead or skipped. */
+  settled?: readonly DateKey[]
   /** What else is planned to it (above zero) and out of it after today, by its days. */
   others?: readonly LoanMove[]
 }
@@ -57,12 +59,17 @@ function inMonths(loan: LoanState) {
   const others = loan.others ?? []
   return {
     ...{ ...loan, charges, others, paidFrom: monthOf(loan.nextPayment) },
+    settledIn: new Set(loan.settled?.map(monthOf)),
     ...{ interestFrom: Math.min(...months), wholeAfter: Math.max(...months), interest: 0 },
     /** How many of the others have happened, and the last day on which it was cleared. */
     ...{ happened: 0, goneOn: loan.addedUpTo },
   }
 }
 type LoanInMonths = ReturnType<typeof inMonths>
+
+/** Whether its payment of a month is still to come. */
+const isPaidIn = (month: number, { paidFrom, settledIn }: LoanInMonths) =>
+  paidFrom <= month && !settledIn.has(month)
 
 /** Whether anything is owed on it when a month begins, or will be. Once it is not, it never is. */
 const isOpen = ({ owed, happened, others }: LoanInMonths) =>
@@ -177,7 +184,7 @@ export function payoffTogether(all: readonly LoanState[]): Exclude<Payoff, { end
 
   let month = Math.min(firstPayment, ...firstOthers, ...open.map((loan) => loan.interestFrom))
   for (; month < end; month++) {
-    const paying = open.filter(({ paidFrom }) => paidFrom <= month)
+    const paying = open.filter((loan) => isPaidIn(month, loan))
     if (
       open.every((loan) => isPlain(loan, month)) &&
       paying.every((loan) => loan.owed > loan.payment)
@@ -204,7 +211,7 @@ export function payoffTogether(all: readonly LoanState[]): Exclude<Payoff, { end
 /** One month of all loans in the order of its days. The first in `open` is the next to be paid more. */
 function payInMonth(month: number, open: readonly LoanInMonths[]): void {
   const handedOn = open
-    .filter((loan) => loan.paidFrom <= month && !isOpen(loan))
+    .filter((loan) => isPaidIn(month, loan) && !isOpen(loan))
     .reduce((sum, loan) => sum + loan.payment, 0)
   const leaves = ({ on, change }: LoanMove) => change < 0 && monthOf(on) === month
   const next = open.find(
@@ -219,7 +226,7 @@ function payInMonth(month: number, open: readonly LoanInMonths[]): void {
         pay(loan, loan.payment + (loan === next ? handedOn : 0), on)
       },
     }
-    return [...stepsOf(loan, month), ...(loan.paidFrom > month ? [] : [payment])]
+    return [...stepsOf(loan, month), ...(isPaidIn(month, loan) ? [payment] : [])]
   })
   for (const { happens } of steps.toSorted(inOrder)) happens()
 }

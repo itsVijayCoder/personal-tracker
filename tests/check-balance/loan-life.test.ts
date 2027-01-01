@@ -15,8 +15,10 @@ import {
   type MoneySnapshot,
   nextToPay,
   openOccurrences,
+  payoffWith,
   plannedUntil,
   planFor,
+  raised,
   type StoredItem,
   type StoredSettlement,
 } from "../../src/modules/timeline/domain"
@@ -96,6 +98,7 @@ const chains: readonly (readonly string[])[] = [
   ["pay all", "stop", "new terms", "borrow", "start again", "new terms"],
   ["pay all", "close", "new terms while closed", "show again", "new terms"],
   ["pay all with a date", "stop", "delete", "new terms"],
+  ["pay a date", "skip a date", "delete of a date, reopened", "make it my plan"],
   ["pay all with a date", "stop", "plan to borrow", "the loan gave it as planned"],
   ["pay all with a date", "look at it", "stop", "plan to borrow", "the loan gave it as planned"],
   ["pay all with a date", "move its payment", "it went elsewhere", "make it my plan"],
@@ -313,7 +316,15 @@ function waysTo(
   const plan = planFor(debt, sum)
   if (plan?.loan.id === id) {
     const { was, now, payerId, from } = plan
-    ways["make it my plan"] = () => app.saveLoanPlan({ loanId: id, was, now, payerId, from })
+    ways["make it my plan"] = async () => {
+      const saved = await app.saveLoanPlan({ loanId: id, was, now, payerId, from })
+      const [shown, stored] = [raised(snapshot, { loanId: id, amount: now }), await app.snapshot()]
+      const aheadIn = (then: MoneySnapshot) =>
+        plannedUntil(then, addDays(then.today, 100)).map(({ on, due, amount }) => [on, due, amount])
+      expect(aheadIn(shown), "what the plan shows").toEqual(aheadIn(stored))
+      expect(payoffWith(snapshot, sum), "the slider").toEqual(payoffWith(stored, 0))
+      return saved
+    }
   }
   ways[isStopped(account) ? "start again" : closed ? "new terms while closed" : "new terms"] = () =>
     app.saveAccount(formOf(account, terms))
@@ -553,12 +564,6 @@ async function livesOn(
   const promised = plannedUntil(start, until).filter(isOwn)
   const plans = debtOf(start).loans.map(({ id, name, state, alone }) => ({
     ...{ id, name, owed: state?.owed ?? null, alone },
-    // Known: a later month that is settled, while the one before it is open again, is counted as if
-    // it was still to be paid. So it says a month too early there.
-    isSettledLater: start.items
-      .filter(({ item }) => isOwn({ item }) && item.toAccountId === id)
-      .flatMap(({ settlements }) => settlements)
-      .some(({ date, result }) => result !== "reopened" && date > (state?.nextPayment ?? date)),
   }))
   const before = new Set((await rowsOf(app)).transactions.map(({ id }) => id))
   const last = addMonths(first, 26)
@@ -638,12 +643,12 @@ async function livesOn(
       }))
       .toSorted(inOrder),
   )
-  for (const { id, name, owed, alone, isSettledLater } of plans) {
+  for (const { id, name, owed, alone } of plans) {
     if (owed === null) {
       count("ahead: nothing pays it")
       continue
     }
-    if (alone === null || alone.ends !== "on" || alone.date > last || isSettledLater) {
+    if (alone === null || alone.ends !== "on" || alone.date > last) {
       count("ahead: later")
       continue
     }

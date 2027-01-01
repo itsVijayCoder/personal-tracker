@@ -26,7 +26,7 @@ export const makeSaveLoanPlan =
       first?.id === loanId &&
       first.payerId === payerId &&
       first.state?.payment === was &&
-      first.state.nextPayment === startsOn
+      first.from === startsOn
     if (!isAsShown || payment === undefined) throw movedVersion()
     const terms = { ...termsIn(payment), amount: now }
     const changes = [
