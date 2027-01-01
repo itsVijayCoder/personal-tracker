@@ -11,7 +11,7 @@ import { useSheet } from "@/components/patterns/use-sheet"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
 import { usePreferences } from "@/components/preferences/preferences"
 import { monthText, plainDayText, shortMonthText } from "@/components/text/day"
-import { debtOf, timelineContracts } from "@/modules/timeline/domain"
+import { debtOf, nextPayment, timelineContracts } from "@/modules/timeline/domain"
 import { type DateKey, daysBetween } from "@/shared/date"
 import {
   type AccountView,
@@ -50,10 +50,12 @@ export function OneAccount({ account, lists }: OneAccountProps) {
     isOwed && "Owed now",
     accountNote(account, snapshot, { write, hidden }) ?? (balance > 0 && !hidden && "In credit"),
   ].filter((words) => words !== false)
-  // One at zero that will be borrowed from again has something to pay off as well.
+  // One at zero that will be borrowed from again, also today, has something to pay off as well.
   const paysOff =
     balance < 0 ||
-    (snapshot !== null && debtOf(snapshot).loans.some(({ id: loanId }) => loanId === id))
+    (snapshot !== null &&
+      (debtOf(snapshot).loans.some(({ id: loanId }) => loanId === id) ||
+        nextPayment(snapshot, id) !== null))
   const count = past.is === "there" ? past.data.entries : undefined
 
   return (

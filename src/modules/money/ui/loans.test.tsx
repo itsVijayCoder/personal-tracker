@@ -90,6 +90,24 @@ describe("the page of a loan", () => {
     await partSays("Paying it off", /Leaves Main bank\s*₹1,502\.47/)
   })
 
+  it("names a payment of today that only covers what the loan gives today", async () => {
+    await putBehind({
+      ...inside,
+      balanceChecks: [...balanceChecks.slice(0, 2), checkRow("Bike loan", 0)],
+      items: [
+        { ...payment, startsOn: "2026-12-25", rule: { repeats: "month", every: 1, day: 25 } },
+        itemRow("Top up", {
+          ...({ entryKind: "move", label: "move", categoryId: null } as const),
+          ...{ accountId: idOf("Bike loan"), toAccountId: idOf("Main bank"), amount: 4_000_00 },
+          ...{ startsOn: "2026-12-25", rule: { repeats: "once" } },
+        }),
+      ],
+    })
+    await show("Bike loan")
+    await partSays("Paying it off", /Next payment\s*25 Dec/)
+    await partSays("Paying it off", /Leaves Main bank\s*₹4,000/)
+  })
+
   it("names the account that pays the next one, though another pays those after it", async () => {
     await putBehind({
       ...{ ...inside, accounts: [...accounts, accountRow("Second bank", { position: 3 })] },
