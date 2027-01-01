@@ -499,23 +499,6 @@ describe("what paying extra changes", () => {
       interest: 32_19,
     })
     expect(payoff(next)).toMatchObject({ months: 11, date: "2027-11-05" })
-    /*
-     * The 510 of February were paid ahead, so they cannot go to the next one: 919.10 − 100 = 819.10.
-     * Then 827.29 − 610 = 217.29, and 219.46 is the last. Interest 20 + 9.10 + 8.19 + 2.17.
-     */
-    const settled = ["2027-02-20"] as const
-    expect(payoffTogether([next, { ...almost, settled }])).toMatchObject({
-      months: 4,
-      date: "2027-04-05",
-      interest: 39_46,
-    })
-    // With 50 more paid in that February: 769.10, then 776.79 − 610 = 166.79, and 168.46 is the last.
-    const more = { ...next, others: [{ on: "2027-02-10", change: 50_00 }] } as const
-    expect(payoffTogether([more, { ...almost, settled }])).toMatchObject({
-      months: 4,
-      date: "2027-04-05",
-      interest: 38_46,
-    })
   })
 
   it.each([
@@ -539,16 +522,6 @@ describe("what paying extra changes", () => {
       payment: 1_000_00,
     })
     expect(payoff(unknown)).toMatchObject({ months: 1, interest: 0, rateKnown: false })
-  })
-
-  it("counts no payment in a month that is settled already, also when something else is paid", () => {
-    /*
-     * 1,010 − 500 = 510. In February only 50 are paid, on the 10th: 515.10 − 50 = 465.10. The last is
-     * 469.75. Interest 10 + 5.10 + 4.65.
-     */
-    const others = [{ on: "2027-02-10", change: 50_00 }] as const
-    const skipped = small({ payment: 500_00, settled: ["2027-02-05"], others })
-    expect(payoff(skipped)).toMatchObject({ months: 3, date: "2027-03-05", interest: 19_75 })
   })
 
   it("waits for the first payment of a loan that starts later", () => {

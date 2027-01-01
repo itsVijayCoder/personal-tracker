@@ -700,6 +700,98 @@ describe("a loan of which a later month is settled, and an earlier one is open",
   })
 })
 
+describe("something extra for a loan of which a later month is settled", () => {
+  const none = { rateBps: 0, paymentDay: 5, since: "2026-06-05", earlier: [] } as const
+  const open = (owed: number, { rateBps = 0, amount = 5_000_00, cleared = 0 }) =>
+    snapshot({
+      accounts: [
+        holds({ ...loan, loan: { ...none, rateBps } }, -owed, "2026-12-05"),
+        holds({ ...secondLoan, loan: none }, 0),
+      ],
+      items: [
+        {
+          ...settled(payment({ amount })),
+          settlements: [
+            { itemId: "pays-loan", date: "2027-01-05", result: "reopened", transactionId: null },
+            { itemId: "pays-loan", date: "2027-02-05", result: "skipped", transactionId: null },
+          ],
+        },
+        ...(cleared === 0 ? [] : [settled({ ...second, amount: cleared })]),
+      ],
+    })
+
+  it("A105: saves no month when it is gone on the same day", () => {
+    const facts = open(14_000_00, {})
+    const all = { ends: "on", date: "2027-04-05", months: 4 }
+    expect([payoffWith(facts, 0), payoffWith(facts, 1_000_00)]).toMatchObject([all, all])
+  })
+
+  it("A106: never puts off the day on which all are gone", () => {
+    const facts = open(16_000_00, { cleared: 4_000_00 })
+    const dates = [0, 1_000_00].map((extra) => {
+      const said = payoffWith(facts, extra)
+      return said.ends === "on" ? said.date : said.ends
+    })
+    expect(dates[1] && dates[0] && dates[1] <= dates[0], dates.join(", ")).toBe(true)
+  })
+
+  it("keeps the day on which the next loan gets what it had paid", () => {
+    // The first is cleared in February, and from March on the second one gets its payment too.
+    const reopened = (date: DateKey) =>
+      ({ itemId: "pays-loan", date, result: "reopened", transactionId: null }) as const
+    const facts = snapshot({
+      today: "2027-01-10",
+      accounts: [
+        holds({ ...loan, loan: { ...none, rateBps: 1_200 } }, -4_900_00, "2027-01-10"),
+        holds({ ...secondLoan, loan: none }, -23_000_00, "2027-01-10"),
+      ],
+      items: [
+        {
+          ...settled(payment({ startsOn: "2027-02-05" })),
+          settlements: [
+            ...[reopened("2027-02-05"), reopened("2027-03-05")],
+            { itemId: "pays-loan", date: "2027-04-05", result: "skipped", transactionId: null },
+          ],
+        },
+        settled({ ...second, amount: 2_000_00, startsOn: "2027-02-05" }),
+      ],
+    })
+    const [now, more] = [payoffWith(facts, 0), payoffWith(facts, 1_000_00)]
+    if (now.ends !== "on" || more.ends !== "on") throw new Error("it is cleared")
+    expect(more.date <= now.date, `${more.date} after ${now.date}`).toBe(true)
+  })
+
+  it("gets nothing from a loan that is cleared for a month that is skipped there", () => {
+    // ₹5,000 in January and February, and both from April on. With March it would be gone then.
+    const facts = snapshot({
+      accounts: [
+        holds({ ...loan, loan: none }, -22_000_00, "2026-12-05"),
+        holds({ ...secondLoan, loan: none }, 0),
+      ],
+      items: [
+        settled(payment()),
+        {
+          ...settled({ ...second, amount: 4_000_00 }),
+          settlements: [
+            { itemId: "pays-second", date: "2027-03-05", result: "skipped", transactionId: null },
+          ],
+        },
+      ],
+    })
+    expect(payoffWith(facts, 0)).toMatchObject({ ends: "on", date: "2027-04-05" })
+  })
+
+  it("A107: names the least that clears it once that is stored", () => {
+    const facts = open(1_00_000_00, { rateBps: 1_200, amount: 500_00 })
+    const own = debtOf(facts).loans[0]?.alone
+    if (own?.ends !== "never") throw new Error("it is cleared")
+    const endsAt = (amount: number) =>
+      debtOf(raised(facts, { loanId: "loan", amount })).loans[0]?.alone?.ends
+    expect(endsAt(own.smallest - 1)).toBe("never")
+    expect(endsAt(own.smallest)).toBe("on")
+  })
+})
+
 describe("what is paid extra", () => {
   it("goes to the loan with the highest rate", () => {
     expect(planFor(debtOf(both()), 3_000_00)).toMatchObject({

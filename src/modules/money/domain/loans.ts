@@ -13,10 +13,13 @@ export interface LoanState {
   owed: Paise
   addedUpTo: DateKey
   payment: Paise
-  /** The day its next open payment is due, also when that has passed. */
+  /**
+   * The next day on which it can be paid with another amount, also when that has passed. It is after
+   * every day that is settled. What is open before it is among the `others`.
+   */
   nextPayment: DateKey
-  /** Its later days that are settled already, as they were paid ahead or skipped. */
-  settled?: readonly DateKey[]
+  /** The first open day of a payment, where that is before `nextPayment`. Months count from it. */
+  since?: DateKey
   /** What else is planned to it (above zero) and out of it after today, by its days. */
   others?: readonly LoanMove[]
 }
@@ -59,17 +62,12 @@ function inMonths(loan: LoanState) {
   const others = loan.others ?? []
   return {
     ...{ ...loan, charges, others, paidFrom: monthOf(loan.nextPayment) },
-    settledIn: new Set(loan.settled?.map(monthOf)),
     ...{ interestFrom: Math.min(...months), wholeAfter: Math.max(...months), interest: 0 },
     /** How many of the others have happened, and the last day on which it was cleared. */
     ...{ happened: 0, goneOn: loan.addedUpTo },
   }
 }
 type LoanInMonths = ReturnType<typeof inMonths>
-
-/** Whether its payment of a month is still to come. */
-const isPaidIn = (month: number, { paidFrom, settledIn }: LoanInMonths) =>
-  paidFrom <= month && !settledIn.has(month)
 
 /** Whether anything is owed on it when a month begins, or will be. Once it is not, it never is. */
 const isOpen = ({ owed, happened, others }: LoanInMonths) =>
@@ -177,14 +175,16 @@ export function payoffTogether(all: readonly LoanState[]): Exclude<Payoff, { end
   const lastNew = new Map(open.map((loan) => [loan, loan.others.findLastIndex(isNew)]))
 
   const owing = toClear.filter(({ owed }) => owed > 0)
-  const firstPayment = Math.min(...(owing[0] ? owing : toClear).map(({ paidFrom }) => paidFrom))
+  const firstPayment = Math.min(
+    ...(owing[0] ? owing : toClear).map(({ since, nextPayment }) => monthOf(since ?? nextPayment)),
+  )
   const firstOthers = open.flatMap(({ others }) => others.slice(0, 1).map(({ on }) => monthOf(on)))
   const end = firstPayment + mostMonths
   const left: Paise[] = []
 
   let month = Math.min(firstPayment, ...firstOthers, ...open.map((loan) => loan.interestFrom))
   for (; month < end; month++) {
-    const paying = open.filter((loan) => isPaidIn(month, loan))
+    const paying = open.filter(({ paidFrom }) => paidFrom <= month)
     if (
       open.every((loan) => isPlain(loan, month)) &&
       paying.every((loan) => loan.owed > loan.payment)
@@ -211,7 +211,7 @@ export function payoffTogether(all: readonly LoanState[]): Exclude<Payoff, { end
 /** One month of all loans in the order of its days. The first in `open` is the next to be paid more. */
 function payInMonth(month: number, open: readonly LoanInMonths[]): void {
   const handedOn = open
-    .filter((loan) => isPaidIn(month, loan) && !isOpen(loan))
+    .filter((loan) => loan.paidFrom <= month && !isOpen(loan))
     .reduce((sum, loan) => sum + loan.payment, 0)
   const leaves = ({ on, change }: LoanMove) => change < 0 && monthOf(on) === month
   const next = open.find(
@@ -226,7 +226,7 @@ function payInMonth(month: number, open: readonly LoanInMonths[]): void {
         pay(loan, loan.payment + (loan === next ? handedOn : 0), on)
       },
     }
-    return [...stepsOf(loan, month), ...(isPaidIn(month, loan) ? [payment] : [])]
+    return [...stepsOf(loan, month), ...(loan.paidFrom > month ? [] : [payment])]
   })
   for (const { happens } of steps.toSorted(inOrder)) happens()
 }

@@ -13,9 +13,9 @@ import {
   payoff,
   payoffTogether,
 } from "@/modules/money/domain"
-import { addMonths, type DateKey } from "@/shared/date"
+import { addDays, addMonths, type DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
-import { isLoanPayment, type Item, type ItemState, paymentsOf } from "./item"
+import { isLoanPayment, type ItemState, paymentsOf } from "./item"
 import { owedAfterToday, plannedUntil, sidesIn } from "./movements"
 import { changeAhead } from "./occurrences"
 import { isFromPerson, nextOpen, openOccurrences } from "./open"
@@ -33,8 +33,6 @@ export interface OwedLoan {
   rateKnown: boolean
   /** As it stands once what is due by today is paid. Null when no payment is planned any more. */
   state: LoanState | null
-  /** The first day on which it can be paid with another amount. Null when it has no payment. */
-  from: DateKey | null
   /** When it is gone at its own payment. Null when it has none. */
   readonly alone: Payoff | null
   /** The account that pays it. */
@@ -54,33 +52,31 @@ export interface Debt {
 const isLoan = (account: Account): account is OwnAccount =>
   account.holder === "me" && behaviourOf(account.behaviour).addsInterest
 
-/** The days of a payment after its next one that are settled already, the last one at the end. */
-const settledAfter = ({ settlements }: ItemState, next: DateKey): DateKey[] =>
-  settlements
-    .filter(({ date, result }) => date > next && result !== "reopened")
-    .map(({ date }) => date)
-    .toSorted()
-
-/** The first day of another amount. It is after all that is settled, as when new terms are stored. */
-const firstOfNew = (payment: ItemState, next: DateKey): DateKey => {
-  const last = settledAfter(payment, next).at(-1)
-  return (last && nextOpen(payment, last)) ?? next
+/** The next day on which a payment can have another amount. That is after all that is settled. */
+const nextNew = (payment: ItemState, after: DateKey): DateKey | null => {
+  const settled = payment.settlements.filter(({ result }) => result !== "reopened")
+  return nextOpen(
+    payment,
+    settled.reduce((last, { date }) => (date > last ? date : last), after),
+  )
 }
 
 /**
- * What else will happen to each loan after today, besides its payment: a planned transfer to it or
- * out of it. What a person is to pay is not counted before it is there.
+ * What else will happen to each loan after today, besides its payment from a day on: a planned
+ * transfer to it or out of it. What a person is to pay is not counted before it is there.
  */
 function othersIn({ accounts, items, today }: Facts, until: DateKey) {
   const sides = sidesIn({ accounts })
-  return (loanId: string, payment: Item | undefined): LoanMove[] =>
+  return (loanId: string, payment: ItemState | undefined, from: DateKey | null): LoanMove[] =>
     items
-      .filter(({ item }) => item !== payment && [item.accountId, item.toAccountId].includes(loanId))
+      .filter(({ item }) => [item.accountId, item.toAccountId].includes(loanId))
+      .filter((one) => one !== payment || from !== null)
       .filter(({ item }) => !isFromPerson(item, sides))
       .flatMap((state) => {
         const { entryKind: kind, accountId, toAccountId, amount, rule, endsOn } = state.item
-        const dates = openOccurrences(state, today, until)
-        const last = rule.repeats !== "once" && endsOn === null ? dates.at(-1) : undefined
+        const isOwn = state === payment && from !== null
+        const dates = openOccurrences(state, today, isOwn ? addDays(from, -1) : until)
+        const last = !isOwn && rule.repeats !== "once" && endsOn === null ? dates.at(-1) : undefined
         return dates
           .filter(({ due }) => due > today)
           .map((date) => ({
@@ -102,11 +98,12 @@ export function debtOf(facts: Facts): Debt {
   const loans = accounts.flatMap(({ account, balance, check, closed }): OwedLoan[] => {
     if (!isLoan(account) || closed) return []
     const { id, name, loan: terms } = account
-    const [last] = paymentsOf(items, id)
-    const nextPayment = last === undefined ? null : nextOpen(last, today)
+    const payments = paymentsOf(items, id)
+    const [last] = payments
+    const nextPayment = last === undefined ? null : nextNew(last, today)
     // What is due by today is paid at its own amount, whatever is changed now.
     const owed = afterToday.get(id) ?? 0 - balance
-    const others = othersFor(id, last?.item)
+    const others = othersFor(id, last, nextPayment)
     const isLeft = isOwed({ owed, others })
     const isListed = isLeft || balance < 0
     const about = {
@@ -114,21 +111,19 @@ export function debtOf(facts: Facts): Debt {
       rateKnown: terms !== null && terms.rateBps !== null,
     }
     if (terms === null || last === undefined || nextPayment === null)
-      return isListed
-        ? [{ ...about, ...{ state: null, from: null, alone: null, payerId: null } }]
-        : []
+      return isListed ? [{ ...about, ...{ state: null, alone: null, payerId: null } }] : []
+    const [since = nextPayment] = payments.flatMap((one) => nextOpen(one, today) ?? []).toSorted()
     const state: LoanState = {
-      ...{ id, terms, owed, others, nextPayment, payment: last.item.amount },
+      ...{ id, terms, owed, others, nextPayment, since, payment: last.item.amount },
       addedUpTo: interestAddedUpTo(terms, check.date, today),
-      settled: settledAfter(last, nextPayment),
     }
-    const from = isLeft ? nextPayment : nextOpen(last, addMonths(today, 0, 31))
+    const from = isLeft ? nextPayment : nextNew(last, addMonths(today, 0, 31))
     if (from !== null) states.push({ ...state, nextPayment: from })
     if (!isListed) return []
     const { accountId: payerId } = last.item
     return [
       {
-        ...{ ...about, state, from: firstOfNew(last, nextPayment), payerId },
+        ...{ ...about, state, payerId },
         // Followed for up to a hundred years, so only where somebody looks at it.
         get alone() {
           return payoff(state)
@@ -226,10 +221,9 @@ export function nextToPay({ loans }: Pick<Debt, "loans">): OwedLoan | null {
 /** Where something extra goes each month. Null when there is nothing, or nowhere for it to go. */
 export function planFor(debt: Pick<Debt, "loans">, extra: Paise): LoanPlan | null {
   const loan = nextToPay(debt)
-  if (loan === null || extra <= 0) return null
-  const { state, from, payerId } = loan
-  if (state === null || from === null || payerId === null) return null
-  return { ...{ loan, was: state.payment, from }, now: state.payment + extra, payerId }
+  if (loan === null || loan.state === null || loan.payerId === null || extra <= 0) return null
+  const { payment: was, nextPayment: from } = loan.state
+  return { ...{ loan, was, from }, now: was + extra, payerId: loan.payerId }
 }
 
 /** When all loans are gone with something extra each month, once "Make this my plan" has stored it. */
@@ -246,9 +240,8 @@ export function raised<S extends Facts>(
 ): S {
   const { items, today } = snapshot
   const [last] = paymentsOf(items, loanId)
-  const next = last === undefined ? null : nextOpen(last, today)
-  if (last === undefined || next === null) return snapshot
-  const from = firstOfNew(last, next)
+  const from = last === undefined ? null : nextNew(last, today)
+  if (last === undefined || from === null) return snapshot
   const { ended, started } = changeAhead(last.item, from, `${last.item.id} raised`, { amount })
   return {
     ...snapshot,
