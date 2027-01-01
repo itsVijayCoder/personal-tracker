@@ -18,7 +18,7 @@ import type { Paise } from "@/shared/money"
 import { isLoanPayment, type ItemState, paymentsOf } from "./item"
 import { owedAfterToday, plannedUntil, sidesIn } from "./movements"
 import { changeAhead } from "./occurrences"
-import { isFromPerson, nextOpen, openOccurrences } from "./open"
+import { isFromPerson, nextNew, nextOpen, openOccurrences } from "./open"
 import type { MoneySnapshot } from "./snapshot"
 
 /** What the rules of debt look at. The server has it without the rest of the snapshot. */
@@ -51,15 +51,6 @@ export interface Debt {
 
 const isLoan = (account: Account): account is OwnAccount =>
   account.holder === "me" && behaviourOf(account.behaviour).addsInterest
-
-/** The next day on which a payment can have another amount. That is after all that is settled. */
-const nextNew = (payment: ItemState, after: DateKey): DateKey | null => {
-  const settled = payment.settlements.filter(({ result }) => result !== "reopened")
-  return nextOpen(
-    payment,
-    settled.reduce((last, { date }) => (date > last ? date : last), after),
-  )
-}
 
 /**
  * What else will happen to each loan after today, besides its payment from a day on: a planned

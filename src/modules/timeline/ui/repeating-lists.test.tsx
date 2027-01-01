@@ -25,6 +25,7 @@ import {
   idOf,
   itemRow,
   personRow,
+  settlementRow,
   typeOf,
 } from "../../../../tests/fixtures/lists"
 import { refuse } from "../../../../tests/helpers/fake-server"
@@ -184,6 +185,22 @@ describe("a bill", () => {
     await press("Save changes")
     await gone("Rent")
     await says(part("Bills"), /5 Jan.*Rent.*₹24,000/)
+  })
+
+  it("says which open day keeps its price, when a later one is paid", async () => {
+    const paidAhead = settlementRow("Rent", "2027-02-05", { result: "skipped" })
+    await putBehind({ items: [rent], settlements: [paidAhead] })
+    await show()
+    await userEvent.click(row(/Rent/))
+    await expect.element(field("Due next on")).toHaveValue("2027-03-05")
+    await says(
+      sheet("Rent"),
+      "Another amount or day holds from here on. Tue, 5 Jan is still open and stays at ₹22,000.",
+    )
+    await userEvent.fill(field("Amount"), "24000")
+    await press("Save changes")
+    await gone("Rent")
+    await says(part("Bills"), /5 Jan.*Rent.*₹22,000/)
   })
 
   it("ends, and is there again after Undo", async () => {

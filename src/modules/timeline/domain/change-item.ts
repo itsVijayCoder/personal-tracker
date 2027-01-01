@@ -1,16 +1,15 @@
-import type { DateKey } from "@/shared/date"
+import { addDays, type DateKey } from "@/shared/date"
 import type { Item, ItemState, StoredItem } from "./item"
 import { changeAhead, firstDate } from "./occurrences"
-import { nextOpen, openOccurrences } from "./open"
+import { nextNew } from "./open"
 
 /**
- * The date from which a change holds: the first one that is open, today or later. What pays somebody
- * back has one day, and can be changed also once that is over.
+ * The date from which a change holds: the first one after all that is settled, today or later. One that
+ * is open before it stays as it is. What pays somebody back has one day, and can be changed also once
+ * that is over.
  */
 export const nextToChange = (state: ItemState, today: DateKey): DateKey | null =>
-  (state.item.since === null ? undefined : state.item.startsOn) ??
-  openOccurrences(state, today, today).find(({ due }) => due === today)?.due ??
-  nextOpen(state, today)
+  state.item.since === null ? nextNew(state, addDays(today, -1)) : state.item.startsOn
 
 /** Whether nothing of it has been due or settled yet, so that it has no past to keep. */
 export const neverHappened = (

@@ -97,6 +97,15 @@ describe("repeatingIn", () => {
     ])
   })
 
+  it("changes after all that is settled, and the day that is open before it comes first", () => {
+    const settled = { itemId: "rent", result: "paid", transactionId: "one" } as const
+    const state = {
+      item: item({ startsOn: "2027-01-05" }),
+      settlements: [{ ...settled, date: "2027-02-05" }],
+    } as const
+    expect(next(state)).toMatchObject([{ due: "2027-01-05", changes: "2027-03-05" }])
+  })
+
   it("says what waits for a person: income that is due, and what was said not to be paid", () => {
     expect(next(...open(salary({ startsOn: "2026-12-25", rule: { repeats: "once" } })))).toEqual([
       {

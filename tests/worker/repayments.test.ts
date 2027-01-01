@@ -550,6 +550,57 @@ describe.each(moneyWorlds)("what is planned once to pay somebody back, in %s", (
     expect(await planned(app)).toEqual([["Back to Ravi", 2_500_00]])
   })
 
+  describe("that was a payment each week before", () => {
+    const rule = { repeats: "week", every: 1 } as const
+    const move = { entryKind: "move", label: "move", categoryId: null } as const
+    const sides = { accountId: bank, toAccountId: ravi, amount: 800_00 }
+    const weekly = itemRow("To Ravi", { ...move, ...sides, startsOn: today, rule })
+    const once = { rule: { repeats: "once" } } as const
+    const last = async (app: MoneyApp) => {
+      const rows = (await app.rows("items")).filter(({ status }) => status === "active")
+      const row = rows.find(({ endsOn }) => endsOn === null)
+      if (row === undefined) throw new Error("nothing goes on")
+      return row.id
+    }
+
+    it("B7: is no payment each week again from a day that is paid", async () => {
+      const app = await start([weekly])
+      const entry = back(800_00)
+      await app.settle({ itemId: weekly.id, date: today, result: "paid", entry })
+      await change(app, weekly.id, { ...once, startsOn: "2027-01-01" })
+      const again = change(app, await last(app), { rule, startsOn: today })
+      expect(await refusal(again)).toBe(
+        "A later date of it is settled already. Choose a day after that.",
+      )
+      await change(app, await last(app), { rule, startsOn: "2027-01-01" })
+      await nights(app, 1)
+      expect(await inBank(app)).toBe(32_200_00)
+    })
+
+    it("B8: forgets that a day had not gone out, and Undo knows it again", async () => {
+      const app = await start([weekly])
+      await app.settle({ itemId: weekly.id, date: today, result: "reopened" })
+      const waiting = await app.rows("settlements")
+      const saved = await change(app, weekly.id, { ...once, startsOn: today })
+      expect(await app.rows("settlements")).toEqual([])
+      await app.undo(saved)
+      expect(await app.rows("settlements")).toMatchObject(waiting.map(({ id }) => ({ id })))
+      await change(app, weekly.id, { ...once, startsOn: today })
+      await change(app, await last(app), { ...once, toAccountId: meena, startsOn: "2026-12-26" })
+      await change(app, await last(app), { startsOn: today })
+      await nights(app, 1)
+      // A transfer to a person to whom nothing is owed goes out on its day.
+      expect(await inBank(app)).toBe(32_200_00)
+    })
+
+    it("B8: leaves the days that were open before it", async () => {
+      const app = await start([{ ...weekly, startsOn: "2026-12-18" }])
+      await app.settle({ itemId: weekly.id, date: "2026-12-18", result: "reopened" })
+      await change(app, weekly.id, { ...once, startsOn: today })
+      expect(await app.rows("settlements")).toMatchObject([{ date: "2026-12-18" }])
+    })
+  })
+
   it("can be changed and ended after it was moved to an earlier day", async () => {
     const { app, form } = await startPlanned()
     await change(app, form.id, { startsOn: "2026-12-26" })

@@ -7,6 +7,7 @@ import { FormField } from "@/components/patterns/form-field"
 import { SettingRow } from "@/components/patterns/setting-row"
 import { SheetForm } from "@/components/patterns/sheet-form"
 import { useWriteAmount } from "@/components/patterns/use-write-amount"
+import { dateText } from "@/components/text/day"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { mayPay } from "@/modules/entry/domain"
@@ -61,6 +62,11 @@ export function ItemForm({
     setDraft((now) => ({ ...now, ...part }))
   }
   const { entryKind: kind, label } = draft
+  const { next, changesOn = null } = before ?? {}
+  const keepsOne =
+    next === undefined || changesOn === null || next.due >= changesOn
+      ? undefined
+      : `Another amount or day holds from here on. ${dateText(next.due, today)} is still open and stays at ${write(next.item.amount)}.`
   const errorOf = (field: keyof typeof all) =>
     problems[field] === undefined ? {} : { error: problems[field] }
   const toggle = (title: string, note: string, field: "isMainIncome" | "isTrial" | "tracksUse") => (
@@ -108,7 +114,7 @@ export function ItemForm({
             }}
           />
         </FormField>
-        <FormField label={dayLabels[kind]} {...errorOf("startsOn")}>
+        <FormField label={dayLabels[kind]} note={keepsOne} {...errorOf("startsOn")}>
           <Input
             type="date"
             min={today}

@@ -11,6 +11,7 @@ import {
   neverHappened,
   nextOpen,
   nextToChange,
+  occurrences,
   openOccurrences,
   type SaveItemInput,
   type StoredItem,
@@ -38,6 +39,8 @@ import { endWholly, saidInSeries, withWaiting } from "./settlements"
 import { nothingStored, storeMoney } from "./store"
 
 type Changes = Change<MoneyRows>[]
+
+const isOn = (item: StoredItem, date: DateKey): boolean => occurrences(item, date, date).length > 0
 
 const update = (before: StoredItem, after: StoredItem): Changes[number] => ({
   op: "update",
@@ -82,6 +85,32 @@ const isSameAs = (row: StoredItem, columns: Columns): boolean =>
   row.cancelUrl === columns.cancelUrl &&
   hasSameFigures(row, columns)
 
+/** Refuses a day that is not after all that is settled: it would be there twice. */
+function refuseSettled(
+  stored: StoredLists,
+  { seriesId, startsOn }: Pick<StoredItem, "seriesId" | "startsOn">,
+): void {
+  const isSettledLater = saidInSeries(stored, seriesId).some(
+    ({ date, result }) => date >= startsOn && result !== "reopened",
+  )
+  if (isSettledLater) {
+    throw new AppError("rule", "A later date of it is settled already. Choose a day after that.")
+  }
+}
+
+/**
+ * What somebody said of a day goes once the item pays somebody back, unless that is still a day of what
+ * it was before. Or it would be said of whatever the plan becomes.
+ */
+const forgetWaiting = (stored: StoredLists, changed: StoredItem): Changes => {
+  const parts = [...stored.items.filter(({ id }) => id !== changed.id), changed].filter(
+    ({ seriesId, since }) => seriesId === changed.seriesId && since === null,
+  )
+  return saidInSeries(stored, changed.seriesId)
+    .filter(({ date, result }) => result === "reopened" && !parts.some((one) => isOn(one, date)))
+    .map((before) => ({ op: "delete", table: "settlements", before }))
+}
+
 /** Stores a change of an item, which has to have a date to come. */
 function changesOf(
   stored: StoredLists,
@@ -93,18 +122,14 @@ function changesOf(
   const next = nextToChange(state, today)
   if (next === null) throw new AppError("rule", "This is over. Add a new one instead.")
   const { startsOn = next } = change
-  const isSettledLater = saidInSeries(stored, row.seriesId).some(
-    ({ date, result }) => date >= startsOn && result !== "reopened",
-  )
-  if (isSettledLater) {
-    throw new AppError("rule", "A later date of it is settled already. Choose a day after that.")
-  }
+  refuseSettled(stored, { ...row, startsOn })
   const isNew = neverHappened(state, today)
   const wanted = { ...row, ...change, startsOn }
   const { changed, started } = changeItem(row, wanted, { next, isNew, id: newId() })
   return withWaiting(stored, [
     update(row, changed),
     ...(started === null ? [] : [{ op: "insert", table: "items", row: started } as const]),
+    ...(wanted.since === null ? [] : forgetWaiting(stored, changed)),
   ])
 }
 
@@ -216,9 +241,10 @@ export const makeSaveItem =
         return [{ op: "insert", table: "items", row: promised }]
       }
       const said = { ...columns, since, amount: isKept ? before.amount : amount }
-      return isPlan
-        ? planChanges(stored, { before, after: { ...before, ...said }, isNew: !isKept }, context)
-        : changesOf(stored, before, said, today)
+      if (!isPlan) return changesOf(stored, before, said, today)
+      const after = { ...before, ...said }
+      if (since === null) refuseSettled(stored, after)
+      return planChanges(stored, { before, after, isNew: !isKept }, context)
     }
     const others = input.isMainIncome ? unmarkOthers(stored, seriesId, today) : []
     const typed = entry && entryToStore(stored, known, entry, context)

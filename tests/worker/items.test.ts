@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import type { ItemInput, StoredItem } from "../../src/modules/timeline/domain"
-import { openOccurrences } from "../../src/modules/timeline/domain"
+import { openOccurrences, repeatingIn, safeToSpend } from "../../src/modules/timeline/domain"
 import type { DateKey } from "../../src/shared/date"
 import { newId } from "../../src/shared/id"
 import {
@@ -317,6 +317,57 @@ describe.each(moneyWorlds)("what repeats, in %s", (_, open) => {
         ["2027-01-04", 22_000_00],
         ["2027-02-04", 22_000_00],
       ])
+    })
+
+    describe("with a day that is open before one that is settled", () => {
+      /** The day that the form opens with. */
+      const formDay = async (name: string) => {
+        const found = repeatingIn(await app.snapshot()).find(({ item }) => item.name === name)
+        if (!found?.changesOn) throw new Error(`nothing to change of ${name}`)
+        return found.changesOn
+      }
+      const settledAhead = ["paid", "skipped"] as const
+
+      it.each(settledAhead)("leaves the open one as it was, after one %s ahead", async (result) => {
+        await app.settle({ itemId: rent.id, date: "2027-02-05", result })
+        const { raw } = safeToSpend(await app.snapshot())
+        const startsOn = await formDay("Rent")
+        expect(startsOn).toBe("2027-03-05")
+        const saved = await app.saveItem({ ...formOf(rent, startsOn), amount: 23_000_00 })
+        expect(await ahead("2027-04-05")).toEqual([
+          ["2027-01-05", 22_000_00],
+          ["2027-03-05", 23_000_00],
+          ["2027-04-05", 23_000_00],
+        ])
+        expect(safeToSpend(await app.snapshot()).raw).toBe(raw)
+        await app.undo(saved)
+        expect(await rowsOf("Rent")).toHaveLength(1)
+      })
+
+      it("takes another name and category at once", async () => {
+        await app.settle({ itemId: rent.id, date: "2027-02-05", result: "skipped" })
+        const categoryId = categoryOf("Bills").id
+        const form = formOf(rent, await formDay("Rent"))
+        await app.saveItem({ ...form, name: "Flat", categoryId })
+        expect(await items()).toMatchObject([{ name: "Flat", categoryId, endsOn: null }])
+        expect(await ahead("2027-03-05")).toEqual([
+          ["2027-01-05", 22_000_00],
+          ["2027-03-05", 22_000_00],
+        ])
+      })
+
+      it("makes room for another main income, and is still waited for", async () => {
+        const rule = { repeats: "month", every: 1, day: 28 } as const
+        const main = { ...income, rule, startsOn: "2026-12-28", isMainIncome: true } as const
+        const salary = itemRow("Salary", main)
+        app = await open({ ...start, items: [salary], transactions: [], settlements: [] })
+        await app.settle({ itemId: salary.id, date: "2027-01-28", result: "skipped" })
+        await app.saveItem(newItem({ ...main, name: "New job", startsOn: "2027-01-10" }))
+        expect(await rowsOf("Salary")).toMatchObject([
+          { isMainIncome: true, startsOn: "2026-12-28", endsOn: "2027-02-27" },
+          { isMainIncome: false, startsOn: "2027-02-28", endsOn: null },
+        ])
+      })
     })
 
     it("cannot go back before a date that is settled", async () => {

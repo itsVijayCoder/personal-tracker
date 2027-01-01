@@ -55,6 +55,15 @@ export function nextOpen(state: DatedState, today: DateKey): DateKey | null {
   return openOccurrences(state, today, until).find(({ due }) => due > today)?.due ?? null
 }
 
+/** The next date after `after` and after all that is settled: from it on it can be something else. */
+export const nextNew = (state: DatedState, after: DateKey): DateKey | null => {
+  const settled = state.settlements.filter(({ result }) => result !== "reopened")
+  return nextOpen(
+    state,
+    settled.reduce((last, { date }) => (date > last ? date : last), after),
+  )
+}
+
 /** Whether it has a date to come, or one that is still waiting. */
 export const stillHappens = (state: DatedState, today: DateKey): boolean =>
   openOccurrences(state, today, today).length > 0 || nextOpen(state, today) !== null
