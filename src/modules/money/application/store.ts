@@ -13,6 +13,7 @@ import {
   type EntrySaved,
   type FromGoal,
   letGoBy,
+  obstacleText,
   personSince,
   type StoredEntry,
 } from "../domain"
@@ -31,7 +32,7 @@ import { reopenLeftOver } from "./close-account"
 import { newOnClosed, refuseOnClosed, refuseOnClosedOf } from "./closed"
 import { factsOf } from "./facts"
 import { askGoals, withItsGoal } from "./goals"
-import { accountStates } from "./listed"
+import { accountStates, toLists } from "./listed"
 import { type OldBillReader, replacedBy } from "./old-bills"
 import { endPlan, plansOver } from "./plans"
 import type { KnownEntry, MoneyPorts, MoneyReader, MoneyRows, StoredLists } from "./ports"
@@ -428,6 +429,35 @@ async function withOlderLooks(
 }
 
 /**
+ * Undo of showing an account closes it, so it asks what closing asks. One whose figure moves with it
+ * opens again by itself when that is not zero.
+ */
+function refuseClosing(
+  stored: StoredLists,
+  { changes, balances }: { changes: Changes; balances: EntrySaved["balances"] },
+  today: DateKey,
+): void {
+  const closing = new Set(
+    changes.flatMap((change) =>
+      change.table === "accounts" && change.op === "update" && change.after.closedAt !== null
+        ? [change.after.id]
+        : [],
+    ),
+  )
+  if (closing.size === 0) return
+  const moved = new Set(balances.map(({ accountId }) => accountId))
+  for (const { id, closed, stops } of toLists(stored, today).accounts) {
+    if (closed || !closing.has(id)) continue
+    const stop = stops.find(({ kind }) => kind !== "not-zero" || !moved.has(id))
+    if (stop)
+      throw new AppError(
+        "rule",
+        obstacleText(stop, () => "an amount"),
+      )
+  }
+}
+
+/**
  * Changes that somebody else makes, as Undo does, with everything that follows from them. The same
  * list when they have nothing to do with money.
  */
@@ -448,6 +478,7 @@ export const makeFollow =
     const stored = await withOlderLooks(money, now, own, today)
     const replaced = await replacedBy(money, stored, own, today)
     const { after, whole, following, balances } = followersOf(stored, [...own, ...replaced], today)
+    refuseClosing(now, { changes: own, balances }, today)
     const leftOver = reopenLeftOver(after, { changes: own, balances }, today)
     const kept = askGoals(now, { changes: own, after: whole }, { today, from })
     const all = joined([

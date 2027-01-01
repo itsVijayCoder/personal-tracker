@@ -346,11 +346,6 @@ async function play(draw: Drawn, story: string[], count: (what: string) => void)
         const { accounts } = await app.lists()
         const isNamed = ({ name }: ListedAccount) => error.message.includes(name)
         if (!error.message.endsWith("Show that one first.")) {
-          // It would close one that is open, and that one is used.
-          if (error.message.includes("is still used by")) {
-            count("stays open")
-            expect(accounts.some((one) => !one.closed && isNamed(one))).toBe(true)
-          }
           count(turn > 0 ? "refused for more" : `refused: ${what}`)
           return null
         }

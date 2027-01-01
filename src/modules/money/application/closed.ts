@@ -8,24 +8,15 @@ import { billsWaitingFor } from "./cards"
 import { factsOf } from "./facts"
 import type { MoneyRows, StoredLists } from "./ports"
 
-/**
- * What is planned, and leaves from or goes to an account that is closed: the sentence for each. It is
- * another one for an account that was open before.
- */
-function onClosed(
-  stored: StoredLists,
-  before: StoredLists,
-  today: DateKey,
-): ReadonlyMap<string, string> {
+/** What is planned, and leaves from or goes to an account that is closed: the sentence for each. */
+function onClosed(stored: StoredLists, today: DateKey): ReadonlyMap<string, string> {
   const closed = new Map(
     stored.accounts.flatMap(({ id, name, closedAt }) => (closedAt === null ? [] : [[id, name]])),
   )
-  const open = new Set(before.accounts.flatMap((one) => (one.closedAt === null ? [one.id] : [])))
   const said = new Map<string, string>()
   const add = (key: string, name: string, id: string | null, goesTo = false) => {
     const account = closed.get(id ?? "")
-    if (id === null || account === undefined) return
-    said.set(`${key} ${id}`, onClosedText(name, { account, goesTo, closes: open.has(id) }))
+    if (account !== undefined) said.set(`${key} ${id}`, onClosedText(name, { account, goesTo }))
   }
   const touches = ({ accountId, toAccountId }: Pick<Item, "accountId" | "toAccountId">) =>
     closed.has(accountId) || closed.has(toAccountId ?? "")
@@ -57,9 +48,9 @@ export function newOnClosed(
   after: StoredLists,
   today: DateKey,
 ): string | undefined {
-  const now = onClosed(after, before, today)
+  const now = onClosed(after, today)
   if (now.size === 0) return undefined
-  const known = onClosed(before, before, today)
+  const known = onClosed(before, today)
   return [...now].find(([key]) => !known.has(key))?.[1]
 }
 

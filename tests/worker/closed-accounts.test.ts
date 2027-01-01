@@ -193,13 +193,76 @@ describe.each(moneyWorlds)("an account that is closed, in %s", (_, open) => {
     const shown = await show()
     await app.undo(ended)
     const before = await storedRows(app)
-    expect(await refusal(app.undo(shown))).toBe(
-      "Old bank is still used by Rent. Change or end that first.",
-    )
+    expect(await refusal(app.undo(shown))).toBe("Rent still uses it. Change or end that first.")
     expect(await storedRows(app)).toEqual(before)
     await end("Rent")
     await app.undo(shown)
     expect((await app.account("Old bank")).closed).toBe(true)
+  })
+
+  describe("and is not at zero by now", () => {
+    const others: Start = {
+      accounts: [
+        cardRow("Everyday card", { position: 2, paidFromId: bank }),
+        accountRow("Bike loan", { position: 3, typeId: typeOf("Loan").id }),
+      ],
+      balanceChecks: [checkRow("Everyday card", 0), checkRow("Bike loan", 0)],
+      transactions: [card, loan].map((accountId) =>
+        entryRow(`Used ${accountId}`, { accountId, date: "2026-11-02" }),
+      ),
+      items: [
+        itemRow("Bike loan", {
+          ...{ entryKind: "move", label: "loan", accountId: bank, toAccountId: loan },
+          ...{ startsOn: "2027-01-05", rateBps: 0 },
+        }),
+      ],
+    }
+
+    it.each([
+      ["Old bank", "an amount"],
+      ["Everyday card", "an amount owed"],
+      ["Bike loan", "an amount owed"],
+    ])("stays open with Undo of showing it: %s", async (name, left) => {
+      await start(others)
+      await close(name)
+      const shown = await show(name)
+      const [from, to] = name === "Old bank" ? [bank, old] : [idOf(name), bank]
+      const moved = await app.saveEntry({
+        ...{ id: newId(), version: 0, kind: "move", accountId: from, toAccountId: to, note: "" },
+        ...{ amount: 900_00, date: today, categoryId: null },
+        ...{ beforeCheck: false, toBeforeCheck: false },
+      })
+      const before = await storedRows(app)
+      expect(await refusal(app.undo(shown))).toBe(
+        `It still shows ${left}. Move that first, or check the amount to set it to zero.`,
+      )
+      expect(await storedRows(app)).toEqual(before)
+      await app.undo(moved)
+      await app.undo(shown)
+      expect(await app.account(name)).toMatchObject({ closed: true, balance: 0 })
+    })
+
+    it("stays open with Undo of showing it, once it is the only one to spend from", async () => {
+      await start()
+      await close()
+      const shown = await show()
+      await close("Main bank")
+      expect(await refusal(app.undo(shown))).toContain("only account you can spend from")
+    })
+
+    it("opens again with Undo of the look that had put it at zero", async () => {
+      await start({
+        ...others,
+        balanceChecks: [checkRow("Everyday card", 0), checkRow("Bike loan", -900_00)],
+      })
+      const checked = await app.checkBalance({
+        ...{ id: newId(), accountId: loan, date: today, amount: 0, expected: -900_00 },
+        ...{ rows: [], missedWithdrawal: null },
+      })
+      await close("Bike loan")
+      await app.undo(checked)
+      expect(await app.account("Bike loan")).toMatchObject({ closed: false, balance: -900_00 })
+    })
   })
 
   it("does not keep anybody from changing something else, when something was left on it", async () => {
