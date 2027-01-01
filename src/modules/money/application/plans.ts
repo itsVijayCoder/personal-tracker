@@ -24,8 +24,8 @@ const update = (before: StoredItem, after: StoredItem): Changes[number] => ({
 })
 
 /** Ends a plan for good. What was paid of it by now stays paid, and pays nothing else. */
-export const endPlan = (row: StoredItem): Changes[number] =>
-  update(row, { ...row, status: "ended" })
+export const endPlan = (row: StoredItem, { now }: Pick<Context, "now">): Changes[number] =>
+  update(row, { ...row, status: "ended", updatedAt: now })
 
 /** What is left of each plan that goes on. */
 const leftIn = (stored: StoredLists, { today }: Pick<Context, "today">) => {
@@ -83,7 +83,7 @@ export function planChanges(
     update(before, isNew ? after : anew),
     {
       ...{ op: "insert", table: "items" },
-      row: { ...before, ...newRow(), clientId: null, status: "ended" },
+      row: { ...before, ...newRow(), clientId: null, status: "ended", updatedAt: now },
     },
   ]
 }
@@ -91,28 +91,25 @@ export function planChanges(
 /** So long after its day a plan with nothing left can go. No payment of it is changed any more. */
 const longOver = 365
 
+const isPlan = ({ since, status }: StoredItem) => since !== null && status === "active"
+
+/** The plans of accounts that are closed. They end, or would come back once there is more to pay. */
+export function plansOnClosed({
+  accounts,
+  items,
+}: Pick<StoredLists, "accounts" | "items">): StoredItem[] {
+  const closed = new Set(accounts.flatMap(({ id, closedAt }) => (closedAt === null ? [] : [id])))
+  return items.filter(
+    (row) => isPlan(row) && (closed.has(row.accountId) || closed.has(row.toAccountId ?? "")),
+  )
+}
+
 /** The plans that were paid back long ago. */
 export function plansOver(stored: StoredLists, { today }: Pick<Context, "today">): StoredItem[] {
-  const old = stored.items.filter(
-    ({ since, status, startsOn }) =>
-      since !== null && status === "active" && startsOn < addDays(today, -longOver),
-  )
+  const old = stored.items.filter((row) => isPlan(row) && row.startsOn < addDays(today, -longOver))
   if (old.length === 0) return []
   const left = leftIn(stored, { today })
   return old.filter((row) => left(row) === 0)
-}
-
-/** Those of an account with nothing left end with it, or it would come back to pay them. */
-export function endPlansOf(stored: StoredLists, accountId: string, when: When): Changes {
-  const own = stored.items.filter(
-    (row) =>
-      row.since !== null &&
-      row.status === "active" &&
-      (row.accountId === accountId || row.toAccountId === accountId),
-  )
-  if (own.length === 0) return []
-  const left = leftIn(stored, when)
-  return own.filter((row) => left(row) === 0).map(endPlan)
 }
 
 /** An amount that nobody typed is not what it stood for any more. */

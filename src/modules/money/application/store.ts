@@ -24,7 +24,7 @@ import { newOnClosed, refuseOnClosed } from "./closed"
 import { factsOf } from "./facts"
 import { askGoals, withItsGoal } from "./goals"
 import { accountStates } from "./listed"
-import { endPlan, plansOver } from "./plans"
+import { endPlan, plansOnClosed, plansOver } from "./plans"
 import type { KnownEntry, MoneyPorts, MoneyRows, StoredLists } from "./ports"
 import { isPersonIn } from "./rows"
 import { letGo } from "./settlements"
@@ -213,8 +213,14 @@ export function jobOn(stored: StoredLists, context: Context): Stage & { settled:
   const acts = passed.map((one) => settledBy(one, newId))
   const paid = changesOf(stored, acts, context)
   // What is paid now can open something again that is to be paid back.
-  const over = plansOver(storedAfter(stored, paid, today), context).slice(0, atOnce - passed.length)
-  const changes = asItIsStored(stored, [...paid, ...over.map(endPlan)], context)
+  const over = [
+    ...new Set([...plansOnClosed(stored), ...plansOver(storedAfter(stored, paid, today), context)]),
+  ].slice(0, atOnce - passed.length)
+  const changes = asItIsStored(
+    stored,
+    [...paid, ...over.map((row) => endPlan(row, context))],
+    context,
+  )
   const { after, following, guesses, balances } = followersOf(stored, changes, today)
   const all = [...changes, ...openAgain(after, { changes, balances }, today), ...following]
   const settled = passed.length + over.length + guesses.length

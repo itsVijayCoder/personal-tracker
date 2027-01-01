@@ -211,6 +211,36 @@ describe.each(moneyWorlds)("an account that is closed, in %s", (_, open) => {
     expect(await refusal(show())).toBe("stored")
   })
 
+  it("keeps no plan with a friend, also none from before it was ended with the account", async () => {
+    const between = (name: string, change: Partial<StoredItem>) =>
+      itemRow(name, {
+        ...({ entryKind: "move", label: "move", categoryId: null } as const),
+        ...{ amount: 500_00, rule: { repeats: "once" }, ...change },
+      })
+    await start({
+      accounts: [accountRow("Shut bank", { position: 2, closedAt: 1 })],
+      balanceChecks: [checkRow("Shut bank", 0)],
+      items: [
+        // Nothing is open, so there is nothing left of it.
+        between("Back from Ravi", {
+          ...{ accountId: idOf("Ravi"), toAccountId: idOf("Shut bank") },
+          ...{ startsOn: "2027-01-05", since: 1 },
+        }),
+        between("For Ravi", { accountId: bank, toAccountId: idOf("Ravi"), startsOn: "2026-12-26" }),
+      ],
+    })
+    expect(await plannedOnClosed(app)).toEqual([])
+    app.clock.today = "2026-12-27"
+    app.clock.now += 2 * 86_400_000
+    await app.assumeBills()
+    // Ravi owes something by now.
+    expect((await app.rows("transactions")).map(({ amount }) => amount)).toContain(500_00)
+    expect(await plannedOnClosed(app)).toEqual([])
+    const plans = (await app.rows("items")).filter(({ since }) => since !== null)
+    expect(plans).toMatchObject([{ status: "ended", updatedAt: app.clock.now }])
+    expect(await app.assumeBills()).toEqual({ settled: 0 })
+  })
+
   describe("that had paid a loan", () => {
     const payment = planned("Bike loan", {
       ...{ entryKind: "move", label: "loan", toAccountId: loan, startsOn: "2027-01-05" },

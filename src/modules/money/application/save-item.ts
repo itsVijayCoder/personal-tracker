@@ -268,7 +268,7 @@ export const makeEndItem =
     refuseLoan(row)
     const about = { label: row.name, undo: true }
     if (row.since !== null) {
-      const changes = row.status === "ended" ? [] : [endPlan(row)]
+      const changes = row.status === "ended" ? [] : [endPlan(row, context)]
       return { ...(await commit.commit(changes, about, context)), deleted: false }
     }
     const state = stateOf(stored, row, today)
