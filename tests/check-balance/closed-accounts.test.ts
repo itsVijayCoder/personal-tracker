@@ -81,6 +81,22 @@ const begins = fc
       return one && name ? [{ ...one, name, wants, wait: 0, undoes: false }] : []
     }),
   )
+/** What ends the later of two plans with Ravi, which comes back with nothing left to pay. */
+const plansEnd = fc.array(step, { minLength: 6, maxLength: 6 }).map((steps) =>
+  (
+    [
+      ["get money from Ravi", "Savings", 0, 500_00],
+      ["end what", "Savings", 0, 100_00],
+      ["close it", "Savings", 0, 100_00],
+      ["another amount from Ravi", "Old bank", 0, 100_00],
+      ["undo", "Old bank", 2, 100_00],
+      ["end what", "Old bank", 0, 100_00],
+    ] as const
+  ).flatMap(([wants, name, which, amount], index): Step[] => {
+    const one = steps[index]
+    return one ? [{ ...one, name, wants, which, amount, wait: 0, undoes: false }] : []
+  }),
+)
 const drawn = fc.record({
   items: fc.array(planned, { minLength: 1, maxLength: 4 }),
   card: fc.record({
@@ -93,9 +109,19 @@ const drawn = fc.record({
   }),
   ravi: fc.constantFrom(-600_00, 0, 600_00),
   first: fc.option(begins, { freq: 2, nil: [] }),
+  plans: fc.oneof({ weight: 4, arbitrary: fc.constant(null) }, { weight: 1, arbitrary: plansEnd }),
   steps: fc.array(step, { minLength: 8, maxLength: 20, size: "max" }),
 })
 type Drawn = typeof drawn extends fc.Arbitrary<infer T> ? T : never
+
+/** Two plans with Ravi and nothing else, so that the later one can lose its account. */
+const withPlans = (draw: Drawn): Drawn =>
+  draw.plans === null
+    ? draw
+    : {
+        ...{ ...draw, items: [], first: draw.plans, ravi: 0 },
+        ...{ card: { ...draw.card, paidBy: bank }, loan: { ...draw.loan, paidBy: bank } },
+      }
 
 const open = (draw: Drawn) =>
   openMoney({
@@ -131,7 +157,7 @@ const open = (draw: Drawn) =>
         if (isPlan && (draw.ravi === 0 || draw.ravi > 0 !== (kind === "from a friend"))) return []
         const startsOn = addDays(today, isPlan ? Math.abs(days) + 1 : days)
         return itemRow(`${kind} ${String(index)}`, {
-          ...{ accountId: own, startsOn, amount: isPlan ? 100_00 : amount },
+          ...{ accountId: own, startsOn, amount: isPlan ? 2 * amount : amount },
           ...(/ in$|from/.test(kind) && { toAccountId: own }),
           ...kinds[kind],
           rule:
@@ -142,6 +168,12 @@ const open = (draw: Drawn) =>
                 : { repeats: "month", every: 1, day: Number(startsOn.slice(8)) },
         })
       }),
+      ...(draw.plans === null ? [] : ([old, savings] as const)).map((accountId, index) =>
+        itemRow(`Plan ${String(index + 1)}`, {
+          ...{ ...kinds["to a friend"], accountId, since: index + 1, amount: 200_00 },
+          ...{ rule: { repeats: "once" }, startsOn: addDays(today, 5 * (index + 1)) },
+        }),
+      ),
       itemRow("Bike loan", {
         ...{ entryKind: "move", label: "loan", accountId: draw.loan.paidBy, toAccountId: loan },
         ...{ startsOn: "2027-01-05", rateBps: 0 },
@@ -288,8 +320,19 @@ async function waysTo(
     ways["delete what paid the card or the loan"] = () =>
       app.removeEntry({ id: paid.id, version: paid.version })
 
-  // Ravi.
+  // Ravi. With less open between you, a later plan has nothing left to pay, and with more it has.
   const balance = people.find(({ id }) => id === ravi)?.balance ?? 0
+  for (const [what, accountId, toAccountId] of [
+    ["get money from Ravi", ravi, bank],
+    ["give Ravi money", bank, ravi],
+  ] as const)
+    ways[what] = () => app.saveEntry({ ...enter({ accountId, toAccountId, amount }), notFor })
+  const borrowed = entries.find((one) => one.accountId === ravi && one.itemId === null)
+  if (borrowed !== undefined) {
+    const { id, version, date } = borrowed
+    const typed = { ...enter({ accountId: ravi, toAccountId: bank, amount }), id, version, date }
+    ways["another amount from Ravi"] = () => app.saveEntry({ ...typed, notFor })
+  }
   if (balance !== 0) {
     const ends = payingBack(snapshot, { id: ravi, balance }).map(({ item: one, due }) => ({
       ...{ itemId: one.id, due, amount: one.amount },
@@ -399,7 +442,7 @@ it("nothing that is planned rests on an account that is closed", time, async ({ 
     fc.property(drawn, async (draw) => {
       const story: string[] = []
       try {
-        await play(draw, story, count)
+        await play(withPlans(draw), story, count)
       } catch (error) {
         throw new Error(story.join("\n"), { cause: error })
       }

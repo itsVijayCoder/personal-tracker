@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { AccountInput, EntryInput } from "../../src/modules/money/domain"
-import { debtOf, type StoredItem } from "../../src/modules/timeline/domain"
+import { debtOf, type ItemInput, type StoredItem } from "../../src/modules/timeline/domain"
 import type { DateKey } from "../../src/shared/date"
 import { newId } from "../../src/shared/id"
 import {
@@ -295,6 +295,50 @@ describe.each(moneyWorlds)("an account that is closed, in %s", (_, open) => {
     const ended = await end("To Ravi")
     await close()
     await waitsFor(() => app.undo(ended), pays("To Ravi"))
+  })
+
+  describe("with the later of two plans to pay a friend, which has nothing left to pay", () => {
+    const plan = (name: string, accountId: string, startsOn: DateKey, since: number) =>
+      planned(name, {
+        ...{ entryKind: "move", label: "move", accountId, toAccountId: ravi, since, startsOn },
+        ...{ rule: { repeats: "once" } },
+      })
+    const borrow = (amount: number, known = { id: newId(), version: 0 }) =>
+      app.saveEntry({
+        ...{ ...known, kind: "move", accountId: ravi, toAccountId: bank, note: "", amount },
+        ...{ date: today, categoryId: null, beforeCheck: false, toBeforeCheck: false },
+      })
+    /** Less is borrowed than was said, so the first plan pays all of it. */
+    const withNothingLeft = async () => {
+      await start({
+        items: [plan("First", bank, "2027-01-05", 1), plan("Second", old, "2027-01-10", 2)],
+      })
+      const id = newId()
+      await borrow(1_000_00, { id, version: 0 })
+      const ended = await end("Second")
+      await close()
+      await borrow(500_00, { id, version: 1 })
+      await app.undo(ended)
+      expect(await plannedOnClosed(app)).toEqual([])
+    }
+
+    it("waits for it when the first one ends", async () => {
+      await withNothingLeft()
+      await waitsFor(() => end("First"), pays("Second"))
+    })
+
+    it("waits for it when the first one is to pay less", async () => {
+      await withNothingLeft()
+      const row = (await app.rows("items")).find(({ name }) => name === "First")
+      if (row === undefined) throw new Error("no plan")
+      const { id, version, entryKind, accountId, toAccountId, name, categoryId, rule } = row
+      const less: ItemInput = {
+        ...{ id, version, entryKind, accountId, toAccountId, name, categoryId, rule },
+        ...{ label: "move", amount: 200_00, startsOn: row.startsOn, goalId: null },
+        ...{ isMainIncome: false, trialEnds: null, tracksUse: false, cancelUrl: null },
+      }
+      await waitsFor(() => app.saveItem(less), pays("Second"))
+    })
   })
 
   describe("that had paid a loan", () => {
