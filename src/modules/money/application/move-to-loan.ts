@@ -5,6 +5,7 @@ import type { UseCase } from "@/shared/use-case"
 import {
   accountProblems,
   behaviourOf,
+  billOfDay,
   billsAsked,
   type EntryInput,
   type EntrySaved,
@@ -13,7 +14,7 @@ import {
 } from "../domain"
 import { entryChange, storedAfter } from "./after"
 import { answered, toCard } from "./answers"
-import { cardsIn } from "./cards"
+import { cardsIn, upToDate } from "./cards"
 import { accountStates, toLists } from "./listed"
 import type { StoredLists } from "./ports"
 import { refuseProblems } from "./rows"
@@ -41,20 +42,29 @@ function withNewLoan(
   return { stored: storedAfter(stored, changes, context.today), first: changes }
 }
 
-/** What a card owes now. */
+/** What a card owes now, also once a bill is over and the job has not run yet. */
 function owedOn(stored: StoredLists, cardId: string, today: DateKey): Paise {
-  const card = accountStates(stored, today).find(({ account }) => account.id === cardId)
+  const card = accountStates(upToDate(stored, today), today).find(
+    ({ account }) => account.id === cardId,
+  )
   if (card === undefined || card.account.holder !== "me" || card.account.card === null) {
     throw new AppError("rule", "This is no card.")
   }
   return Math.max(0, 0 - card.balance)
 }
 
-/** Whether a bill was taken as paid that this could be for. What is owed now comes on top of it. */
-const isBesides = (stored: StoredLists, entry: StoredEntry, today: DateKey): boolean =>
-  cardsIn(stored, today)
-    .filter(({ accountId }) => accountId === entry.toAccountId)
-    .some((facts) => billsAsked(facts, entry, today).some(({ mustAnswer }) => mustAnswer))
+/**
+ * Which bill it pays, where the app took one as paid and would ask. What is owed now comes on top of
+ * that one: it is on the bill of today if that is open, and on none that is known if it is not.
+ */
+function billPaidBy(stored: StoredLists, entry: StoredEntry, today: DateKey) {
+  const facts = cardsIn(stored, today).find(({ accountId }) => accountId === entry.toAccountId)
+  const asked = facts === undefined ? [] : billsAsked(facts, entry, today)
+  if (facts === undefined || !asked.some(({ mustAnswer }) => mustAnswer)) return undefined
+  const own = billOfDay(facts.bills, entry, facts)?.statementDate
+  const isTaken = asked.some((one) => one.mustAnswer && one.bill.statementDate === own)
+  return isTaken || own === undefined ? null : own
+}
 
 /**
  * "Move to a loan": one transfer from the loan to the card. It is no income and no spending. What it
@@ -82,7 +92,7 @@ export const makeMoveToLoan =
     if (amount > owedOn(stored, cardId, today)) {
       refuseProblems({ amount: "That is more than the card owes." })
     }
-    const paysBill = isBesides(stored, typed.after, today) ? null : undefined
+    const paysBill = billPaidBy(stored, typed.after, today)
     const { after, reopens } = answered(
       stored,
       { before: [], after: typed.after, paysBill, oldBills },

@@ -4,7 +4,9 @@ import { homeAfter } from "../../src/modules/entry/domain"
 import { withPaid } from "../../src/modules/entry/domain/offers"
 import {
   type AccountInput,
+  billOfDay,
   billsAsked,
+  cardBills,
   type Entry,
   entryFrom,
   type EntryInput,
@@ -624,10 +626,14 @@ async function doIt(
       const input = { ...typed(app, loanId, card, amount) }
       const entry = entryFrom(input, null, knownFrom(snapshot))
       const facts = snapshot.cards.find(({ accountId }) => accountId === card)
-      const isBesides =
-        facts !== undefined &&
-        billsAsked(facts, entry, then.today).some(({ mustAnswer }) => mustAnswer)
-      const paysBill = isBesides ? null : undefined
+      // It is on the bill that is open on its day. Where that one was taken as paid, it is on none.
+      const own = facts && billOfDay(cardBills(facts, then.today), entry, facts)
+      const paysBill = own === undefined || own.taken > 0 ? null : own.statementDate
+      const open = then.cards
+        .filter(({ accountId }) => accountId === card)
+        .flatMap((one) => cardBills(one, then.today))
+        .find(({ statementDate }) => statementDate === own?.statementDate)
+      if (own !== undefined) expect(open?.left, "on its bill").toBe(Math.max(0, own.left - amount))
       const shown = withPaid(snapshot, { entry, before: null, match: null, paysBill })
       expect(shownBy(then), "move").toEqual(shownBy(shown))
       return { done, what: "move" }

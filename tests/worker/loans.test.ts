@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest"
+import { cardBills } from "../../src/modules/money/domain"
 import { debtOf, payoffWith, planFor, raised, safeToSpend } from "../../src/modules/timeline/domain"
+import type { DateKey } from "../../src/shared/date"
 import { newId } from "../../src/shared/id"
 import {
   accountRow,
@@ -279,6 +281,75 @@ describe.each(moneyWorlds)("Move to a loan in %s", (_, open) => {
     expect((await app.account("Everyday card")).balance).toBe(0)
     expect((await app.account("Main bank")).balance).toBe(holds)
   })
+
+  /** Goes on to a day, without the job. */
+  const until = (app: MoneyApp, day: DateKey) => {
+    app.clock.today = day
+    app.clock.now = Date.parse(`${day}T06:00:00Z`)
+  }
+  const shoes = (amount: number, date: DateKey) => ({
+    ...{ id: newId(), version: 0, kind: "out" as const, accountId: card, toAccountId: null },
+    ...{ amount, date, note: "", categoryId: categoryOf("Food").id },
+    ...{ beforeCheck: false, toBeforeCheck: false },
+  })
+
+  it.each([
+    ["all of it", 9_000_00, 0],
+    ["a part of it", 4_000_00, 5_000_00],
+  ])(
+    "N1: pays %s of the bill that is open, though the one before was taken as paid",
+    async (_name, amount, left) => {
+      const app = await open(household())
+      until(app, "2027-01-12")
+      await app.assumeBills()
+      await app.saveEntry(shoes(9_000_00, "2027-01-12"))
+      until(app, "2027-01-25")
+      await app.assumeBills()
+      await app.makeStatements()
+      await app.moveToLoan({
+        ...{ id: newId(), cardId: card, loanId: bike, amount, newLoan: null },
+      })
+      const holds = (await app.account("Main bank")).balance
+      const { cards } = await app.snapshot()
+      expect(cards.flatMap((facts) => cardBills(facts, "2027-01-25")).at(-1)).toMatchObject({
+        left,
+        taken: 0,
+      })
+      // The day after the one on which the bill is due. Two loans are paid on the 5th. What is left of
+      // a bill that was paid in part waits for a person, as always.
+      until(app, "2027-02-09")
+      await app.assumeBills()
+      expect((await app.account("Everyday card")).balance).toBe(0 - left)
+      expect((await app.account("Main bank")).balance).toBe(holds - 7_000_00)
+    },
+  )
+
+  it.each([
+    ["a loan that is there", false],
+    ["a new one", true],
+  ])(
+    "C2: is refused for what was taken as paid since it was opened, to %s",
+    async (_name, isNew) => {
+      const app = await open(household())
+      until(app, "2027-01-08")
+      await app.assumeBills()
+      const owed = 0 - (await app.account("Everyday card")).balance
+      expect(owed).toBe(20_000_00)
+      until(app, "2027-01-09")
+      expect((await app.account("Everyday card")).balance).toBe(0)
+      const rows = await app.rows("transactions")
+      const newLoan = isNew ? fresh() : null
+      const about = {
+        id: newId(),
+        cardId: card,
+        loanId: newLoan?.id ?? bike,
+        amount: owed,
+        newLoan,
+      }
+      expect(await refusal(app.moveToLoan(about))).toBe("That is more than the card owes.")
+      expect(await app.rows("transactions")).toEqual(rows)
+    },
+  )
 })
 
 it("a loan that was used since is not undone in the database", async () => {
