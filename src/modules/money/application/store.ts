@@ -23,6 +23,7 @@ import {
   entrySteps,
   rowsAfter,
   settlementSteps,
+  sidesOf,
   storedAfter,
 } from "./after"
 import { cardsIn, guessSteps, rowOfBill, upToDate } from "./cards"
@@ -43,9 +44,7 @@ const accountsIn = (changes: Changes): ReadonlySet<string> =>
   new Set([
     ...entrySteps(changes)
       .flatMap(({ before, after }) => [before, after])
-      .flatMap((entry) =>
-        entry === null ? [] : [entry.accountId, entry.toAccountId ?? []].flat(),
-      ),
+      .flatMap((entry) => (entry === null ? [] : sidesOf(entry))),
     ...changes.flatMap((change) => {
       if (change.op === "repoint") return []
       const row = change.op === "insert" ? change.row : change.before
@@ -124,8 +123,8 @@ function reopenedBy(
   const done = steps.flatMap(({ before, after }) =>
     cards.flatMap((facts) => {
       const bill = letGoBy(facts, {
-        ...(before && { before: before }),
-        ...(after && { after: after }),
+        ...(before && { before }),
+        ...(after && { after }),
       })
       return bill ? [{ cardId: facts.accountId, statementDate: bill.statementDate }] : []
     }),
@@ -279,7 +278,7 @@ function stagesOf(stored: StoredLists, about: ToStore, context: Context): Stage[
   return [{ own: [...own, ...opened.changes], following, reopened: opened.reopened }]
 }
 
-/** The lists with the rows that are changed, which can be older than what the lists keep. */
+/** The lists with the rows that are changed, however old they are. */
 function withChanged(stored: StoredLists, changes: Changes): StoredLists {
   const known = <Row>({ before }: { before: Row }) => ({ before: null, after: before })
   const assumed = entrySteps(changes).filter(({ before }) => before?.assumed && before.itemId)

@@ -52,7 +52,6 @@ const stepsIn =
     changes.flatMap((change) => (isAbout(change, table) ? [stepOf<MoneyRows[Table]>(change)] : []))
 export const entrySteps = stepsIn("transactions")
 export const settlementSteps = stepsIn("settlements")
-/** Of the looks at accounts. */
 export const checkSteps = stepsIn("balanceChecks")
 export const statementSteps = stepsIn("cardStatements")
 const itemSteps = stepsIn("items")
@@ -82,8 +81,26 @@ export function rowsAfter<Row extends Stored>(
   ]
 }
 
-const sidesOf = ({ accountId, toAccountId }: Pick<StoredEntry, "accountId" | "toAccountId">) =>
+export const sidesOf = ({
+  accountId,
+  toAccountId,
+}: Pick<StoredEntry, "accountId" | "toAccountId">) =>
   toAccountId === null ? [accountId] : [accountId, toAccountId]
+
+/** Entries of one kind between the same accounts as one row. */
+function addedUp<Sum extends Omit<EntrySum, "countedFor">>(
+  sums: readonly Sum[],
+  of: (sum: Sum) => string,
+): Sum[] {
+  const all = new Map<string, Sum>()
+  for (const sum of sums) {
+    const key = `${of(sum)} ${sum.kind} ${sum.accountId} ${sum.toAccountId ?? ""}`
+    all.set(key, { ...sum, amount: (all.get(key)?.amount ?? 0) + sum.amount })
+  }
+  // Something is to be taken away that is not there any more, as when Undo comes too late.
+  if ([...all.values()].some(({ amount }) => amount < 0)) throw movedVersion()
+  return [...all.values()].filter(({ amount }) => amount !== 0)
+}
 
 /** What came after the last check of each account, with some entries added or taken away. */
 function sumsAfter(
@@ -91,23 +108,16 @@ function sumsAfter(
   entries: readonly { entry: StoredEntry; sign: 1 | -1; of: readonly string[] }[],
   { checks }: Pick<StoredLists, "checks">,
 ): EntrySum[] {
-  const all = new Map<string, EntrySum>()
-  const add = ({ countedFor, kind, accountId, toAccountId, amount }: EntrySum) => {
-    const key = `${countedFor} ${kind} ${accountId} ${toAccountId ?? ""}`
-    const before = all.get(key)?.amount ?? 0
-    all.set(key, { countedFor, kind, accountId, toAccountId, amount: before + amount })
-  }
-  sums.forEach(add)
-  for (const { entry, sign, of } of entries) {
-    for (const countedFor of of) {
-      const check = checks.find(({ accountId }) => accountId === countedFor)
-      if (check === undefined || !countsAfter(check, entry)) continue
-      add({ ...entry, countedFor, amount: sign * entry.amount })
-    }
-  }
-  // Something is to be taken away that is not there any more, as when Undo comes too late.
-  if ([...all.values()].some(({ amount }) => amount < 0)) throw movedVersion()
-  return [...all.values()].filter(({ amount }) => amount !== 0)
+  const own = entries.flatMap(({ entry, sign, of }) => {
+    const { kind, accountId, toAccountId, amount } = entry
+    return of.flatMap((countedFor) => {
+      const check = checks.find((one) => one.accountId === countedFor)
+      return check && countsAfter(check, entry)
+        ? [{ countedFor, kind, accountId, toAccountId, amount: sign * amount }]
+        : []
+    })
+  })
+  return addedUp([...sums, ...own], ({ countedFor }) => countedFor)
 }
 
 /** What the entries of goals come to, with some of them added or taken away. */
@@ -115,18 +125,11 @@ function goalSumsAfter(
   sums: readonly GoalSum[],
   entries: readonly { entry: StoredEntry; sign: 1 | -1 }[],
 ): GoalSum[] {
-  const own = entries.flatMap(({ entry: { goalId, ...entry }, sign }) =>
-    goalId === null ? [] : [{ ...entry, goalId, amount: sign * entry.amount }],
-  )
-  if (own.length === 0) return [...sums]
-  const all = new Map<string, GoalSum>()
-  for (const { goalId, kind, accountId, toAccountId, amount } of [...sums, ...own]) {
-    const key = `${goalId} ${kind} ${accountId} ${toAccountId ?? ""}`
-    const before = all.get(key)?.amount ?? 0
-    all.set(key, { goalId, kind, accountId, toAccountId, amount: before + amount })
-  }
-  if ([...all.values()].some(({ amount }) => amount < 0)) throw movedVersion()
-  return [...all.values()].filter(({ amount }) => amount !== 0)
+  const own = entries.flatMap(({ entry, sign }) => {
+    const { goalId, kind, accountId, toAccountId, amount } = entry
+    return goalId === null ? [] : [{ goalId, kind, accountId, toAccountId, amount: sign * amount }]
+  })
+  return own.length === 0 ? [...sums] : addedUp([...sums, ...own], ({ goalId }) => goalId)
 }
 
 /** All accounts are at hand, so one that is not there, or whose type is not, is gone by now. */
