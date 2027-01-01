@@ -498,6 +498,14 @@ describe.each(moneyWorlds)("what repeats, in %s", (_, open) => {
       expect(await ahead("2027-01-05")).toHaveLength(1)
     })
 
+    it("that was changed on another device is told, as it would go on", async () => {
+      await app.saveItem({ ...formOf(rent, "2027-01-05"), amount: 23_000_00 })
+      expect(await refusal(app.endItem({ id: rent.id, version: 1 }))).toBe(
+        "This was changed somewhere else in the meantime.",
+      )
+      expect(await ahead("2027-01-05")).toEqual([["2027-01-05", 23_000_00]])
+    })
+
     it("keeps a date that is due already, which can still be charged", async () => {
       app = await open({ ...start, settlements: start.settlements?.slice(0, 2) ?? [] })
       await app.endItem({ id: rent.id, version: 1 })

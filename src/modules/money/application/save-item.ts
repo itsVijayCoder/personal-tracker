@@ -321,7 +321,17 @@ export const makeEndItem =
       const ended = endWholly(stored, row, { waiting, next }, context)
       return { ...(await commit.commit(ended, about, context)), deleted: false }
     }
-    if (next === null) return { changeId: null, deleted: false }
+    if (next === null) {
+      // Another device has changed it, and what goes on since is another row.
+      const goesOn = stored.items.some(
+        (one) =>
+          one.seriesId === row.seriesId &&
+          one.status === "active" &&
+          nextOpen(stateOf(stored, one, today), today) !== null,
+      )
+      if (goesOn) throw movedVersion()
+      return { changeId: null, deleted: false }
+    }
     const change = update(row, { ...row, endsOn: addDays(next, -1) })
     return { ...(await commit.commit([change], about, context)), deleted: false }
   }
