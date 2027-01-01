@@ -7,9 +7,9 @@ import {
   type Entry,
   followLoan,
   inPayoffOrder,
-  interestAddedUpTo,
   type Loan,
   type LoanState,
+  loanStands,
   nextOn,
   payoff,
   payoffTogether,
@@ -23,6 +23,9 @@ const start = check({
   date: "2026-12-05",
   checkedAt: at(5, 10),
 })
+/** The last day on which interest was added to a loan to which nothing else happened. */
+const addedUpTo = (terms: Loan, date: DateKey, today: DateKey) =>
+  loanStands(terms, { amount: -100_00, date }, { moves: [], today }).from
 const paid = (date: DateKey, amount: number, change: Partial<Entry> = {}) =>
   entry({ kind: "move", toAccountId: "loan", date, amount, ...change })
 
@@ -122,17 +125,88 @@ describe("a loan whose terms have changed", () => {
       earlier: [...terms.earlier, { rateBps: 2400, ...between }],
     }
     const days: DateKey[] = ["2027-01-05", "2027-03-01", "2027-05-20"]
-    for (const day of days) expect(interestAddedUpTo(twice, "2026-12-05", day)).toBe(day)
-    expect(interestAddedUpTo(twice, "2026-12-05", "2027-02-28")).toBe("2027-01-05")
+    for (const day of days) expect(addedUpTo(twice, "2026-12-05", day)).toBe(day)
+    expect(addedUpTo(twice, "2026-12-05", "2027-02-28")).toBe("2027-01-05")
     // No day comes round between two of them, however long that takes.
-    expect(interestAddedUpTo(twice, "2026-12-05", "2027-05-19")).toBe("2027-03-01")
+    expect(addedUpTo(twice, "2026-12-05", "2027-05-19")).toBe("2027-03-01")
   })
 
   it("is followed ahead in the same way", () => {
-    const pay = followLoan(terms, -1_01_000_00, "2027-01-05")
+    const pay = followLoan(terms, { balance: -1_01_000_00, from: "2027-01-05" })
+    // The 20th of January was left out. 1,01,000 × 0.24 × 36 / 365 = 2,390.79
     expect(pay("2027-02-10", 50_00)).toBe(50_00)
-    // (1,01,000 − 50) × 0.24 × 46 / 365 = 3,053.39
-    expect(pay("2027-02-20", 9_99_999_00)).toBe(1_04_003_39)
+    // (1,01,000 + 2,390.79 − 50) × 0.24 × 10 / 365 = 679.50
+    expect(pay("2027-02-20", 9_99_999_00)).toBe(1_04_020_29)
+  })
+})
+
+describe("a loan that nothing was paid to for a year", () => {
+  const before = { rateBps: 1200, paymentDay: 5, since: null, until: "2027-02-05" } as const
+  /** Paid until February 2027, and again from 5 March 2028 on. */
+  const again: Loan = { rateBps: 1200, paymentDay: 5, since: "2028-03-05", earlier: [before] }
+  const owes = (owed: number, moves: readonly (readonly [DateKey, number])[], terms = again) => {
+    const about = { ...start, amount: 0 - owed, date: "2027-02-05" as const }
+    const entries = moves.map(([date, amount]) =>
+      amount > 0
+        ? paid(date, amount)
+        : entry({ kind: "move", accountId: "loan", toAccountId: "bank", date, amount: -amount }),
+    )
+    return 0 - balanceOf({ ...loan, loan: terms }, about, entries, terms.since ?? "2028-03-05")
+  }
+
+  it("charges what it gives from its own day on", () => {
+    // From 5 February to 5 March: 400 × 0.01
+    expect(owes(0, [["2028-02-05", -400_00]])).toBe(404_00)
+  })
+
+  it("charges what was owed until then for the whole time", () => {
+    // 100 × 0.12 × 365 / 365 = 12.00, then (112 + 400) × 0.01 = 5.12
+    expect(owes(100_00, [["2028-02-05", -400_00]])).toBe(517_12)
+  })
+
+  it("charges what was paid until its own day", () => {
+    // 1,000 × 0.12 × 180 / 365 = 59.18, then 659.18 × 0.12 × 214 / 365 = 46.38
+    expect(owes(1_000_00, [["2027-08-04", 400_00]])).toBe(705_56)
+  })
+
+  it("takes several changes of one day as one", () => {
+    const moves = [-300_00, 50_00, -150_00].map((amount) => ["2028-02-05", amount] as const)
+    expect(owes(0, moves)).toBe(404_00)
+  })
+
+  it("charges nothing without a rate", () => {
+    const free = { ...again, rateBps: null }
+    expect(owes(100_00, [["2028-02-05", -400_00]], free)).toBe(500_00)
+  })
+
+  it("knows a month by its end", () => {
+    const last = { ...again, paymentDay: 31, since: "2028-03-31" } as const
+    // 400 × 0.12 × 31 / 365 = 4.08 from 29 February on, the last day of its month
+    expect(owes(0, [["2028-02-29", -400_00]], last)).toBe(404_08)
+    // From 28 February to 31 March no payment day is left out, so this is an ordinary month.
+    const near: Loan = { rateBps: 1200, paymentDay: 31, since: "2027-03-31", earlier: [] }
+    const about = { ...start, amount: 0, date: "2027-02-28" as const }
+    const given = { accountId: "loan", toAccountId: "bank", amount: 400_00 }
+    const entries = [entry({ kind: "move", date: "2027-03-15", ...given })]
+    expect(balanceOf({ ...loan, loan: near }, about, entries, "2027-03-31")).toBe(-404_08)
+  })
+
+  it("does not charge more or less when somebody looks at it", () => {
+    const pay = followLoan(again, { balance: -100_00, from: "2027-02-05" })
+    expect(pay.standsOn("2027-09-01")).toEqual({ balance: -100_00, from: "2027-02-05" })
+    // A payment that found nothing to pay would be no change either.
+    const cleared = followLoan(again, { balance: 0, from: "2027-02-05" })
+    expect(cleared("2027-09-01", 50_00)).toBe(0)
+    expect(cleared.standsOn("2027-09-01")).toEqual({ balance: 0, from: "2027-02-05" })
+  })
+
+  it("is paid off with the interest of its own days", () => {
+    const state = { id: "loan", terms: again, owed: 0, addedUpTo: "2027-02-05" } as const
+    const others = [{ on: "2028-02-05", change: -400_00 }] as const
+    const first = { payment: 500_00, nextPayment: "2028-03-05" } as const
+    expect(payoff({ ...state, ...first, others })).toMatchObject({
+      ...{ ends: "on", date: "2028-03-05", interest: 4_00 },
+    })
   })
 })
 
@@ -153,7 +227,7 @@ describe("the day up to which interest was added", () => {
     ["2026-12-26", "2027-02-20", "2027-02-05"],
     ["2026-12-05", "2026-12-25", "2026-12-05"],
   ])("checked on %s, on %s it is %s", (checked, today, expected) => {
-    expect(interestAddedUpTo(terms, checked, today)).toBe(expected)
+    expect(addedUpTo(terms, checked, today)).toBe(expected)
   })
 })
 

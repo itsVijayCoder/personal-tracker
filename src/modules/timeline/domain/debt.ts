@@ -3,7 +3,6 @@ import {
   behaviourOf,
   changeOf,
   inPayoffOrder,
-  interestAddedUpTo,
   isOwed,
   type LoanMove,
   type LoanState,
@@ -16,7 +15,7 @@ import {
 import { addMonths, type DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 import { isLoanPayment, type Item, paymentsOf } from "./item"
-import { owedAfterToday, plannedUntil, sidesIn } from "./movements"
+import { loansAfterToday, plannedUntil, sidesIn } from "./movements"
 import { changeAhead } from "./occurrences"
 import { isFromPerson, nextOpen, openOccurrences } from "./open"
 import type { MoneySnapshot } from "./snapshot"
@@ -80,7 +79,7 @@ function othersIn({ accounts, items, today }: Facts, until: DateKey) {
 /** Everything that is owed on loans, or will be, with what is planned to pay it. */
 export function debtOf(facts: Facts): Debt {
   const { accounts, items, today } = facts
-  const afterToday = owedAfterToday(facts)
+  const afterToday = loansAfterToday(facts)
   // Followed for so long from the first payment, which is up to ten years ahead.
   const othersFor = othersIn(facts, addMonths(today, mostMonths + 121))
   const states: LoanState[] = []
@@ -90,7 +89,8 @@ export function debtOf(facts: Facts): Debt {
     const [last] = paymentsOf(items, id)
     const nextPayment = last === undefined ? null : nextOpen(last, today)
     // What is due by today is paid at its own amount, whatever is changed now.
-    const owed = afterToday.get(id) ?? 0 - balance
+    const stands = afterToday.get(id) ?? { owed: 0 - balance, addedUpTo: check.date }
+    const { owed } = stands
     const others = othersFor(id, last?.item)
     const isLeft = isOwed({ owed, others })
     const isListed = isLeft || balance < 0
@@ -101,8 +101,7 @@ export function debtOf(facts: Facts): Debt {
     if (terms === null || last === undefined || nextPayment === null)
       return isListed ? [{ ...about, ...{ state: null, alone: null, payerId: null } }] : []
     const state: LoanState = {
-      ...{ id, terms, owed, others, nextPayment, payment: last.item.amount },
-      addedUpTo: interestAddedUpTo(terms, check.date, today),
+      ...{ ...stands, id, terms, others, nextPayment, payment: last.item.amount },
     }
     const from = isLeft ? nextPayment : nextOpen(last, addMonths(today, 0, 31))
     if (from !== null) states.push({ ...state, nextPayment: from })

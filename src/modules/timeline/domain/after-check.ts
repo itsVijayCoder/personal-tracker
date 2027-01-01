@@ -21,7 +21,7 @@ import {
 } from "./check-rows"
 import { leftOfPlans, paymentsAfter, withPlans } from "./paying-back"
 import { type MoneySnapshot, waitKey } from "./snapshot"
-import { owedAfterToday, plannedUntil, sidesIn, takenBy } from "./movements"
+import { loansAfterToday, plannedUntil, sidesIn, takenBy } from "./movements"
 import { isFromPerson, openOccurrences } from "./open"
 import {
   paidDate,
@@ -202,7 +202,7 @@ function takesMore(now: TimePassed, then: TimePassed, loanId: string): boolean {
         ({ item, due, amount }) => [waitKey(item.id, due), amount] as const,
       ),
     ])
-  const owed = ({ facts }: TimePassed) => Math.max(0, owedAfterToday(facts).get(loanId) ?? 0)
+  const owed = ({ facts }: TimePassed) => Math.max(0, loansAfterToday(facts).get(loanId)?.owed ?? 0)
   const before = taken(now)
   return (
     [...taken(then)].some(([key, amount]) => amount > (before.get(key) ?? 0)) ||

@@ -47,10 +47,7 @@ describe("the loans that something is owed on", () => {
     if (first === undefined || other === undefined) throw new Error("two loans")
     const { loans } = debtOf(
       snapshot({
-        accounts: [
-          { ...first, closed: true },
-          { ...other, balance: 0 },
-        ],
+        accounts: [{ ...first, closed: true }, holds(other.account, 0)],
         items,
       }),
     )

@@ -82,7 +82,10 @@ function* eachDay(all: readonly LoanState[], really = false) {
       next = loans.find((loan) => isOwedFrom(loan, day, "this month"))
     }
     for (const loan of loans) {
-      const charged = nextInterest(loan.state.terms, loan.from)
+      const isMoved = loan.others.some(
+        ({ on, change }) => on === day && (change < 0 || loan.owed > 0),
+      )
+      const charged = nextInterest(loan.state.terms, loan.from, isMoved ? day : undefined)
       if (charged.day !== day) continue
       const more = interestBetween(loan.from, day, Math.max(0, loan.owed), charged.terms)
       loan.owed += more
@@ -127,6 +130,8 @@ const drawnLoan = fc.record({
   payment: rupees(100, 4_000),
   // Months that are paid already.
   wait: fc.constantFrom(0, 0, 0, 1, 3),
+  // Its terms begin with the next payment, and no interest is added in those months.
+  isAnew: fc.boolean(),
 })
 /** Out of one of them to any other account, or from one. Between two loans nothing is planned. */
 const drawnMove = fc.record({
@@ -143,7 +148,8 @@ const drawnLoans = fc
     fc.oneof(fc.constant([]), fc.array(drawnMove, { minLength: 1, maxLength: 4 })),
   )
   .map(([loans, moves]) =>
-    loans.map(({ rateBps, day, wait, ...loan }, index): LoanState => {
+    loans.map(({ rateBps, day, wait, isAnew, ...loan }, index): LoanState => {
+      const nextPayment = addMonths(nextOn(day, today), wait)
       const others = moves
         .filter(({ of }) => of === index)
         .map(({ isPaid, ahead, amount }) => ({
@@ -151,8 +157,8 @@ const drawnLoans = fc
         }))
       return {
         ...{ ...loan, id: String(index), addedUpTo: today, others: others.sort(inTime) },
-        terms: { rateBps, paymentDay: day, since: null, earlier: [] },
-        nextPayment: addMonths(nextOn(day, today), wait),
+        terms: { rateBps, paymentDay: day, since: isAnew ? nextPayment : null, earlier: [] },
+        nextPayment,
       }
     }),
   )

@@ -4,11 +4,16 @@ import {
   type AccountInput,
   cardBills,
   cardFacts,
-  interestAddedUpTo,
+  loanStands,
   nextBill,
   openBill,
 } from "../../src/modules/money/domain"
-import { occurrences, openOccurrences } from "../../src/modules/timeline/domain"
+import {
+  debtOf,
+  occurrences,
+  openOccurrences,
+  plannedUntil,
+} from "../../src/modules/timeline/domain"
 import { addDays, type DateKey } from "../../src/shared/date"
 import { newId } from "../../src/shared/id"
 import {
@@ -989,6 +994,62 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
       },
     )
 
+    it.each(["closed and shown again", "without a payment, which starts again"])(
+      "was %s, and charges what it gives after a year for its own days",
+      async (way) => {
+        const isClosed = way.startsWith("closed")
+        app = await open({
+          accountTypes: startTypes,
+          accounts: [accountRow("Main bank"), loan],
+          balanceChecks: [
+            checkRow("Main bank", 20_000_00, { date: "2027-02-01" }),
+            checkRow("Bike loan", 0, { date: "2027-02-05" }),
+          ],
+          items: [
+            itemRow("Bike loan", {
+              ...{ ...payment, startsOn: "2027-01-05", rateBps: 1_200, amount: 500_00 },
+              ...(!isClosed && { status: "ended", endsOn: "2027-02-05" }),
+            }),
+          ],
+          settlements: (["2027-01-05", "2027-02-05"] as const).map((date) =>
+            settlementRow("Bike loan", date, { result: "skipped" }),
+          ),
+        })
+        const on = (day: DateKey) => {
+          app.clock.today = day
+          app.clock.now = Date.parse(`${day}T06:30:00Z`)
+        }
+        on("2027-02-05")
+        if (isClosed) await close("Bike loan")
+        on("2028-02-05")
+        if (isClosed) await app.reopenAccount(await app.account("Bike loan"))
+        await app.saveEntry({
+          ...{ id: idOf("Given"), version: 0, kind: "move", accountId: loan.id },
+          ...{ toAccountId: idOf("Main bank"), amount: 400_00, date: "2028-02-05", note: "" },
+          ...{ categoryId: null, beforeCheck: false, toBeforeCheck: false },
+        })
+        if (!isClosed) {
+          const form = await edit("Bike loan")
+          await app.saveAccount({ ...form, details: { ...form.details, payment: 500_00 } })
+        }
+        expect(await app.account("Bike loan")).toMatchObject({ balance: -400_00 })
+        // 400 × 0.01 from 5 February to 5 March. It is in what is planned, owed and then stored.
+        const snapshot = await app.snapshot()
+        expect(plannedUntil(snapshot, "2028-03-05")).toMatchObject([
+          { on: "2028-03-05", amount: 404_00 },
+        ])
+        expect(debtOf(snapshot).loans[0]?.alone).toMatchObject({
+          ...{ ends: "on", date: "2028-03-05", interest: 4_00 },
+        })
+        on("2028-03-05")
+        expect(await app.account("Bike loan")).toMatchObject({ balance: -404_00 })
+        on("2028-03-06")
+        await app.assumeBills()
+        expect(await app.account("Bike loan")).toMatchObject({ balance: 0 })
+        expect(await app.account("Main bank")).toMatchObject({ balance: 20_000_00 - 4_00 })
+      },
+    )
+
     it("has one payment when it comes back before the first", async () => {
       await start("2027-01-05")
       await app.reopenAccount(await app.account("Bike loan"))
@@ -1261,7 +1322,10 @@ it("never moves what a loan was charged, however often its terms change", async 
       )
       expect(new Set(paid.map((day) => day.slice(0, 7))).size).toBe(paid.length)
       if (loan === null) throw new Error("no loan")
-      expect(interestAddedUpTo(loan, "2026-12-25", today)).toBe(paid.sort().at(-1) ?? "2026-12-25")
+      const look = { amount: 0, date: "2026-12-25" } as const
+      expect(loanStands(loan, look, { moves: [], today }).from).toBe(
+        paid.sort().at(-1) ?? "2026-12-25",
+      )
     }
   }
 })

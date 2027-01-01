@@ -2,7 +2,7 @@ import { addMonths, type DateKey } from "@/shared/date"
 import type { Paise } from "@/shared/money"
 import type { Loan } from "./account"
 import { interestBetween, monthInterest, nextInterest, rateOf } from "./interest"
-import { type LoanMove, loanPayment } from "./loan-ahead"
+import { followLoan, type LoanMove, loanPayment } from "./loan-ahead"
 
 /** A loan as it stands, with the payment that repeats. */
 export interface LoanState {
@@ -40,13 +40,20 @@ export const mostMonths = 1200
 const monthOf = (date: DateKey) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7))
 
 /** The days on which interest is added, up to the first by the last terms. A whole month each after it. */
-function firstCharges({ terms: loan, addedUpTo }: LoanState) {
+function firstCharges({ terms: loan, owed, addedUpTo, others = [] }: LoanState) {
+  const { since } = loan
+  const take = followLoan(loan, { balance: 0 - owed, from: addedUpTo })
+  // Until the last terms begin. A payment that finds nothing to pay changes nothing.
+  const changes = others.filter(
+    ({ on, change }) => since !== null && on < since && take(on, change) !== 0,
+  )
   const charges = []
   let from = addedUpTo
   for (;;) {
-    const { day, terms } = nextInterest(loan, from)
+    const change = changes.find(({ on }) => on > from)?.on
+    const { day, terms } = nextInterest(loan, from, change)
     charges.push({ month: monthOf(day), from, day, terms })
-    if (terms === loan) return charges
+    if (terms === loan && (since === null || day >= since)) return charges
     from = day
   }
 }
