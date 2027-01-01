@@ -39,49 +39,31 @@ const stepOf = <Row>(change: StepOf<Row>): Step<Row> => ({
   after: change.op === "delete" ? null : change.op === "insert" ? change.row : change.after,
 })
 
-/** The entries that a list of changes is about. */
-export const entrySteps = (changes: readonly Change<MoneyRows>[]): readonly EntryStep[] =>
-  changes.flatMap((change) =>
-    change.table === "transactions" && change.op !== "repoint" ? [stepOf(change)] : [],
-  )
+const isAbout = <Table extends keyof MoneyRows>(
+  change: Change<MoneyRows>,
+  table: Table,
+): change is Change<MoneyRows> & StepOf<MoneyRows[Table]> =>
+  change.table === table && change.op !== "repoint"
 
-/** What a list of changes says of the dates of items. */
-export const settlementSteps = (changes: readonly Change<MoneyRows>[]) =>
-  changes.flatMap((change) =>
-    change.table === "settlements" && change.op !== "repoint" ? [stepOf(change)] : [],
-  )
+/** What a list of changes says of the rows of one table. */
+const stepsIn =
+  <Table extends keyof MoneyRows>(table: Table) =>
+  (changes: readonly Change<MoneyRows>[]): readonly Step<MoneyRows[Table]>[] =>
+    changes.flatMap((change) => (isAbout(change, table) ? [stepOf<MoneyRows[Table]>(change)] : []))
+export const entrySteps = stepsIn("transactions")
+export const settlementSteps = stepsIn("settlements")
+/** Of the looks at accounts. */
+export const checkSteps = stepsIn("balanceChecks")
+export const statementSteps = stepsIn("cardStatements")
+const itemSteps = stepsIn("items")
+const goalSteps = stepsIn("goals")
 
-/** What it says of the looks at accounts, and of the statements of cards. */
-export const checkSteps = (changes: readonly Change<MoneyRows>[]) =>
-  changes.flatMap((change) =>
-    change.table === "balanceChecks" && change.op !== "repoint" ? [stepOf(change)] : [],
-  )
-export const statementSteps = (changes: readonly Change<MoneyRows>[]) =>
-  changes.flatMap((change) =>
-    change.table === "cardStatements" && change.op !== "repoint" ? [stepOf(change)] : [],
-  )
-
-/** What it says of what is planned. */
-const itemSteps = (changes: readonly Change<MoneyRows>[]) =>
-  changes.flatMap((change) =>
-    change.table === "items" && change.op !== "repoint" ? [stepOf(change)] : [],
-  )
-
-/** What it says of goals, and of what they hold beside their entries. */
-const goalSteps = (changes: readonly Change<MoneyRows>[]) =>
-  changes.flatMap((change) =>
-    change.table === "goals" && change.op !== "repoint" ? [stepOf(change)] : [],
-  )
 /** Below zero for what is taken away. */
 export const goalAmounts = (changes: readonly Change<MoneyRows>[]) =>
-  changes.flatMap((change) => {
-    if (change.table !== "goalCorrections" || change.op === "repoint") return []
-    const { before, after } = stepOf(change)
-    return [
-      ...(before === null ? [] : [{ ...before, amount: 0 - before.amount }]),
-      ...(after === null ? [] : [after]),
-    ]
-  })
+  stepsIn("goalCorrections")(changes).flatMap(({ before, after }) => [
+    ...(before === null ? [] : [{ ...before, amount: 0 - before.amount }]),
+    ...(after === null ? [] : [after]),
+  ])
 
 /** The rows once some of them are changed, in the order that they had. */
 export function rowsAfter<Row extends Stored>(
@@ -152,9 +134,7 @@ function accountsAfter(
   { accounts, types }: Pick<StoredLists, "accounts" | "types">,
   changes: readonly Change<MoneyRows>[],
 ): StoredAccount[] {
-  const steps = changes.flatMap((change) =>
-    change.table === "accounts" && change.op !== "repoint" ? [stepOf(change)] : [],
-  )
+  const steps = stepsIn("accounts")(changes)
   for (const { before, after } of steps) {
     if (before !== null && !accounts.some(({ id }) => id === before.id)) throw movedVersion()
     const typeId = after?.typeId ?? null
