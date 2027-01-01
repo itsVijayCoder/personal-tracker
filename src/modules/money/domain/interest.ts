@@ -22,24 +22,22 @@ export function interestBetween(from: DateKey, to: DateKey, owed: Paise, terms: 
   return Math.round((owed * rateOf(terms) * daysBetween(from, to)) / (wholeRate * 365))
 }
 
-/**
- * The next day after `from` on which interest is added, and the terms that hold then. Where payment
- * days are left out before it, as those terms begin later, the day of a change is one as well. So
- * what is borrowed or paid in that time counts from its own day.
- */
-export function nextInterest(
-  loan: Loan,
-  from: DateKey,
-  change?: DateKey,
-): { day: DateKey; terms: LoanTerms } {
-  const dayIn = ({ paymentDay, since }: Loan | Loan["earlier"][number]) => {
-    const next = nextOn(paymentDay, from)
-    if (since === null || since <= from) return next
-    return since > next && change !== undefined && change > from && change < since ? change : since
-  }
+/** The next day after `from` on which interest is added, and the terms that hold then. */
+export function nextInterest(loan: Loan, from: DateKey): { day: DateKey; terms: LoanTerms } {
+  const dayIn = ({ paymentDay, since }: Loan | Loan["earlier"][number]) =>
+    since !== null && since > from ? since : nextOn(paymentDay, from)
   for (const terms of loan.earlier) {
     const day = dayIn(terms)
     if (day <= terms.until) return { day, terms }
   }
   return { day: dayIn(loan), terms: loan }
+}
+
+/** The last day on which interest was added, or the day of the check when none was since. */
+export function interestAddedUpTo(loan: Loan, checked: DateKey, today: DateKey): DateKey {
+  let last = checked
+  for (let { day } = nextInterest(loan, last); day <= today; { day } = nextInterest(loan, last)) {
+    last = day
+  }
+  return last
 }

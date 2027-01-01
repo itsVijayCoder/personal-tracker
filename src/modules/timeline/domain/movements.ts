@@ -10,11 +10,10 @@ import {
   type Effect,
   effect,
   followLoan,
+  interestAddedUpTo,
   isCounted,
   loanHolds,
   type LoanMove,
-  loanStands,
-  type LoanState,
   mostTaken,
 } from "@/modules/money/domain"
 import type { Item } from "./item"
@@ -75,19 +74,11 @@ const followLoans = (accounts: readonly AccountState[], today: DateKey) =>
     accounts.flatMap(({ account, balance, check, entries }) => {
       const terms = account.holder === "me" ? account.loan : null
       if (terms === null) return []
+      const addedUpTo = interestAddedUpTo(terms, check.date, today)
+      let take = followLoan(terms, balance, addedUpTo)
       const moves: LoanMove[] = entries
         .filter((entry) => entry.date <= today && countsAfter(check, entry))
         .map((entry) => ({ on: entry.date, change: changeOf(entry, account.id) }))
-      /** What waited and what is due today, which time has not settled. */
-      const later: LoanMove[] = []
-      const follow = () =>
-        followLoan(terms, loanStands(terms, check, { moves: [...moves, ...later], today }))
-      let take = follow()
-      const takeNow = (on: DateKey, change: Paise): Paise => {
-        const taken = take(on, change)
-        later.push({ on, change: taken })
-        return taken
-      }
       /** Whether nothing was owed on it at the end of a day, or of one since. */
       const wasCleared = (since: DateKey): boolean => {
         // Interest only adds to it, so only what moves can clear it.
@@ -97,19 +88,23 @@ const followLoans = (accounts: readonly AccountState[], today: DateKey) =>
           return loanHolds(terms, check, until) >= 0
         })
       }
+      const holdsWith = (more: readonly LoanMove[]) =>
+        loanHolds(terms, check, { moves: [...moves, ...more], today })
+      const given: LoanMove[] = []
       /** What a date takes. One that was missed never takes more than was missing since its day. */
       const takes = (
         { due, on, waits }: Pick<PlannedMove, "due" | "on" | "waits">,
         change: Paise,
       ): Paise => {
-        if (due >= today) return takeNow(on, change)
+        if (due >= today) return take(on, change)
         const seen = due < check.date ? check.date : due
         // It leaves today, so it takes what is owed today, with the interest that was added since.
-        if (waits && change > 0) return wasCleared(seen) ? 0 : takeNow(on, change)
+        if (waits && change > 0) return wasCleared(seen) ? 0 : take(on, change)
         // What a loan gives has cost interest since its own day, if somebody says that it was that.
         if (waits) {
-          later.push({ on: due, change })
-          take = follow()
+          const before = holdsWith(given)
+          given.push({ on: due, change })
+          take(on, holdsWith(given) - before)
           return change
         }
         // The last look had all of the days before it, so one of those changes nothing for the next.
@@ -118,10 +113,10 @@ const followLoans = (accounts: readonly AccountState[], today: DateKey) =>
         const taken = change > 0 ? mostTaken(terms, check, { moves, payment }) : change
         moves.push({ on: due, change: taken })
         // It has saved interest since its own day, or cost some.
-        take = follow()
+        take = followLoan(terms, loanHolds(terms, check, { moves, today }), addedUpTo)
         return taken
       }
-      return [[account.id, { takes, standsOn: (day: DateKey) => take.standsOn(day) }] as const]
+      return [[account.id, { takes, owedOn: (day: DateKey) => 0 - take.holds(day) }] as const]
     }),
   )
 
@@ -192,17 +187,11 @@ function follow(snapshot: Facts, until: DateKey) {
 export const plannedUntil = (snapshot: Facts, until: DateKey): readonly PlannedMove[] =>
   follow(snapshot, until).moves
 
-/** How each loan stands once everything that is due by today has happened. */
-export function loansAfterToday(
-  snapshot: Facts,
-): ReadonlyMap<string, Pick<LoanState, "owed" | "addedUpTo">> {
-  const loans = [...follow(snapshot, snapshot.today).loans]
-  return new Map(
-    loans.map(([id, { standsOn }]) => {
-      const { balance, from: addedUpTo } = standsOn(snapshot.today)
-      return [id, { owed: 0 - balance, addedUpTo }]
-    }),
-  )
+/** What is owed on each loan once everything that is due by today has happened. */
+export function owedAfterToday(snapshot: Facts): ReadonlyMap<string, Paise> {
+  const { today } = snapshot
+  const loans = [...follow(snapshot, today).loans]
+  return new Map(loans.map(([id, { owedOn }]) => [id, owedOn(today)]))
 }
 
 /**
