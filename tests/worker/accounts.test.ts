@@ -1332,6 +1332,31 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
       )
     })
 
+    it("keeps a day that waits when it gets new terms while it is closed", async () => {
+      app = await open({
+        accountTypes: startTypes,
+        accounts: [accountRow("Main bank"), loan],
+        balanceChecks: [
+          checkRow("Main bank", 45_000_00, { date: "2026-12-20" }),
+          checkRow("Bike loan", 0, { date: "2026-12-20" }),
+        ],
+        transactions: [entryRow("Long ago", { accountId: loan.id, date: "2026-11-02" })],
+        items: [itemRow("Bike loan", { ...payment, startsOn: "2027-01-05", rateBps: 0 })],
+        settlements: [settlementRow("Bike loan", "2027-01-05", { result: "reopened" })],
+      })
+      on("2026-12-27")
+      await close("Bike loan")
+      await withTerms({ payment: 700_00 })
+      await app.reopenAccount(await app.account("Bike loan"))
+      await move("Bike loan", "Main bank", 3_000_00)
+      const ahead = plannedUntil(await app.snapshot(), "2027-03-10")
+      expect(ahead.map(({ due, amount }) => [due, amount])).toEqual([
+        ["2027-01-05", 500_00],
+        ["2027-02-05", 700_00],
+        ["2027-03-05", 700_00],
+      ])
+    })
+
     it("starts again as it is chosen, also when a day that waited is no day of it any more", async () => {
       app = await open({
         accountTypes: startTypes,

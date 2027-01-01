@@ -28,6 +28,7 @@ import { newId } from "../../src/shared/id"
 import { runJob } from "../card-bills/play"
 import { accountRow, cardRow, checkRow, idOf, itemRow, startTypes, typeOf } from "../fixtures/lists"
 import { checkFor, rowsFor } from "../helpers/check-balance"
+import { plannedOnClosed } from "../helpers/on-closed"
 import { type MoneyApp, openMoney } from "../memory/money-app"
 import { cases, time } from "../properties/check-rows"
 
@@ -46,8 +47,8 @@ import { cases, time } from "../properties/check-rows"
  * each loan is to be gone, and the job stores every payment on its day, with its amount, and the
  * interest that was said.
  *
- * `waysTo` has every use case that can change a payment of a loan, or what is known of its days. The
- * others cannot: no item can be made a payment of a loan, and the bills of cards, people, goals,
+ * `waysTo` has every use case that can change a payment of a loan, the account that pays it, or what
+ * is known of its days. The others cannot: no item can be made a payment of a loan, and the bills of cards, people, goals,
  * categories and budgets know nothing of one. Which amounts a screen shows before something is
  * stored is in `previews`.
  */
@@ -89,6 +90,7 @@ const terms = fc.record({
   owed: fc.constantFrom(0, 300_00, 1_500_00, 3_500_00, 6_000_00),
   day: fc.constantFrom(1, 5, 12, 20, 28),
   rateBps: fc.constantFrom(null, 0, 1_200),
+  accountId: fc.constantFrom(bank, savings),
 })
 /** What is done first in most households, as it takes many steps in the right order, within days. */
 const chains: readonly (readonly string[])[] = [
@@ -98,6 +100,13 @@ const chains: readonly (readonly string[])[] = [
   ["pay all", "stop", "new terms", "borrow", "start again", "new terms"],
   ["pay all", "close", "new terms while closed", "show again", "new terms"],
   ["pay all with a date", "stop", "delete", "new terms"],
+  [
+    "pay all with a date",
+    "stop",
+    "empty what pays",
+    "close what pays",
+    "delete of a date, reopened",
+  ],
   ["pay a date", "skip a date", "delete of a date, reopened", "make it my plan"],
   ["pay all with a date", "stop", "plan to borrow", "the loan gave it as planned"],
   ["pay all with a date", "look at it", "stop", "plan to borrow", "the loan gave it as planned"],
@@ -152,11 +161,11 @@ const open = ({ bike, car }: Drawn) => {
         checkRow(name, 0 - owed, { date: "2026-12-20", checkedAt: 1 }),
       ),
     ],
-    items: all.map(({ name, day, rateBps }) =>
+    items: all.map(({ name, day, rateBps, accountId }) =>
       itemRow(name, {
         ...{ entryKind: "move", label: "loan", toAccountId: idOf(name), seriesId: idOf(name) },
         ...{ startsOn: addMonths(day > 25 ? today : "2027-01-01", 0, day), amount: 500_00 },
-        ...{ rule: { repeats: "month", every: 1, day }, rateBps },
+        ...{ rule: { repeats: "month", every: 1, day }, rateBps, accountId },
       }),
     ),
   })
@@ -201,20 +210,27 @@ const settledIn = ({ items, settlements }: Rows, loanId: string): StoredSettleme
   const ids = new Set(paymentsIn({ items }, loanId).map(({ id }) => id))
   return settlements.filter(({ itemId, result }) => ids.has(itemId) && result !== "reopened")
 }
-/** The days of its payments but one that somebody said have not gone out, and that wait for them. */
-const waitingIn = ({ items, settlements }: Rows, loanId: string, but: string): DateKey[] =>
-  paymentsIn({ items }, loanId).flatMap(({ id, status, endsOn }) =>
+/**
+ * The days of its payments but one that somebody said have not gone out, and that wait for them. What
+ * waited when the loan was closed waits again as soon as it is shown.
+ */
+function waitingIn({ accounts, items, settlements }: Rows, loanId: string, but: string): DateKey[] {
+  const isClosed = accounts.some(({ id, closedAt }) => id === loanId && closedAt !== null)
+  return paymentsIn({ items }, loanId).flatMap(({ id, status, endsOn }) =>
     settlements
       .filter(({ itemId, result }) => itemId === id && id !== but && result === "reopened")
-      .filter(({ date }) => status === "active" && (endsOn === null || date <= endsOn))
+      .filter(() => status === "active" || isClosed)
+      .filter(({ date }) => endsOn === null || date <= endsOn)
       .map(({ date }) => date),
   )
+}
 const monthOf = (day: DateKey) => day.slice(0, 7)
 
 interface Now {
   lists: MoneyLists
   snapshot: MoneySnapshot
   rows: Rows
+  onClosed: readonly string[]
   held: Awaited<ReturnType<typeof heldIn>>["held"]
   /** The last days of those months. */
   months: readonly DateKey[]
@@ -238,7 +254,7 @@ async function heldIn(app: MoneyApp) {
 }
 const nowIn = async (app: MoneyApp): Promise<Now> => ({
   ...{ lists: await app.lists(), snapshot: await app.snapshot() },
-  ...{ rows: await rowsOf(app), ...(await heldIn(app)) },
+  ...{ rows: await rowsOf(app), ...(await heldIn(app)), onClosed: await plannedOnClosed(app) },
 })
 
 const typed = (app: MoneyApp, from: string, to: string, amount: number): EntryInput => ({
@@ -307,6 +323,17 @@ function waysTo(
     return ways
   }
   const { id, version, closed, balance, payment } = account
+  const other = lists.accounts.find((one) => one.id === savings)
+  if (other?.closed) ways["show what pays again"] = () => app.reopenAccount(other)
+  else if (other?.balance === 0)
+    ways["close what pays"] = () => app.closeAccount({ ...other, insteadId: null })
+  else if (other !== undefined)
+    ways["empty what pays"] = () =>
+      app.saveEntry(
+        other.balance > 0
+          ? typed(app, savings, bank, other.balance)
+          : typed(app, bank, savings, -other.balance),
+      )
   const debt = debtOf(snapshot)
   const notFor = snapshot.items.map(({ item }) => item.id)
   const enter = (entry: EntryInput) => app.saveEntry({ ...entry, notFor })
@@ -489,6 +516,17 @@ function inWords({ lists, rows }: Now, loanId: string): string {
 function holds(now: Now, asked: ReadonlySet<string>, what: string): void {
   const { snapshot, rows, lists } = now
   const debt = debtOf(snapshot)
+  expect(now.onClosed, `${what}: planned on an account that is closed`).toEqual([])
+  const gone = [0, 400_00, 2_000_00].map((extra) => {
+    const said = payoffWith(snapshot, extra)
+    return said.ends === "on" ? said : null
+  })
+  for (const [index, more] of gone.entries()) {
+    const less = gone[index - 1]
+    if (less == null) continue
+    expect(more && more.date <= less.date, `${what}: gone with more, ${less.date}`).toBe(true)
+    if (more?.date === less.date) expect(more.months, `${what}: months`).toBe(less.months)
+  }
   for (const { id, name, closed, balance, payment } of lists.accounts) {
     const all = paymentsIn(rows, id)
     const [last] = all
@@ -565,6 +603,12 @@ async function livesOn(
   const plans = debtOf(start).loans.map(({ id, name, state, alone }) => ({
     ...{ id, name, owed: state?.owed ?? null, alone },
   }))
+  for (const { id, name, alone } of debtOf(start).loans) {
+    if (alone?.ends !== "never") continue
+    const then = debtOf(raised(start, { loanId: id, amount: alone.smallest })).loans
+    const ends = then.find((one) => one.id === id)?.alone?.ends
+    expect(ends, `${name} with the least that clears it`).not.toBe("never")
+  }
   const before = new Set((await rowsOf(app)).transactions.map(({ id }) => id))
   const last = addMonths(first, 26)
   const ends = plans.flatMap(({ alone }) =>
@@ -794,10 +838,10 @@ it("a payment of a loan does what its page says, whatever happened to it", time,
     { numRuns: Math.ceil(cases / 50) },
   )
   if (cases < 60_000) return
-  // Each of them came up, and nearly every two that can follow each other: 180 of the 33 times 33
-  // never did in 3,000 households. Most cannot, such as paying a loan that was just stopped, as that
-  // owes nothing, or a change of an entry on a loan that was just added.
+  // Each of them came up, and nearly every two that can follow each other: 244 and 249 of the 36
+  // times 36 did not in two runs of 1,200 households. Most cannot, such as paying a loan that was just
+  // stopped, as that owes nothing, or a change of an entry on a loan that was just added.
   const pairs = [...seen.keys()].filter((what) => what.includes(" > "))
-  expect(new Set(pairs.flatMap((pair) => pair.split(" > "))).size).toBe(33)
-  expect(pairs.length).toBeGreaterThan(800)
+  expect(new Set(pairs.flatMap((pair) => pair.split(" > "))).size).toBe(36)
+  expect(pairs.length).toBeGreaterThan(950)
 })
