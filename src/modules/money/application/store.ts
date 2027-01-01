@@ -28,6 +28,7 @@ import {
 } from "./after"
 import { cardsIn, guessSteps, rowOfBill, upToDate } from "./cards"
 import { reopenLeftOver } from "./close-account"
+import { newOnClosed, refuseOnClosed, refuseOnClosedOf } from "./closed"
 import { factsOf } from "./facts"
 import { askGoals, withItsGoal } from "./goals"
 import { accountStates } from "./listed"
@@ -200,10 +201,18 @@ function asItIsStored(
 /** So many at a time stay within the statements of one request. The next run takes the others. */
 const atOnce = 15
 
-/** Opens closed accounts that are not at zero any more, unless a person has to do something first. */
+/**
+ * Opens closed accounts that are not at zero any more, unless a person has to do something first. A
+ * loan whose payer is closed comes back without its payment, and says that nothing pays it.
+ */
 function openAgain(...given: Parameters<typeof reopenLeftOver>): Changes {
+  const [stored, , today] = given
   try {
-    return reopenLeftOver(...given).changes
+    const { changes } = reopenLeftOver(...given)
+    const alone = changes.filter(({ table }) => table !== "items")
+    const fits = (some: Changes) =>
+      newOnClosed(stored, storedAfter(stored, some, today), today) === undefined
+    return [changes, alone].find(fits) ?? []
   } catch (error) {
     if (error instanceof AppError) return []
     throw error
@@ -306,6 +315,7 @@ export async function storeMoney(
   const own = all.filter((change) => known.has(keyOf(change))) as Changes
   const following = all.filter((change) => !known.has(keyOf(change))) as Changes
   const after = storedAfter(stored, [...own, ...following], today)
+  refuseOnClosed(stored, after, today)
   const kept = askGoals(stored, { changes: own, after }, { today, from })
   const last = entrySteps(own).at(-1)
   const entry = last?.after ?? last?.before
@@ -349,6 +359,8 @@ const money: ReadonlySet<string> = new Set<keyof MoneyRows>([
 const rowIn = (change: Exclude<Change<AnyRows>, { op: "repoint" }>): { id: string } =>
   change.op === "insert" ? change.row : change.before
 const isOfMoney = (change: Change<AnyRows>): change is Change<MoneyRows> => money.has(change.table)
+const isPlanned = (change: Change<AnyRows>): change is Change<MoneyRows> =>
+  isOfMoney(change) || change.table === "items"
 
 /** Two changes of one row, the second made of what the first left. Nothing when both cancel out. */
 function together(first: Change<AnyRows>, then: Change<AnyRows>): Change<AnyRows> | null {
@@ -427,16 +439,21 @@ export const makeFollow =
     from?: readonly FromGoal[],
   ): Promise<{ changes: readonly Change<AnyRows>[]; emptied: readonly string[] }> => {
     const own = changes.filter(isOfMoney)
-    if (own.length === 0) return { changes, emptied: [] }
+    if (!changes.some(isPlanned)) return { changes, emptied: [] }
     const now = await money.lists(today)
+    if (own.length === 0) {
+      refuseOnClosedOf(now, changes.filter(isPlanned), today)
+      return { changes, emptied: [] }
+    }
     const stored = await withOlderLooks(money, now, own, today)
     const replaced = await replacedBy(money, stored, own, today)
     const { after, whole, following, balances } = followersOf(stored, [...own, ...replaced], today)
     const leftOver = reopenLeftOver(after, { changes: own, balances }, today)
     const kept = askGoals(now, { changes: own, after: whole }, { today, from })
-    const all = [
+    const all = joined([
       ...[...changes, ...replaced, ...leftOver.changes],
       ...[...following, ...kept.changes],
-    ] as Change<AnyRows>[]
-    return { changes: joined(all), emptied: kept.emptied }
+    ] as Change<AnyRows>[])
+    refuseOnClosedOf(stored, all.filter(isPlanned), today)
+    return { changes: all, emptied: kept.emptied }
   }

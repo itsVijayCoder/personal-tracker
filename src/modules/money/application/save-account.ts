@@ -18,6 +18,7 @@ import {
   usualIn,
 } from "../domain"
 import { cardsIn, rowOfBill } from "./cards"
+import { refuseOnClosedOf } from "./closed"
 import { askGoalsOf } from "./goals"
 import { accountStates, toLists } from "./listed"
 import { paymentsOf, resumePayment, startPayment, type Terms, withTerms } from "./loan-payment"
@@ -209,6 +210,7 @@ export const makeSaveAccount =
         ? newAccount(stored, input, context)
         : changedAccount(stored, input, before, today)
     const changes = [...own, ...choices(stored, row)]
+    refuseOnClosedOf(stored, changes, today)
     // Its money is set aside from now on, or no longer.
     const kept = askGoalsOf(stored, changes, { today, from })
     return commit.commit([...changes, ...kept.changes], { label: input.name, undo: true }, context)

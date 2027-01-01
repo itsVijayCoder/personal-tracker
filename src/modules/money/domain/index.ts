@@ -202,6 +202,7 @@ export {
   isToSpend,
   type Obstacle,
   obstacleText,
+  onClosedText,
   whatStopsClosing,
 } from "./closing"
 export {

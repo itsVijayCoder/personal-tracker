@@ -395,7 +395,7 @@ Two separate things. **Signing in** proves who you are on a new device and is ra
 | Owed, paid over time | Loans, an old card balance | Only the monthly payment comes off, on its day |
 
 - A type's behaviour is fixed once an account uses it. An account can change type within the same behaviour, or between "Money I can spend" and "Money set aside"; the app says that past charts will be worked out again. It can never change to or from a card or a loan, because every past payment would change its meaning. A card balance becomes a loan by a transfer (4.5).
-- **Closing an account** needs it to be at zero, not used by an open bill, payment or income, not the account that pays a card or loan, and not your usual account or the one income goes to. If it is not, the app says what is in the way. A closed account leaves every picker and keeps its entries. Changing or deleting one of them so that it is no longer at zero opens it again, and the app says so. One that was never used is deleted instead.
+- **Closing an account** needs it to be at zero, not used by an open bill, payment or income, not the account that pays a card or loan, and not your usual account or the one income goes to. If it is not, the app says what is in the way. A closed account leaves every picker and keeps its entries. Changing or deleting one of them so that it is no longer at zero opens it again, and the app says so. Nothing planned leaves from a closed account or goes to one: what would bring such a thing back, as Undo or a correction can, is refused, and the app says which account to show first. One that was never used is deleted instead.
 - The first account cannot be closed until another one exists that you can spend from.
 
 **Plan**

@@ -13,6 +13,7 @@ import {
   type StoredStatement,
 } from "../domain"
 import { settlementSteps } from "./after"
+import { refuseOnClosedOf } from "./closed"
 import { askGoalsOf } from "./goals"
 import { toLists } from "./listed"
 import { endPayment, goOn, paymentsOf, resumePayment } from "./loan-payment"
@@ -144,11 +145,6 @@ function reopen(
   }
 
   const [payment, ...earlier] = paymentsOf(stored, before.id)
-  const payerId = payment?.accountId ?? before.paidFromId
-  const payer = stored.accounts.find(({ id }) => id === payerId)
-  if (payer !== undefined && !isOpen(payer)) {
-    throw new AppError("rule", `${payer.name} pays it and is closed. Show that one first.`)
-  }
   return [
     { op: "update", table: "accounts", before, after: { ...before, closedAt: null } },
     ...(payment === undefined
@@ -212,5 +208,6 @@ export const makeReopenAccount =
     const before = seen(stored.accounts, given)
     if (before.closedAt === null) return { changeId: null }
     const changes = reopen(stored, before, context.today)
+    refuseOnClosedOf(stored, changes, context.today)
     return commit.commit(changes, { label: before.name, undo: true }, context)
   }

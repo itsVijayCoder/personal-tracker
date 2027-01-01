@@ -1,5 +1,12 @@
 import { addDays, type DateKey, startOf } from "@/shared/date"
-import type { BillInput, CardFacts, Entry, StoredEntry, StoredStatement } from "../domain"
+import type {
+  BillInput,
+  CardFacts,
+  Entry,
+  StoredAccount,
+  StoredEntry,
+  StoredStatement,
+} from "../domain"
 import { cardBills, cardFacts, followBills } from "../domain"
 import { entryChange, type EntryStep, storedAfter } from "./after"
 import type { StoredLists } from "./ports"
@@ -26,6 +33,32 @@ export function cardsIn(stored: StoredLists, today: DateKey): readonly CardFacts
       entries: byCard.get(id) ?? [],
     }
     return [cardFacts(record, today, overAt)]
+  })
+}
+
+/**
+ * The bills that still wait to leave from some accounts that do not pay their cards any more. Who pays
+ * a card is asked of the card.
+ */
+export function billsWaitingFor(
+  stored: StoredLists,
+  isPayer: (accountId: string) => boolean,
+  today: DateKey,
+): { card: StoredAccount; paidFromId: string }[] {
+  const cards = stored.accounts.filter(({ id, paidFromId: now }) =>
+    stored.statements.some(
+      ({ accountId, paidFromId }) =>
+        accountId === id && paidFromId !== null && paidFromId !== now && isPayer(paidFromId),
+    ),
+  )
+  if (cards.length === 0) return []
+  return cardsIn({ ...stored, accounts: cards }, today).flatMap((facts) => {
+    const card = cards.find(({ id }) => id === facts.accountId)
+    return cardBills(facts, today).flatMap(({ left, paidFromId }) =>
+      card && left > 0 && paidFromId !== card.paidFromId && isPayer(paidFromId)
+        ? [{ card, paidFromId }]
+        : [],
+    )
   })
 }
 

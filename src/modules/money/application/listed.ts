@@ -27,7 +27,7 @@ import {
   whatStopsClosing,
   withSums,
 } from "../domain"
-import { upToDate } from "./cards"
+import { billsWaitingFor, upToDate } from "./cards"
 import { plansIn, stateOf } from "./items"
 import { loanIn, paymentsOf } from "./loan-payment"
 import type { StoredLists } from "./ports"
@@ -45,7 +45,11 @@ function usesOf(
   stored: StoredLists,
   account: OwnAccount,
   balance: Paise,
-  { spendable, openIds }: Record<"spendable" | "openIds", ReadonlySet<string>>,
+  {
+    spendable,
+    openIds,
+    today,
+  }: Record<"spendable" | "openIds", ReadonlySet<string>> & { today: DateKey },
 ): AccountUses {
   const { id } = account
   const { accounts, cardEntries, items, settings, usedIds } = stored
@@ -70,7 +74,12 @@ function usesOf(
       ...paidBy.filter(({ closedAt }) => closedAt === null),
       ...accounts.filter((one) => loans.has(one.id)),
     ].map(({ id: paidId, name }) => ({ id: paidId, name })),
-    openItems: open.filter((item) => !isLoanPayment(item)).map(({ name }) => name),
+    openItems: [
+      ...open.filter((item) => !isLoanPayment(item)).map(({ name }) => name),
+      ...billsWaitingFor(stored, (payer) => payer === id, today)
+        .filter(({ card }) => card.closedAt === null)
+        .map(({ card }) => `The bill of ${card.name}`),
+    ],
   }
 }
 
@@ -166,7 +175,7 @@ export function toLists(rows: StoredLists, today: DateKey): MoneyLists {
     }
     const payment = paymentOf(stored, id)
     const closed = row.closedAt !== null
-    const uses = usesOf(stored, account, amount, { spendable, openIds })
+    const uses = usesOf(stored, account, amount, { spendable, openIds, today })
     accounts.push({
       ...account,
       version,

@@ -1389,7 +1389,7 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
       const goesOn = [500_00, "2027-02-05", null, "active"]
       let paid: { changeId: string | null }
 
-      const owing = async (owed: number, startsOn: DateKey = "2027-01-05") => {
+      const owing = async (owed: number, startsOn: DateKey = "2027-01-05", accountId = bank) => {
         app = await open({
           accountTypes: startTypes,
           accounts: [
@@ -1402,7 +1402,7 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
             checkRow("Bike loan", -owed, { date: "2027-01-01" }),
             checkRow("Car loan", 0, { date: "2027-01-01" }),
           ],
-          items: [itemRow("Bike loan", { ...payment, startsOn, rateBps: 0 })],
+          items: [itemRow("Bike loan", { ...payment, accountId, startsOn, rateBps: 0 })],
           ...(startsOn < "2027-01-01" && {
             settlements: [settlementRow("Bike loan", startsOn, { result: "skipped" })],
           }),
@@ -1590,6 +1590,43 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
         }
       })
 
+      describe("by an account that is closed by now", () => {
+        const second = idOf("Second bank")
+        it.each([
+          ["has not gone out", () => notOut()],
+          ["is taken back with Undo", () => app.undo(paid)],
+        ] as const)("is not corrected before that one is shown again: %s", async (_, correct) => {
+          await owing(500_00, "2027-01-05", second)
+          const of = { itemId: idOf("Bike loan"), date: "2027-01-05", result: "paid" } as const
+          paid = await app.settle({ ...of, entry: typed(500_00) })
+          await stop()
+          await close("Second bank")
+          const before = [await items(), await app.rows("transactions")]
+          await expect(correct()).rejects.toThrow("Second bank")
+          expect([await items(), await app.rows("transactions")]).toEqual(before)
+
+          await app.reopenAccount(await app.account("Second bank"))
+          await correct()
+          expect(await items()).toEqual([waits, goesOn])
+        })
+
+        it("is not started again with another one while a day of it waits", async () => {
+          await owing(500_00, "2027-01-05", second)
+          on("2027-01-05")
+          await app.saveEntry({ ...typed(500_00), notFor: [idOf("Bike loan")] })
+          await stop()
+          await close("Second bank")
+          await move("Bike loan", "Main bank", 3_000_00)
+          await expect(withTerms({ paidFromId: bank })).rejects.toThrow(
+            "Second bank pays Bike loan and is closed. Show that one first.",
+          )
+          on("2027-01-07")
+          await app.assumeBills()
+          const { balance, closed } = await app.account("Second bank")
+          expect({ balance, closed }).toEqual({ balance: 0, closed: true })
+        })
+      })
+
       it("leaves what it gave to the next loan with that one", async () => {
         const form = await edit("Car loan", { opening: null })
         await app.saveAccount({
@@ -1644,7 +1681,7 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
         "You already have an account with that name. Rename that one first.",
       )
       expect(await again(idOf("Card"))).toBe(
-        "Main bank pays it and is closed. Show that one first.",
+        "Main bank pays Card and is closed. Show that one first.",
       )
       expect(await again(idOf("Main bank"))).toBe("stored")
       expect(await again(idOf("Card"))).toBe("stored")

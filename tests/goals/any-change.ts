@@ -6,6 +6,7 @@ import { addDays } from "../../src/shared/date"
 import { newId } from "../../src/shared/id"
 import { runJob } from "../card-bills/play"
 import { idOf } from "../fixtures/lists"
+import { plannedOnClosed } from "../helpers/on-closed"
 import { type MoneyApp, openMoney } from "../memory/money-app"
 import { cases } from "../properties/check-rows"
 import {
@@ -82,6 +83,7 @@ const taken = (sums: Record<string, number>, answer: FromGoals) =>
 async function agree(app: MoneyApp): Promise<PlainGoals> {
   const plain = await plainOf(app)
   const { goals, setAside, accounts } = await app.lists()
+  expect(await plannedOnClosed(app), "planned on an account that is closed").toEqual([])
   const said = goals.map(({ id, holds, short }) => [id, { holds, short }])
   const right = Object.entries(plain.goals).map(([id, { holds, short }]) => [id, { holds, short }])
   expect(Object.fromEntries(said), "what goals hold").toEqual(Object.fromEntries(right))
