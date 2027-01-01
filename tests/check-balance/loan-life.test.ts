@@ -92,8 +92,10 @@ const terms = fc.record({
   rateBps: fc.constantFrom(null, 0, 1_200),
   accountId: fc.constantFrom(bank, savings),
 })
+/** Another payment day, for a chain that comes to nothing with most of them. Its steps are on one day. */
+const onDay = (wants: string, ...days: (1 | 5 | 12 | 20 | 28)[]) => ({ wants, days })
 /** What is done first in most households, as it takes many steps in the right order, within days. */
-const chains: readonly (readonly string[])[] = [
+const chains: readonly (readonly (string | ReturnType<typeof onDay>)[])[] = [
   ["pay all", "stop", "borrow", "start again", "new terms"],
   ["pay all", "stop", "borrow", "start again", "make it my plan"],
   ["new terms", "pay all", "stop", "borrow", "start again"],
@@ -108,6 +110,11 @@ const chains: readonly (readonly string[])[] = [
     "delete of a date, reopened",
   ],
   ["pay a date", "skip a date", "delete of a date, reopened", "make it my plan"],
+  // A day that waits, and is no day of the payment once that has another one.
+  [
+    ...["pay a date", "delete of a date, reopened", onDay("new terms", 28), "pay a date"],
+    ...["make it my plan", onDay("new terms", 1, 5, 12)],
+  ],
   ["pay all with a date", "stop", "plan to borrow", "the loan gave it as planned"],
   ["pay all with a date", "look at it", "stop", "plan to borrow", "the loan gave it as planned"],
   ["pay all with a date", "move its payment", "it went elsewhere", "make it my plan"],
@@ -121,12 +128,15 @@ const begins = fc
     waits: fc.array(fc.constantFrom(0, 0, 0, 1, 4), { minLength: 7, maxLength: 7 }),
   })
   .map(({ chain, after, steps: all, waits }) =>
-    chain.flatMap((wants, index) => {
+    chain.flatMap((one, index) => {
       const step = all[index]
-      const wait = index === 0 ? after : (waits[index] ?? 0)
-      return step === undefined
-        ? []
-        : [{ ...step, wants, wait, loan: loans[0], undoes: false, looksAhead: false }]
+      if (step === undefined) return []
+      const isOneDay = chain.some((other) => typeof other !== "string")
+      const wait = isOneDay ? 0 : index === 0 ? after : (waits[index] ?? 0)
+      const { wants, days } = typeof one === "string" ? { wants: one, days: [] } : one
+      const paymentDay = days[step.pick % days.length]
+      const terms = paymentDay === undefined ? step.terms : { ...step.terms, paymentDay }
+      return [{ ...step, wants, wait, terms, loan: loans[0], undoes: false, looksAhead: false }]
     }),
   )
 const drawn = fc.record({
@@ -216,11 +226,13 @@ const settledIn = ({ items, settlements }: Rows, loanId: string): StoredSettleme
  */
 function waitingIn({ accounts, items, settlements }: Rows, loanId: string, but: string): DateKey[] {
   const isClosed = accounts.some(({ id, closedAt }) => id === loanId && closedAt !== null)
-  return paymentsIn({ items }, loanId).flatMap(({ id, status, endsOn }) =>
+  return paymentsIn({ items }, loanId).flatMap((item) =>
     settlements
-      .filter(({ itemId, result }) => itemId === id && id !== but && result === "reopened")
-      .filter(() => status === "active" || isClosed)
-      .filter(({ date }) => endsOn === null || date <= endsOn)
+      .filter(({ itemId, result }) => itemId === item.id && itemId !== but && result === "reopened")
+      .filter(() => item.status === "active" || isClosed)
+      // Once its payment has another day, it is no day of it any more.
+      .filter(({ date }) => "day" in item.rule && addMonths(date, 0, item.rule.day) === date)
+      .filter(({ date }) => date >= item.startsOn && (item.endsOn === null || date <= item.endsOn))
       .map(({ date }) => date),
   )
 }

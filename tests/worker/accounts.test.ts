@@ -1384,6 +1384,33 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
       ])
     })
 
+    it("leaves out no month for a day that waited and is no day of it any more", async () => {
+      app = await open({
+        accountTypes: startTypes,
+        accounts: [accountRow("Main bank"), loan],
+        balanceChecks: [
+          checkRow("Main bank", 45_000_00, { date: "2027-01-27" }),
+          checkRow("Bike loan", -3_000_00, { date: "2027-01-27" }),
+        ],
+        items: [itemRow("Bike loan", { ...payment, startsOn: "2027-02-03", rateBps: 0 })],
+        // It was paid ahead, and then that had not gone out.
+        settlements: [settlementRow("Bike loan", "2027-02-03", { result: "reopened" })],
+      })
+      on("2027-01-27")
+      await withTerms({ paymentDay: 28 })
+      on("2027-01-29")
+      await app.assumeBills()
+      const payerId = idOf("Main bank")
+      const from = "2027-02-28"
+      await app.saveLoanPlan({ loanId: loan.id, was: 500_00, now: 1_500_00, from, payerId })
+      await withTerms({ paymentDay: 2 })
+      const ahead = plannedUntil(await app.snapshot(), "2027-03-01")
+      expect(ahead.map(({ due, amount }) => [due, amount])).toEqual([["2027-02-02", 1_500_00]])
+      on("2027-02-04")
+      await app.assumeBills()
+      expect((await app.account("Bike loan")).balance).toBe(-1_000_00)
+    })
+
     describe("that was paid off and whose payment was stopped, when that was wrong", () => {
       const car = accountRow("Car loan", { position: 3, typeId: typeOf("Loan").id })
       const bank = idOf("Main bank")

@@ -84,21 +84,22 @@ const update = (before: StoredItem, change: Partial<StoredItem>): ItemChange => 
 
 type Settled = Pick<StoredLists, "settlements">
 
+/** The days of a payment that are settled, and those that wait for a person. */
+const saidOf = ({ settlements }: Settled, item: StoredItem) =>
+  settlements
+    .filter(({ itemId }) => itemId === item.id)
+    // One that waited before its day changed is no day of it any more. Its row stays, as a correction
+    // or Undo can bring that day back.
+    .filter(({ date, result }) => result !== "reopened" || occurrences(item, date, date).length > 0)
+
 /**
  * The last day that is over for a loan: today, or a later one whose payment was made already. So is
  * one that still waits for a person in a payment that has an end, as that one keeps it.
  */
-const lastDone = (
-  { settlements }: Settled,
-  payments: readonly StoredItem[],
-  today: DateKey,
-): DateKey =>
-  settlements
-    .filter(({ itemId, date, result }) =>
-      payments.some(
-        ({ id, endsOn }) =>
-          id === itemId && (result !== "reopened" || (endsOn !== null && date <= endsOn)),
-      ),
+const lastDone = (stored: Settled, payments: readonly StoredItem[], today: DateKey): DateKey =>
+  payments
+    .flatMap((item) =>
+      saidOf(stored, item).filter(({ result }) => result !== "reopened" || item.endsOn !== null),
     )
     .reduce((last, { date }) => later(last, date), today)
 
@@ -224,12 +225,8 @@ export function withTerms(
  * The payment of a loan that is closed. It ends today, or with the last of its days of which
  * something was said already, so that this is not lost.
  */
-export function endPayment({ settlements }: Settled, item: StoredItem, today: DateKey): ItemChange {
-  const last = settlements
-    .filter(({ itemId }) => itemId === item.id)
-    // One that waited before its day changed is no day of it any more.
-    .filter(({ date, result }) => result !== "reopened" || occurrences(item, date, date).length > 0)
-    .reduce((day, { date }) => later(day, date), today)
+export function endPayment(stored: Settled, item: StoredItem, today: DateKey): ItemChange {
+  const last = saidOf(stored, item).reduce((day, { date }) => later(day, date), today)
   const endsOn = item.endsOn !== null && item.endsOn < last ? item.endsOn : last
   return update(item, { status: "ended", endsOn })
 }
