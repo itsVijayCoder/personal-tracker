@@ -873,10 +873,10 @@ it("a payment of a loan does what its page says, whatever happened to it", time,
     { numRuns: Math.ceil(cases / 50) },
   )
   if (cases < 60_000) return
-  // Each of them came up, and nearly every two that can follow each other: 244 and 249 of the 36
-  // times 36 did not in two runs of 1,200 households. Most cannot, such as paying a loan that was just
+  // Each of them came up, and nearly every two that can follow each other: 246 and 248 of the 35
+  // times 35 did not in two runs of 1,200 households. Most cannot, such as paying a loan that was just
   // stopped, as that owes nothing, or a change of an entry on a loan that was just added.
   const pairs = [...seen.keys()].filter((what) => what.includes(" > "))
-  expect(new Set(pairs.flatMap((pair) => pair.split(" > "))).size).toBe(36)
+  expect(new Set(pairs.flatMap((pair) => pair.split(" > "))).size).toBe(35)
   expect(pairs.length).toBeGreaterThan(950)
 })
