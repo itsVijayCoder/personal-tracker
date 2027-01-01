@@ -223,7 +223,9 @@ export function timePassed(world: PlainWorld): PlainWorld {
     })
   if (plan === undefined) return world
   const { from, to, due: day } = plan
-  if (isInDoubt(world, to, day)) return timePassed(withPlan(world, plan, "waits"))
+  // The morning after it was missed, so nobody can say any more what it paid.
+  const isLate = to === world.card.name && day < next(world.today, -1)
+  if (isLate || isInDoubt(world, to, day)) return timePassed(withPlan(world, plan, "waits"))
   const amount = taken(world, plan, day)
   const move = { from, to, amount, day, typed: typedFor(day, world), heldBy: [] }
   return timePassed(withPlan(world, plan, "assumed", move))

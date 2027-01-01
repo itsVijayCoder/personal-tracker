@@ -1,16 +1,21 @@
 import { env } from "cloudflare:workers"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { matchesOf } from "../../src/modules/entry/domain"
 import {
   type AccountInput,
   cardBills,
   cardFacts,
+  entryFrom,
   interestAddedUpTo,
   nextBill,
   openBill,
 } from "../../src/modules/money/domain"
 import {
+  clearedLoans,
   debtOf,
+  knownFrom,
   type MoneySnapshot,
+  nextPayment,
   occurrences,
   openOccurrences,
   plannedUntil,
@@ -34,6 +39,7 @@ import {
 } from "../fixtures/lists"
 import { overAt } from "../fixtures/timeline"
 import { settingsRow } from "../fixtures/settings"
+import { checkFor, rowsFor } from "../helpers/check-balance"
 import { expectTooLate } from "../helpers/too-late"
 import type { MoneyApp } from "../memory/money-app"
 import { moneyWorlds, refusal } from "./money-worlds"
@@ -1456,14 +1462,15 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
       })
       const stop = (to: Parameters<MoneyApp["endLoanPayment"]>[0]["to"] = null) =>
         app.endLoanPayment({ loanId: loan.id, amount: 500_00, to })
-      const seenOn = (amount: number) =>
+      const seenOn = (amount: number, expected = 0) =>
         app.checkBalance({
-          ...{ id: newId(), accountId: loan.id, date: app.clock.today, amount, expected: 0 },
+          ...{ id: newId(), accountId: loan.id, date: app.clock.today, amount, expected },
           ...{ rows: [], missedWithdrawal: null },
         })
-      const notOut = async () => {
+      const notOut = async (bill: "reopened" | "skipped" = "reopened") => {
         const row = (await app.rows("transactions")).find(({ id }) => id === paidId)
-        return app.removeEntry({ id: paidId, version: row?.version ?? 0, bill: "reopened" })
+        const said = row?.itemId === null ? {} : { bill }
+        return app.removeEntry({ id: paidId, version: row?.version ?? 0, ...said })
       }
       /** When it is gone by what Plan says, and what is safe until 10 February. */
       const said = (snapshot: MoneySnapshot) => ({
@@ -1540,6 +1547,126 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
         expect(debtOf(await app.snapshot()).loans[0]?.state).toMatchObject({ payment: 500_00 })
       })
 
+      const versionNow = async () =>
+        (await app.rows("transactions")).find(({ id }) => id === paidId)?.version ?? 0
+      const ofDate = { itemId: idOf("Bike loan"), date: "2027-01-05" } as const
+
+      it.each([
+        ["is deleted and its date skipped", "its date", () => notOut("skipped")],
+        [
+          "was less after all",
+          "its date",
+          async () => app.saveEntry({ ...typed(3_000_00), version: await versionNow() }),
+        ],
+        ["was no payment of it, and is deleted", "nothing planned", () => notOut()],
+        [
+          "was no payment of it, and was less after all",
+          "nothing planned",
+          async () => app.saveEntry({ ...typed(3_000_00), version: await versionNow() }),
+        ],
+        [
+          "was no payment of it, and went to another account",
+          "nothing planned",
+          async () =>
+            app.saveEntry({ ...typed(3_500_00, idOf("Second bank")), version: await versionNow() }),
+        ],
+        [
+          "was no payment of it, and is something that the loan gave",
+          "nothing planned",
+          async () =>
+            app.saveEntry({
+              ...{ ...typed(1_000_00, bank), accountId: loan.id, version: await versionNow() },
+            }),
+        ],
+        ["had left something, by a look at the loan", "its date", () => seenOn(-700_00)],
+      ] as const)(
+        "A119: goes on with its payment when what paid it %s",
+        async (_, pays, correct) => {
+          if (pays === "nothing planned") {
+            await owing(3_500_00)
+            await app.saveEntry({ ...typed(3_500_00), notFor: [ofDate.itemId] })
+          }
+          app.clock.now += 1
+          await stop()
+          app.clock.now += 1
+          await correct()
+          const first = pays === "nothing planned" ? "2027-01-05" : "2027-02-05"
+          expect((await items()).at(-1)).toEqual([500_00, first, null, "active"])
+          const snapshot = await app.snapshot()
+          expect(nextPayment(snapshot, loan.id)).toMatchObject({ date: first, amount: 500_00 })
+          expect((await app.account("Bike loan")).payment).toMatchObject({ stopped: false })
+        },
+      )
+
+      it("A119: stays stopped where the loan gives more, and where it owes nothing still", async () => {
+        await stop()
+        await move("Bike loan", "Main bank", 1_000_00)
+        expect(await items()).toEqual([stopped])
+        // Nothing is corrected by words, nor by a look that finds just that.
+        app.clock.now += 1
+        const same = { ...typed(3_500_00), note: "All of it", version: await versionNow() }
+        await app.saveEntry(same)
+        await seenOn(-1_000_00, -1_000_00)
+        expect(await items()).toEqual([stopped])
+        await owing(3_500_00)
+        await app.settle({ ...ofDate, result: "paid", entry: typed(3_600_00) })
+        await stop()
+        await app.saveEntry({ ...typed(3_500_00), version: await versionNow() })
+        expect(await items()).toEqual([stopped])
+      })
+
+      it("A118: gives way to the real payment once it was stopped", async () => {
+        await owing(400_00)
+        on("2027-01-07")
+        await app.assumeBills()
+        await stop()
+        const before = await app.snapshot()
+        const inBank = (await app.account("Main bank")).balance
+        const entry = { ...typed(400_00), date: "2027-01-06" } as const
+        const made = entryFrom(entry, null, knownFrom(before))
+        expect(matchesOf(made, null, before)).toMatchObject([
+          { id: ofDate.itemId, due: ofDate.date },
+        ])
+        // Nothing of it is planned any more, whatever it still knows.
+        expect(plannedUntil(before, "2027-12-31")).toEqual([])
+        expect(clearedLoans(before)).toEqual([])
+        await app.settle({ ...ofDate, result: "paid", entry })
+        expect((await app.account("Main bank")).balance).toBe(inBank)
+        expect(await app.rows("transactions")).toMatchObject([{ id: paidId, assumed: false }])
+      })
+
+      it("A118: is paid again once the real payment was less, and it was stopped", async () => {
+        await owing(400_00)
+        on("2027-01-07")
+        await app.assumeBills()
+        await stop()
+        const entry = { ...typed(300_00), date: "2027-01-06" } as const
+        await app.settle({ ...ofDate, result: "paid", entry })
+        expect(await items()).toEqual([[500_00, "2027-01-05", "2027-01-07", "ended"], goesOn])
+      })
+
+      it.each([
+        ["stopped", stop],
+        ["ended with the loan", () => close("Bike loan")],
+      ] as const)("A118: is asked about by a look at the bank once it was %s", async (_, end) => {
+        await owing(400_00)
+        on("2027-01-07")
+        await app.assumeBills()
+        await end()
+        app.clock.now += 1
+        const before = await app.snapshot()
+        const amount = (await app.account("Main bank")).balance + 400_00
+        expect(rowsFor(before, bank, amount)).toMatchObject([
+          { name: "Bike loan", happened: true, mustAnswer: true },
+        ])
+        const look = { accountId: bank, amount }
+        await app.checkBalance(checkFor(before, look, { answers: { "Bike loan": false } }))
+        expect((await app.account("Bike loan")).balance).toBe(-400_00)
+        // It ended on the day on which somebody stopped it, and the date that waits is before that.
+        const until = [500_00, "2027-01-05", "2027-01-07", "active"]
+        expect(await items()).toEqual([until, goesOn])
+      })
+
       it("goes on with its payment when what paid it is something that the loan gave", async () => {
         await stop()
         await app.saveEntry({
@@ -1549,7 +1676,14 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
         expect(debtOf(await app.snapshot()).left).toBe(4_500_00)
       })
 
-      it("goes on with its payment when what paid it is what the loan gave as planned", async () => {
+      it.each([
+        ["a date of it", false],
+        ["nothing planned", true],
+      ])("goes on when what paid %s is what the loan gave as planned", async (_, isAlone) => {
+        if (isAlone) {
+          await owing(3_500_00)
+          await app.saveEntry({ ...typed(3_500_00), notFor: [ofDate.itemId] })
+        }
         await stop()
         const planned = idOf("To the bank")
         await app.saveItem({
@@ -1561,8 +1695,10 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
         on("2027-01-09")
         const given = { ...typed(1_000_00, bank), accountId: loan.id, version: 1 }
         const of = { itemId: planned, date: "2027-01-08", result: "paid" } as const
-        await app.settle({ ...of, entry: { ...given, bill: "reopened" } })
-        expect((await items()).filter(([amount]) => amount === 500_00)).toEqual([waits, goesOn])
+        await app.settle({ ...of, entry: { ...given, ...(!isAlone && { bill: "reopened" }) } })
+        const payments = (await items()).filter(([amount]) => amount === 500_00)
+        expect(payments.at(-1)?.at(-1)).toBe("active")
+        if (!isAlone) expect(payments).toEqual([waits, goesOn])
         expect(debtOf(await app.snapshot()).left).toBe(4_500_00)
       })
 

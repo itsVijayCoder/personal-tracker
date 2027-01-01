@@ -52,14 +52,18 @@ export function factsOf(rows: StoredLists, today: DateKey): MoneySnapshot {
   const accounts = accountStates(stored, today)
   const recent = addDays(today, -settledDays)
   const items = stored.items
-    .filter(({ status }) => status === "active")
-    .map((row) => stateOf(stored, row, today))
+    .map((row) => ({
+      ...stateOf(stored, row, today),
+      ...(row.status === "ended" && { ended: true }),
+    }))
     // One that is over stays while an entry can still take the place of one that was assumed.
     .filter(
       (state) =>
         stillHappens(state, today) ||
         state.settlements.some(
-          (one) => one.date >= recent || stored.assumed.some(({ id }) => id === one.transactionId),
+          (one) =>
+            (!state.ended && one.date >= recent) ||
+            stored.assumed.some(({ id }) => id === one.transactionId),
         ),
     )
   // Those of card bills are among the entries of the cards.

@@ -95,7 +95,7 @@ const goesOn = ({ item }: ItemState) => Number(item.endsOn === null)
 /** The payments of a loan, the last one that began first. One that goes on is after one that ended. */
 export const paymentsOf = (items: readonly ItemState[], loanId: string): readonly ItemState[] =>
   items
-    .filter(({ item }) => isLoanPayment(item) && item.toAccountId === loanId)
+    .filter(({ item, ended }) => !ended && isLoanPayment(item) && item.toAccountId === loanId)
     .toSorted(
       (one, other) =>
         other.item.startsOn.localeCompare(one.item.startsOn) || goesOn(other) - goesOn(one),
@@ -110,6 +110,11 @@ export interface ItemDetails extends Pick<StoredItem, "version" | "tracksUse" | 
 export interface ItemState {
   item: Item
   settlements: readonly Settlement[]
+  /**
+   * The payment of a loan that somebody ended. It has no day any more, and is here only as long as the
+   * real entry can take the place of one that was assumed.
+   */
+  ended?: boolean
   /**
    * A date before this one is settled, unless a settlement says that it was opened again. Left out
    * when the settlements are all there are.

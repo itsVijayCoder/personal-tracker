@@ -108,16 +108,25 @@ function whenAhead({ rule, startsOn, trialEnds }: SaveItemInput, day: Say["day"]
 }
 
 /**
- * A loan that was closed, and that a change of an entry opens again as something is owed on it. Its
- * payment comes back with it, from a day that only the server knows.
+ * What a change of an entry does to a loan on which something is owed after all: one that was closed
+ * is open again, and a payment that was stopped goes on. From which day only the server knows.
  */
-const loanBack = ({ accounts }: MoneyLists, after: MoneySnapshot) =>
-  accounts.find(
-    ({ id, closed, loan }) =>
-      closed &&
-      loan !== null &&
-      after.accounts.some(({ account, balance }) => account.id === id && balance !== 0),
-  )
+function loanBack(
+  { accounts }: MoneyLists,
+  { before, after }: Record<"before" | "after", MoneySnapshot>,
+  { entry, editing }: { entry: Entry; editing: Entry | null },
+): string | null {
+  const balanceIn = (facts: MoneySnapshot, id: string) =>
+    facts.accounts.find(({ account }) => account.id === id)?.balance ?? 0
+  // What a loan gives anew is no correction. What pays it can take the place of more, taken as paid.
+  const sides = [editing?.accountId, editing?.toAccountId, entry.toAccountId]
+  const back = accounts.find(({ id, closed, loan, payment }) => {
+    if (loan === null || !sides.includes(id)) return false
+    const now = balanceIn(after, id)
+    return closed ? now !== 0 : payment?.stopped === true && now < 0 && now < balanceIn(before, id)
+  })
+  return back === undefined ? null : `${back.name} is ${back.closed ? "open" : "paid"} again.`
+}
 
 /** The snapshot with what an item will do, as if nothing else came of it. */
 const withPlan = (snapshot: MoneySnapshot, item: ReturnType<typeof toItem>) =>
@@ -126,8 +135,8 @@ const withPlan = (snapshot: MoneySnapshot, item: ReturnType<typeof toItem>) =>
 /**
  * What an entry will do, in a sentence or two, before it is saved: what it means, and what is safe
  * to spend then. Of an entry that is changed, only the change. When it stops paying something, what
- * is safe depends on what becomes of that, which is asked last. The same when it opens a loan again
- * that was closed. Empty while something is missing, or
+ * is safe depends on what becomes of that, which is asked last. The same when a loan that was
+ * closed is open again, or one whose payment was stopped is paid again. Empty while something is missing, or
  * not known.
  */
 export function effectText(
@@ -166,9 +175,9 @@ export function effectText(
     const depends = `Safe to spend depends on what you say about ${stopped.name}.`
     return meaning === null ? depends : `${meaning} ${depends}`
   }
-  const back = loanBack(lists, after)
-  if (back !== undefined) {
-    const depends = `${back.name} is open again. Safe to spend depends on its next payment.`
+  const back = loanBack(lists, { before: snapshot, after }, { entry, editing })
+  if (back !== null) {
+    const depends = `${back} Safe to spend depends on its next payment.`
     return meaning === null ? depends : `${meaning} ${depends}`
   }
   const same = meaning === null ? "Safe to spend stays the same." : null

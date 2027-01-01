@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest"
-import type { Account, MoneyLists } from "@/modules/money/domain"
+import type { Account, Entry, MoneyLists } from "@/modules/money/domain"
 import { formatAmount } from "@/shared/money"
 import { bank, card, cash, entry, loan, ravi, savings } from "../../../../tests/fixtures/money"
-import { type Given, holds, snapshot, today } from "../../../../tests/fixtures/timeline"
+import { type Given, holds, item, snapshot, today } from "../../../../tests/fixtures/timeline"
+import type { Settlement } from "@/modules/timeline/domain"
 import { type Draft, draftOf, effectText, emptyKeypad, pressKey, type SumKey } from "."
 
 const say = {
@@ -166,6 +167,58 @@ describe("the effect on a loan that was closed", () => {
 
   it("is like any other while nothing is owed on it", () => {
     expect(change(500)).not.toContain("open again")
+  })
+})
+
+describe("the effect on a loan whose payment was stopped", () => {
+  const payment = { amount: 500_00, paidFromId: bank.id, stopped: true }
+  const open = {
+    ...lists,
+    accounts: [{ ...loan, closed: false, payment }],
+  } as unknown as MoneyLists
+  const paid = {
+    ...entry({ kind: "move", toAccountId: loan.id, amount: 500_00, date: today }),
+    version: 1,
+  }
+  const given = { ...paid, id: "given", accountId: loan.id, toAccountId: bank.id, amount: 200_00 }
+  const owing = (balance: number, entries: readonly Entry[]) =>
+    facts({
+      accounts: [
+        holds(bank, 20_000_00),
+        { ...holds(loan, -500_00, "2026-12-20"), balance, entries },
+      ],
+    })
+
+  it("names no figure when it owes more after all, as its payment goes on", () => {
+    const less = { ...draftOf(paid), keypad: rupees(400) }
+    expect(effectText(owing(0, [paid]), less, open, say)).toBe(
+      "₹100 left to pay. Personal loan is paid again. Safe to spend depends on its next payment.",
+    )
+  })
+
+  it("is the same when the real payment is less than what was taken as paid", () => {
+    const assumed = { ...paid, id: "assumed", itemId: "pays", assumed: true }
+    const settlement: Settlement = {
+      ...{ itemId: "pays", date: today, result: "paid" as const, transactionId: assumed.id },
+    }
+    const stopped = item({
+      ...{ id: "pays", entryKind: "move", toAccountId: loan.id, amount: 500_00 },
+      ...{ rule: { repeats: "month", every: 1, day: 25 }, startsOn: today, endsOn: today },
+    })
+    const from = {
+      ...owing(0, [assumed]),
+      ...{ assumed: [assumed], items: [{ item: stopped, settlements: [settlement], ended: true }] },
+    }
+    const less = { ...move(400, bank, loan), pays: "pays" }
+    expect(effectText(from, less, open, say)).toContain("Personal loan is paid again.")
+  })
+
+  it("is like any other when it gives more, or owes no more than before", () => {
+    const more = effectText(owing(0, [paid]), move(100, loan, bank), open, say)
+    expect(more).toContain("Safe to spend: ")
+    const noted = { ...draftOf(given), note: "For the roof" }
+    const same = effectText(owing(-200_00, [paid, given]), noted, open, say)
+    expect(same).not.toContain("paid again")
   })
 })
 

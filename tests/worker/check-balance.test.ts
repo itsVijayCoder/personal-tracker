@@ -569,9 +569,9 @@ describe.each(moneyWorlds)("the real figure of an account on %s", (_, open) => {
 
       it("a transfer that paid the bill still does, as another one was not made", async () => {
         await startAt({
-          ...{ holds: { "Main bank": 20_000, Savings: 9_000 }, billDue: ago(5) },
+          ...{ holds: { "Main bank": 20_000, Savings: 9_000 }, billDue: ago(1) },
           items: [
-            move("From the bank", bank, card, ago(5), 3_000),
+            move("From the bank", bank, card, ago(1), 3_000),
             move("From savings", savings, card, ago(1), 3_000),
           ],
         })

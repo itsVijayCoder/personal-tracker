@@ -17,7 +17,15 @@ import {
   type StoredEntry,
 } from "../domain"
 import { beforeEntry, changesOf, enteredIn } from "./acts"
-import { entryChange, entrySteps, rowsAfter, settlementSteps, sidesOf, storedAfter } from "./after"
+import {
+  checkSteps,
+  entryChange,
+  entrySteps,
+  rowsAfter,
+  settlementSteps,
+  sidesOf,
+  storedAfter,
+} from "./after"
 import { cardsIn, guessSteps, rowOfBill, upToDate } from "./cards"
 import { reopenLeftOver } from "./close-account"
 import { newOnClosed, refuseOnClosed } from "./closed"
@@ -53,6 +61,23 @@ const balancesOf = (
   return accountStates({ ...stored, accounts }, today).map(({ account, balance }) => ({
     ...{ accountId: account.id, balance },
   }))
+}
+
+/** Which loans owe more once an entry or a look at them has corrected what was known before. */
+function owingMore(
+  stored: StoredLists,
+  { changes, balances }: { changes: Changes; balances: EntrySaved["balances"] },
+  today: DateKey,
+): (loanId: string) => boolean {
+  const corrected = new Set([
+    ...entrySteps(changes).flatMap(({ before }) => (before === null ? [] : sidesOf(before))),
+    ...checkSteps(changes).flatMap(({ after }) => after?.accountId ?? []),
+  ])
+  return (id) => {
+    const now = balances.find(({ accountId }) => accountId === id)?.balance ?? 0
+    if (now >= 0 || !corrected.has(id)) return false
+    return balancesOf(stored, new Set([id]), today).some(({ balance }) => now < balance)
+  }
 }
 
 /**
@@ -275,7 +300,8 @@ function stagesOf(stored: StoredLists, about: ToStore, context: Context): Stage[
   const own = [...given, ...reopenedBy(stored, given, reopens, today)]
   const { after, following, ...then } = followersOf(stored, own, today)
   const balances = then.balances.filter(({ accountId }) => !goesOn.includes(accountId))
-  const opened = reopenLeftOver(after, { changes: own, balances }, today)
+  const owesMore = owingMore(stored, { changes: own, balances: then.balances }, today)
+  const opened = reopenLeftOver(after, { changes: own, balances, owesMore }, today)
   return [{ changes: [...own, ...opened.changes, ...following], reopened: opened.reopened }]
 }
 

@@ -23,11 +23,11 @@ export interface OpenOccurrence {
  * to pay is not open.
  */
 export function openOccurrences(
-  { item, settlements, openFrom = item.startsOn }: DatedState,
+  { item, settlements, ended, openFrom = item.startsOn }: DatedState,
   today: DateKey,
   to: DateKey,
 ): readonly OpenOccurrence[] {
-  if (item.amount === 0) return []
+  if (item.amount === 0 || ended) return []
   const results = new Map<number, Settlement["result"]>()
   for (const { date, result } of settlements) results.set(numberOf(date), result)
   const isSettled = (day: number) => {

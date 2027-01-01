@@ -366,6 +366,15 @@ async function doIt(
       expect(times(then), `${what}: ${month} comes twice`).toBeLessThanOrEqual(most)
     }
   }
+  /**
+   * Whether a correction has a loan owe more whose payment was stopped. It goes on then, and the
+   * screen says that the rest depends on it.
+   */
+  const isPaidAgain = (loanId: string | null, then: MoneySnapshot) => {
+    const loan = lists.accounts.find(({ id }) => id === loanId)
+    const now = then.accounts.find(({ account }) => account.id === loanId)?.balance ?? 0
+    return loan?.payment?.stopped === true && now < 0 && now < loan.balance
+  }
   /** What the Add screen shows of an entry, and what is there once it is stored. */
   const enter = async (input: EntryInput, before: Entry | null, what: string) => {
     const after = entryFrom(input, before, knownFrom(snapshot))
@@ -376,10 +385,24 @@ async function doIt(
     const notFor = snapshot.items.map(({ item }) => item.id)
     const done = await app.saveEntry({ ...input, notFor, ...(asks && { paysBill: null }) })
     const then = await app.home()
-    expect(shownBy(then.snapshot), what).toEqual(shownBy(shown.snapshot))
     expect({ ...then, snapshot: null }, what).toEqual({ ...shown, snapshot: null })
+    if (before !== null && isPaidAgain(before.toAccountId, shown.snapshot)) {
+      await goesOnWith(before.toAccountId, shown.snapshot, what)
+      return { done, what }
+    }
+    expect(shownBy(then.snapshot), what).toEqual(shownBy(shown.snapshot))
     stays(snapshot, then.snapshot, [], what)
     return { done, what }
+  }
+  /** All but the dates of its payment, and what counts on those, is as the screen showed it. */
+  const goesOnWith = async (loanId: string | null, shown: MoneySnapshot, what: string) => {
+    const sure = (facts: MoneySnapshot) => {
+      const { holds, left } = shownBy(facts)
+      return { holds, left }
+    }
+    expect(sure(await now()), what).toEqual(sure(shown))
+    const after = (await app.lists()).accounts.find(({ id }) => id === loanId)
+    expect(after?.payment?.stopped, `${what}: its payment goes on`).toBe(false)
   }
   switch (one.does) {
     case "plan": {
@@ -583,7 +606,9 @@ async function doIt(
         lists,
       )
       const done = await app.removeEntry({ id: row.id, version })
-      expect(shownBy(await now()), "delete").toEqual(shownBy(shown.snapshot))
+      if (isPaidAgain(row.toAccountId, shown.snapshot))
+        await goesOnWith(row.toAccountId, shown.snapshot, "delete")
+      else expect(shownBy(await now()), "delete").toEqual(shownBy(shown.snapshot))
       return { done, what: "delete" }
     }
     case "date": {

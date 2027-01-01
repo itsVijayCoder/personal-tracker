@@ -165,14 +165,21 @@ const openedBy = (changes: readonly Change<MoneyRows>[]): ReadonlySet<string> =>
 /**
  * Opens the closed accounts that are no longer at zero once some changes are stored, and says which
  * they were. A loan that is open takes up the payment of which a date is open again. If its last one
- * was stopped, it goes on like that of a closed loan: what it was stopped for has not happened.
+ * was stopped, it goes on like that of a closed loan, as what it was stopped for has not happened:
+ * also when any other correction has the loan owe more. What the loan gives anew starts nothing.
  */
 export function reopenLeftOver(
   stored: StoredLists,
   {
     changes,
     balances,
-  }: { changes: readonly Change<MoneyRows>[]; balances: EntrySaved["balances"] },
+    owesMore = () => false,
+  }: {
+    changes: readonly Change<MoneyRows>[]
+    balances: EntrySaved["balances"]
+    /** Whether a loan owes more than before, as something was not what it seemed to be. */
+    owesMore?: (loanId: string) => boolean
+  },
   today: DateKey,
 ): { changes: Change<MoneyRows>[]; reopened: string[] } {
   const opened = openedBy(changes)
@@ -188,9 +195,9 @@ export function reopenLeftOver(
     const [last, ...earlier] = paymentsOf(stored, id)
     if (last === undefined) return []
     const waiting = [last, ...earlier].filter((one) => one.status === "ended" && opened.has(one.id))
-    return last.status === "active" || waiting.length === 0
-      ? waiting.map(goOn)
-      : resumePayment(stored, [last, ...earlier], { today, opened })
+    return last.status === "ended" && (waiting.length > 0 || owesMore(id))
+      ? resumePayment(stored, [last, ...earlier], { today, opened })
+      : waiting.map(goOn)
   })
   return {
     changes: [
