@@ -29,6 +29,7 @@ import { personRow, startCategories, startTypes } from "../fixtures/lists"
 import { settingsRow } from "../fixtures/settings"
 import { screensAgree } from "../goals/agree"
 import { checkFor, expectedOn, rowsFor } from "../helpers/check-balance"
+import { expectTooLate } from "../helpers/too-late"
 import { type MoneyApp, openMoney } from "../memory/money-app"
 import { cases, time } from "./check-rows"
 import { PlainBooks } from "./plain-repayments"
@@ -106,7 +107,7 @@ const step = fc.oneof(
   },
   { weight: 3, arbitrary: repeat },
   { weight: 2, arbitrary: fc.record({ do: as("skip"), which }) },
-  { weight: 4, arbitrary: fc.record({ do: as("undo"), back: fc.nat(9) }) },
+  { weight: 4, arbitrary: fc.record({ do: as("undo"), back: fc.constantFrom(0, 0, 0, 1, 2) }) },
   { weight: 1, arbitrary: fc.record({ do: as("even"), who }) },
   /** The real figure of the bank, with one answer to all that is asked. */
   {
@@ -188,6 +189,8 @@ class Story {
   private known = new Map<string, StoredEntry>()
   private readonly done: {
     changeId: string
+    revision: number
+    at: number
     turns: ReturnType<PlainBooks["next"]>
   }[] = []
   /** What a second device still shows. */
@@ -220,19 +223,21 @@ class Story {
     if (answer?.changeId == null) return answer !== null
     await write?.()
     await this.copy(true)
-    this.done.push({ changeId: answer.changeId, turns: this.books.next() })
+    const revision = await this.app.revision()
+    const at = this.app.clock.now
+    this.done.push({ changeId: answer.changeId, revision, at, turns: this.books.next() })
     return true
   }
 
   async undo(back: number): Promise<boolean> {
     const one = this.done.at(-1 - back)
     if (one === undefined) return false
-    try {
-      await this.app.undo({ changeId: one.changeId })
-    } catch (error) {
-      if (error instanceof AppError) return false
-      throw error
+    const isOld = this.app.clock.now - one.at >= 86_400_000
+    if (isOld || one.revision !== (await this.app.revision())) {
+      await expectTooLate(this.app, one)
+      return false
     }
+    await this.app.undo(one)
     this.done.splice(this.done.indexOf(one), 1)
     this.books.takeBack(one.turns)
     await this.copy(false)

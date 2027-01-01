@@ -1,14 +1,13 @@
 import type { QueryClient } from "@tanstack/react-query"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { moneyContracts } from "@/modules/money/domain"
-import { settingsContracts } from "@/modules/settings/domain"
 import { newId } from "@/shared/id"
 import { fakeServer, refuse } from "../../tests/helpers/fake-server"
 import { closeApp, make } from "./changes"
 import { makeQueryClient } from "./query-client"
 import { useAskedGoals } from "./stores/asked-goals"
 import { useNotice } from "./stores/notice"
-import { changeOf, undoOf } from "./use-change"
+import { changeOf } from "./use-change"
 
 /* What happens between "Which goal did it come from?" and what is stored. */
 
@@ -128,17 +127,5 @@ describe("a goal that holds nothing any more", () => {
     await expect
       .poll(notice)
       .toMatchObject({ kind: "stored", message: "Deleted", emptied: ["Bike"] })
-  })
-
-  it("is named after Undo, which asks as well", async () => {
-    server.on(settingsContracts.undo, ({ fromGoals }) =>
-      fromGoals === undefined ? ask() : { changeId: null, emptied: ["Trip"] },
-    )
-    make(client, undoOf(newId()))
-    await expect.poll(() => asked().isOpen).toBe(true)
-    asked().answer(from(2_000_00))
-    await expect
-      .poll(notice)
-      .toMatchObject({ kind: "stored", message: "Undone", emptied: ["Trip"], onUndo: null })
   })
 })

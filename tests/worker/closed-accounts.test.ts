@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { AccountInput, EntryInput } from "../../src/modules/money/domain"
-import { debtOf, type ItemInput, type StoredItem } from "../../src/modules/timeline/domain"
+import { debtOf, type StoredItem } from "../../src/modules/timeline/domain"
 import type { DateKey } from "../../src/shared/date"
 import { newId } from "../../src/shared/id"
 import {
@@ -20,6 +20,7 @@ import {
 } from "../fixtures/lists"
 import { plannedOnClosed } from "../helpers/on-closed"
 import { storedRows } from "../helpers/stored-rows"
+import { expectTooLate } from "../helpers/too-late"
 import type { MoneyApp } from "../memory/money-app"
 import type { Start } from "../memory/world"
 import { moneyWorlds, refusal } from "./money-worlds"
@@ -29,7 +30,7 @@ import { moneyWorlds, refusal } from "./money-worlds"
  * it back says which account has to be shown first, and then it does.
  */
 
-const [old, bank, ravi] = [idOf("Old bank"), idOf("Main bank"), idOf("Ravi")]
+const [old, bank] = [idOf("Old bank"), idOf("Main bank")]
 const [card, loan] = [idOf("Everyday card"), idOf("Bike loan")]
 const today: DateKey = "2026-12-25"
 const last: DateKey = "2026-12-05"
@@ -84,10 +85,6 @@ describe.each(moneyWorlds)("an account that is closed, in %s", (_, open) => {
     const row = (await app.rows("items")).find((one) => one.name === name)
     return app.endItem({ id: row?.id ?? "", version: row?.version ?? 0 })
   }
-  const items = async () =>
-    (await app.rows("items")).map(({ name, accountId, endsOn, status }) => [
-      ...[name, accountId, endsOn, status],
-    ])
   const payFrom = async (name: string, paidFromId: string) => {
     const account = await app.account(name)
     const { id, version, typeId, behaviour, colour, counts, limit, payment } = account
@@ -135,26 +132,6 @@ describe.each(moneyWorlds)("an account that is closed, in %s", (_, open) => {
   ]
 
   describe.each(kinds)("with %s", (_kind, change, told) => {
-    it("that had ended comes back with Undo once it is shown", async () => {
-      await start({ items: [planned("Monthly", change)], ...past("Monthly", change) })
-      const before = await items()
-      const ended = await end("Monthly")
-      expect(ended).toMatchObject({ deleted: false })
-      await close()
-      await waitsFor(() => app.undo(ended), told("Monthly"))
-      expect(await items()).toEqual(before)
-    })
-
-    it("that had not begun comes back with Undo once it is shown", async () => {
-      await start({ items: [planned("Monthly", { ...change, startsOn: "2027-01-05" })] })
-      const before = await items()
-      const ended = await end("Monthly")
-      expect(ended).toMatchObject({ deleted: true })
-      await close()
-      await waitsFor(() => app.undo(ended), told("Monthly"))
-      expect(await items()).toEqual(before)
-    })
-
     it("that is over waits again once it is shown", async () => {
       await start({ items: [planned("Monthly", change)], ...past("Monthly", change) })
       await end("Monthly")
@@ -170,32 +147,12 @@ describe.each(moneyWorlds)("an account that is closed, in %s", (_, open) => {
     })
   })
 
-  it("is what a bill is paid from again with Undo, once it is shown", async () => {
-    await start({ items: [planned("Rent", food)], ...past("Rent", food) })
-    const [row] = await app.rows("items")
-    if (row === undefined) throw new Error("no bill")
-    const { id, version, entryKind, toAccountId, name, amount, categoryId, rule } = row
-    const { isMainIncome, trialEnds, tracksUse, cancelUrl, goalId } = row
-    const saved = await app.saveItem({
-      ...{ id, version, entryKind, toAccountId, name, amount, categoryId, rule, label: "bill" },
-      ...{ isMainIncome, trialEnds, tracksUse, cancelUrl, goalId },
-      ...{ accountId: bank, startsOn: "2027-01-05" },
-    })
-    await close()
-    await waitsFor(() => app.undo(saved), pays("Rent"))
-    expect(await items()).toEqual([["Rent", old, null, "active"]])
-  })
-
-  it("is not closed by Undo of showing it, while something rests on it since", async () => {
+  it("cannot be closed again with Undo once something else was stored", async () => {
     await start({ items: [planned("Rent", { ...food, startsOn: "2027-01-05" })] })
     const ended = await end("Rent")
     await close()
+    await expectTooLate(app, ended)
     const shown = await show()
-    await app.undo(ended)
-    const before = await storedRows(app)
-    expect(await refusal(app.undo(shown))).toBe("Rent still uses it. Change or end that first.")
-    expect(await storedRows(app)).toEqual(before)
-    await end("Rent")
     await app.undo(shown)
     expect((await app.account("Old bank")).closed).toBe(true)
   })
@@ -218,51 +175,24 @@ describe.each(moneyWorlds)("an account that is closed, in %s", (_, open) => {
       ],
     }
 
-    it.each([
-      ["Old bank", "an amount"],
-      ["Everyday card", "an amount owed"],
-      ["Bike loan", "an amount owed"],
-    ])("stays open with Undo of showing it: %s", async (name, left) => {
-      await start(others)
-      await close(name)
-      const shown = await show(name)
-      const [from, to] = name === "Old bank" ? [bank, old] : [idOf(name), bank]
-      const moved = await app.saveEntry({
-        ...{ id: newId(), version: 0, kind: "move", accountId: from, toAccountId: to, note: "" },
-        ...{ amount: 900_00, date: today, categoryId: null },
-        ...{ beforeCheck: false, toBeforeCheck: false },
-      })
-      const before = await storedRows(app)
-      expect(await refusal(app.undo(shown))).toBe(
-        `It still shows ${left}. Move that first, or check the amount to set it to zero.`,
-      )
-      expect(await storedRows(app)).toEqual(before)
-      await app.undo(moved)
-      await app.undo(shown)
-      expect(await app.account(name)).toMatchObject({ closed: true, balance: 0 })
-    })
-
-    it("stays open with Undo of showing it, once it is the only one to spend from", async () => {
-      await start()
-      await close()
-      const shown = await show()
-      await close("Main bank")
-      expect(await refusal(app.undo(shown))).toContain("only account you can spend from")
-    })
-
-    it("opens again with Undo of the look that had put it at zero", async () => {
-      await start({
-        ...others,
-        balanceChecks: [checkRow("Everyday card", 0), checkRow("Bike loan", -900_00)],
-      })
-      const checked = await app.checkBalance({
-        ...{ id: newId(), accountId: loan, date: today, amount: 0, expected: -900_00 },
-        ...{ rows: [], missedWithdrawal: null },
-      })
-      await close("Bike loan")
-      await app.undo(checked)
-      expect(await app.account("Bike loan")).toMatchObject({ closed: false, balance: -900_00 })
-    })
+    it.each(["Old bank", "Everyday card", "Bike loan"])(
+      "stays open with Undo of showing it: %s",
+      async (name) => {
+        await start(others)
+        await close(name)
+        const shown = await show(name)
+        const [from, to] = name === "Old bank" ? [bank, old] : [idOf(name), bank]
+        const moved = await app.saveEntry({
+          ...{ id: newId(), version: 0, kind: "move", accountId: from, toAccountId: to, note: "" },
+          ...{ amount: 900_00, date: today, categoryId: null },
+          ...{ beforeCheck: false, toBeforeCheck: false },
+        })
+        await expectTooLate(app, shown)
+        await app.undo(moved)
+        await expectTooLate(app, shown)
+        expect(await app.account(name)).toMatchObject({ closed: false, balance: 0 })
+      },
+    )
   })
 
   it("does not keep anybody from changing something else, when something was left on it", async () => {
@@ -279,66 +209,6 @@ describe.each(moneyWorlds)("an account that is closed, in %s", (_, open) => {
     await end("Rent")
     await close()
     expect(await refusal(show())).toBe("stored")
-  })
-
-  it("gets back what was planned to pay a friend, once it is shown", async () => {
-    const plan = planned("To Ravi", {
-      ...{ entryKind: "move", label: "move", toAccountId: ravi, since: 1 },
-      ...{ rule: { repeats: "once" }, startsOn: "2027-01-05" },
-    })
-    await start({ items: [plan] })
-    await app.saveEntry({
-      ...{ id: newId(), version: 0, kind: "move", accountId: ravi, toAccountId: bank, note: "" },
-      ...{ amount: 500_00, date: today, categoryId: null },
-      ...{ beforeCheck: false, toBeforeCheck: false },
-    })
-    const ended = await end("To Ravi")
-    await close()
-    await waitsFor(() => app.undo(ended), pays("To Ravi"))
-  })
-
-  describe("with the later of two plans to pay a friend, which has nothing left to pay", () => {
-    const plan = (name: string, accountId: string, startsOn: DateKey, since: number) =>
-      planned(name, {
-        ...{ entryKind: "move", label: "move", accountId, toAccountId: ravi, since, startsOn },
-        ...{ rule: { repeats: "once" } },
-      })
-    const borrow = (amount: number, known = { id: newId(), version: 0 }) =>
-      app.saveEntry({
-        ...{ ...known, kind: "move", accountId: ravi, toAccountId: bank, note: "", amount },
-        ...{ date: today, categoryId: null, beforeCheck: false, toBeforeCheck: false },
-      })
-    /** Less is borrowed than was said, so the first plan pays all of it. */
-    const withNothingLeft = async () => {
-      await start({
-        items: [plan("First", bank, "2027-01-05", 1), plan("Second", old, "2027-01-10", 2)],
-      })
-      const id = newId()
-      await borrow(1_000_00, { id, version: 0 })
-      const ended = await end("Second")
-      await close()
-      await borrow(500_00, { id, version: 1 })
-      await app.undo(ended)
-      expect(await plannedOnClosed(app)).toEqual([])
-    }
-
-    it("waits for it when the first one ends", async () => {
-      await withNothingLeft()
-      await waitsFor(() => end("First"), pays("Second"))
-    })
-
-    it("waits for it when the first one is to pay less", async () => {
-      await withNothingLeft()
-      const row = (await app.rows("items")).find(({ name }) => name === "First")
-      if (row === undefined) throw new Error("no plan")
-      const { id, version, entryKind, accountId, toAccountId, name, categoryId, rule } = row
-      const less: ItemInput = {
-        ...{ id, version, entryKind, accountId, toAccountId, name, categoryId, rule },
-        ...{ label: "move", amount: 200_00, startsOn: row.startsOn, goalId: null },
-        ...{ isMainIncome: false, trialEnds: null, tracksUse: false, cancelUrl: null },
-      }
-      await waitsFor(() => app.saveItem(less), pays("Second"))
-    })
   })
 
   describe("that had paid a loan", () => {
@@ -359,24 +229,6 @@ describe.each(moneyWorlds)("an account that is closed, in %s", (_, open) => {
         balanceChecks: [checkRow("Bike loan", -owed)],
         items: [payment],
       })
-    const stop = () => app.endLoanPayment({ loanId: loan, amount: 500_00, to: null })
-
-    it("does so again with Undo of Stop the payment, once it is shown", async () => {
-      await withLoan(0)
-      const stopped = await stop()
-      await close()
-      await waitsFor(() => app.undo(stopped), pays("Bike loan"))
-      expect(await items()).toEqual([["Bike loan", old, null, "active"]])
-    })
-
-    it("does so again with Undo of closing the loan, once it is shown", async () => {
-      await withLoan(0)
-      const closed = await close("Bike loan")
-      await close()
-      await waitsFor(() => app.undo(closed), pays("Bike loan"))
-      expect(await items()).toEqual([["Bike loan", old, null, "active"]])
-    })
-
     it("does so again when the loan is shown, once it is shown", async () => {
       await withLoan(0)
       await close("Bike loan")
@@ -417,14 +269,6 @@ describe.each(moneyWorlds)("an account that is closed, in %s", (_, open) => {
       const [owing] = debtOf(await app.snapshot()).loans
       expect(owing).toMatchObject({ name: "Bike loan", state: null })
     })
-
-    it("does so again with Undo of another payer, once it is shown", async () => {
-      await withLoan(3_000_00)
-      const saved = await payFrom("Bike loan", bank)
-      await close()
-      await waitsFor(() => app.undo(saved), pays("Bike loan"))
-      expect(await items()).toEqual([["Bike loan", old, null, "active"]])
-    })
   })
 
   describe("that had paid a card", () => {
@@ -435,18 +279,11 @@ describe.each(moneyWorlds)("an account that is closed, in %s", (_, open) => {
         balanceChecks: [checkRow("Everyday card", -owed)],
       })
 
-    it("does so again with Undo of another payer, once it is shown", async () => {
-      await withCard()
-      const saved = await payFrom("Everyday card", bank)
-      await close()
-      await waitsFor(() => app.undo(saved), pays("Everyday card"))
-    })
-
     it("does so again when the card comes back, once it is shown", async () => {
       await withCard({ transactions: [entryRow("Lunch", { accountId: card, date: "2026-11-02" })] })
-      const closed = await close("Everyday card")
+      await close("Everyday card")
       await close()
-      await waitsFor(() => app.undo(closed), pays("Everyday card"))
+      await waitsFor(() => show("Everyday card"), pays("Everyday card"))
     })
 
     it("gets an older bill of it back once it is shown", async () => {

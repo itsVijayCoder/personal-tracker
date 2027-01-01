@@ -7,11 +7,11 @@ import {
   type Stored,
   busy,
   movedVersion,
+  newRecord,
   stamp,
   stampAll,
   usedBefore,
 } from "../../src/shared/commit"
-import { newId } from "../../src/shared/id"
 import { invariant } from "../../src/shared/invariant"
 
 type Table = Map<string, Stored>
@@ -64,6 +64,34 @@ type Points<R> = {
   [T in keyof R & string]?: Partial<Record<keyof R[T] & string, keyof R & string>>
 }
 
+const nextUndone = (list: readonly Change<AnyRows>[]) =>
+  list.flatMap((one) => (one.op === "update" && one.table === "changes" ? [one.after.id] : []))[0]
+
+/**
+ * Undo puts back exactly what was there before: every row of every table, with its time. Only the
+ * versions go on. Nobody keeps the time of rows by the thousand, and that of the settings is the
+ * clock of the lock.
+ */
+function refuseOtherThanBefore(
+  before: ReadonlyMap<string, Table>,
+  after: ReadonlyMap<string, Table>,
+  list: readonly Change<AnyRows>[],
+): void {
+  const many = new Set(list.flatMap((change) => (change.op === "repoint" ? change.ids : [])))
+  for (const [name, rows] of after) {
+    if (name === "changes") continue
+    const said = (row: Stored | undefined) => {
+      const isTimed = row !== undefined && name !== "settings" && !many.has(row.id)
+      return row && JSON.stringify({ ...row, version: 0, ...(!isTimed && { updatedAt: 0 }) })
+    }
+    const old = before.get(name) ?? new Map<string, Stored>()
+    for (const id of new Set([...old.keys(), ...rows.keys()])) {
+      const [was, is] = [old.get(id), rows.get(id)]
+      if (was !== is) invariant(said(was) === said(is), `Undo left another row of ${name}`)
+    }
+  }
+}
+
 /** Tables as plain objects, with the same `commit` as the database. Both pass the same tests. */
 export function memoryStore<R>(
   start: { [T in keyof R & string]: readonly (R[T] & Stored)[] },
@@ -80,14 +108,15 @@ export function memoryStore<R>(
     ]),
   )
   tables.set("changes", new Map())
+  /** What was there before the last commit that can be undone. */
+  let last: { id: string; tables: ReadonlyMap<string, Table> } | null = null
   let revision = 0
   let used = new Set<string>()
 
   const commitNow = (...[given, about, context]: Parameters<Committer<AnyRows>["commit"]>) => {
-    const { label, undo, once = [], following = [] } = about
-    if (given.length + once.length + following.length === 0) return { changeId: null }
-    const list = stampAll([...given, ...following], context)
-    const own = list.slice(0, given.length)
+    const { label, undo, once = [], isUndo = false } = about
+    if (given.length + once.length === 0) return { changeId: null }
+    const list = stampAll(given, context, { isUndo })
     if (context.revision !== revision) throw busy()
 
     // Everything happens to copies, which take the place of the tables at the very end.
@@ -125,16 +154,20 @@ export function memoryStore<R>(
       }
     }
 
-    const changeId = undo && own.length > 0 ? newId() : null
-    if (changeId !== null) {
-      const record = { id: changeId, version: 0, updatedAt: 0, label, list: own, undone: false }
-      const row = stamp(record, context)
-      apply(tableOf("changes"), { op: "insert", table: "changes", row }, context.now)
+    const record =
+      undo && list.length > 0 ? stamp({ ...newRecord(context), label, list }, context) : null
+    if (record !== null) {
+      apply(tableOf("changes"), { op: "insert", table: "changes", row: record }, context.now)
     }
+    if (isUndo) {
+      invariant(last !== null && nextUndone(list) === last.id, "Undo of another commit")
+      refuseOtherThanBefore(last.tables, next, list)
+    }
+    last = record && { id: record.id, tables }
     tables = next
     used = nextUsed
     revision += 1
-    return { changeId }
+    return { changeId: record?.id ?? null }
   }
 
   const updateNow = (name: string, id: string, change: (row: Stored) => Stored | null): boolean => {

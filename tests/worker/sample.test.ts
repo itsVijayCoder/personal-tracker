@@ -35,10 +35,7 @@ const routesWith = (ports: { notes: NoteReader }) => ({
   save: defineRoute(noteContracts.save, () => makeSaveNote({ ...ports, commit })),
   remove: defineRoute(noteContracts.remove, () => makeRemoveNote({ ...ports, commit })),
   undo: defineRoute(settingsContracts.undo, () =>
-    makeUndoChange({
-      ...{ changes: makeChangeReader(database), commit },
-      follow: (list) => Promise.resolve({ changes: list, emptied: [] }),
-    }),
+    makeUndoChange({ changes: makeChangeReader(database), commit }),
   ),
 })
 const routes = routesWith({ notes: reader })
@@ -65,7 +62,7 @@ describe("a new feature", () => {
     expect(await titles()).toEqual(["Coffee"])
     expect(await send(routes.undo, { changeId: changed.body.changeId })).toEqual({
       status: 200,
-      body: { changeId: null, emptied: [] },
+      body: { changeId: null },
     })
     expect((await send(routes.list, {})).body).toMatchObject([{ title: "Tea", version: 3 }])
   })

@@ -4,7 +4,12 @@ import { turnRound, undoProblem } from "."
 
 const row = (id: string, version = 1) => ({ id, version, updatedAt: 1 })
 const now = 10 * 86_400_000
-const record = { id: "c", version: 1, updatedAt: now, label: "Lunch", list: [], undone: false }
+const about = {
+  ...{ id: "c", version: 1, updatedAt: now, label: "Lunch" },
+  list: [],
+  undone: false,
+}
+const record = { ...about, revision: 7 }
 
 it("turns each change round, the last one first", () => {
   const list: Change<AnyRows>[] = [
@@ -19,10 +24,13 @@ it("turns each change round, the last one first", () => {
   ])
 })
 
-it("can be undone for a day, once", () => {
-  expect(undoProblem(record, now)).toBeNull()
-  expect(undoProblem({ ...record, updatedAt: now - 86_399_999 }, now)).toBeNull()
-  expect(undoProblem({ ...record, updatedAt: now - 86_400_000 }, now)).toBe("late")
-  expect(undoProblem({ ...record, undone: true }, now)).toBe("done")
-  expect(undoProblem(null, now)).toBe("late")
+it("can be undone for a day, once, and while nothing else was stored", () => {
+  const at = { now, revision: 7 }
+  expect(undoProblem(record, at)).toBeNull()
+  expect(undoProblem({ ...record, updatedAt: now - 86_399_999 }, at)).toBeNull()
+  expect(undoProblem({ ...record, updatedAt: now - 86_400_000 }, at)).toBe("late")
+  expect(undoProblem({ ...record, undone: true }, { now, revision: 8 })).toBe("done")
+  expect(undoProblem(record, { now, revision: 8 })).toBe("changed")
+  expect(undoProblem({ ...record, revision: null }, at)).toBe("late")
+  expect(undoProblem(null, at)).toBe("late")
 })

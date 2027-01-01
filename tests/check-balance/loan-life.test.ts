@@ -29,6 +29,7 @@ import { runJob } from "../card-bills/play"
 import { accountRow, cardRow, checkRow, idOf, itemRow, startTypes, typeOf } from "../fixtures/lists"
 import { checkFor, rowsFor } from "../helpers/check-balance"
 import { plannedOnClosed } from "../helpers/on-closed"
+import { expectTooLate } from "../helpers/too-late"
 import { type MoneyApp, openMoney } from "../memory/money-app"
 import { cases, time } from "../properties/check-rows"
 
@@ -319,12 +320,9 @@ function waysTo(
   app: MoneyApp,
   { loan: name, sum, terms, late, answer }: Step,
   { lists, snapshot, rows }: Now,
-  done: readonly Done[],
 ): Ways {
   const account = lists.accounts.find((one) => one.name === name)
   const ways: Ways = {}
-  const last = done.at(-1)
-  if (last !== undefined) ways["undo something older"] = () => app.undo(last)
   if (account === undefined) {
     const { id: typeId, behaviour } = typeOf("Loan")
     ways.add = () =>
@@ -741,7 +739,7 @@ function weightOf(what: string, loan: ListedAccount | undefined, isWaiting: bool
   if (what === "start again") return 24
   if (isEnded && /^(borrow|new terms|show)/.test(what)) return 8
   if (isWaiting && /^(new terms|make it)/.test(what)) return 8
-  const ends = /^(stop|move its|close|pay all|it went|the loan|delete|undo|another)/
+  const ends = /^(stop|move its|close|pay all|it went|the loan|delete|another)/
   return ends.test(what) ? 4 : 1
 }
 
@@ -751,7 +749,7 @@ async function play(draw: Drawn, story: string[], seen: Map<string, number>) {
   const app = await open(draw)
   on(app, today)
   const asked = new Set<string>()
-  const done: Done[] = []
+  let old: Done | null = null
   const lastOf = new Map<string, string>()
   const ahead = () => {
     story.push(`time passes from ${app.clock.today}`)
@@ -760,14 +758,13 @@ async function play(draw: Drawn, story: string[], seen: Map<string, number>) {
   const all: readonly Step[] = [...draw.first, ...draw.steps]
   for (const [index, step] of all.entries()) {
     on(app, addDays(app.clock.today, step.wait), index)
-    if (step.wait > 0) done.length = 0
     if (step.runsJob) await runJob(app)
     const before = await nowIn(app)
     holds(before, asked, "time")
     const loan = before.lists.accounts.find(({ name }) => name === step.loan)
     const [last, earlier] = paymentsIn(before.rows, loan?.id ?? "")
     const isWaiting = last !== undefined && earlier !== undefined && last.startsOn > app.clock.today
-    const ways = Object.entries(waysTo(app, step, before, done)).flatMap((way) =>
+    const ways = Object.entries(waysTo(app, step, before)).flatMap((way) =>
       Array.from({ length: weightOf(way[0], loan, isWaiting) }, () => way),
     )
     const wanted = ways.filter(([what]) => step.wants && what.startsWith(step.wants))
@@ -812,14 +809,15 @@ async function play(draw: Drawn, story: string[], seen: Map<string, number>) {
       if (then === undefined) continue
       if (from === null) expect(then, `${said}: what it held`).toEqual({ now, ends })
       // What is known of older months can be worked out back from what somebody sees now.
-      else if (what !== "look at it" && !what.startsWith("undo"))
+      else if (what !== "look at it")
         for (const [index, end] of before.months.entries())
           if (end < from) expect(then.ends?.[index], `${said}: on ${end}`).toBe(ends[index])
     }
     count(what)
     if (previous !== undefined) count(pairOf(previous, what))
-    if (what === "undo something older") done.pop()
-    else if (result.changeId !== null) {
+    if (result.changeId !== null) {
+      if (old !== null) await expectTooLate(app, old)
+      old = step.undoes ? null : result
       if (step.undoes) {
         await app.undo(result)
         const undone = await nowIn(app)
@@ -827,7 +825,7 @@ async function play(draw: Drawn, story: string[], seen: Map<string, number>) {
         expect(undone.held, `Undo of ${said}`).toEqual(before.held)
         count(`undone: ${what}`)
         story.push("and undone")
-      } else done.push(result)
+      }
     }
     lastOf.set(step.loan, what)
     if (step.looksAhead) await ahead()

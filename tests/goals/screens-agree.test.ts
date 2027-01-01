@@ -57,14 +57,13 @@ it.for(parts)(
         }
         await runJob(app)
         await agree()
-        const done: string[] = []
         const act = async (one: Parameters<typeof sendFor>[1], shares: readonly number[]) => {
-          const sent = await sendFor(app, one, done)
-          const changeId = sent && (await untilStored(sent.send, shares))?.changeId
-          if (!changeId) return
+          const sent = await sendFor(app, one)
+          const changeId = (sent && (await untilStored(sent.send, shares))?.changeId) ?? null
+          if (changeId === null) return null
           stored++
-          done.push(changeId)
           await agree()
+          return changeId
         }
         for (const step of steps) {
           app.clock.now += 60_000
@@ -76,14 +75,10 @@ it.for(parts)(
           } else if (step.step === "two") {
             for (const one of step.acts) await act(one, step.answers[0].shares)
           } else {
-            await act(step.act, step.answer.shares)
-            const changeId = step.undone ? done.pop() : undefined
-            if (changeId === undefined) continue
-            const undo = await untilStored(
-              (fromGoals) => app.undo({ changeId, ...(fromGoals && { fromGoals }) }),
-              step.then.shares,
-            )
-            if (undo !== null) taken++
+            const changeId = await act(step.act, step.answer.shares)
+            if (!step.undone || changeId === null) continue
+            await app.undo({ changeId })
+            taken++
             await agree()
           }
         }

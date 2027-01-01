@@ -25,6 +25,7 @@ import {
   typeOf,
 } from "../fixtures/lists"
 import { checkFor, rowsFor, type Said } from "../helpers/check-balance"
+import { expectTooLate } from "../helpers/too-late"
 import type { MoneyApp } from "../memory/money-app"
 import type { Start } from "../memory/world"
 import { moneyWorlds, refusal } from "./money-worlds"
@@ -854,13 +855,12 @@ describe.each(moneyWorlds)("the real figure of an account on %s", (_, open) => {
       )
     })
 
-    it("also when the account was checked again since", async () => {
+    it("only until the account is checked again", async () => {
       await start({ holds: { "Main bank": 20_000 } })
-      const { changeId } = await check(bank, 18_000)
+      const first = await check(bank, 18_000)
       app.clock.now += 1_000
       await check(bank, 17_000)
-      await app.undo({ changeId })
-      expect(await holds(bank)).toBe(17_000)
+      await expectTooLate(app, first)
     })
   })
 

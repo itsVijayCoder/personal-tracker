@@ -23,7 +23,6 @@ import { invariant } from "@/shared/invariant"
 import type { UseCase } from "@/shared/use-case"
 import type { EntrySaved } from "../domain"
 import { entryChange, storedAfter } from "./after"
-import { refuseOnClosedOf } from "./closed"
 import { answered, toCard } from "./answers"
 import { refuseDoubts } from "./doubts"
 import { factsOf } from "./facts"
@@ -227,7 +226,6 @@ export const makeSaveItem =
     const typed = entry && entryToStore(stored, known, entry, context)
     if (typed === undefined || typed.isStored) {
       const changes = [...itemAfter([]), ...others]
-      refuseOnClosedOf(stored, changes, today)
       const { changeId } = await commit.commit(changes, { label: input.name, undo: true }, context)
       return { ...nothing(), changeId }
     }
@@ -270,23 +268,25 @@ export const makeEndItem =
     const stored = await money.lists(today)
     const row = seen(stored.items, given)
     refuseLoan(row)
-    const store = async (changes: Changes, deleted = false) => {
-      // A later plan of the same person can have something to pay again.
-      refuseOnClosedOf(stored, changes, today)
-      return {
-        ...(await commit.commit(changes, { label: row.name, undo: true }, context)),
-        deleted,
-      }
+    const about = { label: row.name, undo: true }
+    if (row.since !== null) {
+      const changes = row.status === "ended" ? [] : [endPlan(row)]
+      return { ...(await commit.commit(changes, about, context)), deleted: false }
     }
-    if (row.since !== null) return store(row.status === "ended" ? [] : [endPlan(row)])
     const state = stateOf(stored, row, today)
     const isAhead = neverHappened(state, today) && firstDate(state.item) > today
     const isUsed = stored.uses.some(({ itemId }) => itemId === row.id)
-    if (isAhead && !isUsed) return store([{ op: "delete", table: "items", before: row }], true)
+    if (isAhead && !isUsed) {
+      const change = { op: "delete", table: "items", before: row } as const
+      return { ...(await commit.commit([change], about, context)), deleted: true }
+    }
     const next = nextOpen(state, today)
     const waiting = openOccurrences(state, today, today).map(({ due }) => due)
-    if (waiting.length > 0 && isInTrial(row, today))
-      return store(endWholly(stored, row, { waiting, next }, context))
+    if (waiting.length > 0 && isInTrial(row, today)) {
+      const ended = endWholly(stored, row, { waiting, next }, context)
+      return { ...(await commit.commit(ended, about, context)), deleted: false }
+    }
     if (next === null) return { changeId: null, deleted: false }
-    return store([update(row, { ...row, endsOn: addDays(next, -1) })])
+    const change = update(row, { ...row, endsOn: addDays(next, -1) })
+    return { ...(await commit.commit([change], about, context)), deleted: false }
   }

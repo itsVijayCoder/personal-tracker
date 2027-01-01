@@ -7,6 +7,7 @@ import { newId } from "../../src/shared/id"
 import { runJob } from "../card-bills/play"
 import { idOf } from "../fixtures/lists"
 import { plannedOnClosed } from "../helpers/on-closed"
+import { expectTooLate } from "../helpers/too-late"
 import { type MoneyApp, openMoney } from "../memory/money-app"
 import { cases } from "../properties/check-rows"
 import {
@@ -55,7 +56,6 @@ const often = [
     "even",
     "plan",
     "loan",
-    "undo",
   ],
   ...["asked", "asked about several", "a wrong answer", "not answered", "undone", "emptied"],
   "short",
@@ -195,11 +195,6 @@ export function tryHouseholds() {
         }
         result = await goes(right)
         expect(result.asks, "a right answer").toBeNull()
-        if (about === "undo" && result.isRefused) {
-          // What was undone here is not the last thing, and something else has changed since.
-          expect(await plainOf(app)).toEqual(before)
-          return null
-        }
         expect(await app.revision(), "nothing was stored").toBe(revision + 1)
       }
       const after = await agree(app)
@@ -209,7 +204,7 @@ export function tryHouseholds() {
         const now = Object.fromEntries(asks.goals.map(({ id }) => [id, after.goals[id]?.holds]))
         expect(now, "what each goal holds then").toEqual(taken(said, result.answer))
       } else expect(after.over, "nobody was asked").toBeLessThanOrEqual(before.over)
-      if (about !== "undo" && about !== "give") {
+      if (about !== "give") {
         const own = (await corrections(app)).filter(({ id }) => !known.has(id))
         const answer = result.answer.map(({ goalId, amount }) => ({ goalId, amount: -amount }))
         expect(
@@ -230,7 +225,7 @@ export function tryHouseholds() {
         const app = await openMoney(start)
         app.clock.today = today
         await runJob(app)
-        const done: string[] = []
+        let last: { changeId: string } | null = null
         for (const step of steps) {
           app.clock.now += 60_000
           if (step.step === "days") {
@@ -241,7 +236,7 @@ export function tryHouseholds() {
             count("too much by itself", (await agree(app)).over > before.over)
           } else if (step.step === "two") {
             const before = await agree(app)
-            const sends = await Promise.all(step.acts.map((one: Act) => sendFor(app, one, done)))
+            const sends = await Promise.all(step.acts.map((one: Act) => sendFor(app, one)))
             count("two at once")
             await Promise.all(
               sends.map(async (one, index) => {
@@ -250,8 +245,8 @@ export function tryHouseholds() {
             )
             expect((await agree(app)).over, "two at once").toBeLessThanOrEqual(before.over)
           } else {
-            const { act, answer, undone, then } = step
-            const one = await sendFor(app, act, done)
+            const { act, answer, undone } = step
+            const one = await sendFor(app, act)
             if (one === null) continue
             const before = await figures(app)
             const revision = await app.revision()
@@ -266,7 +261,8 @@ export function tryHouseholds() {
               expect(await cardsOf(app), "asked again at once").not.toContain(one.answered)
             }
             const { changeId } = result
-            done.push(changeId)
+            if (last !== null) await expectTooLate(app, last)
+            last = undone ? null : { changeId }
             if (one.says !== undefined) {
               expect(sumsOf(await plainOf(app)), "what somebody said").toMatchObject(one.says)
             }
@@ -285,18 +281,8 @@ export function tryHouseholds() {
               }
             }
             if (!undone) continue
-            done.pop()
             app.clock.now += 1_000
-            const again = await doOne(
-              app,
-              (fromGoals) => app.undo({ changeId, ...(fromGoals && { fromGoals }) }),
-              then,
-              "undo",
-            )
-            // What was too much before is so again, and that is asked about.
-            count("Undo of an answer to the job", was.setAside.over > now.setAside.over)
-            if (was.setAside.over > now.setAside.over) continue
-            expect(again, "Undo asked").not.toBeNull()
+            await app.undo({ changeId })
             expect(await figures(app), "taken back").toEqual(before)
             count("undone")
             if (one.answered !== undefined) {

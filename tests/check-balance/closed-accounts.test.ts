@@ -26,6 +26,7 @@ import {
   typeOf,
 } from "../fixtures/lists"
 import { plannedOnClosed } from "../helpers/on-closed"
+import { expectTooLate } from "../helpers/too-late"
 import { type MoneyApp, openMoney } from "../memory/money-app"
 import { cases, time } from "../properties/check-rows"
 
@@ -73,28 +74,28 @@ const begins = fc
       ...["end what", "another account", "another payer of Bike", "another payer of Every"],
       ...["stop", "close Bike", "close Every"],
     ),
+    back: fc.constantFrom("delete what paid it", "it has not gone out", "show Bike", "show Every"),
     steps: fc.array(step, { minLength: 4, maxLength: 4 }),
   })
-  .map(({ first, steps }) =>
-    [first, "empty it", "close it", "undo"].flatMap((wants, index): Step[] => {
+  .map(({ first, back, steps }) =>
+    [first, "empty it", "close it", back].flatMap((wants, index): Step[] => {
       const [one, name] = [steps[index], steps[0]?.name]
       return one && name ? [{ ...one, name, wants, wait: 0, undoes: false }] : []
     }),
   )
-/** What ends the later of two plans with Ravi, which comes back with nothing left to pay. */
-const plansEnd = fc.array(step, { minLength: 6, maxLength: 6 }).map((steps) =>
+/** The later of two plans with Ravi has nothing left to pay when its account is closed. */
+const plansMeet = fc.array(step, { minLength: 5, maxLength: 5 }).map((steps) =>
   (
     [
-      ["get money from Ravi", "Savings", 0, 500_00],
-      ["end what", "Savings", 0, 100_00],
-      ["close it", "Savings", 0, 100_00],
-      ["another amount from Ravi", "Old bank", 0, 100_00],
-      ["undo", "Old bank", 2, 100_00],
-      ["end what", "Old bank", 0, 100_00],
+      ["get money from Ravi", "Savings", 500_00],
+      ["another amount from Ravi", "Old bank", 100_00],
+      ["close it", "Savings", 100_00],
+      ["another amount from Ravi", "Old bank", 900_00],
+      ["end what", "Old bank", 100_00],
     ] as const
-  ).flatMap(([wants, name, which, amount], index): Step[] => {
+  ).flatMap(([wants, name, amount], index): Step[] => {
     const one = steps[index]
-    return one ? [{ ...one, name, wants, which, amount, wait: 0, undoes: false }] : []
+    return one ? [{ ...one, name, wants, which: 0, amount, wait: 0, undoes: false }] : []
   }),
 )
 const drawn = fc.record({
@@ -109,7 +110,7 @@ const drawn = fc.record({
   }),
   ravi: fc.constantFrom(-600_00, 0, 600_00),
   first: fc.option(begins, { freq: 2, nil: [] }),
-  plans: fc.oneof({ weight: 4, arbitrary: fc.constant(null) }, { weight: 1, arbitrary: plansEnd }),
+  plans: fc.oneof({ weight: 4, arbitrary: fc.constant(null) }, { weight: 1, arbitrary: plansMeet }),
   steps: fc.array(step, { minLength: 8, maxLength: 20, size: "max" }),
 })
 type Drawn = typeof drawn extends fc.Arbitrary<infer T> ? T : never
@@ -203,11 +204,7 @@ const formOf = (account: ListedAccount, paidFromId: string): AccountInput => {
 }
 
 /** Everything that can be done now to one of these accounts, and to what rests on it. */
-async function waysTo(
-  app: MoneyApp,
-  { name, which, amount }: Step,
-  done: readonly Done[],
-): Promise<Ways> {
+async function waysTo(app: MoneyApp, { name, which, amount }: Step): Promise<Ways> {
   const [{ accounts, people }, snapshot] = [await app.lists(), await app.snapshot()]
   const [items, entries, settlements] = await Promise.all([
     ...([app.rows("items"), app.rows("transactions"), app.rows("settlements")] as const),
@@ -232,8 +229,6 @@ async function waysTo(
   const rests = ({ accountId, toAccountId }: { accountId: string; toAccountId: string | null }) =>
     accountId === own.id || toAccountId === own.id
 
-  const before = done.at(-1 - (which % 3))
-  if (before !== undefined) ways["undo something older"] = () => app.undo(before)
   if (own.closed) ways["show it"] = () => app.reopenAccount(own)
   else if (own.balance === 0) {
     if (own.stops.length === 0 || which === 0) ways["close it"] = () => close(own)
@@ -346,10 +341,9 @@ async function waysTo(
 /** How often each of them is taken, so that accounts are closed, and then something comes back. */
 function weightOf(what: string, isClosed: boolean): number {
   // By then something that was done before would come back to it.
-  if (isClosed && /^(undo|show (Everyday|Bike)|it has not|delete what paid it)/.test(what))
-    return 24
+  if (isClosed && /^(show (Everyday|Bike)|it has not|delete what paid it)/.test(what)) return 24
   if (/^(close it|stop)/.test(what)) return 12
-  if (/^(undo|empty|end what|it has not|delete what paid it)/.test(what)) return 6
+  if (/^(empty|end what|it has not|delete what paid it)/.test(what)) return 6
   return /^(another|show (Everyday|Bike)|pay a date)/.test(what) ? 3 : 1
 }
 
@@ -373,7 +367,7 @@ async function holds(app: MoneyApp, what: string) {
 async function play(draw: Drawn, story: string[], count: (what: string) => void) {
   const app = await open(draw)
   app.clock.today = today
-  const done: Done[] = []
+  let last: Done | null = null
   /** Does it, or shows first whatever it asks for. Null when it is refused for something else. */
   const doIt = async (what: string, does: () => Promise<Done>): Promise<Done | null> => {
     for (let turn = 0; turn < 6; turn++) {
@@ -408,10 +402,9 @@ async function play(draw: Drawn, story: string[], count: (what: string) => void)
   for (const [index, one] of all.entries()) {
     app.clock.today = addDays(app.clock.today, one.wait)
     app.clock.now = Date.parse(`${app.clock.today}T06:30:00Z`) + index * 60_000
-    if (one.wait > 0) done.length = 0
     await runJob(app)
     await holds(app, `time, ${app.clock.today}`)
-    const can = await waysTo(app, one, done)
+    const can = await waysTo(app, one)
     const ways = Object.entries(can).flatMap((way) =>
       Array.from({ length: weightOf(way[0], "show it" in can) }, () => way),
     )
@@ -425,13 +418,14 @@ async function play(draw: Drawn, story: string[], count: (what: string) => void)
     await holds(app, what)
     if (result === null) continue
     count(what)
-    if (what === "undo something older") done.length = 0
-    else if (result.changeId !== null) {
-      if (one.undoes) {
-        await doIt(`Undo of ${what}`, () => app.undo(result))
-        await holds(app, `Undo of ${what}`)
-      } else done.push(result)
-    }
+    if (result.changeId === null) continue
+    if (last !== null) await expectTooLate(app, last)
+    last = result
+    if (!one.undoes) continue
+    await app.undo(result)
+    await holds(app, `Undo of ${what}`)
+    count("undone")
+    last = null
   }
 }
 
@@ -453,8 +447,9 @@ it("nothing that is planned rests on an account that is closed", time, async ({ 
   if (cases < 60_000) return
   // Each way to bring something back to an account that is closed, and that it came back after all.
   const often = [
-    ...["undo something older", "delete what paid it", "it has not gone out"],
-    ...["show Bike loan", "show Everyday card"],
+    ...["delete what paid it", "it has not gone out", "show Bike loan", "show Everyday card"],
   ].map((what) => `waits for an account: ${what}`)
-  expect([...often, "done once it is shown"].filter((what) => !seen.has(what))).toEqual([])
+  expect([...often, "done once it is shown", "undone"].filter((what) => !seen.has(what))).toEqual(
+    [],
+  )
 })

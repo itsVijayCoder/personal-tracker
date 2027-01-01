@@ -12,7 +12,7 @@ import { jobOn } from "./store"
 export const makeAssumeBills =
   ({ money, commit }: MoneyPorts): UseCase<unknown, { settled: number }> =>
   async (_input, context) => {
-    const { own, following, settled } = jobOn(await money.lists(context.today), context)
-    await commit.commit([...own, ...following], { label: "Bills", undo: false }, context)
+    const { changes, settled } = jobOn(await money.lists(context.today), context)
+    await commit.commit(changes, { label: "Bills", undo: false }, context)
     return { settled }
   }

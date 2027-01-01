@@ -41,7 +41,6 @@ import {
   makeCorrectGoals,
   makeEndGoal,
   makeEndItem,
-  makeFollow,
   makeGetAccount,
   makeGetCategory,
   makeGetEntries,
@@ -182,10 +181,7 @@ export function makeContainer(env: Env, stores: Stores = makeStores(env)) {
     settings: {
       get: makeGetSettings({ settings }),
       save: makeSaveSetting({ settings, commit }),
-      undo: makeUndoChange({
-        ...{ changes: stores.changes, commit: stores.commitUndo },
-        follow: makeFollow({ money }),
-      }),
+      undo: makeUndoChange({ changes: stores.changes, commit: stores.commitUndo }),
       startExport: makeStartExport(access),
       exportPage: makeGetExportPage(stores),
       /** For the scheduled job. No route leads to it. */

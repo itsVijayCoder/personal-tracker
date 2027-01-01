@@ -180,8 +180,7 @@ it("goals hold the same, whenever the job ran", { timeout: 10_000 + runs * 100 }
         if (changeId === null) return
         app.clock.now += 1_000
         await app.undo({ changeId })
-        // Before the job has run the figures know nothing of the nights, and Undo runs it no more.
-        if (jobRan !== "never") expect(await heldIn(app), `${about}, undone`).toEqual(before)
+        expect(await heldIn(app), `${about}, undone`).toEqual(before)
         app.clock.now += 1_000
         await does()
         expect(await heldIn(app), `${about}, done again`).toEqual(after)

@@ -97,7 +97,7 @@ function addedUp<Sum extends Omit<EntrySum, "countedFor">>(
     const key = `${of(sum)} ${sum.kind} ${sum.accountId} ${sum.toAccountId ?? ""}`
     all.set(key, { ...sum, amount: (all.get(key)?.amount ?? 0) + sum.amount })
   }
-  // Something is to be taken away that is not there any more, as when Undo comes too late.
+  // Something is to be taken away that is not there any more.
   if ([...all.values()].some(({ amount }) => amount < 0)) throw movedVersion()
   return [...all.values()].filter(({ amount }) => amount !== 0)
 }

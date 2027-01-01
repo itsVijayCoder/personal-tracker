@@ -144,22 +144,6 @@ const checked = async (app: MoneyApp, amount: number): Promise<Send> => {
   const input = checkFor(await app.snapshot(), { accountId: savings, amount }, { answers })
   return (fromGoals) => app.checkBalance({ ...input, fromGoals })
 }
-/** Gives all that is free to the first goal, if there is one. */
-const fill = async (app: MoneyApp) => {
-  const { goals, setAside } = await app.lists()
-  const [first] = goals
-  if (first === undefined || setAside.free === 0) return
-  const { id: goalId, holds: was } = first
-  await app.correctGoals({ goals: [{ id: newId(), goalId, was, now: was + setAside.free }] })
-}
-/** Something that brings in money, all of which is then in a goal, and its Undo. */
-const undoOf =
-  (prepare: (app: MoneyApp) => Promise<Send>) =>
-  async (app: MoneyApp): Promise<Send> => {
-    const { changeId } = await (await prepare(app))()
-    await fill(app)
-    return (fromGoals) => app.undo({ changeId, fromGoals })
-  }
 const settledIn =
   (name: string) =>
   (app: MoneyApp): Promise<Send> =>
@@ -185,11 +169,6 @@ const breaks: [string, number, (app: MoneyApp) => Promise<Send>][] = [
   ["a balance that was read", 4_000_00, (app) => checked(app, 6_000_00)],
   ["an account to spend from", 10_000_00, (app) => typeNow(app, "Savings", "Wallet")],
   ["a closed account that comes back", 2_000_00, remove("In")],
-  ["Undo of a new entry", 1_000_00, undoOf(add({}))],
-  ["Undo of a change", 2_000_00, undoOf(edit("Put by", { amount: 5_000_00 }))],
-  ["Undo of a balance", 5_000_00, undoOf((app) => checked(app, 15_000_00))],
-  ["Undo of a type", 300_00, undoOf((app) => typeNow(app, "Cash", "Savings"))],
-  ["Undo of a settled payment", 800_00, undoOf(settledIn("Standing order"))],
 ]
 
 describe.each(moneyWorlds)("goals in %s", (_, open) => {
@@ -405,8 +384,10 @@ describe.each(moneyWorlds)("goals in %s", (_, open) => {
     it("ask when an ended one opens again and its money is in another", async () => {
       await begin(openings(6_000_00, 4_000_00))
       await app.saveEntry(newEntry({ goalId: trip }))
-      const { changeId } = await app.endGoal({ id: trip, version: 1 })
-      await fill(app)
+      await app.endGoal({ id: trip, version: 1 })
+      await app.correctGoals({
+        goals: [{ id: newId(), goalId: bike, was: 6_000_00, now: 11_000_00 }],
+      })
       const [, ended] = (await app.lists()).goals
       const reopen = (fromGoals?: FromGoal[]) =>
         app.reopenGoal({ id: trip, version: ended?.version ?? 0, fromGoals })
@@ -418,7 +399,6 @@ describe.each(moneyWorlds)("goals in %s", (_, open) => {
         ],
       }
       expect(await asked(reopen())).toEqual(question)
-      expect(await asked(app.undo({ changeId }))).toEqual(question)
       await reopen([{ goalId: bike, amount: 5_000_00 }])
       expect((await said(app)).holds).toEqual({ Bike: 6_000_00, Trip: 5_000_00 })
     })
@@ -804,15 +784,15 @@ describe.each(moneyWorlds)("goals in %s", (_, open) => {
           await beShort()
           const refused = say(8_500_01)
           await expect(refused).rejects.toMatchObject({ code: "rule", detail: { free: "850000" } })
-          const { changeId } = await say(300_00)
+          await app.undo(await say(300_00))
+          expect(await bikeNow()).toBe(-500_00)
+          await say(300_00)
           expect(await said(app)).toMatchObject({ holds: { Bike: 300_00 }, free: 8_200_00 })
           expect(await shortOf(app)).toEqual({ Bike: 0 })
           // The same request again, and what is put by from here on counts whole.
           expect(await say(300_00)).toEqual({ changeId: null, over: 0 })
           await later(() => app.saveEntry(newEntry({ goalId: bike })))
           expect(await bikeNow()).toBe(1_300_00)
-          await app.undo({ changeId: changeId ?? "" })
-          expect(await bikeNow()).toBe(500_00)
         })
 
         it("starts again from nothing", async () => {

@@ -31,6 +31,7 @@ import {
   startTypes,
   typeOf,
 } from "../fixtures/lists"
+import { expectTooLate } from "../helpers/too-late"
 import type { MoneyApp } from "../memory/money-app"
 import { moneyWorlds, refusal } from "./money-worlds"
 
@@ -253,9 +254,7 @@ describe.each(moneyWorlds)("what is planned once to pay somebody back, in %s", (
     expect(await planned(app)).toEqual([])
     await correct(app, part, { amount: 500_00 })
     expect(await planned(app)).toEqual([])
-    await correct(app, part, { amount: 1_000_00 })
-    await app.undo(ended)
-    await expectLeft(app, 2_000_00)
+    await expectTooLate(app, ended)
   })
 
   it("A18: is paid by Call it even, and has only that left by which a part was less", async () => {

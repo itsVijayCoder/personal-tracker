@@ -19,8 +19,8 @@ export function itemOf(row: StoredItem): Item {
 }
 
 /**
- * An item with what became of its dates. What pays somebody back knows of none: an Undo can bring it
- * back after a date was settled of what it had become.
+ * An item with what became of its dates. What pays somebody back knows of none: it can have
+ * repeated before, and its dates were settled then.
  */
 export const stateOf = (
   { settlements }: Pick<StoredLists, "settlements">,

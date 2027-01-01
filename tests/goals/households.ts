@@ -129,7 +129,6 @@ const act = fc.oneof(
       from: fc.constantFrom(bank, savings),
     }),
   },
-  { weight: 3, arbitrary: fc.record({ do: fc.constant("undo"), which: fc.nat(3) }) },
 )
 export type Act = typeof act extends fc.Arbitrary<infer T> ? T : never
 
@@ -141,7 +140,6 @@ const step = fc.oneof(
       act,
       answer,
       undone: fc.boolean(),
-      then: answer,
     }),
   },
   {
@@ -320,11 +318,7 @@ interface Doing {
   says?: Record<string, number>
 }
 /** What a screen would send for something, or null when there is nothing to do it with. */
-export async function sendFor(
-  app: MoneyApp,
-  one: Act,
-  done: readonly string[],
-): Promise<Doing | null> {
+export async function sendFor(app: MoneyApp, one: Act): Promise<Doing | null> {
   const as = (send: Send) => ({ send, about: one.do })
   const lists = await app.lists()
   const open = lists.goals.filter(({ ended }) => !ended)
@@ -562,11 +556,6 @@ export async function sendFor(
         send: (fromGoals) => app.endLoanPayment({ ...input, ...(fromGoals && { fromGoals }) }),
         about: to === null ? "stop" : "move the payment",
       }
-    }
-    case "undo": {
-      const changeId = done.at(-1 - one.which)
-      if (changeId === undefined) return null
-      return as((fromGoals) => app.undo({ changeId, ...(fromGoals && { fromGoals }) }))
     }
   }
 }

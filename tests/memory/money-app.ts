@@ -6,7 +6,6 @@ import {
   makeConfirmStatement,
   makeEndGoal,
   makeEndItem,
-  makeFollow,
   makeGetAccount,
   makeGetCategory,
   makeGetEntries,
@@ -43,7 +42,7 @@ import {
   type MoneyReader,
 } from "../../src/modules/money/application"
 import { makeFinishMoneyStep } from "../../src/modules/access/application"
-import type { FromGoal, ListedAccount } from "../../src/modules/money/domain"
+import type { ListedAccount } from "../../src/modules/money/domain"
 import { type DecisionReader, makePutOff } from "../../src/modules/decisions/application"
 import { type ChangeReader, makeUndoChange } from "../../src/modules/settings/application"
 import { makeGetHome, makeGetMoneySnapshot } from "../../src/modules/timeline/application"
@@ -127,21 +126,9 @@ export function appOn(ports: Ports) {
     assumeBills: () => asked(makeAssumeBills(ports))({}),
     endItem: asked(makeEndItem(ports)),
     showCategory: asked(makeShowCategory(ports)),
-    undo: async ({
-      changeId,
-      fromGoals,
-    }: {
-      changeId: string | null
-      fromGoals?: FromGoal[] | undefined
-    }) =>
-      asked(
-        makeUndoChange({
-          ...{ changes: ports.changes, commit: ports.undoCommit },
-          follow: makeFollow(ports),
-        }),
-      )({
+    undo: async ({ changeId }: { changeId: string | null }) =>
+      asked(makeUndoChange({ changes: ports.changes, commit: ports.undoCommit }))({
         changeId: changeId ?? "",
-        fromGoals,
       }),
   }
 }

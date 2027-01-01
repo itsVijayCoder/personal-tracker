@@ -33,11 +33,10 @@ import {
   typeOf,
 } from "../fixtures/lists"
 import { overAt } from "../fixtures/timeline"
-import { tables } from "../../src/platform/database/tables"
 import { settingsRow } from "../fixtures/settings"
+import { expectTooLate } from "../helpers/too-late"
 import type { MoneyApp } from "../memory/money-app"
 import { moneyWorlds, refusal } from "./money-worlds"
-import { database } from "./worlds"
 
 /** What the form sends for a new account of a type that the app starts with. */
 const newAccount = (
@@ -947,48 +946,49 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
           ["at once, with other terms", "2027-02-02", 700_00, 700_00],
           ["once its day is over", "2027-02-10", null, 500_00],
           ["once its day is over, with other terms", "2027-02-10", 700_00, 700_00],
-        ] as const)("is open again when Undo takes it back %s", async (_, day, terms, then) => {
-          await clear()
+        ] as const)("is open again when it had not gone out %s", async (_, day, terms, then) => {
+          const paid = await clear()
           if (terms !== null) await change({ payment: terms })
           app.clock.today = day
-          await app.undo(early)
+          await app.removeEntry({ ...paid, bill: "reopened" })
           expect((await opensWith("2027-03-05")).toSorted()).toEqual([
             ["2027-02-05", 500_00],
             ["2027-03-05", then],
           ])
         })
 
-        it.each(["Undo takes it back", "it has not gone out"] as const)(
-          "is open again when %s after somebody brought the loan back",
-          async (how) => {
-            const paid = await clear()
-            await app.reopenAccount(await app.account("Bike loan"))
-            if (how === "Undo takes it back") await app.undo(early)
-            else await app.removeEntry({ ...paid, bill: "reopened" })
-            expect((await opensWith("2027-03-05")).toSorted()).toEqual([
-              ["2027-02-05", 500_00],
-              ["2027-03-05", 500_00],
-            ])
-          },
-        )
+        it("is open again when it has not gone out after somebody brought the loan back", async () => {
+          const paid = await clear()
+          await app.reopenAccount(await app.account("Bike loan"))
+          await app.removeEntry({ ...paid, bill: "reopened" })
+          expect((await opensWith("2027-03-05")).toSorted()).toEqual([
+            ["2027-02-05", 500_00],
+            ["2027-03-05", 500_00],
+          ])
+        })
 
-        it("is open again when Undo takes it back on its own day, on which the loan was closed", async () => {
-          await clear("2027-02-05")
-          await app.undo(early)
+        it("cannot be undone once the loan was closed", async () => {
+          await clear()
+          await expectTooLate(app, early)
+        })
+
+        it("is open again when it has not gone out on its own day, on which the loan was closed", async () => {
+          const paid = await clear("2027-02-05")
+          await app.removeEntry({ ...paid, bill: "reopened" })
           expect(await openUntil("2027-03-05")).toHaveLength(2)
         })
 
         it("is still open on that day when the loan was cleared in another way", async () => {
-          await clear("2027-02-05")
-          await app.undo(early)
-          const other = await app.saveEntry({
+          const paid = await clear("2027-02-05")
+          await app.removeEntry({ ...paid, bill: "reopened" })
+          await app.saveEntry({
             ...{ id: idOf("Other way"), version: 0, kind: "move", accountId: idOf("Main bank") },
             ...{ toAccountId: idOf("Bike loan"), amount: 500_00, date: "2027-02-05", note: "" },
             ...{ categoryId: null, beforeCheck: false, toBeforeCheck: false },
             notFor: [idOf("Bike loan")],
           })
           await close("Bike loan")
-          await app.undo(other)
+          await app.removeEntry({ id: idOf("Other way"), version: 1 })
           expect(await openUntil("2027-03-05")).toHaveLength(2)
         })
 
@@ -1439,7 +1439,6 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
       const stopped = [500_00, "2027-01-05", "2027-01-05", "ended"]
       const waits = [500_00, "2027-01-05", "2027-01-05", "active"]
       const goesOn = [500_00, "2027-02-05", null, "active"]
-      let paid: { changeId: string | null }
 
       const owing = async (owed: number, startsOn: DateKey = "2027-01-05", accountId = bank) => {
         app = await open({
@@ -1464,7 +1463,7 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
       beforeEach(async () => {
         await owing(3_500_00)
         const of = { itemId: idOf("Bike loan"), date: "2027-01-05", result: "paid" } as const
-        paid = await app.settle({ ...of, entry: typed(3_500_00) })
+        await app.settle({ ...of, entry: typed(3_500_00) })
       })
 
       it.each([
@@ -1476,7 +1475,6 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
               ...{ ...typed(3_500_00, idOf("Second bank")), version: 1, bill: "reopened" },
             }),
         ],
-        ["is taken back with Undo", () => app.undo(paid)],
       ] as const)("goes on with its payment when what paid it %s", async (_, correct) => {
         await stop()
         expect(await items()).toEqual([stopped])
@@ -1644,21 +1642,18 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
 
       describe("by an account that is closed by now", () => {
         const second = idOf("Second bank")
-        it.each([
-          ["has not gone out", () => notOut()],
-          ["is taken back with Undo", () => app.undo(paid)],
-        ] as const)("is not corrected before that one is shown again: %s", async (_, correct) => {
+        it("is not corrected before that one is shown again", async () => {
           await owing(500_00, "2027-01-05", second)
           const of = { itemId: idOf("Bike loan"), date: "2027-01-05", result: "paid" } as const
-          paid = await app.settle({ ...of, entry: typed(500_00) })
+          await app.settle({ ...of, entry: typed(500_00) })
           await stop()
           await close("Second bank")
           const before = [await items(), await app.rows("transactions")]
-          await expect(correct()).rejects.toThrow("Second bank")
+          await expect(notOut()).rejects.toThrow("Second bank")
           expect([await items(), await app.rows("transactions")]).toEqual(before)
 
           await app.reopenAccount(await app.account("Second bank"))
-          await correct()
+          await notOut()
           expect(await items()).toEqual([waits, goesOn])
         })
 
@@ -1775,49 +1770,6 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
     })
   })
 
-  describe("Undo, once what it was about is gone", () => {
-    const changed = "This was changed again since, so it cannot be undone."
-    const depends = "Something that was saved since depends on this, so it cannot be undone."
-    /** Adds an account and changes it, as the form does. Says how to take the change back. */
-    const change = async (one: AccountInput, now: Partial<AccountInput>) => {
-      await app.saveAccount(one)
-      return app.saveAccount({ ...one, version: 1, opening: null, ...now })
-    }
-    const close = async (name: string) => {
-      const { id, version } = await app.account(name)
-      return app.closeAccount({ id, version, insteadId: null })
-    }
-    const wallet = (name = "Envelope") => newAccount(name, "Wallet")
-    const investment = {
-      typeId: typeOf("Investment").id,
-      behaviour: typeOf("Investment").behaviour,
-    }
-
-    it("says that an account was changed since, once it is deleted", async () => {
-      const renamed = await change(wallet(), { name: "Purse" })
-      expect(await close("Purse")).toMatchObject({ deleted: true })
-      expect(await refusal(app.undo(renamed))).toBe(changed)
-      const typed = await change(wallet(), investment)
-      await close("Envelope")
-      expect(await refusal(app.undo(typed))).toBe(changed)
-      expect((await app.lists()).accounts).toHaveLength(2)
-    })
-
-    it("says that the type of an account is needed, once it is removed", async () => {
-      const typed = await change(wallet(), investment)
-      await app.removeType(typeOf("Wallet"))
-      expect(await refusal(app.undo(typed))).toBe(depends)
-      expect(await app.account("Envelope")).toMatchObject({ behaviour: "aside" })
-    })
-
-    it("says so of a deleted account whose type is removed", async () => {
-      await app.saveAccount(wallet())
-      const deleted = await close("Envelope")
-      await app.removeType(typeOf("Wallet"))
-      expect(await refusal(app.undo(deleted))).toBe(depends)
-    })
-  })
-
   describe("their order", () => {
     const names = async () => (await app.lists()).accounts.map(({ name }) => name)
     const ids = async () => (await app.lists()).accounts.map(({ id }) => id)
@@ -1907,45 +1859,6 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
   })
 })
 
-it("cannot undo adding an account once something was saved in it, and says why", async () => {
-  const [, open] = moneyWorlds[0]
-  const app = await open({
-    accountTypes: startTypes,
-    accounts: [accountRow("Main bank")],
-    balanceChecks: [checkRow("Main bank", 0)],
-  })
-  const joint = newAccount("Joint account", "Bank account")
-  const added = await app.saveAccount(joint)
-  await database.insert(tables.items).values(itemRow("Rent", { accountId: joint.id }))
-  expect(await refusal(app.undo(added))).toBe(
-    "Something that was saved since depends on this, so it cannot be undone.",
-  )
-  expect(await app.account("Joint account")).toMatchObject({ balance: 0 })
-})
-
-it.each([
-  ["Loan", loanDetails, "Something that was saved since depends on this, so it cannot be undone."],
-  // The bills of the card forgot who was to pay them, so they were changed.
-  ["Credit card", cardDetails, "This was changed again since, so it cannot be undone."],
-])(
-  "cannot undo another payer of a %s once the one before is deleted",
-  async (type, details, why) => {
-    const [, open] = moneyWorlds[0]
-    const app = await open({
-      accountTypes: startTypes,
-      accounts: [accountRow("Main bank")],
-      balanceChecks: [checkRow("Main bank", 0)],
-    })
-    const payer = newAccount("Envelope", "Wallet")
-    await app.saveAccount(payer)
-    const one = newAccount("Mine", type, { ...details, paidFromId: payer.id }, 10_000_00)
-    await app.saveAccount(one)
-    const moved = await app.saveAccount({ ...one, version: 1, opening: null, details })
-    await app.closeAccount({ id: payer.id, version: 1, insteadId: null })
-    expect(await refusal(app.undo(moved))).toBe(why)
-  },
-)
-
 it("never moves what a loan was charged, however often its terms change", async () => {
   const [, open] = moneyWorlds[1]
   let seed = 7
@@ -1984,21 +1897,6 @@ it("never moves what a loan was charged, however often its terms change", async 
       expect(interestAddedUpTo(loan, "2026-12-25", today)).toBe(charged.at(-1) ?? "2026-12-25")
     }
   }
-})
-
-it("cannot undo a change of a type that an account uses by now", async () => {
-  const [, open] = moneyWorlds[0]
-  const app = await open({
-    accountTypes: startTypes,
-    accounts: [accountRow("Main bank")],
-    balanceChecks: [checkRow("Main bank", 0)],
-  })
-  const changed = await app.saveType({ ...typeOf("Wallet"), behaviour: "aside" })
-  await app.saveAccount({ ...newAccount("Envelope", "Wallet"), behaviour: "aside" })
-  expect(await refusal(app.undo(changed))).toBe(
-    "Something that was saved since depends on this, so it cannot be undone.",
-  )
-  expect(await app.account("Envelope")).toMatchObject({ behaviour: "aside" })
 })
 
 it("puts a hundred categories in order within the statements of one request", async () => {

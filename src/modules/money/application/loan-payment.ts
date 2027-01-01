@@ -88,8 +88,8 @@ type Settled = Pick<StoredLists, "settlements">
 const saidOf = ({ settlements }: Settled, item: StoredItem) =>
   settlements
     .filter(({ itemId }) => itemId === item.id)
-    // One that waited before its day changed is no day of it any more. Its row stays, as a correction
-    // or Undo can bring that day back.
+    // One that waited before its day changed is no day of it any more. Its row stays, as a
+    // change of the day can bring it back.
     .filter(({ date, result }) => result !== "reopened" || occurrences(item, date, date).length > 0)
 
 /**

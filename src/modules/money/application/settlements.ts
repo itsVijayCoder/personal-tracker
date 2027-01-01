@@ -15,7 +15,7 @@ import { stateOf } from "./items"
 import type { KnownEntry, MoneyRows, StoredLists } from "./ports"
 import { isPersonIn, newRow } from "./rows"
 
-type When = Pick<Context, "now" | "today">
+type When = Pick<Context, "today">
 
 /** Says what became of one date of an item, whether or not something was known of it before. */
 export function settlementChange(
@@ -23,9 +23,9 @@ export function settlementChange(
   item: StoredItem,
   before: StoredSettlement | null,
   settled: Omit<Settlement, "itemId">,
-  { now, today }: When,
+  { today }: When,
 ): Change<MoneyRows> {
-  const pastSettled = isPastSettled(stateOf(stored, item, today), settled.date, now)
+  const pastSettled = isPastSettled(stateOf(stored, item, today), settled.date)
   return before === null
     ? {
         op: "insert",

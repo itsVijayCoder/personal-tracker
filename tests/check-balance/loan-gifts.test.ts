@@ -255,7 +255,7 @@ function watched(app: MoneyApp): MoneyApp {
   commit.commit = async (changes, about, context) => {
     const before = await money.lists(context.today)
     const done = await store(changes, about, context)
-    const all = stampAll([...changes, ...(about.following ?? [])], context) as Change<MoneyRows>[]
+    const all = stampAll(changes, context) as Change<MoneyRows>[]
     const carried = factsIn(storedAfter(before, all, context.today), context.today)
     expect(carried, "as it is read anew").toEqual(
       factsIn(await money.lists(context.today), context.today),
@@ -732,12 +732,7 @@ it("changes an entry into a gift as if it was deleted and the gift entered", tim
           if (gift.answer.isUndone) {
             await app.undo(saved)
             const again = await all()
-            expect(again.said, "after Undo").toEqual(before.said)
-            // What the job would have made of the card is there already then.
-            const ofCard = again.rows.filter((row) => !before.rows.includes(row))
-            expect(again.rows.length - ofCard.length, "after Undo").toBe(before.rows.length)
-            if (draw.hasJobRun) expect(ofCard, "after Undo").toEqual([])
-            for (const row of ofCard) expect(row, "after Undo").toContain(idOf("Everyday card"))
+            expect(again, "after Undo").toEqual(before)
             return null
           }
         }

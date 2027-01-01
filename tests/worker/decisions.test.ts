@@ -126,7 +126,9 @@ describe.each(moneyWorlds)("the cards of Home, in %s", (_, open) => {
     expect(said.cards).toEqual([
       { key: "cushion:2027-01-05", until: "2027-01-05", amount: 6_000_00 },
     ])
-    const { changeId } = await app.putOff(said)
+    await app.undo(await app.putOff(said))
+    expect(await kinds()).toEqual(["cushion"])
+    await app.putOff(said)
     expect(await app.rows("decisions")).toMatchObject([{ amount: 6_000_00 }])
     expect(await app.putOff(said)).toEqual({ changeId: null })
     expect(await kinds()).toEqual([])
@@ -142,8 +144,6 @@ describe.each(moneyWorlds)("the cards of Home, in %s", (_, open) => {
     await spend(999_00)
     expect(await kinds()).toEqual([])
     await spend(1_00)
-    expect(await kinds()).toEqual(["cushion"])
-    await app.undo({ changeId })
     expect(await kinds()).toEqual(["cushion"])
   })
 

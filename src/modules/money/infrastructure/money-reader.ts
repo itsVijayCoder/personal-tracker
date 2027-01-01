@@ -12,7 +12,6 @@ import {
   isNotNull,
   isNull,
   lte,
-  ne,
   not,
   notInArray,
   or,
@@ -1004,24 +1003,6 @@ export function makeMoneyReader(database: Database): MoneyReader {
           .where(and(eq(transactions.toAccountId, cardId), days)),
       ])
       return { statement, checks, transfers }
-    },
-    lookBefore: async ({ id, accountId }, today) => {
-      const [check] = await database
-        .select()
-        .from(balanceChecks)
-        .where(and(eq(balanceChecks.accountId, accountId), ne(balanceChecks.id, id)))
-        .orderBy(desc(balanceChecks.date), desc(balanceChecks.checkedAt))
-        .limit(1)
-      if (check === undefined) return null
-      const look = { accountId, checkId: check.id }
-      const [sums, loanEntries] = await prepareBatch(database, [
-        unionAll(sumsOf(database, "accountId", look), sumsOf(database, "toAccountId", look)),
-        union(
-          loanEntriesOf(database, "accountId", look),
-          loanEntriesOf(database, "toAccountId", look),
-        ),
-      ])({ today })
-      return { check, sums, loanEntries }
     },
     entriesIn: async (categoryIds) => {
       const rows = await database

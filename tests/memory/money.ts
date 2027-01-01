@@ -249,25 +249,6 @@ export const memoryMoneyReader = (store: MemoryStore<Rows>): MoneyReader => {
         .filter(({ accountId }) => accountId === toAccountId)
       return Promise.resolve({ statement, checks, transfers })
     },
-    lookBefore: ({ id, accountId }, today) => {
-      const own = store.rows("balanceChecks").filter((one) => one.accountId === accountId)
-      const check = latestCheck(own.filter((one) => one.id !== id))
-      const past = store
-        .rows("transactions")
-        .filter((row) => row.accountId === accountId || row.toAccountId === accountId)
-        .filter(({ date }) => date <= today)
-      const { behaviour = null } = store.rows("accounts").find((one) => one.id === accountId) ?? {}
-      const isLoan = addsInterest(behaviour)
-      return Promise.resolve(
-        check && {
-          check,
-          sums: past
-            .filter((row) => !isLoan && countsAfter(check, row))
-            .map((row) => ({ ...row, countedFor: accountId })),
-          loanEntries: isLoan ? past : [],
-        },
-      )
-    },
     entriesIn: (categoryIds) =>
       Promise.resolve(
         store

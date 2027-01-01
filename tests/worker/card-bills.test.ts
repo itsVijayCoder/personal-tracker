@@ -329,9 +329,11 @@ describe.each(moneyWorlds)("the bill of a card, in %s", (_, open) => {
       const bought = { kind: "out", accountId: card, toAccountId: null, categoryId } as const
       const saved = await app.saveEntry(transfer({ ...bought, amount: 100_00, date: "2027-01-09" }))
       expect(await payments()).toMatchObject([{ assumed: true, amount: 3_000_00 }])
-      // And Undo takes back only what a person did.
+      // And Undo puts back what was there. The job stores it again, as time has passed.
       await app.undo(saved)
-      expect(await payments()).toMatchObject([{ assumed: true, amount: 3_000_00 }])
+      expect(await payments()).toEqual([])
+      expect(await left()).toEqual({ open: {}, next: 0 })
+      expect(await app.assumeBills()).toEqual({ settled: 1 })
     })
 
     it("stands also when the card was checked since and still owed it", async () => {
@@ -424,9 +426,10 @@ describe.each(moneyWorlds)("the bill of a card, in %s", (_, open) => {
       })
       app.clock.today = "2027-01-12"
       await app.assumeBills()
-      const saved = await change({
-        ...{ statementDay: 10, dueDay: 28, paidFromId: idOf("Second bank") },
-      })
+      const terms = { statementDay: 10, dueDay: 28, paidFromId: idOf("Second bank") }
+      await app.undo(await change(terms))
+      expect(await stored()).toMatchObject({ dueDate: due, endsOn: null, paidFromId: null })
+      await change(terms)
       expect(await stored()).toMatchObject({
         ...{ dueDate: due, endsOn: "2027-02-10", paidFromId: bank },
       })
@@ -436,9 +439,6 @@ describe.each(moneyWorlds)("the bill of a card, in %s", (_, open) => {
       const real = transfer({ amount: 100_00, date: "2027-01-12" })
       await payPart(real)
       await app.removeEntry({ id: real.id, version: 1 })
-      expect(await payments()).toMatchObject([{ accountId: bank, date: due, assumed: true }])
-      await app.undo(saved)
-      expect(await stored()).toMatchObject({ dueDate: due, endsOn: null, paidFromId: null })
       expect(await payments()).toMatchObject([{ accountId: bank, date: due, assumed: true }])
     })
 

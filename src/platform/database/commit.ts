@@ -10,11 +10,11 @@ import {
   type Stored,
   busy,
   movedVersion,
+  newRecord,
   stamp,
   stampAll,
   usedBefore,
 } from "@/shared/commit"
-import { newId } from "@/shared/id"
 import { invariant } from "@/shared/invariant"
 import { findInFailure } from "./failure"
 import type { Database } from "./open"
@@ -124,8 +124,13 @@ export function committerFor(
 
   /** Many rows in one statement, with only the columns that changed: a new order is one number each. */
   const updateAll = (table: StoredTable, { rows, changed }: Run): Statement[] => {
-    // The guard has made sure of the version, and all rows of one commit have the same time.
-    const same = { version: sql`${table.version} + 1`, updatedAt: rows[0]?.updatedAt }
+    // The guard has made sure of the version. Only Undo brings back more than one time.
+    const [first] = rows
+    const isAtOnce = rows.every(({ updatedAt }) => updatedAt === first?.updatedAt)
+    const same = {
+      version: sql`${table.version} + 1`,
+      ...(isAtOnce && { updatedAt: first?.updatedAt }),
+    }
     const columns = Object.entries(getTableColumns(table)).filter(
       ([name]) => changed.has(name) && !(name in same),
     )
@@ -182,22 +187,16 @@ export function committerFor(
   }
 
   return {
-    async commit(given, { label, undo, once = [], following = [] }, context) {
-      if (given.length + once.length + following.length === 0) return { changeId: null }
+    async commit(given, { label, undo, once = [], isUndo = false }, context) {
+      if (given.length + once.length === 0) return { changeId: null }
 
-      const list = stampAll([...given, ...following], context)
-      const own = list.slice(0, given.length)
+      const list = stampAll(given, context, { isUndo })
       const read = Object.groupBy(
         list.filter((change) => change.op === "update" || change.op === "delete"),
         ({ table }) => table,
       )
       const record: ChangeRecord | null =
-        undo && own.length > 0
-          ? stamp(
-              { id: newId(), version: 0, updatedAt: 0, label, list: own, undone: false },
-              context,
-            )
-          : null
+        undo && list.length > 0 ? stamp({ ...newRecord(context), label, list }, context) : null
 
       try {
         // The revision comes first: once it has moved, no other refusal can be trusted.
