@@ -1299,6 +1299,39 @@ describe.each(moneyWorlds)("accounts in %s", (_, open) => {
       })
     })
 
+    describe("whose payment got new terms before it began, and was stopped", () => {
+      it.each(["before it was stopped", "while it was stopped"] as const)(
+        "starts again on the next day that is chosen, with new terms %s",
+        async (when) => {
+          app = await open({
+            accountTypes: startTypes,
+            accounts: [accountRow("Main bank"), loan],
+            balanceChecks: [
+              checkRow("Main bank", 45_000_00, { date: "2027-01-05" }),
+              checkRow("Bike loan", -1_000_00, { date: "2027-01-05" }),
+            ],
+            items: [itemRow("Bike loan", { ...payment, startsOn: "2027-01-05", rateBps: 0 })],
+            settlements: [settlementRow("Bike loan", "2027-01-05", { result: "skipped" })],
+          })
+          const isBefore = when === "before it was stopped"
+          on("2027-01-08")
+          if (isBefore) await withTerms({ payment: 700_00 })
+          on("2027-01-10")
+          await move("Main bank", "Bike loan", 1_000_00)
+          const amount = isBefore ? 700_00 : 500_00
+          await app.endLoanPayment({ loanId: loan.id, amount, to: null })
+          if (!isBefore) await withTerms({ payment: 700_00 })
+          on("2027-01-15")
+          await move("Bike loan", "Main bank", 3_000_00)
+          await withTerms({ paymentDay: 20 })
+          expect(await items()).toEqual([
+            [500_00, "2027-01-05", "2027-01-10", "ended"],
+            [700_00, "2027-01-20", null, "active"],
+          ])
+        },
+      )
+    })
+
     describe("that was paid off and whose payment was stopped, when that was wrong", () => {
       const car = accountRow("Car loan", { position: 3, typeId: typeOf("Loan").id })
       const bank = idOf("Main bank")
