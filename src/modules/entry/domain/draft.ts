@@ -459,7 +459,7 @@ const withoutGoal = (draft: Draft, lists: MoneyLists): Draft =>
     : { ...draft, goalId: null, goalChosen: false }
 
 /** Nothing comes back of what is not lent any more. */
-const withoutBack = (draft: Draft, lists: MoneyLists): Draft =>
+export const withoutBack = (draft: Draft, lists: MoneyLists): Draft =>
   draft.backOn === null || wayBack(draft, lists) !== null ? draft : { ...draft, backOn: null }
 
 /** The entry after one thing was done on the screen. */

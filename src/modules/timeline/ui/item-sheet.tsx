@@ -28,6 +28,7 @@ import {
   everyText,
   filledIn,
   isAskedOf,
+  seenChecks,
   knownFrom,
   type MoneySnapshot,
   monthlyPrice,
@@ -248,7 +249,11 @@ function HasCome({ one, snapshot, held, onSkip, onPay }: HasComeProps) {
           onClick={() => {
             if (held.isHeld) held.sendAgain()
             else {
-              const paid = { ...entry, ...(paysBill !== undefined && { paysBill }) }
+              const paid = {
+                ...entry,
+                ...seenChecks(snapshot, entry),
+                ...(paysBill !== undefined && { paysBill }),
+              }
               onPay({ ...about, result: "paid", entry: paid })
             }
           }}

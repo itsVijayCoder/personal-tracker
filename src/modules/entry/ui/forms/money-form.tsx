@@ -28,6 +28,7 @@ import {
   missing,
   newDraft,
   reduceDraft,
+  withoutBack,
   tooMuchPlanned,
   withDebt,
   withGoal,
@@ -37,6 +38,7 @@ import { useSendEntry } from "../use-send-entry"
 import { BeforeCheck } from "./before-check"
 import { Categories } from "./categories"
 import { LetGoSheet } from "./let-go-sheet"
+import { mayComeBack } from "./back-on"
 import { Panels, type PanelState } from "./panels"
 import { Pays } from "./pays"
 import { Transfer } from "./transfer"
@@ -90,7 +92,7 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
   const filledIn = (draft: Draft) => {
     if (saving || unanswered !== null) return draft
     const figures = isOld || mayChange || isUnknown ? null : { lists, snapshot }
-    return withGoal(withDebt(draft, figures), { lists, snapshot })
+    return withoutBack(withGoal(withDebt(draft, figures), { lists, snapshot }), lists)
   }
   // While the sheet goes away, it still shows what was on it.
   const [last, setLast] = useState({ of: now, shown: now })
@@ -140,7 +142,7 @@ function Money({ lists, isOld, mayChange, snapshot, isUnknown }: MoneyProps) {
   // A day that is half-typed would be saved as the one before it.
   const isDayOpen =
     (open?.id === "when" && typedDay !== undefined) ||
-    (open?.id === "back" && typedBack !== undefined)
+    (open?.id === "back" && typedBack !== undefined && mayComeBack(draft, lists, today) !== null)
   const asked = askedOf(draft, snapshot)
   const need =
     missing(draft, lists, today) ??

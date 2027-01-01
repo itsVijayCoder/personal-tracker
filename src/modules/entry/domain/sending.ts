@@ -1,5 +1,10 @@
 import type { EntryInput, MoneyLists, PayBillInput } from "@/modules/money/domain"
-import type { MoneySnapshot, SaveItemInput, SettleInput } from "@/modules/timeline/domain"
+import {
+  type MoneySnapshot,
+  type SaveItemInput,
+  seenChecks,
+  type SettleInput,
+} from "@/modules/timeline/domain"
 import { invariant } from "@/shared/invariant"
 import { cardPaid, type Draft, isAsExpected, isPlanned, toEntry } from "./draft"
 import { askedOf } from "./offers"
@@ -15,7 +20,10 @@ export type Sending =
 /** Only for a draft that nothing is missing from, and with every question answered. */
 export function sendingOf(draft: Draft, lists: MoneyLists, snapshot: MoneySnapshot): Sending {
   const { match, paysBill, answered } = askedOf(draft, snapshot)
-  const said = paysBill === undefined ? {} : { paysBill }
+  const said = {
+    ...(paysBill !== undefined && { paysBill }),
+    ...seenChecks(snapshot, toEntry(draft)),
+  }
   if (isPlanned(draft, snapshot.today)) {
     const item = toItem(draft, lists, snapshot.today)
     const { entry } = item

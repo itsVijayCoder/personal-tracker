@@ -142,6 +142,21 @@ describe("what is saved for", () => {
   })
 })
 
+describe("the form of a goal", () => {
+  it("says when it gets there by what it holds now, also once that was changed elsewhere", async () => {
+    draw()
+    await showGoal("Bike")
+    await userEvent.click(inSheet("Bike", /^Change it/))
+    const words = (months: number) => `₹5,000 a month gets there in ${String(months)} months.`
+    await expect.element(field("Each month")).toHaveAccessibleDescription(words(10))
+    await behind.app.correctGoals({
+      goals: [{ id: newId(), goalId: bike.id, was: 4_000_00, now: 7_000_00 }],
+    })
+    await behind.client.invalidateQueries()
+    await expect.element(field("Each month")).toHaveAccessibleDescription(words(9))
+  })
+})
+
 describe("a new goal", () => {
   it("takes a year unless told otherwise, and gets what is saved for it already", async () => {
     draw()

@@ -105,7 +105,9 @@ function GoalForm({ goal, lists, open, onDone }: GoalFormProps) {
   const errorOf = (field: keyof GoalInput) =>
     tried && !held.isHeld && problems[field] !== undefined ? { error: problems[field] } : {}
 
-  const { holds, short } = goal ?? { holds: input.opening ?? 0, short: 0 }
+  // What it holds can have changed on another device since the sheet was opened.
+  const { holds, short } = lists.goals.find((one) => one.id === goal?.id) ??
+    goal ?? { holds: input.opening ?? 0, short: 0 }
   const isEach = each !== null && goalInput.shape.monthly.safeParse(each).success
   // While the goals hold more than there is, nobody knows what this one has.
   const isUnsure = goal !== null && over > 0

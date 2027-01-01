@@ -20,6 +20,21 @@ export const knownFrom = ({ accounts, cards }: Pick<MoneySnapshot, "accounts" | 
 })
 
 /**
+ * What a form knew of the checks when it asked about them. Nothing where the figures do not know one
+ * of its accounts yet, which was just added on this device.
+ */
+export function seenChecks(
+  { accounts }: Pick<MoneySnapshot, "accounts">,
+  { accountId, toAccountId }: Pick<EntryInput, "accountId" | "toAccountId">,
+): Pick<EntryInput, "seenCheck"> {
+  const isKnown = (id: string | null) =>
+    id === null || accounts.some(({ account }) => account.id === id)
+  return isKnown(accountId) && isKnown(toAccountId)
+    ? { seenCheck: Math.max(0, ...accounts.map(({ check }) => check.checkedAt)) }
+    : {}
+}
+
+/**
  * Whether "Was this before you checked?" changes what an account holds, by the same rule that counts
  * the entry. Where it does not, nothing is asked.
  */

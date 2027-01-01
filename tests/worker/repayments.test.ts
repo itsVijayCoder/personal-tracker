@@ -132,6 +132,19 @@ describe.each(moneyWorlds)("what is planned once to pay somebody back, in %s", (
     expect(await safe(app)).toBe(isSafe)
   }
 
+  it("is refused with its entry when that lends nothing any more", async () => {
+    // I owe Ravi ₹3,000. To give them ₹500 only pays some of it back.
+    const app = await start()
+    const entry = back(500_00)
+    const row = itemRow("Ravi pays back", {
+      ...{ id: entry.id, entryKind: "move", label: "move", accountId: ravi, toAccountId: bank },
+      ...{ amount: 500_00, rule: { repeats: "once" } },
+    })
+    const sent = app.saveItem({ ...formOf(row, day), version: 0, entry })
+    expect(await refusal(sent)).toBe("Nothing comes back of this any more. Look at it again.")
+    expect([await app.rows("items"), await app.rows("transactions")]).toEqual([[], []])
+  })
+
   it("A2: is not taken again when all of it was paid early", async () => {
     const { app } = await startPlanned()
     await app.undo(await pay(app, 3_000_00))

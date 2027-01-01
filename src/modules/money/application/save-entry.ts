@@ -5,6 +5,7 @@ import type { Paise } from "@/shared/money"
 import type { Context, UseCase } from "@/shared/use-case"
 import {
   type BillAnswer,
+  countsAfter,
   entryFrom,
   type EntryInput,
   entryProblems,
@@ -41,6 +42,28 @@ export interface Typed extends EntryStep {
 /** The plan that an entry is filled in for. */
 const planOf = ({ items }: Pick<StoredLists, "items">, { fills }: Pick<EntryInput, "fills">) =>
   items.find(({ id, since }) => id === fills && since !== null)
+
+/** Refuses an entry of the day of a check that its form did not know, where it makes a difference. */
+function refuseUnseen(
+  { checks, accounts }: StoredLists,
+  entry: StoredEntry,
+  { seenCheck = Number.MAX_SAFE_INTEGER }: EntryInput,
+): void {
+  const isHeld = { ...entry, beforeCheck: true, toBeforeCheck: true }
+  const unseen = checks.find(
+    (check) =>
+      check.checkedAt > seenCheck &&
+      [entry.accountId, entry.toAccountId].includes(check.accountId) &&
+      countsAfter(check, entry) &&
+      !countsAfter(check, isHeld),
+  )
+  if (unseen === undefined) return
+  const name = accounts.find(({ id }) => id === unseen.accountId)?.name ?? "The account"
+  throw new AppError(
+    "conflict",
+    `${name} was checked in the meantime. Say whether this was before that.`,
+  )
+}
 
 /** The row for what a form sends about an entry that is there, or a new one. */
 export function entryToStore(
@@ -82,6 +105,7 @@ export function entryToStore(
     }),
   )
   const after = rowFor(before)
+  refuseUnseen(stored, after, input)
   if (before === null) refuseOld(stored, after, { fills: typed.fills, ...date }, { today })
   else if (before.amount !== after.amount && !isEnough(after))
     throw new AppError("rule", notEnough, { amount: notEnough })

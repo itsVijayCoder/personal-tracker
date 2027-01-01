@@ -38,6 +38,8 @@ export const filledEntry = z
     beforeCheck: z.boolean(),
     /** The same for `toAccountId`. */
     toBeforeCheck: z.boolean(),
+    /** The moment of the newest check that the form knew. Nobody was asked about a later one. */
+    seenCheck: z.int().min(0).optional(),
     /** Asked when an entry that paid a bill is of another kind now, or goes to another account. */
     bill: billAnswer.optional(),
     /**

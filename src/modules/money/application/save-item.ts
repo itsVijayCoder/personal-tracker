@@ -245,6 +245,10 @@ export const makeSaveItem =
         }
         const then = storedAfter(stored, first, today)
         const promised = { ...row, since: promisedAt(then, row, context) }
+        // The day on which something comes back is asked only of what is lent or borrowed.
+        if (entry !== undefined && row.rule.repeats === "once" && promised.since === null) {
+          throw new AppError("conflict", "Nothing comes back of this any more. Look at it again.")
+        }
         return [{ op: "insert", table: "items", row: promised }]
       }
       const said = { ...columns, since, amount: isKept ? before.amount : amount }

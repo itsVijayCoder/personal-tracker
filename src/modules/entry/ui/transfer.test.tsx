@@ -78,6 +78,28 @@ describe("a transfer", () => {
     expect(await balance("Main bank")).toBe(32_021_00)
   })
 
+  it("comes back on no day once it only pays back what was lent on another device", async () => {
+    const said = () => effect().element().textContent
+    await start("move")
+    await type("200")
+    await choose("To", "Ravi")
+    await press("Paid back No")
+    await userEvent.fill(page.getByLabelText("Ravi pays back on"), "2027-01-05")
+    await expect.poll(said).toMatch("Ravi pays back on")
+    await behind.app.saveEntry({
+      ...{ id: idOf("elsewhere"), version: 0, kind: "move", amount: 2_000_00 },
+      ...{ accountId: idOf("Ravi"), toAccountId: idOf("Main bank"), categoryId: null },
+      ...{ date: "2026-12-25", note: "", beforeCheck: false, toBeforeCheck: false },
+    })
+    await behind.client.invalidateQueries()
+    await expect.poll(said).toMatch("You will owe Ravi ₹1,000.")
+    expect(said()).not.toMatch("pays back")
+    await press("Save ₹200")
+    await gone()
+    expect(saved()).toMatchObject([{ toAccountId: idOf("Ravi"), amount: 200_00 }])
+    expect(await behind.app.rows("items")).toEqual([])
+  })
+
   it("never offers one account on both sides", async () => {
     await start("move")
     await press(/^To /)

@@ -9,7 +9,7 @@ export {
   type CheckProblem,
 } from "./after-check"
 export { type AssumedPayment, assumedPayments } from "./assumed"
-export { isAskedOf, knownFrom } from "./before-check"
+export { isAskedOf, knownFrom, seenChecks } from "./before-check"
 export { cancelledText, cancelPage, isInTrial } from "./cancelled"
 export {
   changeItem,
