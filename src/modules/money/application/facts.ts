@@ -56,7 +56,11 @@ export function factsOf(rows: StoredLists, today: DateKey): MoneySnapshot {
     .map((row) => stateOf(stored, row, today))
     // One that is over stays while an entry can still take the place of one that was assumed.
     .filter(
-      (state) => stillHappens(state, today) || state.settlements.some(({ date }) => date >= recent),
+      (state) =>
+        stillHappens(state, today) ||
+        state.settlements.some(
+          (one) => one.date >= recent || stored.assumed.some(({ id }) => id === one.transactionId),
+        ),
     )
   // Those of card bills are among the entries of the cards.
   const ofBills = stored.cardEntries.filter(({ assumed, itemId }) => assumed && itemId === null)

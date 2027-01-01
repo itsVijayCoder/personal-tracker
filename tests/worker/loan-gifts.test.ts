@@ -2631,6 +2631,142 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
     },
   )
 
+  /*
+   * The app took as made what the loan was to give on 23 October. The form of the 24th of December
+   * says so, and is stored after midnight, when that date is older than the 62 days of the lists.
+   */
+  const [longAgo, over] = ["2026-10-23", "2026-12-22"] as const
+  const oldDates = (["once", "every quarter", "every month"] as const).flatMap((how) =>
+    (["Meena", "Savings"] as const).map((to) => ({ how, to })),
+  )
+  const oldGift = async ({ how, to }: (typeof oldDates)[number], others: Start["items"] = []) => {
+    const at = (date: DateKey) => Date.parse(`${date}T06:30:00Z`)
+    const plan = {
+      ...transfer("Old plan", "Bike loan", to, 200_00, longAgo),
+      ...(how !== "once" && {
+        rule: { repeats: "month", every: how === "every month" ? 1 : 3, day: 23 } as const,
+      }),
+    }
+    const paid = (date: DateKey) =>
+      entryRow(`Old plan paid ${date}`, {
+        ...{ kind: "move", accountId: loan, toAccountId: idOf(to), amount: 200_00 },
+        ...{ categoryId: null, date, itemId: plan.id, assumed: true },
+        personSince: to === "Meena" ? at(date) : null,
+      })
+    const later = how === "every month" ? (["2026-11-23", "2026-12-23"] as const) : []
+    const wrong = entryRow("To Ravi", {
+      ...{ kind: "move", accountId: bank, toAccountId: ravi, amount: 200_00 },
+      ...{ categoryId: null, date: longAgo, personSince: at(longAgo) },
+    })
+    const look = { date: "2026-10-01", checkedAt: 1 } as const
+    const start = startOf("Main bank", "2027-06-05")
+    const app = await openedOn(open, {
+      ...start,
+      accounts: [...(start.accounts ?? []), personRow("Meena")],
+      balanceChecks: [
+        ...(start.balanceChecks ?? []).map((one) =>
+          one.accountId === card
+            ? one
+            : { ...one, ...look, ...(one.accountId === loan && { amount: 0 }) },
+        ),
+        checkRow("Meena", -700_00, look),
+      ],
+      items: [
+        plan,
+        ...(start.items?.filter(({ label }) => label === "loan") ?? []),
+        // Both wait. The first pays back what the loan gave, and the second finds nothing.
+        transfer(
+          "Payment B",
+          "Main bank",
+          "Bike loan",
+          how === "every month" ? 600_00 : 200_00,
+          over,
+        ),
+        transfer("Payment C", "Savings", "Bike loan", 300_00, over),
+        ...others,
+      ],
+      transactions: [paid(longAgo), ...later.map(paid), wrong],
+      settlements: [
+        settlementRow("Old plan", longAgo),
+        ...["Payment B", "Payment C"].map((name) =>
+          settlementRow(name, over, { result: "reopened" }),
+        ),
+        ...later.map((date) => settlementRow("Old plan", date, { pastSettled: true })),
+      ],
+    })
+    const date = { itemId: plan.id, date: longAgo, result: "paid" } as const
+    const entry = given({ toAccountId: idOf(to), date: longAgo })
+    const inOctober = async () =>
+      (await app.rows("transactions")).filter((one) => one.date === longAgo)
+    return { app, wrong, date, entry, inOctober }
+  }
+
+  it.each(oldDates)(
+    "A94: takes the place of what the job took as made to $to, $how, 63 days ago",
+    async (about) => {
+      const { app, date, entry, wrong, inOctober } = await oldGift(about)
+      await app.assumeBills()
+      const before = await says(app)
+      const saved = await app.settle({ ...date, entry })
+      expect(await says(app)).toEqual(before)
+      const waits = (await app.rows("settlements")).filter((row) => row.date === over)
+      expect(waits).toMatchObject([{ result: "reopened" }, { result: "reopened" }])
+      const rows = (await inOctober()).map(({ id, assumed }) => [id, assumed])
+      expect(rows).toHaveLength(2)
+      expect(rows).toEqual(
+        expect.arrayContaining([
+          [wrong.id, false],
+          [entry.id, false],
+        ]),
+      )
+      await app.assumeBills()
+      expect(await says(app)).toEqual(before)
+      await app.undo(saved)
+      expect(await says(app)).toEqual(before)
+    },
+  )
+
+  it.each(oldDates)(
+    "A94: closes the same after midnight, once the loan gave $to more than that, $how",
+    async (about) => {
+      const ends = async (on: DateKey) => {
+        const { app, date, entry } = await oldGift(about)
+        Object.assign(app.clock, { today: on, now: Date.parse(`${on}T06:30:00Z`) })
+        await app.assumeBills()
+        await app.settle({ ...date, entry: { ...entry, amount: 300_00 } })
+        Object.assign(app.clock, { today, now: Date.parse(`${today}T06:30:00Z`) })
+        await app.assumeBills()
+        const settled = await app.rows("settlements")
+        return { ...(await says(app)), settled: settled.map((one) => [one.id, one.result]).sort() }
+      }
+      expect(await ends(today)).toEqual(await ends(day))
+    },
+  )
+
+  it.each(oldDates)(
+    "A93: counts once what the loan gave $to, $how, 63 days ago, once it did not go to Ravi",
+    async (about) => {
+      const plan = {
+        ...transfer("Back to Meena", "Bike loan", "Meena", 200_00, "2026-12-28"),
+        since: Date.parse("2026-11-10T06:30:00Z"),
+      }
+      const ends = async (isDeleted: boolean) => {
+        const { app, date, entry, wrong, inOctober } = await oldGift(about, [plan])
+        await app.assumeBills()
+        if (isDeleted) {
+          await app.removeEntry({ id: wrong.id, version: 1 })
+          await app.assumeBills()
+          await app.settle({ ...date, entry })
+        } else await app.settle({ ...date, entry: { ...entry, id: wrong.id, version: 1 } })
+        expect(await inOctober()).toMatchObject([{ accountId: loan, assumed: false }])
+        const soon = await left(app)
+        await app.assumeBills()
+        return { soon, then: await left(app) }
+      }
+      expect(await ends(false)).toEqual(await ends(true))
+    },
+  )
+
   it("closes a payment beside such an entry only for what the loan gives more", async () => {
     // Two payments wait. One pays the ₹50 that are owed and the ₹200 that are planned for Ravi today,
     // and the other would pay back the ₹100 that went there before that was said.

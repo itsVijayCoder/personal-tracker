@@ -17,7 +17,14 @@ import {
   type StoredEntry,
 } from "../domain"
 import { beforeEntry, changesOf, enteredIn } from "./acts"
-import { checkSteps, entryChange, entrySteps, settlementSteps, storedAfter } from "./after"
+import {
+  checkSteps,
+  entryChange,
+  entrySteps,
+  rowsAfter,
+  settlementSteps,
+  storedAfter,
+} from "./after"
 import { cardsIn, guessSteps, rowOfBill, upToDate } from "./cards"
 import { reopenLeftOver } from "./close-account"
 import { factsOf } from "./facts"
@@ -272,16 +279,28 @@ function stagesOf(stored: StoredLists, about: ToStore, context: Context): Stage[
   return [{ own: [...own, ...opened.changes], following, reopened: opened.reopened }]
 }
 
+/** The lists with the rows that are changed, which can be older than what the lists keep. */
+function withChanged(stored: StoredLists, changes: Changes): StoredLists {
+  const known = <Row>({ before }: { before: Row }) => ({ before: null, after: before })
+  const assumed = entrySteps(changes).filter(({ before }) => before?.assumed && before.itemId)
+  return {
+    ...stored,
+    settlements: rowsAfter(stored.settlements, settlementSteps(changes).map(known)),
+    assumed: rowsAfter(stored.assumed, assumed.map(known)),
+  }
+}
+
 const takesEntry = ({ op, table }: Change<MoneyRows>) => op === "delete" && table === "transactions"
 
 /** Stores what somebody did to the money, all at once. */
 export async function storeMoney(
   { commit }: Pick<MoneyPorts, "commit">,
-  stored: StoredLists,
+  lists: StoredLists,
   { first = [], label, from, ...asked }: ToStore,
   context: Context,
 ): Promise<EntrySaved> {
   const { today } = context
+  const stored = withChanged(lists, asked.changes)
   const stages = stagesOf(stored, asked, context)
   const all = joined(stages.flatMap(({ own, following }) => [...own, ...following]))
   const known = new Set(stages.flatMap(({ own }) => own.map(keyOf)))

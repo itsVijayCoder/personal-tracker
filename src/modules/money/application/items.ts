@@ -26,12 +26,11 @@ export const stateOf = (
   { settlements }: Pick<StoredLists, "settlements">,
   row: StoredItem,
   today: DateKey,
-): SettledState =>
-  settledState(
-    itemOf(row),
-    row.since === null ? settlements.filter(({ itemId }) => itemId === row.id) : [],
-    today,
-  )
+): SettledState => {
+  const own = row.since === null ? settlements.filter(({ itemId }) => itemId === row.id) : []
+  // All of the lists, which have an older one when that is what changes.
+  return { ...settledState(itemOf(row), own, today), settlements: own }
+}
 
 /** What was planned to pay somebody back, with the payments since. No payments when none of it goes on. */
 export function plansIn({
