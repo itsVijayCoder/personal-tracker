@@ -222,7 +222,14 @@ export function storedAfter(
     statements: rowsAfter(stored.statements, statementSteps(changes)),
     items: rowsAfter(stored.items, itemSteps(changes)),
     payments: rowsAfter(stored.payments, past),
-    settlements: rowsAfter(stored.settlements, settlementSteps(changes)),
+    // What came before a date that was settled for good is still not among the lists.
+    settlements: rowsAfter(
+      stored.settlements,
+      settlementSteps(changes).map(({ before, after }) => ({
+        before,
+        after: after && { ...after, pastSettled: after.pastSettled || !!before?.pastSettled },
+      })),
+    ),
     goals: rowsAfter(stored.goals, goalSteps(changes)),
     goalSums: goalSumsAfter(stored.goalSums, moved),
     goalsCorrected: [...stored.goalsCorrected, ...goalAmounts(changes)],

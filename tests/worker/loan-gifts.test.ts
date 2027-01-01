@@ -2767,6 +2767,68 @@ describe.each(moneyWorlds)("what a loan gave, once somebody says so, in %s", (_,
     },
   )
 
+  it.each(
+    (["a transfer from the loan", "a bill"] as const).flatMap((what) =>
+      (["skipped", "reopened"] as const).map((bill) => ({ what, bill })),
+    ),
+  )(
+    "A95: knows a date that was settled long ago, once $what is what the loan gave and is $bill",
+    async ({ what, bill }) => {
+      // Of each quarter. June was opened again since, and September is not among the lists.
+      const isBill = what === "a bill"
+      const quarter = itemRow("Each quarter", {
+        ...{ amount: 200_00, startsOn: "2026-06-05" },
+        rule: { repeats: "month", every: 3, day: 5 },
+        ...(isBill
+          ? { entryKind: "out", label: "bill", accountId: bank, toAccountId: null }
+          : { entryKind: "move", label: "move", accountId: loan, toAccountId: bank }),
+        ...{ categoryId: isBill ? categoryOf("House").id : null },
+      })
+      const plan = transfer("Planned", "Bike loan", "Savings", 200_00, "2026-12-26")
+      const paid = (["2026-09-05", "2026-12-05"] as const).map((date) =>
+        entryRow(`Each quarter paid ${date}`, {
+          ...{ kind: quarter.entryKind, accountId: quarter.accountId, date, itemId: quarter.id },
+          ...{ toAccountId: quarter.toAccountId, categoryId: quarter.categoryId, amount: 200_00 },
+        }),
+      )
+      const [, december] = paid
+      if (december === undefined) throw new Error("no entry")
+      const start = startOf("Main bank", "2027-06-05")
+      const over = "2026-12-22"
+      const ends = async (isDeleted: boolean) => {
+        const app = await openedOn(open, {
+          ...start,
+          items: [
+            ...(start.items?.filter(({ label }) => label === "loan") ?? []),
+            ...[quarter, plan],
+            transfer("Payment B", "Main bank", "Bike loan", 1_400_00, over),
+            transfer("Payment C", "Main bank", "Bike loan", 200_00, over),
+          ],
+          transactions: paid,
+          settlements: [
+            settlementRow(quarter.name, "2026-06-05", { result: "reopened" }),
+            ...paid.map(({ date }) => settlementRow(quarter.name, date, { pastSettled: true })),
+            ...["Payment B", "Payment C"].map((name) =>
+              settlementRow(name, over, { result: "reopened" }),
+            ),
+          ],
+        })
+        await app.assumeBills()
+        const pays = { itemId: plan.id, date: "2026-12-26", result: "paid" } as const
+        const entry = given({ toAccountId: savings, date: today })
+        if (isDeleted) {
+          await app.removeEntry({ id: december.id, version: 1, bill })
+          await app.assumeBills()
+          await app.settle({ ...pays, entry })
+        } else await app.settle({ ...pays, entry: { ...entry, id: december.id, version: 1, bill } })
+        const soon = await left(app)
+        await app.assumeBills()
+        return { soon, then: await left(app) }
+      }
+      expect(await ends(false)).toEqual(await ends(true))
+    },
+  )
+
   it("closes a payment beside such an entry only for what the loan gives more", async () => {
     // Two payments wait. One pays the ₹50 that are owed and the ₹200 that are planned for Ravi today,
     // and the other would pay back the ₹100 that went there before that was said.

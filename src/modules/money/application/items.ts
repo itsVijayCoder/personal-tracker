@@ -28,7 +28,7 @@ export const stateOf = (
   today: DateKey,
 ): SettledState => {
   const own = row.since === null ? settlements.filter(({ itemId }) => itemId === row.id) : []
-  // All of the lists, which have an older one when that is what changes.
+  // All in the lists, which can have an older one.
   return { ...settledState(itemOf(row), own, today), settlements: own }
 }
 
