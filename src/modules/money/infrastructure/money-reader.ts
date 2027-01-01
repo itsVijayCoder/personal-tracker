@@ -168,7 +168,7 @@ const ofPlans = {
         SELECT min(plan.since) FROM ${items} AS plan WHERE plan.status = 'active'
         UNION
         SELECT over.since FROM oldest INNER JOIN ${items} AS over
-          ON over.status = 'ended' AND over.since < oldest.at AND over.updated_at > oldest.at
+          ON over.status = 'ended' AND over.since < oldest.at AND over.until > oldest.at
       )
       SELECT min(at) FROM oldest
     )`,

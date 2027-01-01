@@ -39,10 +39,8 @@ export function plansIn({
   "plans" | "payments"
 > {
   const plans = items.flatMap((row) => {
-    const { id, seriesId, accountId, toAccountId, amount, startsOn, since, status, updatedAt } = row
+    const { id, seriesId, accountId, toAccountId, amount, startsOn, since, until } = row
     if (since === null) return []
-    // Nothing changes one that has ended, so that was the last time.
-    const until = status === "ended" ? updatedAt : null
     return [{ id, seriesId, accountId, toAccountId, amount, startsOn, since, until }]
   })
   if (plans.every(({ until }) => until !== null)) return { plans, payments: [] }

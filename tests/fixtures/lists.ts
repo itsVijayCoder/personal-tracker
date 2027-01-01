@@ -129,6 +129,7 @@ export const itemRow = (name: string, change: Partial<StoredItem> = {}): StoredI
   categoryId: null,
   goalId: null,
   since: null,
+  until: null,
   rule: { repeats: "month", every: 1, day: 5 },
   startsOn: "2026-10-05",
   endsOn: null,

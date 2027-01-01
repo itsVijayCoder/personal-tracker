@@ -56,7 +56,7 @@ function refuseLoan(row: StoredItem): void {
   }
 }
 
-type Columns = Omit<ItemChange, "status" | "clientId" | "rateBps" | "since">
+type Columns = Omit<ItemChange, "status" | "clientId" | "rateBps" | "since" | "until">
 type Form = Omit<SaveItemInput, "entry" | "fills" | "shown" | "fromGoals"> &
   Pick<StoredItem, "amount">
 
@@ -233,7 +233,14 @@ export const makeSaveItem =
     const itemAfter = (first: Changes): Changes => {
       if (before === null) {
         const row = {
-          ...{ ...newRow(input.id), ...columns, seriesId, endsOn: null, rateBps: null },
+          ...{
+            ...newRow(input.id),
+            ...columns,
+            seriesId,
+            endsOn: null,
+            rateBps: null,
+            until: null,
+          },
           ...({ status: "active", clientId: null } as const),
         }
         const then = storedAfter(stored, first, today)

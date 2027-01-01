@@ -10,6 +10,7 @@ import {
   idOf,
   itemRow,
   personRow,
+  settlementRow,
 } from "../../../../tests/fixtures/lists"
 import { WithAddress } from "../../../../tests/helpers/address"
 import {
@@ -208,6 +209,26 @@ describe("the page of a person", () => {
     showPerson()
     await pageSays("Open with Ravi.")
     expect(words({ query: () => document.body })).not.toMatch(/owes|1,370/)
+  })
+})
+
+describe("a payment each week that goes to somebody else from now on", () => {
+  const each = { ...paysBack, name: "Each week", since: null, accountId: idOf("Main bank") }
+  const weekly = { ...each, rule: { repeats: "week", every: 1 } } as const
+
+  it("has its open day with the one who had it, and the next with the other", async () => {
+    const was = { toAccountId: ravi, startsOn: "2026-12-22", endsOn: "2026-12-28" } as const
+    const is = { id: idOf("Later"), toAccountId: idOf("Meena"), startsOn: "2026-12-29" } as const
+    const items = [
+      { ...weekly, ...was },
+      { ...weekly, ...is },
+    ]
+    const waits = settlementRow("Ravi pays back", "2026-12-22", { result: "reopened" })
+    await putBehind({ ...between(1_370_00, items), settlements: [waits] })
+    showPerson()
+    await partSays("Planned", /22 Dec\s*Each week/)
+    showPerson(idOf("Meena"))
+    await partSays("Planned", /29 Dec\s*Each week/)
   })
 })
 

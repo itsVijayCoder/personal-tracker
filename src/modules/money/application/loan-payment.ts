@@ -118,6 +118,7 @@ export function newPayment(loanId: string, terms: Terms, after: DateKey): Stored
     isMainIncome: false,
     trialEnds: null,
     since: null,
+    until: null,
     tracksUse: false,
     cancelUrl: null,
     status: "active",

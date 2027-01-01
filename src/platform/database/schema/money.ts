@@ -224,6 +224,7 @@ export const items = sqliteTable(
     cancelUrl: text("cancel_url"),
     rateBps: integer("rate_bps"),
     since: integer("since"),
+    until: integer("until"),
     goalId: text("goal_id").references(() => goals.id),
     status: text().$type<StoredItem["status"]>().notNull(),
     clientId: text("client_id").unique(),

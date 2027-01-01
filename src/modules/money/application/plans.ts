@@ -25,7 +25,7 @@ const update = (before: StoredItem, after: StoredItem): Changes[number] => ({
 
 /** Ends a plan for good. What was paid of it by now stays paid, and pays nothing else. */
 export const endPlan = (row: StoredItem, { now }: Pick<Context, "now">): Changes[number] =>
-  update(row, { ...row, status: "ended", updatedAt: now })
+  update(row, { ...row, status: "ended", until: now })
 
 /** What is left of each plan that goes on. */
 const leftIn = (stored: StoredLists, { today }: Pick<Context, "today">) => {
@@ -63,7 +63,8 @@ export function promisedAt(
 /**
  * What a change makes of a plan, in the row that it has. One that says another amount, or something
  * else, is a new promise: the old one ends beside it and keeps what was paid of it. So is another day
- * where the payments would go to other plans by it, as nobody meant to change those.
+ * where the payments would go to other plans by it, as nobody meant to change those. What was paid stays
+ * on the old day then, and waits there again when it turns out not to have been paid.
  */
 export function planChanges(
   stored: StoredLists,
@@ -78,13 +79,13 @@ export function planChanges(
         .sort(),
     )
   if (!isNew && paidOfOthers(stored) === paidOfOthers(storedAfter(stored, kept, today))) return kept
-  const anew = { ...after, amount: leftOf(stored, before, { today }), since: now }
+  const old = { ...before, ...newRow(), clientId: null }
+  const insert = (row: StoredItem) => ({ op: "insert", table: "items", row }) as const
+  if (isNew) return [update(before, after), insert({ ...old, status: "ended", until: now })]
+  const paid = leftOfPlans(factsOf(stored, today)).get(before.id)?.paid ?? 0
   return [
-    update(before, isNew ? after : anew),
-    {
-      ...{ op: "insert", table: "items" },
-      row: { ...before, ...newRow(), clientId: null, status: "ended", updatedAt: now },
-    },
+    update(before, { ...after, amount: before.amount - paid, since: now }),
+    ...(paid === 0 ? [] : [insert({ ...old, seriesId: old.id, amount: paid })]),
   ]
 }
 

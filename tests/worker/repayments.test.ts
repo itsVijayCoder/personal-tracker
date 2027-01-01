@@ -663,6 +663,48 @@ describe.each(moneyWorlds)("what is planned once to pay somebody back, in %s", (
     )
   })
 
+  it("B5: comes back on its old day when it was moved behind another one and a part is taken back", async () => {
+    const app = await start([], [-9_000_00, 0])
+    const { form } = await plan(app, "First", 1_500_00)
+    await plan(app, "Second", 1_500_00, { startsOn: "2027-01-10" })
+    const before = await safe(app)
+    const part = await pay(app, 1_000_00)
+    await change(app, form.id, { startsOn: "2027-01-15" })
+    await correct(app, part, { amount: 400_00 })
+    const days = async () =>
+      (await app.snapshot()).items
+        .filter(({ item }) => item.amount > 0)
+        .map(({ item }) => [item.startsOn, item.amount])
+        .sort()
+    expect(await days()).toEqual([
+      ["2027-01-05", 600_00],
+      ["2027-01-10", 1_500_00],
+      ["2027-01-15", 500_00],
+    ])
+    expect(await safe(app)).toBe(before)
+    // It can be moved back to its old day beside the part that was paid.
+    await change(app, form.id, { startsOn: day })
+    expect((await days()).map(([startsOn]) => startsOn)).toEqual([day, day, "2027-01-10"])
+  })
+
+  it("B9: keeps what was paid after it ended with the plan that goes on", async () => {
+    const meals = { ...categoryOf("Food"), id: idOf("Meals"), name: "Meals", nameKey: "meals" }
+    const app = await start()
+    const { id, version, kind, name, icon } = categoryOf("Food")
+    if (icon === null) throw new Error("no icon")
+    const food = { id, version, kind, name, icon, budget: null, smaller: [] }
+    await app.saveCategory({ ...food, smaller: [{ id: meals.id, name: "Meals" }] })
+    const { form } = await plan(app, "First", 1_500_00, { categoryId: meals.id })
+    await plan(app, "Second", 1_500_00, { startsOn: "2027-01-10" })
+    await end(app, form.id)
+    await pay(app, 1_500_00)
+    expect(await planned(app)).toEqual([])
+    later(app)
+    const now = (await app.rows("categories")).find((one) => one.id === id)
+    await app.saveCategory({ ...food, version: now?.version ?? 0 })
+    expect(await planned(app)).toEqual([])
+  })
+
   it("does not come back by what is borrowed later, and is put away after a year", async () => {
     const { app } = await startPlanned("2026-12-26")
     await pay(app, 3_000_00)

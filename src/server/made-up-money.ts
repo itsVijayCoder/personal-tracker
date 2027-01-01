@@ -77,7 +77,7 @@ const rent: StoredItem = {
   ...{ toAccountId: null, name: "rent", amount: 100, categoryId: "house", goalId: null },
   ...{ rule: { repeats: "month", every: 1, day: 5 }, startsOn: "2026-01-05", endsOn: null },
   ...{ isMainIncome: false, trialEnds: null, status: "active", tracksUse: false },
-  ...{ cancelUrl: null, rateBps: null, clientId: null, since: null },
+  ...{ cancelUrl: null, rateBps: null, clientId: null, since: null, until: null },
 }
 const toFriend = { kind: "move", toAccountId: "friend", categoryId: null } as const
 const back: StoredItem = {

@@ -48,6 +48,8 @@ export interface StoredItem extends Item, Stored {
    * with a person until somebody skipped it or said another amount.
    */
   status: "active" | "ended"
+  /** When what was planned with a person ended. What was paid by then stays of it. Null for the rest. */
+  until: number | null
   /** Whether to ask if a subscription is used. */
   tracksUse: boolean
   cancelUrl: string | null

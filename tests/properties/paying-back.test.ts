@@ -561,14 +561,15 @@ it("what is planned to pay somebody back is what the books say", time, async ({ 
             const isStored = await story.act(
               () => app.saveItem(form),
               async () => {
-                if (isKept) books.toDay(row.id, startsOn, openIn(before))
-                else if (most === null) books.end(row.id)
+                // What repeated has a past, so another row can take its place. What was paid of a plan
+                // can stay on its day, and the rest goes to another one.
+                const plans = (await app.rows("items")).filter(({ since }) => since !== null)
+                const begun = plans.find(({ id, status }) => status === "active" && !books.has(id))
+                if (isKept) {
+                  books.toDay(row.id, startsOn, begun?.id)
+                  count("a part stays", begun !== undefined)
+                } else if (most === null) books.end(row.id)
                 else {
-                  // What repeated has a past, so another row can take its place.
-                  const plans = (await app.rows("items")).filter(({ since }) => since !== null)
-                  const begun = plans.find(
-                    ({ id, status }) => status === "active" && !books.has(id),
-                  )
                   books.promise({ ...promiseOf(form, wanted), itemId: begun?.id ?? row.id })
                 }
               },
@@ -660,7 +661,7 @@ it("what is planned to pay somebody back is what the books say", time, async ({ 
     ...["move", "say anew", "not changed", "it repeats", "it does not repeat", "skip", "undo"],
     ...["even", "check", "days", "a long time", "same in the morning"],
     ...["a friend pays it", "all of it ahead", "not all of it any more"],
-    ...["said anew from an old screen"],
+    ...["said anew from an old screen", "a part stays"],
   ]
   expect(often.filter((what) => !seen.has(what))).toEqual([])
 })

@@ -81,18 +81,26 @@ export class PlainBooks {
     this.write("promised", `${one.itemId} ${String(this.place)}`, page)
   }
 
-  /** The same promise for another day. Where that would hand old payments to others, it is a new one. */
-  toDay(itemId: string, day: DateKey, balances: ReadonlyMap<string, number>): void {
+  /**
+   * The same promise for another day. Where that would hand old payments to others, only the rest goes
+   * to that day, and what was paid stays where it was, as `part`.
+   */
+  toDay(itemId: string, day: DateKey, part: string | undefined): void {
     const known = this.holding(itemId)
     if (known === undefined) return
     const others = () =>
       JSON.stringify([...this.handOut()].filter(([id]) => id !== known[0]).sort())
-    const [left, before] = [this.left(balances).get(itemId) ?? 0, others()]
+    const [paid, before] = [this.handOut().get(known[0]) ?? 0, others()]
     this.promised.set(known[0], { ...known[1], day })
     const isSame = others() === before
     this.promised.set(known[0], known[1])
-    if (isSame) this.write("promised", known[0], { ...known[1], day })
-    else this.promise({ ...known[1], day, amount: left })
+    if (isSame) {
+      this.write("promised", known[0], { ...known[1], day })
+      return
+    }
+    if (part !== undefined)
+      this.write("promised", known[0], { ...known[1], itemId: part, amount: paid })
+    this.promise({ ...known[1], itemId, day, amount: known[1].amount - paid })
   }
 
   end(itemId: string): void {

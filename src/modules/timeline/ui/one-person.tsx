@@ -138,9 +138,11 @@ function Planned({ person, lists, snapshot }: PartProps) {
   const sheet = useSheet<ItemAbout>()
   const { today } = snapshot
   const { id, balance } = person
-  const all = repeatingIn(snapshot).filter(
+  // What is changed to go to somebody else has its open days with the one who had it until then.
+  const items = snapshot.items.filter(
     ({ item }) => item.accountId === id || item.toAccountId === id,
   )
+  const all = repeatingIn({ ...snapshot, items })
   const isPlanned = payingBack(snapshot, person).length > 0
   return (
     <>

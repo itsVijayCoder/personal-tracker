@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "4c942172-8315-4a04-8ffc-34719cf91ca5",
+  "id": "3460cf6a-0196-4696-875b-eefb90eb3cb4",
   "prevId": "393cd501-f734-443f-9fa6-f30e51f026a7",
   "tables": {
     "settings": {
@@ -1957,6 +1957,13 @@
         },
         "since": {
           "name": "since",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "until": {
+          "name": "until",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,

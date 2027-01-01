@@ -237,7 +237,7 @@ describe.each(moneyWorlds)("an account that is closed, in %s", (_, open) => {
     expect((await app.rows("transactions")).map(({ amount }) => amount)).toContain(500_00)
     expect(await plannedOnClosed(app)).toEqual([])
     const plans = (await app.rows("items")).filter(({ since }) => since !== null)
-    expect(plans).toMatchObject([{ status: "ended", updatedAt: app.clock.now }])
+    expect(plans).toMatchObject([{ status: "ended", until: app.clock.now }])
     expect(await app.assumeBills()).toEqual({ settled: 0 })
   })
 
