@@ -34,6 +34,8 @@ export interface CardFacts {
   accountId: string
   /** The last two whose statement day has ended, the older one first. */
   bills: readonly KnownBill[]
+  /** The due days of older ones that the app took as paid. */
+  tookBefore: readonly DateKey[]
   /** By their days, and those of one day in the order in which they were made. */
   looks: readonly CardLook[]
   days: readonly CardDay[]
@@ -93,16 +95,14 @@ export function placeOf(
     : { date: entry.date, after: seen.length }
 }
 
+const isAssumedFor = ({ assumed, kind, toAccountId, itemId }: Entry, cardId: string): boolean =>
+  assumed && kind === "move" && toAccountId === cardId && itemId === null
+
 /** What the app assumed for one of these bills. It follows the facts and is none of them. */
 export const isGuess = (
-  { assumed, kind, toAccountId, itemId, date }: Entry,
+  entry: Entry,
   { accountId, bills }: Pick<CardFacts, "accountId" | "bills">,
-): boolean =>
-  assumed &&
-  kind === "move" &&
-  toAccountId === accountId &&
-  itemId === null &&
-  bills.some(({ dueDate }) => dueDate === date)
+): boolean => isAssumedFor(entry, accountId) && bills.some(({ dueDate }) => dueDate === entry.date)
 
 const isSameTime = (one: Pick<CardDay, "date" | "after">, other: typeof one) =>
   one.date === other.date && one.after === other.after
@@ -203,7 +203,14 @@ export function cardFacts(
     ...bill,
     overAt: overAt(bill.dueDate),
   }))
-  const facts = { accountId: account.id, bills, looks: looksOf(record) }
+  const known = { accountId: account.id, bills, looks: looksOf(record) }
+  const oldest = bills[0]?.statementDate ?? today
+  const facts = {
+    ...known,
+    tookBefore: entries
+      .filter((entry) => isAssumedFor(entry, account.id) && entry.date <= oldest)
+      .map(({ date }) => date),
+  }
   const days = new Map<string, CardDay>()
   for (const entry of entries) {
     if (entry.date > today || isGuess(entry, facts)) continue

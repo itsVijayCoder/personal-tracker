@@ -53,6 +53,7 @@ export {
   billOfDay,
   billsAsked,
   isDoubtful,
+  isLeftOpen,
   keepsAnswer,
 } from "./bill-question"
 export {

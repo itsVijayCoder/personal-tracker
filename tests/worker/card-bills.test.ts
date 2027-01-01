@@ -336,6 +336,57 @@ describe.each(moneyWorlds)("the bill of a card, in %s", (_, open) => {
       expect(await app.assumeBills()).toEqual({ settled: 1 })
     })
 
+    const planned = itemRow("To the card", {
+      ...({ entryKind: "move", label: "move", categoryId: null, toAccountId: card } as const),
+      ...{ amount: 3_000_00, rule: { repeats: "once" }, startsOn: "2027-02-19" },
+    })
+
+    it.each(["2027-02-20", "2027-02-21", "2027-03-01", "2027-04-02"] as const)(
+      "may be what a transfer pays, also when the job comes back only on %s",
+      async (day) => {
+        app = await open(withRows({ items: [planned] }))
+        app.clock.today = "2027-01-21"
+        await app.assumeBills()
+        await app.makeStatements()
+        app.clock.today = day
+        await app.assumeBills()
+        expect(await app.rows("settlements")).toMatchObject([
+          { date: "2027-02-19", result: "reopened" },
+        ])
+        expect(await held("Main bank")).toBe(17_000_00)
+      },
+    )
+
+    it("may be what a transfer pays, also from before the last look at the card", async () => {
+      const more = [charge("Shirt", 500_00, "2027-01-15"), charge("Socks", 500_00, "2027-02-15")]
+      const looks = [checkRow("Everyday card", 0, { id: newId(), date: "2027-01-10" })]
+      const early = { ...planned, startsOn: "2027-02-01" } as const
+      app = await open(withRows({ items: [early], transactions: more, balanceChecks: looks }))
+      app.clock.today = "2027-01-21"
+      await app.assumeBills()
+      // Both bills since have a row then, as when somebody compares them with their statements.
+      app.clock.today = "2027-02-25"
+      await app.makeStatements()
+      app.clock.today = "2027-04-02"
+      await app.assumeBills()
+      expect(await app.rows("settlements")).toMatchObject([
+        { date: "2027-02-01", result: "reopened" },
+      ])
+    })
+
+    it.each(["2027-02-20", "2027-04-02"] as const)(
+      "is not what a transfer pays when nothing was owed, and the job comes on %s",
+      async (day) => {
+        app = await open({ ...start, items: [planned], transactions: [] })
+        app.clock.today = day
+        await app.assumeBills()
+        expect(await app.rows("settlements")).toMatchObject([
+          { date: "2027-02-19", result: "paid" },
+        ])
+        expect([await held("Main bank"), await held()]).toEqual([17_000_00, 3_000_00])
+      },
+    )
+
     it("stands also when the card was checked since and still owed it", async () => {
       app = await open(
         withRows({ balanceChecks: [checkRow("Everyday card", -3_000_00, { date: "2027-01-09" })] }),

@@ -106,6 +106,7 @@ export function bill(change: Partial<Billed> = {}): CardFacts {
   return {
     accountId,
     bills: [{ statementDate, dueDate, endsOn, paidFromId, reopened, overAt: overAt(dueDate) }],
+    tookBefore: [],
     looks: [{ date: statementDate, checkedAt: 0, ofStatement: true, owed: amount }],
     days: paid === 0 ? [] : [{ date: paidOn, after: 0, change: paid, paid, paidElse: 0 }],
   }

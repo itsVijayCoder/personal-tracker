@@ -9,6 +9,7 @@ import {
   countsAfter,
   type Entry,
   isDoubtful,
+  isLeftOpen,
   isGuess,
   loanTakes,
   openBill,
@@ -109,7 +110,7 @@ export function timePassed(
     const { item, due, amount } = next
     const id = waitKey(item.id, due)
     const entry = entryFor(item, { id, amount, date: due, now, assumed: true })
-    const waits = facts.cards.some((card) => isDoubtful(card, entry, facts.today))
+    const waits = facts.cards.some((card) => isLeftOpen(card, entry, facts.today))
     facts = waits
       ? withReopened(facts, { itemId: item.id, date: due })
       : withEntry(facts, { after: entry, due })
